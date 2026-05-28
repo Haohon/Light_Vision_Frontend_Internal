@@ -1,0 +1,25 @@
+services:
+  s5-web-v2:
+    image: node:20-alpine
+    container_name: s5-web-v2
+    working_dir: /app
+    restart: unless-stopped
+
+    ports:
+      - "127.0.0.1:4200:4000"
+
+    environment:
+      VITE_API_BASE: /api
+      VITE_SOCKET_URL: /
+
+    volumes:
+      - ./:/app
+      - s5-web-v2-node-modules:/app/node_modules
+
+    command: >
+      sh -c "npm ci --include=dev &&
+             npm run build &&
+             npm run preview -- --host 0.0.0.0 --port 4000"
+
+volumes:
+  s5-web-v2-node-modules:
