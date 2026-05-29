@@ -15,6 +15,7 @@ import './App.css';
 
 export default function App() {
   const { currentPage, toasts, removeToast } = useUiStore();
+  const isMapPage = currentPage === 'map';
 
   const renderPage = () => {
     switch (currentPage) {
@@ -40,18 +41,24 @@ export default function App() {
   };
 
   return (
-    <div className="flex h-screen bg-gray-50 dark:bg-gray-950">
+    <div className="app-shell flex h-screen bg-[#070d18] text-slate-100">
       {/* Sidebar */}
       <Sidebar />
 
       {/* Main Content */}
-      <div className="flex-1 flex flex-col overflow-hidden">
+      <div className="relative flex min-w-0 flex-1 flex-col overflow-hidden">
         {/* Header */}
         <Header />
 
         {/* Page Content */}
-        <main className="flex-1 overflow-y-auto">
-          {renderPage()}
+        <main className={`relative min-h-0 flex-1 overflow-y-auto ${isMapPage ? 'p-0' : 'p-3 sm:p-4'}`}>
+          <div className={`relative h-full min-h-[640px] overflow-hidden bg-slate-950/55 ${
+            isMapPage
+              ? 'rounded-none border-0 shadow-none'
+              : 'rounded-[28px] border border-white/10 shadow-[0_22px_70px_rgba(2,6,23,0.32)]'
+          }`}>
+            {renderPage()}
+          </div>
         </main>
       </div>
 
