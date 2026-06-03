@@ -1,132 +1,108 @@
-import { useEffect, useState } from 'react';
-import { useLanternStore, useControlStore, useUiStore } from '../store';
-import { deviceApi } from '../services/api';
-import { formatStatusBadge, formatBrightness, formatPower, formatVoltage, formatCurrent, timeAgo, shortenEui64 } from '../utils/formatters';
+/* eslint-disable react/prop-types */
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Clock3, RadioTower, Search, X, Zap } from 'lucide-react';
+import { asArray } from '../api/client';
+import { getLatestHeartbeats, listDevices } from '../api/devices';
+import { listActiveAlerts } from '../api/alerts';
+import LoadingState from './common/LoadingState';
+import EmptyState from './common/EmptyState';
+import ErrorState from './common/ErrorState';
+import StatusCard from './common/StatusCard';
+import { formatCurrent, formatPower, formatVoltage, shortenEui64, timeAgo } from '../utils/formatters';
+import {
+  deriveLanternStatus,
+  formatStatusLabel,
+  getHeartbeatTimestamp,
+  getLampState,
+  getStatusTone,
+  isHeartbeatRecent,
+} from '../utils/lanternStatus';
 
-// Lantern Row Component
-function LanternRow({ lantern, onSelect, onCommand }) {
-  const pending = useControlStore((state) => state.getPending(lantern.id));
+const getNodeKey = (row) => row?.node_id || row?.eui64 || row?.device_eui64 || row?.id;
 
-  const handleTurnOn = () => onCommand(lantern.id, 'ON');
-  const handleTurnOff = () => onCommand(lantern.id, 'OFF');
-  const handleDim = (brightness) => onCommand(lantern.id, 'DIM', { brightness });
+const numberOrNull = (value) => {
+  const number = Number(value);
+  return Number.isFinite(number) ? number : null;
+};
 
-  const statusBadge = formatStatusBadge(lantern.status);
-  const isOnline = lantern.status?.toLowerCase() === 'online';
+const buildRows = (devices, heartbeats, alerts) => {
+  const heartbeatByNode = new Map(asArray(heartbeats).map((heartbeat) => [getNodeKey(heartbeat), heartbeat]));
+  const alertByNode = new Map(
+    asArray(alerts).map((alert) => [
+      alert.node_id || alert.eui64 || alert.device_eui64 || alert.device_id,
+      alert,
+    ])
+  );
 
+  return asArray(devices).map((device) => {
+    const key = getNodeKey(device);
+    const heartbeat = heartbeatByNode.get(key) || heartbeatByNode.get(device.eui64);
+    const alert = alertByNode.get(key) || alertByNode.get(device.eui64);
+    const status = deriveLanternStatus(heartbeat, alert);
+
+    return {
+      ...device,
+      key,
+      displayName: device.lantern_id || device.node_id || shortenEui64(device.eui64),
+      heartbeat,
+      alert,
+      operatorStatus: status,
+      lampState: getLampState(heartbeat),
+      online: isHeartbeatRecent(heartbeat),
+      lastSeen: getHeartbeatTimestamp(heartbeat) || device.updatedAt || device.registered_at,
+      brightness: numberOrNull(heartbeat?.brightness),
+      power: numberOrNull(heartbeat?.pwr ?? heartbeat?.power ?? heartbeat?.powerW),
+      voltage: numberOrNull(heartbeat?.vrms ?? heartbeat?.voltage),
+      current: numberOrNull(heartbeat?.irms ?? heartbeat?.current),
+      ackCode: heartbeat?.ack_code || heartbeat?.status || '-',
+      otbrId: device.otbr_id || heartbeat?.otbr_id || '-',
+    };
+  });
+};
+
+function StatusBadge({ status }) {
   return (
-    <tr className="border-b border-gray-200 dark:border-gray-700 hover:bg-gray-50 dark:hover:bg-gray-800 transition">
-      <td className="px-6 py-4">
-        <button
-          onClick={() => onSelect(lantern)}
-          className="font-medium text-blue-600 dark:text-blue-400 hover:underline max-w-xs truncate"
-        >
-          {lantern.name || lantern.lantern_id || shortenEui64(lantern.eui64)}
-        </button>
-      </td>
-      <td className="px-6 py-4">
-        <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${statusBadge.color} text-white`}>
-          {statusBadge.text}
-        </span>
-      </td>
-      <td className="px-6 py-4 text-sm">{formatBrightness(lantern.brightness)}</td>
-      <td className="px-6 py-4 text-sm">{formatPower(lantern.power_consumption)}</td>
-      <td className="px-6 py-4 text-sm">{formatVoltage(lantern.voltage)}</td>
-      <td className="px-6 py-4 text-sm text-gray-500 dark:text-gray-400">{timeAgo(lantern.last_heartbeat)}</td>
-      <td className="px-6 py-4">
-        <div className="flex gap-2">
-          <button
-            onClick={handleTurnOn}
-            disabled={!isOnline || pending}
-            className="px-3 py-1 bg-green-500 hover:bg-green-600 disabled:bg-gray-400 text-white text-sm rounded transition"
-            title="Turn On"
-          >
-            ON
-          </button>
-          <button
-            onClick={handleTurnOff}
-            disabled={!isOnline || pending}
-            className="px-3 py-1 bg-red-500 hover:bg-red-600 disabled:bg-gray-400 text-white text-sm rounded transition"
-            title="Turn Off"
-          >
-            OFF
-          </button>
-          <select
-            onChange={(e) => handleDim(parseInt(e.target.value))}
-            disabled={!isOnline || pending}
-            className="px-2 py-1 bg-blue-500 hover:bg-blue-600 disabled:bg-gray-400 text-white text-sm rounded transition"
-            title="Set Brightness"
-          >
-            <option value="">Dim</option>
-            <option value="25">25%</option>
-            <option value="50">50%</option>
-            <option value="75">75%</option>
-            <option value="100">100%</option>
-          </select>
-        </div>
-      </td>
-    </tr>
+    <span className={`inline-flex whitespace-nowrap rounded-full border px-2.5 py-1 text-xs font-semibold ${getStatusTone(status)}`}>
+      {formatStatusLabel(status)}
+    </span>
   );
 }
 
-// Lantern Detail Modal
-function LanternDetailModal({ lantern, onClose }) {
-  if (!lantern) return null;
-
-  const statusBadge = formatStatusBadge(lantern.status);
+function DetailModal({ row, onClose }) {
+  if (!row) return null;
 
   return (
-    <div className="fixed inset-0 bg-black bg-opacity-50 flex items-center justify-center z-50 p-4">
-      <div className="bg-white dark:bg-gray-900 rounded-xl shadow-xl max-w-2xl w-full max-h-96 overflow-y-auto">
-        <div className="p-8">
-          <div className="flex justify-between items-start mb-6">
-            <div>
-              <h2 className="text-2xl font-bold text-gray-900 dark:text-white mb-2">
-                {lantern.name || lantern.lantern_id}
-              </h2>
-              <p className="text-sm text-gray-500 dark:text-gray-400">EUI64: {lantern.eui64}</p>
-            </div>
-            <button
-              onClick={onClose}
-              className="text-gray-400 hover:text-gray-600 dark:hover:text-gray-200 text-2xl leading-none"
-            >
-              ✕
-            </button>
+    <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/60 p-4">
+      <div className="max-h-[88vh] w-full max-w-3xl overflow-y-auto rounded-2xl border border-white/10 bg-slate-950 shadow-2xl">
+        <div className="sticky top-0 flex items-start justify-between gap-4 border-b border-white/10 bg-slate-950 p-5">
+          <div>
+            <h2 className="text-xl font-bold text-white">{row.displayName}</h2>
+            <p className="mt-1 text-sm text-slate-400">{row.eui64 || row.node_id || '-'}</p>
+          </div>
+          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-300 transition hover:bg-white/10">
+            <X className="h-4 w-4" />
+          </button>
+        </div>
+
+        <div className="space-y-5 p-5">
+          <div className="grid gap-3 sm:grid-cols-3">
+            <InfoTile label="Status" value={<StatusBadge status={row.operatorStatus} />} />
+            <InfoTile label="Lamp" value={row.lampState} />
+            <InfoTile label="Last Seen" value={timeAgo(row.lastSeen)} />
           </div>
 
-          <div className="grid grid-cols-2 md:grid-cols-3 gap-6 mb-8">
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Status</p>
-              <span className={`inline-flex items-center px-3 py-1 rounded-full text-sm font-medium ${statusBadge.color} text-white`}>
-                {statusBadge.text}
-              </span>
-            </div>
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Brightness</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatBrightness(lantern.brightness)}</p>
-            </div>
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Power</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatPower(lantern.power_consumption)}</p>
-            </div>
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Voltage</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatVoltage(lantern.voltage)}</p>
-            </div>
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Current</p>
-              <p className="text-2xl font-bold text-gray-900 dark:text-white">{formatCurrent(lantern.current)}</p>
-            </div>
-            <div className="bg-gray-50 dark:bg-gray-800 p-4 rounded-lg">
-              <p className="text-xs text-gray-500 dark:text-gray-400 mb-1">Last Update</p>
-              <p className="text-sm text-gray-900 dark:text-white font-medium">{timeAgo(lantern.last_heartbeat)}</p>
-            </div>
+          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
+            <InfoTile label="Voltage" value={formatVoltage(row.voltage)} />
+            <InfoTile label="Current" value={formatCurrent(row.current)} />
+            <InfoTile label="Power" value={formatPower(row.power)} />
+            <InfoTile label="Brightness" value={row.brightness == null ? '-' : `${row.brightness}%`} />
           </div>
 
-          <div className="bg-blue-50 dark:bg-blue-900 p-4 rounded-lg">
-            <p className="text-sm text-blue-900 dark:text-blue-200">
-              <strong>Location:</strong> Latitude {lantern.location_lat?.toFixed(6) || '-'}, Longitude {lantern.location_lon?.toFixed(6) || '-'}
-            </p>
+          <div className="grid gap-3 sm:grid-cols-2">
+            <InfoTile label="Node ID" value={row.node_id || '-'} />
+            <InfoTile label="OTBR" value={row.otbrId} />
+            <InfoTile label="Ack Code" value={row.ackCode} />
+            <InfoTile label="Alert" value={row.alert?.type || row.alert?.alert_type || '-'} />
           </div>
         </div>
       </div>
@@ -134,163 +110,188 @@ function LanternDetailModal({ lantern, onClose }) {
   );
 }
 
+function InfoTile({ label, value }) {
+  return (
+    <div className="rounded-xl border border-white/10 bg-slate-900/70 p-4">
+      <p className="text-xs uppercase tracking-wide text-slate-500">{label}</p>
+      <div className="mt-2 text-sm font-semibold text-slate-100">{value}</div>
+    </div>
+  );
+}
+
 export default function LanternManagement() {
-  const { lanterns, fetchLanterns, selectLantern, selectedLantern, clearSelection } = useLanternStore();
-  const { addCommand } = useControlStore();
-  const { addToast } = useUiStore();
-  const [loading, setLoading] = useState(true);
+  const [state, setState] = useState({
+    loading: true,
+    error: null,
+    rows: [],
+    lastUpdated: null,
+  });
+  const [query, setQuery] = useState('');
   const [filter, setFilter] = useState('all');
-  const [sortBy, setSortBy] = useState('name');
-  const [detailModal, setDetailModal] = useState(null);
+  const [selectedRow, setSelectedRow] = useState(null);
 
-  useEffect(() => {
-    const loadLanterns = async () => {
-      setLoading(true);
-      await fetchLanterns();
-      setLoading(false);
-    };
-    loadLanterns();
+  const loadData = useCallback(async () => {
+    setState((current) => ({ ...current, loading: true, error: null }));
 
-    // Refresh every 30 seconds
-    const interval = setInterval(loadLanterns, 30000);
-    return () => clearInterval(interval);
+    const [devicesResult, heartbeatsResult, alertsResult] = await Promise.allSettled([
+      listDevices(),
+      getLatestHeartbeats(),
+      listActiveAlerts(),
+    ]);
+
+    if (devicesResult.status === 'rejected') {
+      setState({
+        loading: false,
+        error: devicesResult.reason?.message || 'Unable to load lantern devices.',
+        rows: [],
+        lastUpdated: new Date().toISOString(),
+      });
+      return;
+    }
+
+    setState({
+      loading: false,
+      error: null,
+      rows: buildRows(
+        devicesResult.value,
+        heartbeatsResult.status === 'fulfilled' ? heartbeatsResult.value : [],
+        alertsResult.status === 'fulfilled' ? alertsResult.value : []
+      ),
+      lastUpdated: new Date().toISOString(),
+    });
   }, []);
 
-  const handleCommand = async (id, command, params = {}) => {
-    addCommand(id, command);
-    try {
-      const result = await deviceApi.sendCommand(id, command, params);
-      addToast(`Command ${command} sent successfully`, 'success');
-    } catch (err) {
-      addToast(`Failed to send command: ${err.message}`, 'error');
-    }
-  };
+  useEffect(() => {
+    loadData();
+    const interval = window.setInterval(loadData, 30000);
+    return () => window.clearInterval(interval);
+  }, [loadData]);
 
-  // Filter lanterns
-  let filtered = lanterns;
-  if (filter === 'online') {
-    filtered = lanterns.filter((l) => l.status?.toLowerCase() === 'online');
-  } else if (filter === 'offline') {
-    filtered = lanterns.filter((l) => l.status?.toLowerCase() === 'offline');
-  }
+  const filteredRows = useMemo(() => {
+    const text = query.trim().toLowerCase();
+    return state.rows
+      .filter((row) => {
+        if (filter === 'online') return row.online;
+        if (filter === 'offline') return !row.online;
+        if (filter === 'alert') return Boolean(row.alert) || row.operatorStatus === 'ALERT';
+        return true;
+      })
+      .filter((row) => {
+        if (!text) return true;
+        return [row.displayName, row.node_id, row.eui64, row.otbrId, row.operatorStatus]
+          .filter(Boolean)
+          .some((value) => String(value).toLowerCase().includes(text));
+      })
+      .sort((a, b) => a.displayName.localeCompare(b.displayName));
+  }, [filter, query, state.rows]);
 
-  // Sort lanterns
-  if (sortBy === 'name') {
-    filtered = [...filtered].sort((a, b) => (a.name || '').localeCompare(b.name || ''));
-  } else if (sortBy === 'status') {
-    filtered = [...filtered].sort((a, b) => (a.status || '').localeCompare(b.status || ''));
-  } else if (sortBy === 'brightness') {
-    filtered = [...filtered].sort((a, b) => (b.brightness || 0) - (a.brightness || 0));
-  }
-
-  if (loading) {
-    return (
-      <div className="flex items-center justify-center h-screen">
-        <div className="text-center">
-          <div className="w-12 h-12 border-4 border-blue-200 border-t-blue-600 rounded-full animate-spin mx-auto mb-4"></div>
-          <p className="text-gray-600 dark:text-gray-400">Loading lanterns...</p>
-        </div>
-      </div>
-    );
-  }
+  const counts = useMemo(() => ({
+    total: state.rows.length,
+    online: state.rows.filter((row) => row.online).length,
+    alerts: state.rows.filter((row) => row.alert || row.operatorStatus === 'ALERT').length,
+  }), [state.rows]);
 
   return (
-    <div className="p-8 space-y-6">
-      {/* Header */}
-      <div>
-        <h1 className="text-3xl font-bold text-gray-900 dark:text-white mb-2">Lanterns Management</h1>
-        <p className="text-gray-600 dark:text-gray-400">Control and monitor individual lanterns</p>
-      </div>
-
-      {/* Controls */}
-      <div className="flex flex-col sm:flex-row gap-4">
-        <div className="flex-1">
-          <input
-            type="text"
-            placeholder="Search lanterns..."
-            className="w-full px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-          />
+    <div className="h-full overflow-auto bg-slate-950 p-6 text-white sm:p-8">
+      <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-white">Lantern Status</h1>
+          <p className="mt-2 text-slate-400">Latest heartbeat, lamp state, active alert, and OTBR relationship.</p>
         </div>
-        <select
-          value={filter}
-          onChange={(e) => setFilter(e.target.value)}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="all">All Status</option>
-          <option value="online">Online Only</option>
-          <option value="offline">Offline Only</option>
-        </select>
-        <select
-          value={sortBy}
-          onChange={(e) => setSortBy(e.target.value)}
-          className="px-4 py-2 border border-gray-300 dark:border-gray-600 rounded-lg bg-white dark:bg-gray-800 text-gray-900 dark:text-white focus:outline-none focus:ring-2 focus:ring-blue-500"
-        >
-          <option value="name">Sort by Name</option>
-          <option value="status">Sort by Status</option>
-          <option value="brightness">Sort by Brightness</option>
-        </select>
-      </div>
-
-      {/* Table */}
-      <div className="bg-white dark:bg-gray-800 rounded-xl shadow-lg overflow-hidden">
-        <div className="overflow-x-auto">
-          <table className="w-full">
-            <thead className="bg-gray-50 dark:bg-gray-900 border-b border-gray-200 dark:border-gray-700">
-              <tr>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Name</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Status</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Brightness</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Power</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Voltage</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Last Update</th>
-                <th className="px-6 py-4 text-left text-sm font-semibold text-gray-900 dark:text-white">Actions</th>
-              </tr>
-            </thead>
-            <tbody>
-              {filtered.length === 0 ? (
-                <tr>
-                  <td colSpan="7" className="px-6 py-8 text-center text-gray-500 dark:text-gray-400">
-                    No lanterns found
-                  </td>
-                </tr>
-              ) : (
-                filtered.map((lantern) => (
-                  <LanternRow
-                    key={lantern.id}
-                    lantern={lantern}
-                    onSelect={setDetailModal}
-                    onCommand={handleCommand}
-                  />
-                ))
-              )}
-            </tbody>
-          </table>
+        <div className="rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-sm text-slate-400">
+          Last update: <span className="text-slate-100">{state.lastUpdated ? new Date(state.lastUpdated).toLocaleString() : '-'}</span>
         </div>
       </div>
 
-      {/* Detail Modal */}
-      {detailModal && (
-        <LanternDetailModal
-          lantern={detailModal}
-          onClose={() => setDetailModal(null)}
-        />
+      {state.loading && <LoadingState message="Loading lantern status..." />}
+
+      {!state.loading && state.error && (
+        <div className="mb-6">
+          <ErrorState message={state.error} onRetry={loadData} />
+        </div>
       )}
 
-      {/* Stats Footer */}
-      <div className="grid grid-cols-3 gap-4 bg-gray-50 dark:bg-gray-900 rounded-xl p-6">
-        <div className="text-center">
-          <p className="text-2xl font-bold text-gray-900 dark:text-white">{lanterns.length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Total Lanterns</p>
-        </div>
-        <div className="text-center">
-          <p className="text-2xl font-bold text-green-600">{lanterns.filter((l) => l.status?.toLowerCase() === 'online').length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Online</p>
-        </div>
-        <div className="text-center">
-          <p className="text-2xl font-bold text-red-600">{lanterns.filter((l) => l.status?.toLowerCase() === 'offline').length}</p>
-          <p className="text-sm text-gray-500 dark:text-gray-400">Offline</p>
-        </div>
-      </div>
+      {!state.loading && !state.error && state.rows.length === 0 && (
+        <EmptyState title="No lanterns found" message="The devices endpoint returned no rows." />
+      )}
+
+      {!state.loading && state.rows.length > 0 && (
+        <>
+          <div className="mb-6 grid gap-4 md:grid-cols-3">
+            <StatusCard icon={<RadioTower className="h-5 w-5" />} title="Total Lanterns" value={counts.total} tone="cyan" />
+            <StatusCard icon={<Zap className="h-5 w-5" />} title="Online" value={counts.online} tone="green" />
+            <StatusCard icon={<AlertTriangle className="h-5 w-5" />} title="Alerts" value={counts.alerts} tone={counts.alerts ? 'red' : 'slate'} />
+          </div>
+
+          <div className="mb-4 flex flex-col gap-3 lg:flex-row">
+            <div className="relative flex-1">
+              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
+              <input
+                value={query}
+                onChange={(event) => setQuery(event.target.value)}
+                placeholder="Search lantern, EUI64, OTBR, status"
+                className="h-11 w-full rounded-xl border border-white/10 bg-slate-900/80 pl-10 pr-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-400/60"
+              />
+            </div>
+            <select
+              value={filter}
+              onChange={(event) => setFilter(event.target.value)}
+              className="h-11 rounded-xl border border-white/10 bg-slate-900/80 px-3 text-sm text-white outline-none focus:border-cyan-400/60"
+            >
+              <option value="all">All statuses</option>
+              <option value="online">Online only</option>
+              <option value="offline">Offline only</option>
+              <option value="alert">Alerts only</option>
+            </select>
+          </div>
+
+          <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/80">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[980px] text-left text-sm">
+                <thead className="border-b border-white/10 bg-slate-950/70 text-xs uppercase tracking-wide text-slate-500">
+                  <tr>
+                    <th className="px-4 py-3">Lantern / Node</th>
+                    <th className="px-4 py-3">Status</th>
+                    <th className="px-4 py-3">Lamp</th>
+                    <th className="px-4 py-3">Heartbeat</th>
+                    <th className="px-4 py-3">Power</th>
+                    <th className="px-4 py-3">Voltage</th>
+                    <th className="px-4 py-3">OTBR</th>
+                    <th className="px-4 py-3">Alert</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {filteredRows.map((row) => (
+                    <tr key={row.key || row.id} className="transition hover:bg-white/[0.04]">
+                      <td className="px-4 py-3">
+                        <button onClick={() => setSelectedRow(row)} className="text-left font-semibold text-cyan-200 hover:text-cyan-100">
+                          {row.displayName}
+                        </button>
+                        <div className="mt-1 text-xs text-slate-500">{row.eui64 || row.node_id || '-'}</div>
+                      </td>
+                      <td className="px-4 py-3"><StatusBadge status={row.operatorStatus} /></td>
+                      <td className="px-4 py-3 text-slate-200">{row.lampState}</td>
+                      <td className="px-4 py-3">
+                        <div className="flex items-center gap-2 text-slate-200">
+                          <Clock3 className="h-3.5 w-3.5 text-slate-500" />
+                          {timeAgo(row.lastSeen)}
+                        </div>
+                        <div className="mt-1 text-xs text-slate-500">Ack {row.ackCode}</div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-200">{formatPower(row.power)}</td>
+                      <td className="px-4 py-3 text-slate-200">{formatVoltage(row.voltage)}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-300">{row.otbrId}</td>
+                      <td className="px-4 py-3 text-slate-300">{row.alert?.type || row.alert?.alert_type || '-'}</td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+          </div>
+        </>
+      )}
+
+      {selectedRow && <DetailModal row={selectedRow} onClose={() => setSelectedRow(null)} />}
     </div>
   );
 }

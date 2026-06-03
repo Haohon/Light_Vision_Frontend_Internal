@@ -4,27 +4,14 @@
  */
 
 import { useLanternStore, useAnalyticsStore } from '../store/index.js';
-
-let io = null;
-let socket = null;
+import { connectSocket, disconnectSocket as closeSocket, getSocket as readSocket } from '../api/socket';
 
 /**
  * Initialize Socket.IO connection
  */
 export const initializeSocket = async () => {
   try {
-    // Dynamically import socket.io-client
-    const { io: ioImport } = await import('socket.io-client');
-    
-    const apiBase = new URL(window.location.href).origin;
-    
-    socket = ioImport(`${apiBase.replace(/:\d+$/, ':8081')}`, {
-      reconnection: true,
-      reconnectionDelay: 1000,
-      reconnectionDelayMax: 5000,
-      reconnectionAttempts: 5,
-      transports: ['websocket', 'polling'],
-    });
+    const socket = connectSocket();
 
     socket.on('connect', () => {
       console.log('✓ Connected to real-time updates');
@@ -46,7 +33,6 @@ export const initializeSocket = async () => {
 
     // Listen for batch updates
     socket.on('lantern:batch-update', (data) => {
-      const { lanterns } = useLanternStore.getState();
       const updateLantern = useLanternStore.getState().updateLantern;
       
       data.lanterns?.forEach((lantern) => {
@@ -76,6 +62,7 @@ export const initializeSocket = async () => {
  * Subscribe to lantern updates
  */
 export const subscribeLanterns = (lanternIds = []) => {
+  const socket = readSocket();
   if (!socket) return;
   socket.emit('lanterns:subscribe-real-time', { lanternIds });
 };
@@ -84,6 +71,7 @@ export const subscribeLanterns = (lanternIds = []) => {
  * Unsubscribe from lantern updates
  */
 export const unsubscribeLanterns = (lanternIds = []) => {
+  const socket = readSocket();
   if (!socket) return;
   socket.emit('lanterns:unsubscribe-real-time', { lanternIds });
 };
@@ -92,6 +80,7 @@ export const unsubscribeLanterns = (lanternIds = []) => {
  * Request dashboard data sync
  */
 export const syncDashboard = () => {
+  const socket = readSocket();
   if (!socket) return;
   socket.emit('dashboard:load', {});
 };
@@ -100,6 +89,7 @@ export const syncDashboard = () => {
  * Send command via socket
  */
 export const sendCommand = (targetType, targetId, action, params = {}) => {
+  const socket = readSocket();
   if (!socket) return;
   socket.emit('command:execute', {
     targetType,
@@ -113,21 +103,19 @@ export const sendCommand = (targetType, targetId, action, params = {}) => {
  * Disconnect socket
  */
 export const disconnectSocket = () => {
-  if (socket) {
-    socket.disconnect();
-    socket = null;
-  }
+  closeSocket();
 };
 
 /**
  * Get socket instance
  */
-export const getSocket = () => socket;
+export const getSocket = () => readSocket();
 
 /**
  * Check if socket is connected
  */
 export const isSocketConnected = () => {
+  const socket = readSocket();
   return socket && socket.connected;
 };
 

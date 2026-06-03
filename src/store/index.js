@@ -124,7 +124,6 @@ export const useAnalyticsStore = create((set, get) => ({
  */
 export const useUiStore = create((set, get) => ({
   currentPage: 'dashboard', // dashboard, map, lanterns, schedules, notifications, settings
-  sidebarOpen: true,
   theme: 'light', // light, dark
   notifications: [],
   toasts: [],
@@ -134,13 +133,6 @@ export const useUiStore = create((set, get) => ({
    */
   setPage: (page) => {
     set({ currentPage: page });
-  },
-
-  /**
-   * Toggle sidebar
-   */
-  toggleSidebar: () => {
-    set((state) => ({ sidebarOpen: !state.sidebarOpen }));
   },
 
   /**

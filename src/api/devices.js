@@ -1,0 +1,45 @@
+import { apiGet, apiPatch, apiPost, apiDelete } from './client';
+
+export const listDevices = () => apiGet('/devices');
+export const getDevice = (id) => apiGet(`/devices/${encodeURIComponent(id)}`);
+export const createDevice = (data) => apiPost('/devices', data);
+export const updateDevice = (id, data) => apiPatch(`/devices/${encodeURIComponent(id)}`, data);
+export const deleteDevice = (id) => apiDelete(`/devices/${encodeURIComponent(id)}`);
+
+export const getNodeLocations = () => apiGet('/devices/nodes_locations');
+export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats');
+export const getHeatmapReplay = (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`);
+};
+
+export const searchFtds = (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/devices/ftd-search${query ? `?${query}` : ''}`);
+};
+
+export const getFtdFilterOptions = () => apiGet('/devices/ftd-filter-options');
+export const pollHeartbeat = () => apiPost('/devices/poll-heartbeat', {});
+export const pollAllHeartbeats = () => apiPost('/devices/poll-all-heartbeats', {});
+export const pollDeviceHeartbeat = (id) => apiPost(`/devices/${encodeURIComponent(id)}/poll-heartbeat`, {});
+export const sendDeviceCommand = (id, data) => apiPost(`/devices/${encodeURIComponent(id)}/command`, data);
+export const setLanternId = (data) => apiPost('/devices/set-lantern-id', data);
+
+export default {
+  listDevices,
+  getDevice,
+  createDevice,
+  updateDevice,
+  deleteDevice,
+  getNodeLocations,
+  getLatestHeartbeats,
+  getHeatmapReplay,
+  searchFtds,
+  getFtdFilterOptions,
+  pollHeartbeat,
+  pollAllHeartbeats,
+  pollDeviceHeartbeat,
+  sendDeviceCommand,
+  setLanternId,
+};
+

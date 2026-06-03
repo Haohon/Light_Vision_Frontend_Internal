@@ -1,78 +1,212 @@
 // src/components/Dashboard.jsx
-import React, { useState, useEffect } from 'react';
-import { fetchDashboardStats } from '../services/api';
-import { Zap, AlertTriangle, Lightbulb, TrendingUp } from 'lucide-react';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { AlertTriangle, Clock3, Lightbulb, MapPin, RadioTower, Zap } from 'lucide-react';
+import { asArray } from '../api/client';
+import { getDashboardSummary } from '../api/analytics';
+import { getLatestHeartbeats, listDevices } from '../api/devices';
+import { listActiveAlerts } from '../api/alerts';
+import StatusCard from './common/StatusCard';
+import LoadingState from './common/LoadingState';
+import EmptyState from './common/EmptyState';
+import ErrorState from './common/ErrorState';
+
+const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
+
+const getUpdatedAt = (row) => (
+  row?.updated_at ||
+  row?.updatedAt ||
+  row?.created_at ||
+  row?.createdAt ||
+  row?.last_seen ||
+  row?.last_heartbeat ||
+  row?.registered_at
+);
+
+const isRecent = (row) => {
+  const timestamp = Date.parse(getUpdatedAt(row));
+  return Number.isFinite(timestamp) && Date.now() - timestamp <= OFFLINE_THRESHOLD_MS;
+};
+
+const formatTime = (value) => {
+  if (!value) return '-';
+  const date = new Date(value);
+  if (Number.isNaN(date.getTime())) return '-';
+  return date.toLocaleString();
+};
+
+const getSummaryValue = (summary, keys, fallback = 0) => {
+  for (const key of keys) {
+    const value = Number(summary?.[key]);
+    if (Number.isFinite(value)) return value;
+  }
+  return fallback;
+};
 
 export default function Dashboard() {
-  const [lanterns, setLanterns] = useState([]);
-  
-  useEffect(() => {
-    const getData = async () => {
-      const data = await fetchDashboardStats();
-      setLanterns(data);
-    };
-    getData();
+  const [state, setState] = useState({
+    loading: true,
+    error: null,
+    summary: null,
+    devices: [],
+    heartbeats: [],
+    alerts: [],
+    lastUpdated: null,
+  });
+
+  const loadDashboard = useCallback(async () => {
+    setState((current) => ({ ...current, loading: true, error: null }));
+
+    const [summaryResult, devicesResult, heartbeatResult, alertsResult] = await Promise.allSettled([
+      getDashboardSummary(),
+      listDevices(),
+      getLatestHeartbeats(),
+      listActiveAlerts(),
+    ]);
+
+    const failures = [summaryResult, devicesResult, heartbeatResult, alertsResult]
+      .filter((result) => result.status === 'rejected');
+
+    setState({
+      loading: false,
+      error: failures.length ? failures[0].reason?.message || 'Some dashboard data failed to load.' : null,
+      summary: summaryResult.status === 'fulfilled' ? summaryResult.value : null,
+      devices: devicesResult.status === 'fulfilled' ? asArray(devicesResult.value) : [],
+      heartbeats: heartbeatResult.status === 'fulfilled' ? asArray(heartbeatResult.value) : [],
+      alerts: alertsResult.status === 'fulfilled' ? asArray(alertsResult.value) : [],
+      lastUpdated: new Date().toISOString(),
+    });
   }, []);
 
+  useEffect(() => {
+    loadDashboard();
+  }, [loadDashboard]);
+
+  const metrics = useMemo(() => {
+    const totalDevices = getSummaryValue(state.summary, ['total_lanterns', 'total_devices', 'total'], state.devices.length);
+    const onlineHeartbeats = state.heartbeats.filter(isRecent).length;
+    const online = getSummaryValue(state.summary, ['online_count', 'online'], onlineHeartbeats);
+    const offline = getSummaryValue(state.summary, ['offline_count', 'offline'], Math.max(totalDevices - online, 0));
+    const faultAlerts = getSummaryValue(state.summary, ['fault_count', 'active_faults'], state.alerts.length);
+    const totalPower = getSummaryValue(state.summary, ['total_power', 'total_power_w', 'active_power'], 0);
+    const healthPercentage = totalDevices > 0 ? Math.round((online / totalDevices) * 100) : 0;
+    const networkStatus = totalDevices === 0
+      ? 'unknown'
+      : healthPercentage >= 90
+        ? 'healthy'
+        : healthPercentage >= 50
+          ? 'degraded'
+          : 'critical';
+
+    return {
+      totalDevices,
+      online,
+      offline,
+      faultAlerts,
+      activeAlerts: state.alerts.length,
+      totalPower,
+      networkStatus,
+      healthPercentage,
+      latestHeartbeatAt: state.heartbeats.map(getUpdatedAt).filter(Boolean).sort().at(-1),
+    };
+  }, [state.alerts, state.devices.length, state.heartbeats, state.summary]);
+
   return (
-    <div className="p-8 h-full bg-slate-950 text-white overflow-auto rounded-2xl">
-      <div className="mb-8">
-        <h1 className="text-3xl font-bold bg-gradient-to-r from-cyan-400 to-blue-500 bg-clip-text text-transparent">
-          System Analytics
-        </h1>
-        <p className="text-slate-400 mt-2">Real-time telemetry from s5-main-server</p>
-      </div>
-
-      {/* Modern KPI Grid */}
-      <div className="grid grid-cols-1 md:grid-cols-3 gap-6 mb-8">
-        <GlassCard 
-          icon={<Lightbulb className="w-6 h-6 text-cyan-400" />}
-          title="Commissioned Lanterns" 
-          value={lanterns.length || '...'} 
-        />
-        <GlassCard 
-          icon={<Zap className="w-6 h-6 text-yellow-400" />}
-          title="Active Power Draw" 
-          value="4.2 MW" 
-          subtitle="System wide estimate"
-        />
-        <GlassCard 
-          icon={<AlertTriangle className="w-6 h-6 text-red-400" />}
-          title="Fault Alerts" 
-          value="0" 
-          border="border-red-500/30"
-        />
-      </div>
-
-      {/* Dark Mode Data Table */}
-      <div className="bg-slate-900 border border-white/5 rounded-2xl overflow-hidden shadow-xl">
-        <div className="px-6 py-4 border-b border-white/5 bg-slate-800/50">
-          <h3 className="font-semibold text-slate-200">Recent API Activity</h3>
+    <div className="h-full overflow-auto bg-slate-950 p-6 text-white sm:p-8">
+      <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
+        <div>
+          <h1 className="text-3xl font-bold text-white">System Dashboard</h1>
+          <p className="mt-2 text-slate-400">Read-only monitoring for lanterns, heartbeats, alerts, and network health.</p>
         </div>
-        <div className="p-6">
-          {lanterns.length > 0 ? (
-            <p className="text-cyan-400 font-mono text-sm">✅ Successfully pulled {lanterns.length} rows from PostgreSQL via Express API.</p>
-          ) : (
-            <p className="text-slate-500 font-mono text-sm animate-pulse">Waiting for backend data on port 8282...</p>
-          )}
+        <div className="rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-sm text-slate-400">
+          Last update: <span className="text-slate-100">{formatTime(state.lastUpdated)}</span>
         </div>
       </div>
-    </div>
-  );
-}
 
-// Reusable Glass UI Component
-function GlassCard({ title, value, icon, subtitle, border = "border-white/10" }) {
-  return (
-    <div className={`bg-slate-900/80 backdrop-blur-lg border ${border} p-6 rounded-2xl shadow-xl hover:shadow-cyan-500/10 transition-all duration-300`}>
-      <div className="flex justify-between items-start mb-4">
-        <div className="p-3 bg-slate-800 rounded-xl border border-white/5">{icon}</div>
-        {subtitle && <span className="text-xs text-slate-500 font-medium bg-slate-800 px-2 py-1 rounded-md">{subtitle}</span>}
-      </div>
-      <div>
-        <h4 className="text-slate-400 text-sm font-medium mb-1">{title}</h4>
-        <div className="text-4xl font-bold text-white">{value}</div>
-      </div>
+      {state.loading && <LoadingState message="Loading dashboard summary..." />}
+
+      {!state.loading && state.error && (
+        <div className="mb-6">
+          <ErrorState message={state.error} onRetry={loadDashboard} />
+        </div>
+      )}
+
+      {!state.loading && !state.error && metrics.totalDevices === 0 && (
+        <EmptyState
+          title="No monitoring data yet"
+          message="The dashboard API responded, but no devices or heartbeat records were returned."
+        />
+      )}
+
+      {!state.loading && metrics.totalDevices > 0 && (
+        <>
+          <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+            <StatusCard
+              icon={<Lightbulb className="h-5 w-5" />}
+              title="Total Lanterns"
+              value={metrics.totalDevices}
+              subtitle="registered"
+              tone="cyan"
+            />
+            <StatusCard
+              icon={<Zap className="h-5 w-5" />}
+              title="Online"
+              value={metrics.online}
+              subtitle="heartbeat"
+              tone="green"
+            />
+            <StatusCard
+              icon={<RadioTower className="h-5 w-5" />}
+              title="Offline"
+              value={metrics.offline}
+              subtitle="threshold"
+              tone="slate"
+            />
+            <StatusCard
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="Active Alerts"
+              value={metrics.activeAlerts}
+              subtitle={`${metrics.faultAlerts} faults`}
+              tone={metrics.activeAlerts > 0 ? 'red' : 'slate'}
+            />
+            <StatusCard
+              icon={<MapPin className="h-5 w-5" />}
+              title="Known Locations"
+              value={state.devices.filter((device) => device.lat != null && device.lon != null).length}
+              subtitle="map-ready"
+              tone="amber"
+            />
+            <StatusCard
+              icon={<Clock3 className="h-5 w-5" />}
+              title="Latest Heartbeat"
+              value={formatTime(metrics.latestHeartbeatAt)}
+              tone="slate"
+            />
+          </div>
+
+          <div className="rounded-2xl border border-white/10 bg-slate-900/80 shadow-xl">
+            <div className="border-b border-white/10 px-5 py-4">
+              <h2 className="font-semibold text-slate-100">API Status</h2>
+            </div>
+            <div className="grid gap-4 p-5 text-sm text-slate-400 md:grid-cols-3">
+              <div>
+                <p className="text-slate-500">Network Health</p>
+                <p className="mt-1 font-medium text-slate-100">
+                  {metrics.networkStatus}
+                  {metrics.totalDevices > 0 ? ` (${metrics.healthPercentage}%)` : ''}
+                </p>
+              </div>
+              <div>
+                <p className="text-slate-500">Heartbeat Rows</p>
+                <p className="mt-1 font-medium text-slate-100">{state.heartbeats.length}</p>
+              </div>
+              <div>
+                <p className="text-slate-500">Power Draw</p>
+                <p className="mt-1 font-medium text-slate-100">{metrics.totalPower ? `${metrics.totalPower.toFixed(0)} W` : '-'}</p>
+              </div>
+            </div>
+          </div>
+        </>
+      )}
     </div>
   );
 }
