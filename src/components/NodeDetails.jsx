@@ -9,12 +9,14 @@ import {
   Signal,
   X,
   Zap,
+  AlertTriangle,
+  CheckCircle,
 } from 'lucide-react';
 import { asArray } from '../api/client';
 import { getLatestHeartbeats } from '../api/devices';
 import { listOtbrs } from '../api/otbr';
 import { getPopupSummary } from '../api/timeProfiles';
-import { getLampState } from '../utils/lanternStatus';
+import { calculateLanternState, getHeartbeatTimestamp, getHeartbeatAgeSeconds, isHeartbeatRecent } from '../utils/lanternStatus';
 
 const formatNumber = (value, digits = 2) => {
   const number = Number(value);
@@ -134,165 +136,228 @@ export default function NodeDetails({ node, onClose }) {
     const heartbeat = extra.heartbeat || {};
     const profile = extra.profile || {};
     const otbr = extra.otbr || {};
-    const type = profile.node_class || heartbeat.node_class || (otbr.otbr_type ? 'Node-OTBR' : 'Node-FTD');
-    const lampState = heartbeat ? getLampState(heartbeat) : '-';
+    const stateInfo = calculateLanternState(heartbeat);
+    
+    // Get heartbeat age in seconds
+    const heartbeatAge = getHeartbeatAgeSeconds(heartbeat);
+    const isFresh = isHeartbeatRecent(heartbeat);
+
+    // Identity fields - follow hierarchy: lantern_id → group_id → node_id/eui64 → otbr
+    const lanternId = node.lantern_id || profile.lantern_id || otbr.lantern_id;
+    const nodeId = node.node_id || heartbeat.node_id || profile.node_id || otbr.eui64;
+    const eui64 = node.eui64 || heartbeat.eui64 || otbr.eui64;
+    const groupId = node.group_id || node.jalan_id || heartbeat.group_id || profile.group_id;
+    const otbrId = node.otbr_id || heartbeat.otbr_id || profile.otbr_id;
+    const parlimen = node.parliament || node.parlimen || profile.parlimen;
 
     return {
-      title: node.lantern_id || otbr.lantern_id || node.node_id || node.eui64 || node.id,
-      type,
-      status: heartbeat.ack_code || heartbeat.status || node.status || otbr.status || 'unknown',
-      eui64: node.eui64 || heartbeat.eui64 || otbr.eui64,
-      nodeId: node.node_id || heartbeat.node_id || profile.node_id || otbr.eui64,
-      parlimen: node.parlimen || node.parliament || otbr.parlimen || profile.parlimen,
-      groupId: node.group_id || heartbeat.group_id || otbr.group_id || profile.group_id,
-      otbrId: node.otbr_id || heartbeat.otbr_id || otbr.otbr_id || profile.otbr_id,
-      lanternId: node.lantern_id || otbr.lantern_id || profile.lantern_id,
-      lanternStatus: heartbeat.lantern_status || 'HEALTHY',
-      gpsState: Number(heartbeat.gps_timefix ?? 0) > 0 ? 'GPS OK' : 'No GPS',
-      nodeClass: profile.node_class || heartbeat.node_class || otbr.dataset?.node_class || '-',
-      lastStatus: formatAge(getHeartbeatTime(heartbeat) || otbr.last_seen_at || node.updatedAt),
-      measuredLamp: lampState,
-      mains: heartbeat.ac_status === 0 ? 'Unavailable' : 'Available',
-      expected: profile.expected_on == null ? '-' : (profile.expected_on ? 'ON' : 'OFF'),
-      reason: profile.reason || '-',
-      vrms: heartbeat.vrms ?? node.vrms ?? node.voltage,
-      irms: heartbeat.irms ?? node.irms ?? node.current,
-      pwr: heartbeat.pwr ?? node.powerW ?? node.power_consumption,
-      pf: heartbeat.pf ?? node.pf,
-      brightness: heartbeat.brightness ?? profile.expected_brightness ?? node.brightness,
+      // OPERATOR-FACING IDENTITY (Primary)
+      lanternId: lanternId || nodeId || eui64 || 'Unknown',
+      groupId,
+      parlimen,
+      location: node.location_name || node.site_name || node.road_name || 'Unknown location',
+
+      // CURRENT LANTERN STATE (Priority-based)
+      currentState: stateInfo.state,
+      displayLabel: stateInfo.displayLabel,
+      isTrusted: stateInfo.isTrusted,
+      brightness: stateInfo.brightness,
+      statusCode: stateInfo.statusCode || heartbeat.status || heartbeat.ack_code || 'H1',
+
+      // HEARTBEAT FRESHNESS INDICATORS
+      heartbeatTimestamp: getHeartbeatTimestamp(heartbeat),
+      heartbeatAge,
+      heartbeatFresh: isFresh,
+      heartbeatStatus: isFresh ? 'Fresh' : (heartbeatAge < 3600 ? 'Recent' : 'Stale'),
+
+      // ELECTRICAL VALUES (only display if heartbeat is fresh)
+      vrms: heartbeat.vrms ?? node.vrms ?? node.voltage ?? '-',
+      irms: heartbeat.irms ?? node.irms ?? node.current ?? '-',
+      pwr: heartbeat.pwr ?? node.powerW ?? node.power_consumption ?? '-',
+      pf: heartbeat.pf ?? node.pf ?? '-',
+      kwh: heartbeat.kwh ?? node.kwh ?? '-',
+
+      // PROFILE INFO
+      activeProfile: heartbeat.active_profile || profile.active_profile || '-',
       profile,
-      lastUpdate: getHeartbeatTime(heartbeat) || profile.updated_at || node.updatedAt || node.registered_at || node.createdAt,
+
+      // TECHNICAL IDENTITY (Secondary - for debug/backend use)
+      nodeId,
+      eui64,
+      otbrId,
+      type: profile.node_class || heartbeat.node_class || (otbr.otbr_type ? 'Node-OTBR' : 'Node-FTD'),
+      gpsState: Number(heartbeat.gps_timefix ?? 0) > 0 ? 'GPS OK' : 'No GPS',
+      mains: heartbeat.ac_status === 0 ? 'Unavailable' : 'Available',
     };
   }, [extra, node]);
 
-  const statusTone = String(details.status).startsWith('H') || details.status === 'commissioned'
+  const statusTone = details.isTrusted && (details.currentState === 'ON' || details.currentState === 'DIM')
     ? 'bg-emerald-50 text-emerald-700 border-emerald-200'
-    : 'bg-slate-100 text-slate-700 border-slate-200';
+    : details.currentState === 'FAULT'
+      ? 'bg-rose-50 text-rose-700 border-rose-200'
+      : 'bg-slate-100 text-slate-700 border-slate-200';
 
-  const lampTone = details.measuredLamp === 'ON'
-    ? 'bg-amber-50 text-amber-700 border-amber-200'
-    : 'bg-slate-100 text-slate-700 border-slate-200';
+  const stateColorMap = {
+    ON: '#10b981',
+    DIM: '#f59e0b',
+    OFF: '#ef4444',
+    FAULT: '#dc2626',
+    UNKNOWN: '#a1a5ab',
+  };
 
   const profile = details.profile?.profile;
 
   return (
     <div className="fixed inset-0 z-50 flex items-center justify-center bg-slate-950/70 p-4 backdrop-blur-sm">
-      <div className="max-h-[92vh] w-full max-w-5xl overflow-hidden rounded-2xl border border-white/20 bg-slate-50 text-slate-950 shadow-2xl">
+      <div className="max-h-[92vh] w-full max-w-4xl overflow-hidden rounded-2xl border border-white/20 bg-slate-50 text-slate-950 shadow-2xl">
+        {/* HEADER - Operator-facing title */}
         <div className="sticky top-0 z-10 border-b border-slate-200 bg-white/95 p-5 backdrop-blur">
           <div className="flex items-start justify-between gap-4">
-            <div className="min-w-0">
-              <div className="mb-2 flex flex-wrap items-center gap-2">
-                <span className="inline-flex items-center gap-2 rounded-full border border-cyan-200 bg-cyan-50 px-3 py-1 text-xs font-black uppercase tracking-wide text-cyan-700">
-                  <Radio className="h-3.5 w-3.5" />
-                  {details.type}
+            <div className="min-w-0 flex-1">
+              <h2 className="break-all text-3xl font-black tracking-tight text-slate-950">
+                {details.lanternId}
+              </h2>
+              <div className="mt-2 flex flex-wrap items-center gap-3">
+                <span className="text-sm font-semibold text-slate-500">
+                  {details.groupId ? `Group: ${details.groupId}` : 'No group assigned'}
                 </span>
-                <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1 text-xs font-black uppercase tracking-wide ${lampTone}`}>
-                  <Zap className="h-3.5 w-3.5" />
-                  Lamp {details.measuredLamp}
-                </span>
+                {details.parlimen && (
+                  <span className="text-sm font-semibold text-slate-500">
+                    {details.parlimen}
+                  </span>
+                )}
               </div>
-              <h2 className="break-all text-2xl font-black tracking-tight text-slate-950">{details.title}</h2>
-              <p className="mt-1 text-sm font-medium text-slate-500">OTBR {details.otbrId || '-'} · Last status {details.lastStatus}</p>
             </div>
-            <div className="flex items-center gap-3">
-              <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-1.5 text-sm font-black ${statusTone}`}>
-                <ShieldCheck className="h-4 w-4" />
-                {details.status}
+            <div className="flex items-center gap-2">
+              <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-black ${statusTone}`}>
+                <Zap className="h-4 w-4" />
+                {details.currentState} {details.brightness ? `${details.brightness}%` : ''}
               </span>
-              <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-950" aria-label="Close node details">
+              <button 
+                onClick={onClose} 
+                className="grid h-10 w-10 place-items-center rounded-full border border-slate-200 bg-white text-slate-600 shadow-sm transition hover:bg-slate-100 hover:text-slate-950" 
+                aria-label="Close"
+              >
                 <X className="h-5 w-5" />
               </button>
             </div>
           </div>
         </div>
 
-        <div className="max-h-[calc(92vh-110px)] space-y-5 overflow-y-auto p-5">
-          {extra.loading && <div className="rounded-lg bg-slate-50 p-3 text-sm text-slate-500">Loading live node details...</div>}
-          {extra.error && <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700">Some live detail endpoints failed: {extra.error}</div>}
+        <div className="max-h-[calc(92vh-120px)] space-y-4 overflow-y-auto p-5">
+          {extra.loading && (
+            <div className="rounded-lg bg-blue-50 p-3 text-sm text-blue-700 flex items-center gap-2">
+              <Activity className="h-4 w-4 animate-spin" />
+              Loading live data...
+            </div>
+          )}
+          {extra.error && (
+            <div className="rounded-lg bg-amber-50 p-3 text-sm text-amber-700 flex items-center gap-2">
+              <AlertTriangle className="h-4 w-4" />
+              Some endpoints failed: {extra.error}
+            </div>
+          )}
 
-          <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
-            <div className="rounded-xl border border-emerald-200 bg-emerald-50 p-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-emerald-700">Lantern Health</p>
-              <p className="mt-2 text-2xl font-black text-emerald-800">{details.lanternStatus}</p>
-            </div>
-            <div className="rounded-xl border border-cyan-200 bg-cyan-50 p-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-cyan-700">Measured Lamp</p>
-              <p className="mt-2 text-2xl font-black text-cyan-900">{details.measuredLamp}</p>
-            </div>
-            <div className="rounded-xl border border-amber-200 bg-amber-50 p-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-amber-700">Expected</p>
-              <p className="mt-2 text-2xl font-black text-amber-900">{details.expected}</p>
-            </div>
-            <div className="rounded-xl border border-slate-200 bg-white p-4">
-              <p className="text-xs font-bold uppercase tracking-wide text-slate-500">Mains</p>
-              <p className="mt-2 text-2xl font-black text-slate-950">{details.mains}</p>
-            </div>
-          </div>
-
-          <section className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm">
-            <SectionTitle icon={MapPin}>Node Identity</SectionTitle>
+          {/* ASSET SECTION - Operator info first */}
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionTitle icon={MapPin}>Asset Identity</SectionTitle>
             <div className="grid gap-3 md:grid-cols-2">
-              <Field label="Type" value={details.type} tone="text-cyan-700" />
-            <Field label="Node ID" value={details.nodeId} />
-            <Field label="EUI-64" value={details.eui64} />
-            <Field label="Parlimen" value={details.parlimen} />
-            <Field label="Group" value={details.groupId} />
-            <Field label="OTBR" value={details.otbrId} />
-            <Field label="Pole ID" value={node.pole_id} />
-            <Field label="Arm" value={node.arm} />
-            <Field label="Lantern ID" value={details.lanternId} />
-            <Field label="Node Class" value={details.nodeClass} />
-            <Field label="Lantern" value={details.lanternStatus} tone="text-emerald-600" />
-            <Field label="Last Status" value={details.lastStatus} />
-            <Field label="GPS State" value={details.gpsState} tone={details.gpsState === 'GPS OK' ? 'text-emerald-600' : 'text-red-600'} />
-            <Field label="Measured Lamp" value={details.measuredLamp} />
-            <Field label="Expected" value={details.expected} />
-            <Field label="Mains" value={details.mains} />
-            <Field label="Reason" value={details.reason} />
+              <Field label="Lantern ID" value={details.lanternId} tone="text-slate-950 font-black" />
+              <Field label="Group/Jalan ID" value={details.groupId || '-'} />
+              <Field label="Location" value={details.location || '-'} />
+              <Field label="Parliament/Zone" value={details.parlimen || '-'} />
             </div>
           </section>
 
-          <section className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm">
-            <SectionTitle icon={Activity}>Real Time Data</SectionTitle>
+          {/* CURRENT STATE SECTION - Freshness + State */}
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionTitle icon={ShieldCheck}>Current Lantern State</SectionTitle>
+            <div className="grid gap-3 md:grid-cols-2">
+              <div className="rounded-lg border-2 p-4" style={{ borderColor: stateColorMap[details.currentState], backgroundColor: `${stateColorMap[details.currentState]}11` }}>
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Current State</div>
+                <div className="mt-2 text-2xl font-black" style={{ color: stateColorMap[details.currentState] }}>
+                  {details.displayLabel}
+                </div>
+                <div className="mt-1 text-xs text-slate-600">
+                  {details.isTrusted ? '✓ Trusted from fresh heartbeat' : '⚠ Based on stale/missing data'}
+                </div>
+              </div>
+
+              <div className="rounded-lg border border-slate-300 bg-slate-50 p-4">
+                <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Heartbeat Freshness</div>
+                <div className="mt-2 flex items-center gap-2">
+                  <span className={`h-3 w-3 rounded-full ${details.heartbeatFresh ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  <div>
+                    <div className="font-black text-slate-900">{details.heartbeatStatus}</div>
+                    <div className="text-xs text-slate-600">
+                      {details.heartbeatAge < 60
+                        ? `${details.heartbeatAge}s ago`
+                        : details.heartbeatAge < 3600
+                          ? `${Math.floor(details.heartbeatAge / 60)}m ago`
+                          : details.heartbeatAge < 86400
+                            ? `${Math.floor(details.heartbeatAge / 3600)}h ${String(Math.floor((details.heartbeatAge % 3600) / 60)).padStart(2, '0')}m ago`
+                            : `${Math.floor(details.heartbeatAge / 86400)}d ${String(Math.floor((details.heartbeatAge % 86400) / 3600)).padStart(2, '0')}h ago`}
+                    </div>
+                  </div>
+                </div>
+                {details.heartbeatTimestamp && (
+                  <div className="mt-2 text-xs text-slate-600">
+                    Last: {formatDate(details.heartbeatTimestamp)}
+                  </div>
+                )}
+              </div>
+            </div>
+          </section>
+
+          {/* ELECTRICAL VALUES - Only if fresh */}
+          <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+            <SectionTitle icon={Activity}>Electrical Measurements</SectionTitle>
+            {!details.heartbeatFresh && (
+              <div className="mb-3 rounded-lg bg-amber-50 p-2 text-xs text-amber-700 flex items-center gap-2">
+                <AlertTriangle className="h-4 w-4" />
+                Data is stale - values may be outdated
+              </div>
+            )}
             <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-5">
-              <Metric label="Voltage (V)" value={formatNumber(details.vrms, 2)} icon={Zap} accent="text-amber-600" />
+              <Metric label="Voltage (V)" value={formatNumber(details.vrms)} icon={Zap} accent="text-amber-600" />
               <Metric label="Current (A)" value={formatNumber(details.irms, 3)} icon={Activity} accent="text-cyan-600" />
-              <Metric label="Power (W)" value={formatNumber(details.pwr, 2)} icon={Zap} accent="text-emerald-600" />
+              <Metric label="Power (W)" value={formatNumber(details.pwr)} icon={Zap} accent="text-emerald-600" />
               <Metric label="Power Factor" value={formatNumber(details.pf, 2)} icon={Signal} accent="text-indigo-600" />
-              <Metric label="Dimming" value={details.brightness == null ? '-' : `${details.brightness}%`} icon={Activity} accent="text-violet-600" />
+              <Metric label="Energy (kWh)" value={formatNumber(details.kwh, 2)} icon={Activity} accent="text-violet-600" />
             </div>
           </section>
 
+          {/* TIME PROFILE */}
           {profile && (
-            <section className="rounded-2xl border border-slate-200 bg-white/80 p-4 shadow-sm">
-              <SectionTitle icon={Clock3}>Time Profile: P{profile.p_id ?? details.profile.active_profile ?? '-'}</SectionTitle>
-              <div className="overflow-x-auto rounded-xl border border-slate-200">
-                <table className="w-full min-w-[720px] border-collapse text-center text-sm">
-                  <thead className="bg-slate-100 text-xs uppercase tracking-wide text-slate-600">
+            <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
+              <SectionTitle icon={Clock3}>Active Time Profile: P{profile.p_id ?? details.activeProfile ?? '-'}</SectionTitle>
+              <div className="overflow-x-auto rounded-lg border border-slate-200">
+                <table className="w-full min-w-[600px] border-collapse text-center text-sm">
+                  <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">
                     <tr>
-                      <th className="border border-slate-200 p-3 text-left">Profile</th>
-                      <th className="border border-slate-200 p-3">T ON</th>
-                      <th className="border border-slate-200 p-3">T1</th>
-                      <th className="border border-slate-200 p-3">T2</th>
-                      <th className="border border-slate-200 p-3">T3</th>
-                      <th className="border border-slate-200 p-3">T4</th>
-                      <th className="border border-slate-200 p-3">T5</th>
-                      <th className="border border-slate-200 p-3">T OFF</th>
+                      <th className="border border-slate-200 p-2 text-left">Profile</th>
+                      <th className="border border-slate-200 p-2">T ON</th>
+                      <th className="border border-slate-200 p-2">T1</th>
+                      <th className="border border-slate-200 p-2">T2</th>
+                      <th className="border border-slate-200 p-2">T3</th>
+                      <th className="border border-slate-200 p-2">T4</th>
+                      <th className="border border-slate-200 p-2">T5</th>
+                      <th className="border border-slate-200 p-2">T OFF</th>
                     </tr>
                   </thead>
                   <tbody className="bg-white">
                     <tr>
-                      <th className="border border-slate-200 p-3 text-left font-black text-slate-950">P{profile.p_id ?? '-'}</th>
+                      <th className="border border-slate-200 p-2 text-left font-black text-slate-950">Time</th>
                       {['t_on', 't1', 't2', 't3', 't4', 't5', 't_off'].map((key) => (
-                        <td key={key} className="border border-slate-200 p-3 font-semibold text-slate-800">
+                        <td key={key} className="border border-slate-200 p-2 font-semibold text-slate-800">
                           {profile[key] ? `${String(profile[key].h).padStart(2, '0')}:${String(profile[key].m).padStart(2, '0')}` : '-'}
                         </td>
                       ))}
                     </tr>
                     <tr>
-                      <th className="border border-slate-200 p-3 text-left font-black text-slate-950">Dimming</th>
+                      <th className="border border-slate-200 p-2 text-left font-black text-slate-950">Dimming %</th>
                       {['t_on', 't1', 't2', 't3', 't4', 't5', 't_off'].map((key) => (
-                        <td key={key} className="border border-slate-200 p-3 font-semibold text-slate-800">{profile[key]?.d ?? '-'}</td>
+                        <td key={key} className="border border-slate-200 p-2 font-semibold text-slate-800">{profile[key]?.d ?? '-'}</td>
                       ))}
                     </tr>
                   </tbody>
@@ -301,10 +366,18 @@ export default function NodeDetails({ node, onClose }) {
             </section>
           )}
 
-          <div className="flex flex-wrap items-center justify-between gap-3 rounded-xl border border-slate-200 bg-white p-3 text-sm text-slate-500 shadow-sm">
-            <span>Last update</span>
-            <span className="font-bold text-slate-800">{formatDate(details.lastUpdate)}</span>
-          </div>
+          {/* TECHNICAL SECTION - Debug/Backend use only */}
+          <section className="rounded-xl border border-slate-200 bg-slate-50 p-4 shadow-sm">
+            <SectionTitle icon={Radio}>Technical Identity (Debug)</SectionTitle>
+            <div className="grid gap-3 md:grid-cols-2">
+              <Field label="Node ID / EUI-64" value={details.nodeId || details.eui64 || '-'} tone="text-slate-600 text-xs font-mono" />
+              <Field label="Device Type" value={details.type} />
+              <Field label="OTBR Gateway" value={details.otbrId || '-'} />
+              <Field label="Status Code" value={details.statusCode} />
+              <Field label="GPS State" value={details.gpsState} tone={details.gpsState === 'GPS OK' ? 'text-emerald-600' : 'text-slate-600'} />
+              <Field label="Mains Power" value={details.mains} />
+            </div>
+          </section>
         </div>
       </div>
     </div>

@@ -122,8 +122,14 @@ export const useAnalyticsStore = create((set, get) => ({
 /**
  * UI Store - Manages UI state and navigation
  */
+/**
+ * UI Store - Manages UI state and navigation
+ */
+/**
+ * UI Store - Manages UI state and navigation
+ */
 export const useUiStore = create((set, get) => ({
-  currentPage: 'dashboard', // dashboard, map, lanterns, schedules, notifications, settings
+  currentPage: 'dashboard', // <--- This forces it to default to the Dashboard!
   theme: 'light', // light, dark
   notifications: [],
   toasts: [],
@@ -141,6 +147,15 @@ export const useUiStore = create((set, get) => ({
   setTheme: (theme) => {
     set({ theme });
   },
+
+  /**
+   * Toggle theme between light and dark
+   */
+  toggleTheme: () => {
+    set((state) => ({ theme: state.theme === 'light' ? 'dark' : 'light' }));
+  },
+
+  // ... (keep your existing addNotification, addToast logic below)
 
   /**
    * Add notification
@@ -360,3 +375,4 @@ export default {
   useControlStore,
   useMapStore,
 };
+

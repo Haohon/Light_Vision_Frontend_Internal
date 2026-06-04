@@ -9,6 +9,8 @@ import StatusCard from './common/StatusCard';
 import LoadingState from './common/LoadingState';
 import EmptyState from './common/EmptyState';
 import ErrorState from './common/ErrorState';
+import MorningAnalyticsPanel from './MorningAnalyticsPanel';
+import { calculateLanternState, isHeartbeatRecent } from '../utils/lanternStatus';
 
 const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000;
 
@@ -83,12 +85,38 @@ export default function Dashboard() {
 
   const metrics = useMemo(() => {
     const totalDevices = getSummaryValue(state.summary, ['total_lanterns', 'total_devices', 'total'], state.devices.length);
-    const onlineHeartbeats = state.heartbeats.filter(isRecent).length;
-    const online = getSummaryValue(state.summary, ['online_count', 'online'], onlineHeartbeats);
-    const offline = getSummaryValue(state.summary, ['offline_count', 'offline'], Math.max(totalDevices - online, 0));
-    const faultAlerts = getSummaryValue(state.summary, ['fault_count', 'active_faults'], state.alerts.length);
+
+    // Calculate state counts from heartbeats using proper priority logic
+    const stateCounts = {
+      ON: 0,
+      DIM: 0,
+      OFF: 0,
+      FAULT: 0,
+      UNKNOWN: 0,
+    };
+
+    // Deduplicate heartbeats by device to count each lantern only once
+    const seenDevices = new Set();
+
+    state.heartbeats.forEach((heartbeat) => {
+      const deviceId = heartbeat.node_id || heartbeat.eui64 || heartbeat.lantern_id || heartbeat.id;
+
+      // Skip if we've already processed this device
+      if (seenDevices.has(deviceId)) {
+        return;
+      }
+      seenDevices.add(deviceId);
+
+      const stateInfo = calculateLanternState(heartbeat);
+      stateCounts[stateInfo.state] = (stateCounts[stateInfo.state] || 0) + 1;
+    });
+
+    const activeCount = stateCounts.ON + stateCounts.DIM;
+    const countedDevices = stateCounts.ON + stateCounts.DIM + stateCounts.OFF + stateCounts.FAULT + stateCounts.UNKNOWN;
+    const missingDevices = Math.max(0, totalDevices - countedDevices);
+    const unhealthyCount = stateCounts.FAULT + stateCounts.UNKNOWN + missingDevices;
     const totalPower = getSummaryValue(state.summary, ['total_power', 'total_power_w', 'active_power'], 0);
-    const healthPercentage = totalDevices > 0 ? Math.round((online / totalDevices) * 100) : 0;
+    const healthPercentage = totalDevices > 0 ? Math.round((activeCount / totalDevices) * 100) : 0;
     const networkStatus = totalDevices === 0
       ? 'unknown'
       : healthPercentage >= 90
@@ -99,9 +127,10 @@ export default function Dashboard() {
 
     return {
       totalDevices,
-      online,
-      offline,
-      faultAlerts,
+      ...stateCounts,
+      activeCount,
+      unhealthyCount,
+      faultAlerts: getSummaryValue(state.summary, ['fault_count', 'active_faults'], state.alerts.length),
       activeAlerts: state.alerts.length,
       totalPower,
       networkStatus,
@@ -111,14 +140,17 @@ export default function Dashboard() {
   }, [state.alerts, state.devices.length, state.heartbeats, state.summary]);
 
   return (
-    <div className="h-full overflow-auto bg-slate-950 p-6 text-white sm:p-8">
+    // Applied solid background for light/dark mode transitioning
+    <div className="h-full overflow-y-auto bg-slate-50 p-6 transition-colors duration-300 dark:bg-[#0B1120] sm:p-8 custom-scrollbar">
+      
+      {/* HEADER */}
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">System Dashboard</h1>
-          <p className="mt-2 text-slate-400">Read-only monitoring for lanterns, heartbeats, alerts, and network health.</p>
+          <h1 className="text-2xl md:text-3xl font-black tracking-tight text-slate-900 dark:text-white">System Dashboard</h1>
+          <p className="mt-2 text-sm font-medium text-slate-500 dark:text-slate-400">Read-only monitoring for lanterns, heartbeats, alerts, and network health.</p>
         </div>
-        <div className="rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-sm text-slate-400">
-          Last update: <span className="text-slate-100">{formatTime(state.lastUpdated)}</span>
+        <div className="rounded-lg border border-slate-200 bg-white px-4 py-2 text-xs font-medium text-slate-500 shadow-sm transition-colors dark:border-slate-800 dark:bg-[#111827] dark:text-slate-400">
+          Last update: <span className="font-bold text-slate-900 dark:text-slate-200">{formatTime(state.lastUpdated)}</span>
         </div>
       </div>
 
@@ -139,7 +171,7 @@ export default function Dashboard() {
 
       {!state.loading && metrics.totalDevices > 0 && (
         <>
-          <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-3">
+          <div className="mb-8 grid grid-cols-1 gap-4 md:grid-cols-2 xl:grid-cols-4">
             <StatusCard
               icon={<Lightbulb className="h-5 w-5" />}
               title="Total Lanterns"
@@ -149,59 +181,52 @@ export default function Dashboard() {
             />
             <StatusCard
               icon={<Zap className="h-5 w-5" />}
-              title="Online"
-              value={metrics.online}
-              subtitle="heartbeat"
+              title="Active (ON + DIM)"
+              value={metrics.activeCount}
+              subtitle={`${metrics.ON} on, ${metrics.DIM} dim`}
               tone="green"
             />
             <StatusCard
-              icon={<RadioTower className="h-5 w-5" />}
-              title="Offline"
-              value={metrics.offline}
-              subtitle="threshold"
-              tone="slate"
-            />
-            <StatusCard
               icon={<AlertTriangle className="h-5 w-5" />}
-              title="Active Alerts"
-              value={metrics.activeAlerts}
-              subtitle={`${metrics.faultAlerts} faults`}
-              tone={metrics.activeAlerts > 0 ? 'red' : 'slate'}
+              title="Issues (FAULT + UNKNOWN)"
+              value={metrics.FAULT + metrics.UNKNOWN}
+              subtitle={`${metrics.FAULT} fault, ${metrics.UNKNOWN} unknown`}
+              tone={metrics.FAULT + metrics.UNKNOWN > 0 ? 'red' : 'slate'}
             />
             <StatusCard
-              icon={<MapPin className="h-5 w-5" />}
-              title="Known Locations"
-              value={state.devices.filter((device) => device.lat != null && device.lon != null).length}
-              subtitle="map-ready"
+              icon={<RadioTower className="h-5 w-5" />}
+              title="OFF (Confirmed)"
+              value={metrics.OFF}
+              subtitle="intentional"
               tone="amber"
-            />
-            <StatusCard
-              icon={<Clock3 className="h-5 w-5" />}
-              title="Latest Heartbeat"
-              value={formatTime(metrics.latestHeartbeatAt)}
-              tone="slate"
             />
           </div>
 
-          <div className="rounded-2xl border border-white/10 bg-slate-900/80 shadow-xl">
-            <div className="border-b border-white/10 px-5 py-4">
-              <h2 className="font-semibold text-slate-100">API Status</h2>
+          {/* MORNING ANALYTICS REPORT */}
+          <div className="mb-8">
+            <MorningAnalyticsPanel heartbeatHistory={state.heartbeats} />
+          </div>
+
+          {/* API STATUS PANEL */}
+          <div className="overflow-hidden rounded-xl border border-slate-200 bg-white shadow-sm transition-colors duration-300 dark:border-slate-800 dark:bg-[#111827]">
+            <div className="flex items-center gap-2 border-b border-slate-200 bg-slate-50 px-6 py-4 dark:border-slate-800 dark:bg-[#0f172a]">
+              <h2 className="text-sm font-bold uppercase tracking-widest text-slate-800 dark:text-slate-300">API Status</h2>
             </div>
-            <div className="grid gap-4 p-5 text-sm text-slate-400 md:grid-cols-3">
-              <div>
-                <p className="text-slate-500">Network Health</p>
-                <p className="mt-1 font-medium text-slate-100">
+            <div className="grid gap-6 p-6 md:grid-cols-3">
+              <div className="border-l-[3px] border-amber-500 pl-4">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Network Health</p>
+                <p className="text-base font-black text-slate-900 dark:text-white">
                   {metrics.networkStatus}
                   {metrics.totalDevices > 0 ? ` (${metrics.healthPercentage}%)` : ''}
                 </p>
               </div>
-              <div>
-                <p className="text-slate-500">Heartbeat Rows</p>
-                <p className="mt-1 font-medium text-slate-100">{state.heartbeats.length}</p>
+              <div className="border-l-[3px] border-cyan-500 pl-4">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Heartbeat Rows</p>
+                <p className="text-base font-black text-slate-900 dark:text-white">{state.heartbeats.length}</p>
               </div>
-              <div>
-                <p className="text-slate-500">Power Draw</p>
-                <p className="mt-1 font-medium text-slate-100">{metrics.totalPower ? `${metrics.totalPower.toFixed(0)} W` : '-'}</p>
+              <div className="border-l-[3px] border-emerald-500 pl-4">
+                <p className="mb-1 text-[11px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Power Draw</p>
+                <p className="text-base font-black text-slate-900 dark:text-white">{metrics.totalPower ? `${metrics.totalPower.toFixed(0)} W` : '-'}</p>
               </div>
             </div>
           </div>
