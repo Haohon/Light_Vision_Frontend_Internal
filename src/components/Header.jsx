@@ -1,4 +1,4 @@
-import { useMemo, useState } from 'react';
+import { useState, useEffect, useMemo } from 'react';
 import {
   AlertTriangle,
   BarChart3,
@@ -36,18 +36,28 @@ const pageTitles = navItems.reduce((titles, item) => ({
 export default function Header() {
   const { currentPage, setPage, addToast, theme, toggleTheme } = useUiStore();
   const [refreshing, setRefreshing] = useState(false);
+  const [currentTime, setCurrentTime] = useState(new Date());
   
   const isDarkMode = theme === 'dark';
   const activeTitle = useMemo(() => pageTitles[currentPage] || 'Statistic', [currentPage]);
-  const timestamp = useMemo(() => (
-    new Date().toLocaleString([], {
-      weekday: 'short',
-      month: 'short',
-      day: '2-digit',
-      hour: '2-digit',
-      minute: '2-digit',
-    })
-  ), []);
+
+  // Update the time every second
+  useEffect(() => {
+    const timer = setInterval(() => {
+      setCurrentTime(new Date());
+    }, 1000);
+    return () => clearInterval(timer);
+  }, []);
+
+  const timestamp = currentTime.toLocaleString('en-US', {
+    weekday: 'short',
+    month: 'short',
+    day: '2-digit',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    second: '2-digit',
+  });
 
   const handleRefresh = () => {
     setRefreshing(true);
@@ -118,7 +128,6 @@ export default function Header() {
               {/* Date & Time */}
               <div className="hidden h-full flex-col justify-center border-r border-slate-200 pr-4 text-right transition-colors duration-300 dark:border-slate-700 md:flex">
                 <div className="text-xs font-bold text-slate-700 dark:text-slate-300">{timestamp}</div>
-                <div className="mt-0.5 text-[10px] font-medium text-slate-500 dark:text-slate-400">Last Updates: 10:04 PM</div>
               </div>
 
               {/* Action Buttons */}

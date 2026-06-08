@@ -11,6 +11,9 @@ const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes
  */
 export const getHeartbeatTimestamp = (heartbeat) => (
   heartbeat?.ts_ms ||
+  heartbeat?.timestamp_ms ||
+  heartbeat?.timestamp ||
+  heartbeat?.time ||
   heartbeat?.updated_at ||
   heartbeat?.updatedAt ||
   heartbeat?.created_at ||
@@ -20,33 +23,49 @@ export const getHeartbeatTimestamp = (heartbeat) => (
   heartbeat?.reported_time
 );
 
+export const getHeartbeatTimeMs = (heartbeat) => {
+  if (!heartbeat) return NaN;
+  const rawTimestamp = getHeartbeatTimestamp(heartbeat);
+  if (rawTimestamp == null || rawTimestamp === '') return NaN;
+
+  if (typeof rawTimestamp === 'number') {
+    return rawTimestamp < 1000000000000 ? rawTimestamp * 1000 : rawTimestamp;
+  }
+
+  const numericTimestamp = Number(rawTimestamp);
+  if (Number.isFinite(numericTimestamp) && String(rawTimestamp).trim() !== '') {
+    return numericTimestamp < 1000000000000 ? numericTimestamp * 1000 : numericTimestamp;
+  }
+
+  return Date.parse(rawTimestamp);
+};
+
+export const formatHeartbeatAge = (heartbeat) => {
+  const timestamp = getHeartbeatTimeMs(heartbeat);
+  if (!Number.isFinite(timestamp)) return 'No data';
+
+  const diff = Math.max(0, Date.now() - timestamp);
+  if (diff < 60000) return 'Just now';
+
+  const mins = Math.floor(diff / 60000);
+  if (mins < 60) return `${mins}m ago`;
+
+  const hours = Math.floor(mins / 60);
+  if (hours < 24) return `${hours}h ${String(mins % 60).padStart(2, '0')}m ago`;
+
+  return `${Math.floor(hours / 24)}d ${String(hours % 24).padStart(2, '0')}h ago`;
+};
+
 /**
  * Check if heartbeat data is fresh enough to trust (< 30 min old)
  */
 export const isHeartbeatRecent = (heartbeat, thresholdMs = OFFLINE_THRESHOLD_MS) => {
   if (!heartbeat) return false;
-  const rawTimestamp = getHeartbeatTimestamp(heartbeat);
-  const timestamp = typeof rawTimestamp === 'number' ? rawTimestamp : Date.parse(rawTimestamp);
+  const timestamp = getHeartbeatTimeMs(heartbeat);
   if (!Number.isFinite(timestamp)) return false;
   
   const age = Date.now() - timestamp;
-  const isRecent = age <= thresholdMs;
-  
-  // Debug logging (remove in production)
-  if (heartbeat.node_id === '404CCAFFFE578604') {
-    console.debug(`Heartbeat age check:`, {
-      nodeId: heartbeat.node_id,
-      rawTimestamp,
-      timestamp,
-      now: Date.now(),
-      ageMs: age,
-      ageMin: Math.round(age / 60000),
-      thresholdMin: Math.round(thresholdMs / 60000),
-      isRecent
-    });
-  }
-  
-  return isRecent;
+  return age >= 0 && age <= thresholdMs;
 };
 
 /**
@@ -54,10 +73,9 @@ export const isHeartbeatRecent = (heartbeat, thresholdMs = OFFLINE_THRESHOLD_MS)
  */
 export const getHeartbeatAgeSeconds = (heartbeat) => {
   if (!heartbeat) return Infinity;
-  const rawTimestamp = getHeartbeatTimestamp(heartbeat);
-  const timestamp = typeof rawTimestamp === 'number' ? rawTimestamp : Date.parse(rawTimestamp);
+  const timestamp = getHeartbeatTimeMs(heartbeat);
   if (!Number.isFinite(timestamp)) return Infinity;
-  return Math.floor((Date.now() - timestamp) / 1000);
+  return Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
 };
 
 /**

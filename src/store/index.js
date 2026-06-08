@@ -122,15 +122,9 @@ export const useAnalyticsStore = create((set, get) => ({
 /**
  * UI Store - Manages UI state and navigation
  */
-/**
- * UI Store - Manages UI state and navigation
- */
-/**
- * UI Store - Manages UI state and navigation
- */
 export const useUiStore = create((set, get) => ({
-  currentPage: 'dashboard', // <--- This forces it to default to the Dashboard!
-  theme: 'light', // light, dark
+  currentPage: 'map', // <--- This forces it to default to the Dashboard!
+  theme: 'dark', // light, dark
   notifications: [],
   toasts: [],
 
