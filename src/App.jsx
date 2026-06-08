@@ -1,6 +1,7 @@
 import { useUiStore } from './store';
 import Header from './components/Header';
 import Dashboard from './components/Dashboard';
+import StatisticsPage from './components/StatisticsPage';
 import MapView from './components/MapView';
 import LanternManagement from './components/Lanterns';
 import {
@@ -19,7 +20,7 @@ export default function App() {
   const renderPage = () => {
     switch (currentPage) {
       case 'dashboard':
-        return <Dashboard />;
+        return <StatisticsPage />;
       case 'map':
         return <MapView />;
       case 'lanterns':
