@@ -1,0 +1,516 @@
+import { FAULT_ISSUE_STATES } from './mapConstants';
+
+export function buildLanternPointsGeoJson({
+  devices,
+  getDevicePower,
+  getLanternPosition,
+  getLanternState,
+  isDeviceInGroup,
+  matchesAffectedStatus,
+  selectedAffectedRoad,
+  selectedAffectedStatus,
+  selectedGroup,
+  selectedLantern,
+  isSelectedLantern,
+}) {
+  return {
+    type: 'FeatureCollection',
+    features: devices.map((device, index) => {
+      const position = getLanternPosition(device);
+      if (!position) return null;
+      const state = getLanternState(device);
+
+      return {
+        type: 'Feature',
+        geometry: { type: 'Point', coordinates: position },
+        properties: {
+          array_index: index,
+          power: getDevicePower(device),
+          state,
+          label: device.eui64
+            ? device.eui64.substring(0, 6)
+            : (device.node_id || 'NODE'),
+          selected: Boolean(
+            selectedLantern
+              ? isSelectedLantern?.(device, selectedLantern)
+              : selectedGroup && isDeviceInGroup(device, selectedGroup)
+          ),
+          affectedSelected: Boolean(
+            selectedAffectedRoad
+            && isDeviceInGroup(device, selectedAffectedRoad)
+            && matchesAffectedStatus(device, state, selectedAffectedStatus)
+          ),
+        },
+      };
+    }).filter(Boolean),
+  };
+}
+
+const FAULT_ISSUE_STATE_SET = new Set(FAULT_ISSUE_STATES);
+const normalizeAllowedIssueStates = (states) => {
+  if (!states?.length) return FAULT_ISSUE_STATE_SET;
+  return new Set(states.filter((state) => FAULT_ISSUE_STATE_SET.has(state)));
+};
+
+function hexPolygonMeters(center, radiusMeters = 18) {
+  const coords = [];
+  const [cLng, cLat] = center;
+
+  for (let i = 0; i <= 6; i += 1) {
+    const angle = (Math.PI / 6) + (i / 6) * Math.PI * 2;
+    const dx = Math.cos(angle) * radiusMeters;
+    const dy = Math.sin(angle) * radiusMeters;
+    coords.push([
+      cLng + dx / M_PER_DEG_LNG,
+      cLat + dy / M_PER_DEG_LAT,
+    ]);
+  }
+
+  return [coords];
+}
+
+// --- Shared Hex Grid Projection Constants ---
+const KL_MID_LAT = 3.14;
+const M_PER_DEG_LAT = 111320;
+const M_PER_DEG_LNG = 111320 * Math.cos((KL_MID_LAT * Math.PI) / 180);
+
+export function getHexBin(lng, lat, radiusMeters) {
+  const dx = (lng - HEX_GRID_ORIGIN_LNG) * M_PER_DEG_LNG;
+  const dy = (lat - HEX_GRID_ORIGIN_LAT) * M_PER_DEG_LAT;
+
+  const q = (Math.sqrt(3) / 3 * dx - 1 / 3 * dy) / radiusMeters;
+  const r = (2 / 3 * dy) / radiusMeters;
+  const s = -q - r;
+
+  let qi = Math.round(q);
+  let ri = Math.round(r);
+  let si = Math.round(s);
+
+  const qDiff = Math.abs(qi - q);
+  const rDiff = Math.abs(ri - r);
+  const sDiff = Math.abs(si - s);
+
+  if (qDiff > rDiff && qDiff > sDiff) qi = -ri - si;
+  else if (rDiff > sDiff) ri = -qi - si;
+
+  const cx = radiusMeters * Math.sqrt(3) * (qi + ri / 2);
+  const cy = radiusMeters * (3 / 2) * ri;
+
+  return {
+    key: `${qi},${ri}`,
+    center: [
+      HEX_GRID_ORIGIN_LNG + cx / M_PER_DEG_LNG,
+      HEX_GRID_ORIGIN_LAT + cy / M_PER_DEG_LAT,
+    ]
+  };
+}
+
+export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null) {
+  const clustersMap = new Map();
+  const allowedStateSet = normalizeAllowedIssueStates(allowedIssueStates);
+
+  // If baselineGeoJson is provided, pre-populate totalCount per bin for accurate fault ratio calculation
+  if (baselineGeoJson?.features) {
+    baselineGeoJson.features.forEach((feature) => {
+      const coordinates = feature.geometry?.coordinates;
+      if (!Array.isArray(coordinates)) return;
+      const [lng, lat] = coordinates.map(Number);
+      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+
+      const bin = getHexBin(lng, lat, hexRadiusMeters);
+      let cluster = clustersMap.get(bin.key);
+      if (!cluster) {
+        cluster = {
+          totalCount: 0,
+          count: 0,
+          center: bin.center,
+          points: [],
+          states: {},
+          dominantState: null,
+        };
+        clustersMap.set(bin.key, cluster);
+      }
+      cluster.totalCount += 1;
+    });
+  }
+
+  lanternsGeoJson.features.forEach((feature) => {
+    const state = feature.properties?.state;
+    const coordinates = feature.geometry?.coordinates;
+    if (!Array.isArray(coordinates)) return;
+
+    const [lng, lat] = coordinates.map(Number);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+
+    // Bin into fixed hexagon grid
+    const bin = getHexBin(lng, lat, hexRadiusMeters);
+
+    let cluster = clustersMap.get(bin.key);
+    if (!cluster) {
+      cluster = {
+        totalCount: 0,
+        count: 0,
+        center: bin.center,
+        points: [],
+        states: {},
+        dominantState: state,
+      };
+      clustersMap.set(bin.key, cluster);
+    }
+
+    if (!baselineGeoJson?.features) {
+      cluster.totalCount += 1;
+    }
+
+    if (allowedStateSet.has(state)) {
+      cluster.count += 1;
+      cluster.points.push([lng, lat]);
+      cluster.states[state] = (cluster.states[state] || 0) + 1;
+      cluster.dominantState = Object.entries(cluster.states)
+        .sort((a, b) => b[1] - a[1])[0]?.[0] || state;
+    }
+  });
+
+  const features = Array.from(clustersMap.values())
+    .filter((cluster) => cluster.count > 0)
+    .map((cluster) => {
+      const center = cluster.center;
+      const count = cluster.count;
+      const totalCount = Math.max(count, cluster.totalCount);
+      const faultPct = Math.round((count / Math.max(1, totalCount)) * 100);
+
+      // Color strictly based on percentage of faults in the 1 hexagon:
+      // > 80% (>= 80%): Red (#ef4444)
+      // 50% - 80%: Orange (#f97316)
+      // 20% - 50%: Yellow (#eab308)
+      // 0% - 20%: Dark Gold / Olive (#916b00)
+      let color = '#916b00';
+      if (!baselineGeoJson?.features && totalCount === count) {
+        // Fallback color scheme based on absolute fault count density when no baseline total is available
+        if (count >= 11) color = '#ef4444';
+        else if (count >= 6) color = '#f97316';
+        else if (count >= 2) color = '#eab308';
+        else color = '#916b00';
+      } else {
+        if (faultPct >= 80) {
+          color = '#ef4444';
+        } else if (faultPct >= 50) {
+          color = '#f97316';
+        } else if (faultPct >= 20) {
+          color = '#eab308';
+        }
+      }
+
+      const severityBand = count === 1 ? 'single' : count <= 5 ? 'low' : count <= 10 ? 'medium' : 'high';
+      const barRadius = hexRadiusMeters;
+
+      const bandStartCount = {
+        single: 1,
+        low: 2,
+        medium: 6,
+        high: 11,
+      }[severityBand];
+      const bandMinHeight = {
+        single: 180,
+        low: 360,
+        medium: 760,
+        high: 1280,
+      }[severityBand];
+      const bandHeightStep = {
+        single: 0,
+        low: 95,
+        medium: 110,
+        high: 125,
+      }[severityBand];
+      const height = Math.min(
+        2400,
+        bandMinHeight + Math.max(0, count - bandStartCount) * bandHeightStep
+      );
+
+      return {
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: hexPolygonMeters(center, barRadius),
+        },
+        properties: {
+          count,
+          totalCount,
+          faultPct,
+          color,
+          severityBand,
+          dominantState: cluster.dominantState,
+          critical: cluster.states.CRITICAL || 0,
+          lanternFault: cluster.states.LANTERN_FAULT || 0,
+          supplyFault: cluster.states.SUPPLY_FAULT || 0,
+          nodeFault: cluster.states.NODE_FAULT || 0,
+          sensorFault: cluster.states.SENSOR_FAULT || 0,
+          centerLng: center[0],
+          centerLat: center[1],
+          height,
+          base: 0,
+          radius: barRadius,
+        },
+      };
+    });
+
+  return {
+    type: 'FeatureCollection',
+    features,
+  };
+}
+
+export function buildIssueFocusGeoJson(issueArea) {
+  const lng = Number(issueArea?.centerLng);
+  const lat = Number(issueArea?.centerLat);
+  if (!Number.isFinite(lng) || !Number.isFinite(lat)) {
+    return { type: 'FeatureCollection', features: [] };
+  }
+
+  const barRadius = Number(issueArea?.radius || 60);
+  const focusRadius = barRadius;
+
+  return {
+    type: 'FeatureCollection',
+    features: [
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'Polygon',
+          coordinates: hexPolygonMeters([lng, lat], focusRadius),
+        },
+        properties: {
+          ...issueArea,
+          radius: focusRadius,
+        },
+      },
+    ],
+  };
+}
+
+// -------------------------------------------------------
+// Hex Grid Overlay — uniform tessellating hexagon grid
+// -------------------------------------------------------
+
+/**
+ * Fixed origin for the hex grid.  Every hexagon position is deterministic
+ * relative to this point, ensuring the grid never shifts regardless of
+ * viewport.  Positioned outside the KL parliament boundaries.
+ */
+const HEX_GRID_ORIGIN_LNG = 101.40;
+const HEX_GRID_ORIGIN_LAT = 2.90;
+
+// --- Point-in-polygon helpers for boundary clipping ---
+
+function pointInRingGrid([lng, lat], ring) {
+  let inside = false;
+  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
+    if (yi > lat !== yj > lat && lng < ((xj - xi) * (lat - yi)) / (yj - yi) + xi) {
+      inside = !inside;
+    }
+  }
+  return inside;
+}
+
+function pointInPolygonGrid(point, polygon) {
+  if (!polygon?.length || !pointInRingGrid(point, polygon[0])) return false;
+  return !polygon.slice(1).some((hole) => pointInRingGrid(point, hole));
+}
+
+function calculateFeatureBBox(feature) {
+  const geom = feature?.geometry;
+  if (!geom) return null;
+  let minLng = 180, maxLng = -180, minLat = 90, maxLat = -90;
+  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
+  polys.forEach((polygon) => {
+    (polygon[0] || []).forEach(([lng, lat]) => {
+      if (lng < minLng) minLng = lng;
+      if (lng > maxLng) maxLng = lng;
+      if (lat < minLat) minLat = lat;
+      if (lat > maxLat) maxLat = lat;
+    });
+  });
+  if (minLng > maxLng) return null;
+  return [minLng, minLat, maxLng, maxLat];
+}
+
+function isPointInAnyBoundary(point, boundaryItems) {
+  if (!boundaryItems?.length) return true; // no boundaries = no filtering
+  const [lng, lat] = point;
+  return boundaryItems.some(({ feature, bbox }) => {
+    if (bbox && (lng < bbox[0] || lng > bbox[2] || lat < bbox[1] || lat > bbox[3])) {
+      return false; // Fast BBox rejection in O(1)
+    }
+    const { type, coordinates } = feature.geometry || {};
+    if (type === 'Polygon') return pointInPolygonGrid(point, coordinates);
+    if (type === 'MultiPolygon') return coordinates.some((poly) => pointInPolygonGrid(point, poly));
+    return false;
+  });
+}
+
+// Global memoization cache for buildHexGridGeoJson
+let cachedHexGrid = null;
+let cachedHexGridKey = '';
+
+/**
+ * Generates a tessellating pointy-top hexagon grid covering the given
+ * rectangular bounds, clipped to only include hexagons whose centre falls
+ * inside one of the boundary features (parliament polygons).
+ *
+ * Returns a FeatureCollection containing a single MultiPolygon feature
+ * with all hex cells.
+ *
+ * @param {Object} bounds  – { north, south, east, west } in degrees.
+ * @param {number} radiusMeters – Centre-to-vertex distance of each hex.
+ * @param {Array}  boundaryFeatures – GeoJSON features to clip the grid to.
+ * @returns {Object} GeoJSON FeatureCollection.
+ */
+export function buildHexGridGeoJson(bounds, radiusMeters = 140, boundaryFeatures = null) {
+  const empty = { type: 'FeatureCollection', features: [] };
+  if (!bounds || !Number.isFinite(bounds.north)) return empty;
+
+  const { north, south, east, west } = bounds;
+  if (![north, south, east, west].every(Number.isFinite)) return empty;
+
+  // Memoization Key Check
+  const featureCount = boundaryFeatures?.length || 0;
+  const cacheKey = `${north.toFixed(4)},${south.toFixed(4)},${east.toFixed(4)},${west.toFixed(4)}:${radiusMeters}:${featureCount}`;
+  if (cachedHexGrid && cachedHexGridKey === cacheKey) {
+    return cachedHexGrid;
+  }
+
+  const R = radiusMeters;
+  const sqrt3 = Math.sqrt(3);
+
+  // Pointy-top tessellation spacings (in metres)
+  const colSpacingM = sqrt3 * R;         // horizontal centre-to-centre
+  const rowSpacingM = 1.5 * R;           // vertical centre-to-centre
+  const oddRowOffsetM = colSpacingM / 2; // horizontal shift for odd rows
+
+  // Pad bounds by a few hex radii so edge hexagons aren't clipped
+  const padM = R * 3;
+  const southM = (south - HEX_GRID_ORIGIN_LAT) * M_PER_DEG_LAT - padM;
+  const northM = (north - HEX_GRID_ORIGIN_LAT) * M_PER_DEG_LAT + padM;
+  const westM = (west - HEX_GRID_ORIGIN_LNG) * M_PER_DEG_LNG - padM;
+  const eastM = (east - HEX_GRID_ORIGIN_LNG) * M_PER_DEG_LNG + padM;
+
+  const minRow = Math.floor(southM / rowSpacingM) - 3;
+  const maxRow = Math.ceil(northM / rowSpacingM) + 3;
+  const minCol = Math.floor((westM - oddRowOffsetM) / colSpacingM) - 3;
+  const maxCol = Math.ceil((eastM + oddRowOffsetM) / colSpacingM) + 3;
+
+  const numRows = maxRow - minRow + 1;
+  const numCols = maxCol - minCol + 1;
+  const estimated = numRows * numCols;
+
+  // Safety valve — avoid locking the browser for extreme bounds
+  if (estimated <= 0 || estimated > 500000) return empty;
+
+  // Pre-compute the 7 vertex offsets (in degrees) for a pointy-top hex
+  const vOff = [];
+  for (let i = 0; i <= 6; i += 1) {
+    const angle = (Math.PI / 6) + (i / 6) * Math.PI * 2;
+    vOff.push([
+      (Math.cos(angle) * R) / M_PER_DEG_LNG,
+      (Math.sin(angle) * R) / M_PER_DEG_LAT,
+    ]);
+  }
+
+  // Pre-calculate feature BBoxes for boundaryFeatures
+  const boundaryItems = boundaryFeatures?.map((feature) => ({
+    feature,
+    bbox: calculateFeatureBBox(feature),
+  }));
+
+  // Pass 1: Identify all hexagons that touch or lie near the boundary
+  const insideSet = new Set();
+
+  for (let row = minRow; row <= maxRow; row += 1) {
+    const isOdd = ((row % 2) + 2) % 2 === 1; // handles negative row modulo
+    const offsetM = isOdd ? oddRowOffsetM : 0;
+    const cLat = HEX_GRID_ORIGIN_LAT + (row * rowSpacingM) / M_PER_DEG_LAT;
+
+    for (let col = minCol; col <= maxCol; col += 1) {
+      const cLng = HEX_GRID_ORIGIN_LNG + (col * colSpacingM + offsetM) / M_PER_DEG_LNG;
+
+      let isInside = !boundaryItems;
+      if (boundaryItems) {
+        isInside = isPointInAnyBoundary([cLng, cLat], boundaryItems);
+      }
+
+      if (isInside) {
+        insideSet.add(`${row},${col}`);
+      }
+    }
+  }
+
+  // Pass 2: Expand the grid by adding neighbors to cover outlying lanterns
+  function expandGridSet(hexSet) {
+    const expanded = new Set(hexSet);
+    for (const key of hexSet) {
+      const [r, c] = key.split(',').map(Number);
+      const isOdd = ((r % 2) + 2) % 2 === 1;
+      expanded.add(`${r},${c - 1}`);
+      expanded.add(`${r},${c + 1}`);
+      expanded.add(`${r - 1},${c}`);
+      expanded.add(`${r + 1},${c}`);
+      if (isOdd) {
+        expanded.add(`${r - 1},${c + 1}`);
+        expanded.add(`${r + 1},${c + 1}`);
+      } else {
+        expanded.add(`${r - 1},${c - 1}`);
+        expanded.add(`${r + 1},${c - 1}`);
+      }
+    }
+    return expanded;
+  }
+
+  // Pad by 2 rings of hexagons to ensure ample coverage of the borders
+  let finalSet = expandGridSet(insideSet);
+  finalSet = expandGridSet(finalSet);
+
+  // Pass 3: Generate the actual polygons
+  const polygons = [];
+  for (const key of finalSet) {
+    const [row, col] = key.split(',').map(Number);
+    const isOdd = ((row % 2) + 2) % 2 === 1;
+    const offsetM = isOdd ? oddRowOffsetM : 0;
+    const cLat = HEX_GRID_ORIGIN_LAT + (row * rowSpacingM) / M_PER_DEG_LAT;
+    const cLng = HEX_GRID_ORIGIN_LNG + (col * colSpacingM + offsetM) / M_PER_DEG_LNG;
+
+    polygons.push([[
+      [cLng + vOff[0][0], cLat + vOff[0][1]],
+      [cLng + vOff[1][0], cLat + vOff[1][1]],
+      [cLng + vOff[2][0], cLat + vOff[2][1]],
+      [cLng + vOff[3][0], cLat + vOff[3][1]],
+      [cLng + vOff[4][0], cLat + vOff[4][1]],
+      [cLng + vOff[5][0], cLat + vOff[5][1]],
+      [cLng + vOff[6][0], cLat + vOff[6][1]],
+    ]]);
+  }
+
+  if (!polygons.length) return empty;
+
+  const result = {
+    type: 'FeatureCollection',
+    features: [{
+      type: 'Feature',
+      geometry: {
+        type: 'MultiPolygon',
+        coordinates: polygons,
+      },
+      properties: {
+        type: 'hex-grid',
+        radiusMeters: R,
+        hexCount: polygons.length,
+      },
+    }],
+  };
+
+  cachedHexGrid = result;
+  cachedHexGridKey = cacheKey;
+  return result;
+}
+

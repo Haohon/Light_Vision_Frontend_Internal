@@ -5,7 +5,12 @@ export const getPopupSummary = (params = {}) => {
   return apiGet(`/time_profile/popup-summary${query ? `?${query}` : ''}`);
 };
 
-export default {
-  getPopupSummary,
+export const resolveActiveProfile = (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/time_profile/resolve-active-profile${query ? `?${query}` : ''}`);
 };
 
+export default {
+  getPopupSummary,
+  resolveActiveProfile,
+};

@@ -1,4 +1,4 @@
-import { useUiStore } from '../store';
+/* eslint-disable react/prop-types */
 
 function PlaceholderPage({ title, description, icon, features }) {
   return (
@@ -111,4 +111,17 @@ export function SettingsPage() {
       ]}
     />
   );
+}
+
+const pages = {
+  groups: GroupsPage,
+  schedules: SchedulesPage,
+  alerts: AlertsPage,
+  reports: ReportsPage,
+  settings: SettingsPage,
+};
+
+export default function PlaceholderPages({ page }) {
+  const Page = pages[page] || GroupsPage;
+  return <Page />;
 }

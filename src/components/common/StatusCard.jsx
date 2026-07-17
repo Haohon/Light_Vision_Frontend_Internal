@@ -1,5 +1,4 @@
 /* eslint-disable react/prop-types */
-import React from 'react';
 
 export default function StatusCard({ title, value, icon, subtitle, tone = 'cyan' }) {
   // We apply the color themes explicitly to the ICON BOX, not the whole card,
@@ -34,7 +33,7 @@ export default function StatusCard({ title, value, icon, subtitle, tone = 'cyan'
         <p className="mb-1 text-sm font-bold text-slate-500 dark:text-slate-400">
           {title}
         </p>
-        <p className="truncate text-3xl font-black tracking-tight text-slate-900 dark:text-white">
+        <p className="break-words text-3xl font-black tracking-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
           {value}
         </p>
       </div>

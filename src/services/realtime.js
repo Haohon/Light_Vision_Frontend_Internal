@@ -3,8 +3,34 @@
  * Handles WebSocket connections for live data updates
  */
 
-import { useLanternStore, useAnalyticsStore } from '../store/index.js';
 import { connectSocket, disconnectSocket as closeSocket, getSocket as readSocket } from '../api/socket';
+import { queryClient } from '../query/queryClient';
+import { queryKeys } from '../query/queryKeys';
+
+const updateRows = (value, update) => {
+  if (Array.isArray(value)) {
+    return value.map((row) => row.id === update.id ? { ...row, ...update } : row);
+  }
+  if (!value || typeof value !== 'object') return value;
+
+  for (const key of ['items', 'data', 'devices', 'rows']) {
+    if (Array.isArray(value[key])) {
+      return {
+        ...value,
+        [key]: value[key].map((row) => row.id === update.id ? { ...row, ...update } : row),
+      };
+    }
+  }
+  return value;
+};
+
+const updateDeviceCaches = (update) => {
+  queryClient.setQueriesData(
+    { queryKey: queryKeys.devices.all },
+    (current) => updateRows(current, update)
+  );
+  queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overviews });
+};
 
 /**
  * Initialize Socket.IO connection
@@ -27,23 +53,20 @@ export const initializeSocket = async () => {
 
     // Listen for lantern status updates
     socket.on('lantern:status-update', (data) => {
-      const { updateLantern } = useLanternStore.getState();
-      updateLantern(data.id, data);
+      updateDeviceCaches(data);
     });
 
     // Listen for batch updates
     socket.on('lantern:batch-update', (data) => {
-      const updateLantern = useLanternStore.getState().updateLantern;
-      
-      data.lanterns?.forEach((lantern) => {
-        updateLantern(lantern.id, lantern);
-      });
+      data.lanterns?.forEach(updateDeviceCaches);
     });
 
     // Listen for analytics updates
     socket.on('analytics:update', (data) => {
-      const { updateSummary } = useAnalyticsStore.getState();
-      updateSummary(data);
+      queryClient.setQueriesData(
+        { queryKey: queryKeys.analytics.dashboards },
+        (current) => ({ ...(current || {}), ...data })
+      );
     });
 
     // Listen for command execution

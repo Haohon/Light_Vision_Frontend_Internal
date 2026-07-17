@@ -7,7 +7,11 @@ export const updateDevice = (id, data) => apiPatch(`/devices/${encodeURIComponen
 export const deleteDevice = (id) => apiDelete(`/devices/${encodeURIComponent(id)}`);
 
 export const getNodeLocations = () => apiGet('/devices/nodes_locations');
-export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats');
+export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats', { timeout: 30000 });
+export const getHeartbeatHistory = (params = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`);
+};
 export const getHeatmapReplay = (params = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`);
@@ -33,6 +37,7 @@ export default {
   deleteDevice,
   getNodeLocations,
   getLatestHeartbeats,
+  getHeartbeatHistory,
   getHeatmapReplay,
   searchFtds,
   getFtdFilterOptions,
@@ -42,4 +47,3 @@ export default {
   sendDeviceCommand,
   setLanternId,
 };
-

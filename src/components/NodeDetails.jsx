@@ -10,13 +10,13 @@ import {
   X,
   Zap,
   AlertTriangle,
-  CheckCircle,
 } from 'lucide-react';
 import { asArray } from '../api/client';
 import { getLatestHeartbeats } from '../api/devices';
 import { listOtbrs } from '../api/otbr';
 import { getPopupSummary } from '../api/timeProfiles';
 import { calculateLanternState, getHeartbeatTimestamp, getHeartbeatAgeSeconds, isHeartbeatRecent } from '../utils/lanternStatus';
+import GlowingBadge from './common/GlowingBadge';
 
 const formatNumber = (value, digits = 2) => {
   const number = Number(value);
@@ -29,34 +29,14 @@ const formatDate = (dateStr) => {
   return Number.isNaN(date.getTime()) ? String(dateStr) : date.toLocaleString();
 };
 
-const formatAge = (dateStr) => {
-  if (!dateStr) return '-';
-  const time = Date.parse(dateStr);
-  if (!Number.isFinite(time)) return String(dateStr);
-  const minutes = Math.max(0, Math.floor((Date.now() - time) / 60000));
-  if (minutes < 1) return 'just now';
-  if (minutes < 60) return `${minutes} min ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours} hr ago`;
-  return `${Math.floor(hours / 24)} day ago`;
-};
-
 const getNodeKey = (node) => node?.node_id || node?.eui64 || node?.id;
 
-const getHeartbeatTime = (heartbeat) => (
-  heartbeat?.updated_at ||
-  heartbeat?.updatedAt ||
-  heartbeat?.created_at ||
-  heartbeat?.createdAt ||
-  heartbeat?.last_seen ||
-  heartbeat?.reported_time
-);
-
 function Field({ label, value, tone = 'text-slate-950' }) {
+  const displayValue = value === null || value === undefined || value === '' ? '-' : value;
   return (
     <div className="min-w-0 rounded-lg border border-slate-200 bg-white px-3 py-2 shadow-sm">
       <p className="text-[11px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
-      <p className={`mt-1 truncate text-sm font-semibold ${tone}`} title={String(value || '-')}>{value || '-'}</p>
+      <p className={`mt-1 break-words text-sm font-semibold ${tone}`} title={String(displayValue)}>{displayValue}</p>
     </div>
   );
 }
@@ -178,7 +158,7 @@ export default function NodeDetails({ node, onClose }) {
       kwh: heartbeat.kwh ?? node.kwh ?? '-',
 
       // PROFILE INFO
-      activeProfile: heartbeat.active_profile || profile.active_profile || '-',
+      activeProfile: heartbeat.active_profile ?? profile.active_profile ?? '-',
       profile,
 
       // TECHNICAL IDENTITY (Secondary - for debug/backend use)
@@ -231,7 +211,7 @@ export default function NodeDetails({ node, onClose }) {
             <div className="flex items-center gap-2">
               <span className={`inline-flex items-center gap-2 rounded-full border px-3 py-2 text-sm font-black ${statusTone}`}>
                 <Zap className="h-4 w-4" />
-                {details.currentState} {details.brightness ? `${details.brightness}%` : ''}
+                {details.currentState} {details.brightness !== null && details.brightness !== undefined ? `${details.brightness}%` : ''}
               </span>
               <button 
                 onClick={onClose} 
@@ -275,9 +255,7 @@ export default function NodeDetails({ node, onClose }) {
             <div className="grid gap-3 md:grid-cols-2">
               <div className="rounded-lg border-2 p-4" style={{ borderColor: stateColorMap[details.currentState], backgroundColor: `${stateColorMap[details.currentState]}11` }}>
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Current State</div>
-                <div className="mt-2 text-2xl font-black" style={{ color: stateColorMap[details.currentState] }}>
-                  {details.displayLabel}
-                </div>
+                <GlowingBadge status={details.currentState} className="mt-2">{details.displayLabel}</GlowingBadge>
                 <div className="mt-1 text-xs text-slate-600">
                   {details.isTrusted ? '✓ Trusted from fresh heartbeat' : '⚠ Based on stale/missing data'}
                 </div>
@@ -286,7 +264,9 @@ export default function NodeDetails({ node, onClose }) {
               <div className="rounded-lg border border-slate-300 bg-slate-50 p-4">
                 <div className="text-xs font-bold uppercase tracking-wide text-slate-500">Heartbeat Freshness</div>
                 <div className="mt-2 flex items-center gap-2">
-                  <span className={`h-3 w-3 rounded-full ${details.heartbeatFresh ? 'bg-emerald-500' : 'bg-slate-400'}`} />
+                  <GlowingBadge status={details.heartbeatFresh ? 'LIVE' : details.heartbeatAge < 3600 ? 'STALE' : 'OFFLINE'}>
+                    {details.heartbeatFresh ? 'Live' : details.heartbeatAge < 3600 ? 'Stale' : 'Offline'}
+                  </GlowingBadge>
                   <div>
                     <div className="font-black text-slate-900">{details.heartbeatStatus}</div>
                     <div className="text-xs text-slate-600">
@@ -330,7 +310,12 @@ export default function NodeDetails({ node, onClose }) {
           {/* TIME PROFILE */}
           {profile && (
             <section className="rounded-xl border border-slate-200 bg-white p-4 shadow-sm">
-              <SectionTitle icon={Clock3}>Active Time Profile: P{profile.p_id ?? details.activeProfile ?? '-'}</SectionTitle>
+              <SectionTitle icon={Clock3}>
+                <span className="inline-flex items-center gap-2">
+                  Active Time Profile: P{profile.p_id ?? details.activeProfile ?? '-'}
+                  <GlowingBadge status="ACTIVE" pulse={false}>Active</GlowingBadge>
+                </span>
+              </SectionTitle>
               <div className="overflow-x-auto rounded-lg border border-slate-200">
                 <table className="w-full min-w-[600px] border-collapse text-center text-sm">
                   <thead className="bg-slate-100 text-xs font-bold uppercase tracking-wide text-slate-600">

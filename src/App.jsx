@@ -1,21 +1,45 @@
+import { lazy, Suspense, useEffect } from 'react';
 import { useUiStore } from './store';
 import Header from './components/Header';
-import Dashboard from './components/Dashboard';
-import StatisticsPage from './components/StatisticsPage';
-import MapView from './components/MapView';
-import LanternManagement from './components/Lanterns';
-import {
-  GroupsPage,
-  SchedulesPage,
-  AlertsPage,
-  ReportsPage,
-  SettingsPage,
-} from './components/PlaceholderPages';
+import { getPageFromPath, updateDocumentTitle, writePageUrl } from './utils/pageRoutes';
 import './App.css';
 
+const MapView = lazy(() => import('./components/MapView'));
+const StatisticsPage = lazy(() => import('./components/StatisticsPage'));
+const LanternManagement = lazy(() => import('./components/Lanterns'));
+const PlaceholderPages = lazy(() => import('./components/PlaceholderPages'));
+const SimulationManager = lazy(() => import('./components/SimulationManager'));
+const NotificationsCenter = lazy(() => import('./components/NotificationsCenter'));
+const MaintenancePage = lazy(() => import('./components/MaintenancePage'));
+
+function PageLoadingState() {
+  return (
+    <div className="grid h-full min-h-[320px] place-items-center bg-slate-50 dark:bg-[#0B1120]">
+      <div className="flex items-center gap-3 text-sm font-bold text-slate-500 dark:text-slate-400">
+        <span className="h-5 w-5 animate-spin rounded-full border-2 border-slate-300 border-t-amber-500 dark:border-slate-700 dark:border-t-amber-400" />
+        Loading view…
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  const { currentPage, toasts, removeToast, theme } = useUiStore();
+  const { currentPage, setPage, toasts, removeToast, theme } = useUiStore();
   const isMapPage = currentPage === 'map';
+
+  useEffect(() => {
+    updateDocumentTitle(currentPage);
+    writePageUrl(currentPage, { replace: true });
+  }, [currentPage]);
+
+  useEffect(() => {
+    const syncPageFromUrl = () => {
+      setPage(getPageFromPath(), { replace: true });
+    };
+
+    window.addEventListener('popstate', syncPageFromUrl);
+    return () => window.removeEventListener('popstate', syncPageFromUrl);
+  }, [setPage]);
 
   const renderPage = () => {
     switch (currentPage) {
@@ -26,23 +50,23 @@ export default function App() {
       case 'lanterns':
         return <LanternManagement />;
       case 'groups':
-        return <GroupsPage />;
+        return <MaintenancePage />;
       case 'schedules':
-        return <SchedulesPage />;
+        return <PlaceholderPages page="schedules" />;
       case 'alerts':
-        return <AlertsPage />;
+        return <NotificationsCenter />;
       case 'reports':
-        return <ReportsPage />;
+        return <PlaceholderPages page="reports" />;
       case 'settings':
-        return <SettingsPage />;
+        return <SimulationManager />;
       default:
-        return <Dashboard />;
+        return <MapView />;
     }
   };
 
   return (
     // The `dark` class here activates all `dark:` Tailwind utilities throughout the app
-    <div className={`${theme === 'dark' ? 'dark' : ''} h-screen w-full`}>
+    <div className={`${theme === 'dark' ? 'dark theme-dark' : 'theme-light'} h-screen w-full`}>
       <div className="app-shell flex h-screen flex-col bg-slate-50 text-slate-900 transition-colors duration-300 dark:bg-[#070d18] dark:text-slate-100">
         <Header />
 
@@ -52,7 +76,9 @@ export default function App() {
               ? 'border-0 bg-transparent shadow-none'
               : 'border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]'
           }`}>
-            {renderPage()}
+            <Suspense fallback={<PageLoadingState />}>
+              {renderPage()}
+            </Suspense>
           </div>
         </main>
 

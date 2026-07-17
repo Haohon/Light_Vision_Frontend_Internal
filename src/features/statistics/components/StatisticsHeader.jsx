@@ -1,0 +1,121 @@
+/* eslint-disable react/prop-types */
+import { useEffect, useState } from 'react';
+import { Download, RefreshCw } from 'lucide-react';
+import { formatDateTime } from '../statisticsFormatters';
+
+export default function StatisticsHeader({
+  displayScope,
+  exportHistoricalArchiveCsv,
+  exportLastNightCsv,
+  exportTodayCsv,
+  historicalNightDays,
+  isHistoricalNightPeriod,
+  isNight,
+  lastUpdated,
+  nightTotal,
+  period,
+  periodTotal,
+  periods,
+  refetch,
+  setPeriod,
+}) {
+  const [isPeriodBarFloating, setIsPeriodBarFloating] = useState(false);
+
+  const exportConfig = isNight
+    ? {
+      label: 'Export Last Night Excel',
+      onClick: exportLastNightCsv,
+      disabled: !nightTotal,
+    }
+    : isHistoricalNightPeriod
+      ? {
+        label: `Export ${historicalNightDays}-Day Excel`,
+        onClick: exportHistoricalArchiveCsv,
+        disabled: false,
+      }
+      : period === 'today'
+        ? {
+          label: 'Export Today Excel',
+          onClick: exportTodayCsv,
+          disabled: !periodTotal,
+        }
+        : null;
+
+  useEffect(() => {
+    const updateFloatingState = (event) => {
+      const target = event?.target;
+      const targetScrollTop = target instanceof Element ? target.scrollTop : 0;
+      const pageScrollTop = window.scrollY || document.documentElement.scrollTop || 0;
+      setIsPeriodBarFloating(Math.max(targetScrollTop, pageScrollTop) > 36);
+    };
+
+    updateFloatingState();
+    document.addEventListener('scroll', updateFloatingState, true);
+    return () => document.removeEventListener('scroll', updateFloatingState, true);
+  }, []);
+
+  return (
+    <>
+      <div className="flex flex-col gap-4 lg:flex-row lg:items-start lg:justify-between">
+        <div className="min-w-0">
+          <h1 className="text-3xl font-black tracking-tight text-white">Lighting Network Statistics</h1>
+          <p className="mt-1 text-sm font-medium text-slate-400">
+            {displayScope} | Live state, energy consumption, and operation compliance
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-3">
+          <button
+            onClick={refetch}
+            className="inline-flex h-11 items-center gap-2 rounded-lg border border-slate-800 bg-slate-900 px-4 text-sm font-black text-slate-200 transition hover:bg-slate-800"
+          >
+            <RefreshCw className="h-4 w-4" />
+            Refresh
+          </button>
+          <div className="text-right text-xs font-bold text-slate-400">
+            <div>Last updated</div>
+            <div className="mt-1 text-slate-500">{formatDateTime(lastUpdated)}</div>
+          </div>
+        </div>
+      </div>
+
+      <div className="sticky top-3 z-[90] -mx-1">
+        <div className={`flex flex-wrap items-center gap-2 rounded-2xl border px-2 transition-all duration-300 ease-out motion-safe:will-change-transform ${
+          isPeriodBarFloating
+            ? 'border-amber-400/25 bg-slate-950/88 py-2 shadow-2xl shadow-slate-950/45 backdrop-blur-xl ring-1 ring-white/5'
+            : 'border-transparent bg-transparent py-0 shadow-none'
+        }`}>
+          {periods.map((item) => {
+            const isActive = period === item.value;
+            return (
+              <button
+                key={item.value}
+                onClick={() => setPeriod(item.value)}
+                className={`group relative h-11 overflow-hidden rounded-lg px-5 text-sm font-black transition-all duration-300 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 ${
+                  isActive
+                    ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 ring-1 ring-amber-200/60'
+                    : 'border border-slate-800 bg-slate-900/95 text-slate-200 shadow-sm shadow-slate-950/20 hover:border-slate-700 hover:bg-slate-800'
+                }`}
+              >
+                <span className={`absolute inset-x-3 bottom-0 h-px transition-opacity duration-300 ${
+                  isActive ? 'bg-slate-950/25 opacity-100' : 'bg-amber-300/60 opacity-0 group-hover:opacity-100'
+                }`} />
+                <span className="relative z-10 whitespace-nowrap">{item.label}</span>
+              </button>
+            );
+          })}
+          {exportConfig && (
+            <button
+              type="button"
+              onClick={exportConfig.onClick}
+              disabled={exportConfig.disabled}
+              className="ml-auto inline-flex h-11 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-sm font-black text-cyan-200 shadow-sm shadow-cyan-950/20 transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
+            >
+              <Download className="h-4 w-4" />
+              {exportConfig.label}
+            </button>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}

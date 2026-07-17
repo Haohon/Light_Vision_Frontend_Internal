@@ -6,9 +6,7 @@
 /* Base styles */
 :root {
   color-scheme: light dark;
-  font-family: -apple-system, BlinkMacSystemFont, 'Segoe UI', 'Roboto', 'Oxygen',
-    'Ubuntu', 'Cantarell', 'Fira Sans', 'Droid Sans', 'Helvetica Neue',
-    sans-serif;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -24,10 +22,48 @@ html, body, #root {
   height: 100%;
 }
 
+html {
+  font-size: 14px;
+}
+
 body {
   margin: 0;
   min-height: 100vh;
+  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-size: 1rem;
+  font-weight: 400;
+  line-height: 1.5;
   background: linear-gradient(to bottom, #f8fafc, #f1f5f9);
+}
+
+body :where(
+  .font-medium,
+  .font-semibold,
+  .font-bold,
+  .font-extrabold,
+  .font-black,
+  b,
+  strong,
+  th
+) {
+  font-weight: 400 !important;
+}
+
+body :where(button, input, select, textarea) {
+  font-family: inherit;
+  font-weight: 400;
+}
+
+body .app-header-nav :where(
+  .font-medium,
+  .font-semibold,
+  .font-bold,
+  .font-extrabold,
+  .font-black,
+  b,
+  strong
+) {
+  font-weight: 700 !important;
 }
 
 /* Dark mode */
@@ -35,6 +71,62 @@ body {
   body {
     background: linear-gradient(to bottom, #0f172a, #1e293b);
   }
+}
+
+/* Some legacy pages were built with fixed dark utility classes instead of
+   dark: variants. These scoped overrides let the global light theme reach them. */
+.theme-light {
+  background: #f8fafc !important;
+  color: #0f172a !important;
+}
+
+.theme-light [class*="bg-slate-950"],
+.theme-light [class*="bg-slate-900"] {
+  background-color: #ffffff !important;
+}
+
+.theme-light [class*="bg-slate-800"] {
+  background-color: #f1f5f9 !important;
+}
+
+.theme-light [class*="border-slate-900"],
+.theme-light [class*="border-slate-800"],
+.theme-light [class*="border-slate-700"] {
+  border-color: #e2e8f0 !important;
+}
+
+.theme-light [class*="shadow-slate-950"] {
+  --tw-shadow-color: rgb(15 23 42 / 0.08) !important;
+  --tw-shadow: var(--tw-shadow-colored) !important;
+}
+
+.theme-light .text-white,
+.theme-light .text-slate-100,
+.theme-light .text-slate-200 {
+  color: #0f172a !important;
+}
+
+.theme-light .text-slate-300,
+.theme-light .text-slate-400,
+.theme-light .text-slate-500 {
+  color: #64748b !important;
+}
+
+.theme-light input,
+.theme-light select,
+.theme-light textarea {
+  background-color: #ffffff !important;
+  color: #0f172a !important;
+}
+
+.theme-light input::placeholder,
+.theme-light textarea::placeholder {
+  color: #94a3b8 !important;
+}
+
+.theme-light [class*="hover:bg-slate-900"]:hover,
+.theme-light [class*="hover:bg-slate-800"]:hover {
+  background-color: #f1f5f9 !important;
 }
 
 /* Remove default styles for interactive elements */
@@ -45,6 +137,19 @@ button, input, select, textarea {
   background: none;
   padding: 0;
   margin: 0;
+}
+
+/* Keep native select popup options readable in both application themes. */
+select option,
+select optgroup {
+  background-color: #ffffff;
+  color: #0f172a;
+}
+
+.dark select option,
+.dark select optgroup {
+  background-color: #0f172a;
+  color: #f8fafc;
 }
 
 a {

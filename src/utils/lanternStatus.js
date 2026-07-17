@@ -3,25 +3,446 @@
 // Per: Lantern Logic Handover Guide v1.2
 // ============================================================
 
-const OFFLINE_THRESHOLD_MS = 30 * 60 * 1000; // 30 minutes
+const OFFLINE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
+
+const normalizeStatusToken = (value) => String(value ?? '')
+  .trim()
+  .toUpperCase()
+  .replace(/[\s-]+/g, '_');
+
+const normalizeDomainToken = (value) => String(value ?? '')
+  .trim()
+  .toLowerCase()
+  .replace(/[\s-]+/g, '_');
+
+const parseBooleanish = (value) => (
+  value === true
+  || value === 1
+  || value === '1'
+  || value === 'true'
+  || value === 'TRUE'
+);
+
+const HEALTH_STATUSES = new Set([
+  'NORMAL',
+  'FAULTY',
+  'CRITICAL',
+  'SUPPLY_FAULT',
+  'NODE_FAULT',
+  'SENSOR_FAULT',
+  'UNKNOWN',
+  'SUSPECT',
+]);
+
+const HEALTH_STATUS_ALIASES = {
+  HEALTHY: 'NORMAL',
+  OK: 'NORMAL',
+  POWER_CUT: 'CRITICAL',
+  POWER_LOSS: 'CRITICAL',
+  OFFLINE: 'UNKNOWN',
+  NO_HEARTBEAT: 'UNKNOWN',
+  STALE: 'UNKNOWN',
+  FAULT: 'FAULTY',
+};
+
+const normalizeHealthStatus = (value) => {
+  const token = normalizeStatusToken(value);
+  const normalized = HEALTH_STATUS_ALIASES[token] || token;
+  return HEALTH_STATUSES.has(normalized) ? normalized : '';
+};
+
+const getAckCodeLabel = (heartbeat) => normalizeStatusToken(
+  heartbeat?.ack_code_label
+  || heartbeat?.ack_code
+  || heartbeat?.status_code
+  || ''
+);
+
+const PRIORITY_RULES = [
+  { rank: 1, codes: ['HEARTBEAT_STALE', 'NODE_OFFLINE'], health: ['UNKNOWN'], domains: ['communication'] },
+  { rank: 2, codes: ['SUPPLY_POWER_CUT'], health: ['CRITICAL'], domains: ['supply'] },
+  { rank: 3, codes: ['DATA_INCOMPLETE', 'METER_INVALID'], health: ['UNKNOWN'], domains: ['meter'] },
+  { rank: 4, codes: ['VOLTAGE_SENSOR_INCONSISTENT'], health: ['SENSOR_FAULT'], domains: ['sensor'] },
+  { rank: 5, codes: ['SUPPLY_UNDERVOLTAGE', 'SUPPLY_OVERVOLTAGE'], health: ['SUPPLY_FAULT'], domains: ['supply'] },
+  { rank: 6, codes: ['OVERCURRENT', 'OVERPOWER'], health: ['CRITICAL'], domains: ['lantern_or_circuit'] },
+  { rank: 7, codes: ['CONTROL_OFF_MISMATCH', 'DAY_BURNING_OBSERVED'], health: ['NODE_FAULT'], domains: ['node_controller', 'circuit'] },
+  { rank: 8, codes: ['OPEN_CIRCUIT', 'NO_LOAD_WHILE_ON'], health: ['FAULTY'], domains: ['lantern_or_controller'] },
+  { rank: 9, codes: ['UNDERCURRENT'], health: ['FAULTY'], domains: ['lantern', 'driver'] },
+  { rank: 10, codes: ['NORMAL', 'NORMAL_STANDBY'], health: ['NORMAL'], domains: [] },
+];
+
+const PRIORITY_STYLES = {
+  1: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
+  2: 'bg-blue-500/15 text-blue-200 border-blue-400/30',
+  3: 'bg-zinc-500/15 text-zinc-200 border-zinc-400/30',
+  4: 'bg-amber-500/15 text-amber-200 border-amber-400/30',
+  5: 'bg-blue-500/15 text-blue-200 border-blue-400/30',
+  6: 'bg-red-500/15 text-red-200 border-red-400/30',
+  7: 'bg-orange-500/15 text-orange-200 border-orange-400/30',
+  8: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
+  9: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
+  10: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30',
+};
+
+const getBackendHealthStatus = (heartbeat) => String(
+  normalizeHealthStatus(
+    heartbeat?.health_status
+    || heartbeat?.health
+    || heartbeat?.lantern_health_status
+    || ''
+  )
+);
+
+const getBackendFaultDomain = (heartbeat) => String(
+  normalizeDomainToken(
+    heartbeat?.fault_domain
+    || heartbeat?.domain
+    || ''
+  )
+);
+
+const hasActiveSupplyLoss = (heartbeat) => {
+  const powerLossStatus = normalizeStatusToken(heartbeat?.power_loss_status);
+  const mainsStatus = normalizeStatusToken(heartbeat?.mains_status);
+  const powerLossReason = normalizeStatusToken(heartbeat?.power_loss_reason);
+
+  return powerLossStatus === 'ACTIVE'
+    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'SUPPLY_FAULT'].includes(mainsStatus)
+    || powerLossReason === 'EXPLICIT_AC_LOSS_WITH_LOW_VOLTAGE';
+};
+
+const hasBackendHealthAuthority = (heartbeat) => Boolean(
+  heartbeat?.health_status
+  || heartbeat?.health
+  || heartbeat?.fault_domain
+  || heartbeat?.fault_code
+  || heartbeat?.mains_status
+  || heartbeat?.power_loss_status
+  || heartbeat?.lantern_faulty !== undefined
+  || heartbeat?.confirmed !== undefined
+);
+
+const getBackendSeverity = (heartbeat) => normalizeStatusToken(
+  heartbeat?.severity
+  || heartbeat?.priority
+  || heartbeat?.level
+  || ''
+);
+
+const getBackendFaultCode = (heartbeat, activeAlert) => normalizeStatusToken(
+  heartbeat?.fault_code
+  || heartbeat?.faultCode
+  || heartbeat?.lantern_fault_code
+  || activeAlert?.fault_code
+  || activeAlert?.type
+  || ''
+);
+
+const getBackendHealthLabel = (heartbeat) => normalizeHealthStatus(
+  heartbeat?.health_status
+  || heartbeat?.health
+  || heartbeat?.lantern_health_status
+  || heartbeat?.lantern_status
+  || ''
+);
+
+const getBackendFaultDomainLabel = (heartbeat) => normalizeDomainToken(
+  heartbeat?.fault_domain
+  || heartbeat?.domain
+  || ''
+);
+
+const getPriorityRank = ({ healthStatus, faultCode, faultDomain, lanternFaulty, effectiveCommand }) => {
+  for (const rule of PRIORITY_RULES) {
+    const matchesHealth = rule.health.includes(healthStatus);
+    const matchesCode = rule.codes.includes(faultCode);
+    const matchesDomain = rule.domains.length === 0 || rule.domains.includes(faultDomain);
+
+    if (!matchesCode && !matchesHealth) continue;
+    if (!matchesDomain) continue;
+
+    if (rule.rank === 8) {
+      const onCommandEvidence = ['ON', 'DIM', 'ACTIVE', 'HEALTHY'].includes(normalizeStatusToken(effectiveCommand));
+      if (!onCommandEvidence && !lanternFaulty) {
+        continue;
+      }
+    }
+
+    return rule.rank;
+  }
+
+  if (healthStatus === 'SUPPLY_FAULT') return 2;
+  if (healthStatus === 'SENSOR_FAULT') return 4;
+  if (healthStatus === 'NODE_FAULT') return 7;
+  if (healthStatus === 'CRITICAL') return 6;
+  if (healthStatus === 'FAULTY') return lanternFaulty ? 8 : 9;
+  if (healthStatus === 'NORMAL') return 10;
+
+  return null;
+};
+
+export const getLanternClassification = (heartbeat = {}, activeAlert = null) => {
+  if (!heartbeat || !isHeartbeatRecent(heartbeat)) {
+    return {
+      healthStatus: 'UNKNOWN',
+      faultCode: 'HEARTBEAT_STALE',
+      faultDomain: 'communication',
+      severity: 'UNKNOWN',
+      lanternFaulty: false,
+      effectiveCommand: '-',
+      priorityRank: 1,
+      priorityLabel: 'Priority 1',
+      priorityTone: PRIORITY_STYLES[1],
+      isPriorityFault: true,
+    };
+  }
+
+  const healthStatus = getBackendHealthLabel(heartbeat);
+  const backendFaultCode = getBackendFaultCode(heartbeat, activeAlert);
+  const supplyLoss = hasActiveSupplyLoss(heartbeat) || getAckCodeLabel(heartbeat) === 'E2';
+  const faultCode = supplyLoss ? 'SUPPLY_POWER_CUT' : backendFaultCode;
+  const backendFaultDomain = getBackendFaultDomainLabel(heartbeat);
+  const faultDomain = supplyLoss ? 'supply' : backendFaultDomain;
+  const severity = supplyLoss ? 'MAJOR' : (getBackendSeverity(heartbeat) || normalizeStatusToken(activeAlert?.severity));
+  const lanternFaulty = parseBooleanish(heartbeat?.lantern_faulty);
+  const effectiveCommand = normalizeStatusToken(
+    heartbeat?.effective_command
+    || heartbeat?.command
+    || heartbeat?.lantern_expected_state
+    || heartbeat?.current_state
+    || heartbeat?.status
+    || ''
+  );
+
+  const inferredHealthStatus = supplyLoss ? 'CRITICAL' : healthStatus || (() => {
+    if (!heartbeat || !isHeartbeatRecent(heartbeat)) return 'UNKNOWN';
+    const fallbackState = calculateLanternState(heartbeat).state;
+    if (fallbackState === 'ON' || fallbackState === 'DIM' || fallbackState === 'OFF') return 'NORMAL';
+    if (fallbackState === 'SUPPLY_FAULT') return 'SUPPLY_FAULT';
+    if (fallbackState === 'UNKNOWN') return 'UNKNOWN';
+    return normalizeStatusToken(fallbackState);
+  })();
+
+  const priorityRank = getPriorityRank({
+    healthStatus: inferredHealthStatus,
+    faultCode,
+    faultDomain,
+    lanternFaulty,
+    effectiveCommand,
+  });
+
+  const priorityLabel = priorityRank ? `Priority ${priorityRank}` : 'Priority -';
+
+  return {
+    healthStatus: inferredHealthStatus || 'UNKNOWN',
+    faultCode: faultCode || '-',
+    faultDomain: faultDomain || '-',
+    severity: severity || '-',
+    lanternFaulty,
+    effectiveCommand: effectiveCommand || '-',
+    priorityRank,
+    priorityLabel,
+    priorityTone: PRIORITY_STYLES[priorityRank] || 'bg-slate-500/15 text-slate-200 border-slate-400/20',
+    isPriorityFault: Boolean(priorityRank && priorityRank < 10),
+  };
+};
+
+export const compareLanternPriority = (left = {}, right = {}) => {
+  const rankA = left.priorityRank ?? Number.POSITIVE_INFINITY;
+  const rankB = right.priorityRank ?? Number.POSITIVE_INFINITY;
+  if (rankA !== rankB) return rankA - rankB;
+
+  const lastSeenA = getHeartbeatTimeMs(left.heartbeat || left);
+  const lastSeenB = getHeartbeatTimeMs(right.heartbeat || right);
+  if (Number.isFinite(lastSeenA) && Number.isFinite(lastSeenB) && lastSeenA !== lastSeenB) {
+    return lastSeenB - lastSeenA;
+  }
+
+  return String(left.displayName || left.node_id || left.eui64 || '').localeCompare(String(right.displayName || right.node_id || right.eui64 || ''));
+};
+
+export const isBackendLanternFaulty = (heartbeat) => {
+  if (parseBooleanish(heartbeat?.lantern_faulty)) return true;
+
+  const brightness = Number(
+    heartbeat?.actual_pwm
+    ?? heartbeat?.lantern_actual_pwm
+    ?? heartbeat?.brightness_percent
+    ?? heartbeat?.lantern_actual_brightness
+    ?? heartbeat?.actual_brightness
+    ?? heartbeat?.brightness
+    ?? heartbeat?.dim_level
+  );
+
+  const power = Number(
+    heartbeat?.power_w
+    ?? heartbeat?.pwr
+    ?? heartbeat?.power
+    ?? heartbeat?.powerW
+    ?? heartbeat?.power_consumption
+  );
+
+  if (brightness === 100 && power < 10) {
+    return true;
+  }
+
+  return false;
+};
+
+const getBackendLampState = (heartbeat) => {
+  const raw = String(
+    heartbeat?.lantern_state
+    || heartbeat?.lantern_actual_state
+    || heartbeat?.current_state
+    || heartbeat?.status
+    || ''
+  ).trim().toLowerCase();
+
+  if (['on', 'active', 'healthy'].includes(raw)) return 'ON';
+  if (['dim', 'dimming'].includes(raw)) return 'DIM';
+  if (['off', 'standby', 'normal_standby'].includes(raw)) return 'OFF';
+  if (['offline', 'no_heartbeat', 'unknown', 'stale'].includes(raw)) return 'UNKNOWN';
+
+  const brightness = Number(
+    heartbeat?.brightness_percent
+    ?? heartbeat?.lantern_actual_brightness
+    ?? heartbeat?.actual_brightness
+    ?? heartbeat?.brightness
+    ?? heartbeat?.dim_level
+  );
+  if (Number.isFinite(brightness)) {
+    if (brightness >= 100) return 'ON';
+    if (brightness > 0) return 'DIM';
+    return 'OFF';
+  }
+
+  const power = Number(
+    heartbeat?.power_w
+    ?? heartbeat?.pwr
+    ?? heartbeat?.power
+    ?? heartbeat?.powerW
+    ?? heartbeat?.power_consumption
+  );
+  if (Number.isFinite(power)) {
+    if (power > 10) return 'ON';
+    if (power > 0) return 'DIM';
+    return 'OFF';
+  }
+
+  return 'NORMAL';
+};
+
+const stateFromBackendHealth = (heartbeat) => {
+  const health = getBackendHealthStatus(heartbeat);
+  const domain = getBackendFaultDomain(heartbeat);
+
+  if (hasActiveSupplyLoss(heartbeat)) return ['CRITICAL', 'CRITICAL'];
+  if (health === 'SUPPLY_FAULT' || domain === 'supply') return ['SUPPLY_FAULT', 'SUPPLY FAULT'];
+  if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) return ['NODE_FAULT', 'NODE FAULT'];
+  if (health === 'SENSOR_FAULT' || domain === 'sensor') return ['SENSOR_FAULT', 'SENSOR FAULT'];
+  if (health === 'CRITICAL') return ['CRITICAL', 'CRITICAL'];
+  if (isBackendLanternFaulty(heartbeat)) return ['LANTERN_FAULT', 'LANTERN FAULT'];
+  if (health === 'FAULTY') return ['FAULTY', 'FAULTY'];
+  if (health === 'UNKNOWN' || ['communication', 'meter', 'measurement'].includes(domain)) return ['UNKNOWN', 'UNKNOWN'];
+  if (hasBackendHealthAuthority(heartbeat)) {
+    const lampState = getBackendLampState(heartbeat);
+    return [lampState, lampState];
+  }
+  return null;
+};
+
+export const getLanternDisplayState = (device = {}) => {
+  if (!device || !isHeartbeatRecent(device)) {
+    return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  }
+
+  const health = getBackendHealthStatus(device);
+  const domain = getBackendFaultDomain(device);
+
+  if (hasActiveSupplyLoss(device)) return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
+  if (health === 'CRITICAL') return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
+  if (health === 'SUPPLY_FAULT' || domain === 'supply') return { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' };
+  if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
+    return { state: 'NODE_FAULT', displayLabel: 'NODE FAULT' };
+  }
+  if (health === 'SENSOR_FAULT' || domain === 'sensor') {
+    return { state: 'SENSOR_FAULT', displayLabel: 'SENSOR FAULT' };
+  }
+  if (isBackendLanternFaulty(device)) return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
+  if (health === 'FAULTY') return { state: 'FAULTY', displayLabel: 'FAULTY' };
+  if (health === 'UNKNOWN' || ['communication', 'meter', 'measurement'].includes(domain)) return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+
+  if (health === 'NORMAL' || health === 'SUSPECT' || hasBackendHealthAuthority(device)) {
+    const lampState = getBackendLampState(device);
+    return { state: lampState === 'UNKNOWN' ? 'OFFLINE' : lampState, displayLabel: lampState === 'UNKNOWN' ? 'OFFLINE' : lampState };
+  }
+
+  return null;
+};
 
 /**
  * Extract heartbeat timestamp from various field names
  * Supports multiple backend implementations
  */
-export const getHeartbeatTimestamp = (heartbeat) => (
-  heartbeat?.ts_ms ||
-  heartbeat?.timestamp_ms ||
-  heartbeat?.timestamp ||
-  heartbeat?.time ||
-  heartbeat?.updated_at ||
-  heartbeat?.updatedAt ||
-  heartbeat?.created_at ||
-  heartbeat?.createdAt ||
-  heartbeat?.last_seen ||
-  heartbeat?.last_heartbeat ||
-  heartbeat?.reported_time
-);
+export const getHeartbeatTimestamp = (heartbeat) => {
+  if (!heartbeat || typeof heartbeat !== 'object') return null;
+
+  const target = heartbeat.heartbeat || heartbeat.latestHeartbeat || heartbeat.live || heartbeat;
+  return (
+    target?.ts_ms ||
+    target?.timestamp_ms ||
+    target?.timestamp ||
+    target?.ts ||
+    target?.time ||
+    target?.time_stamp ||
+    target?.reported_at ||
+    target?.updated_at ||
+    target?.updatedAt ||
+    target?.created_at ||
+    target?.createdAt ||
+    target?.heartbeat_at ||
+    target?.heartbeatAt ||
+    target?.last_seen_at ||
+    target?.last_seen ||
+    target?.lastSeen ||
+    target?.last_heartbeat_at ||
+    target?.last_heartbeat ||
+    target?.lastHeartbeat ||
+    target?.latest_heartbeat_at ||
+    target?.latestHeartbeatAt ||
+    target?.latest_update_at ||
+    target?.latestUpdateAt ||
+    target?.refresh_time ||
+    target?.generate_time ||
+    target?.reported_time ||
+    heartbeat?.ts_ms ||
+    heartbeat?.timestamp_ms ||
+    heartbeat?.timestamp ||
+    heartbeat?.ts ||
+    heartbeat?.time ||
+    heartbeat?.time_stamp ||
+    heartbeat?.reported_at ||
+    heartbeat?.updated_at ||
+    heartbeat?.updatedAt ||
+    heartbeat?.created_at ||
+    heartbeat?.createdAt ||
+    heartbeat?.heartbeat_at ||
+    heartbeat?.heartbeatAt ||
+    heartbeat?.last_seen_at ||
+    heartbeat?.last_seen ||
+    heartbeat?.lastSeen ||
+    heartbeat?.last_heartbeat_at ||
+    heartbeat?.last_heartbeat ||
+    heartbeat?.lastHeartbeat ||
+    heartbeat?.latest_heartbeat_at ||
+    heartbeat?.latestHeartbeatAt ||
+    heartbeat?.latest_update_at ||
+    heartbeat?.latestUpdateAt ||
+    heartbeat?.refresh_time ||
+    heartbeat?.generate_time ||
+    heartbeat?.reported_time
+  );
+};
 
 export const getHeartbeatTimeMs = (heartbeat) => {
   if (!heartbeat) return NaN;
@@ -57,13 +478,13 @@ export const formatHeartbeatAge = (heartbeat) => {
 };
 
 /**
- * Check if heartbeat data is fresh enough to trust (< 30 min old)
+ * Check if heartbeat data is fresh enough to trust (< 1 hour old)
  */
 export const isHeartbeatRecent = (heartbeat, thresholdMs = OFFLINE_THRESHOLD_MS) => {
   if (!heartbeat) return false;
   const timestamp = getHeartbeatTimeMs(heartbeat);
   if (!Number.isFinite(timestamp)) return false;
-  
+
   const age = Date.now() - timestamp;
   return age >= 0 && age <= thresholdMs;
 };
@@ -87,7 +508,16 @@ export const getLampState = (heartbeat) => {
   if (!heartbeat) return 'UNKNOWN';
 
   const power = Number(heartbeat.pwr ?? heartbeat.power ?? heartbeat.powerW ?? heartbeat.power_consumption ?? 0);
-  const brightness = Number(heartbeat.brightness ?? heartbeat.dim_level ?? 0);
+  const brightness = Number(
+    heartbeat.actual_pwm
+    ?? heartbeat.lantern_actual_pwm
+    ?? heartbeat.brightness_percent
+    ?? heartbeat.lantern_actual_brightness
+    ?? heartbeat.actual_brightness
+    ?? heartbeat.brightness
+    ?? heartbeat.dim_level
+    ?? 0
+  );
 
   // ON: High power or brightness >= 100%
   if (power > 10 || brightness >= 100) {
@@ -113,11 +543,19 @@ export const getStatusCode = (heartbeat) => {
 };
 
 /**
- * Check if status code indicates a fault (error codes E1-E5)
+ * E1 is the device's ZCD diagnostic. It is intentionally non-blocking:
+ * the lantern continues to be classified from its measured lamp state.
+ */
+export const isZcdDiagnosticStatus = (heartbeat) => getStatusCode(heartbeat) === 'E1';
+
+/**
+ * Check if status code indicates an actionable lantern fault.
+ * E1/ZCD is informational, E2 is handled separately as a power cut,
+ * and E3-E5 remain fault states.
  */
 export const isFaultStatus = (heartbeat) => {
   const code = getStatusCode(heartbeat);
-  return /^E[1-5]$/i.test(code); // E1, E2, E3, E4, E5
+  return /^E[3-5]$/i.test(code);
 };
 
 /**
@@ -132,8 +570,8 @@ export const getDimLevel = (heartbeat) => {
  * CORE STATE PRIORITY LOGIC
  * 
  * Priority order (highest to lowest):
- * 1. No heartbeat or stale heartbeat (>30 min) → UNKNOWN
- * 2. Fresh heartbeat + FAULT status code → FAULT
+ * 1. No heartbeat or stale heartbeat (>1 hour) → UNKNOWN
+ * 2. Fresh heartbeat + E2 power cut or actionable fault code → FAULT
  * 3. Fresh heartbeat + ON state → ON
  * 4. Fresh heartbeat + DIM state → DIM (with brightness %)
  * 5. Fresh heartbeat + OFF state → OFF
@@ -152,14 +590,36 @@ export const calculateLanternState = (heartbeat) => {
     };
   }
 
-  // Priority 2: Fresh heartbeat with FAULT status
-  if (isFaultStatus(heartbeat)) {
+  const backendState = stateFromBackendHealth(heartbeat);
+  if (backendState) {
     return {
-      state: 'FAULT',
-      displayLabel: `FAULT ${getStatusCode(heartbeat)}`,
+      state: backendState[0],
+      displayLabel: backendState[1],
       isTrusted: true,
       statusCode: getStatusCode(heartbeat),
-      reason: 'Error status detected',
+      reason: heartbeat?.reason || 'Backend health classification',
+    };
+  }
+
+  // Priority 2: Fresh heartbeat with a power cut or actionable FAULT status.
+  // E1/ZCD continues through to lamp-state classification below.
+  if (getStatusCode(heartbeat) === 'E2') {
+    return {
+      state: 'SUPPLY_FAULT',
+      displayLabel: 'POWER CUT E2',
+      isTrusted: true,
+      statusCode: 'E2',
+      reason: 'Power cut status detected; backend should classify as supply fault',
+    };
+  }
+
+  if (isFaultStatus(heartbeat)) {
+    return {
+      state: 'UNKNOWN',
+      displayLabel: `NODE REPORTED ${getStatusCode(heartbeat)}`,
+      isTrusted: false,
+      statusCode: getStatusCode(heartbeat),
+      reason: 'Raw error code is context only; backend health classification is required',
     };
   }
 
@@ -214,15 +674,22 @@ export const deriveLanternStatus = (heartbeat, activeAlert) => {
     return 'OFFLINE';
   }
 
+  const backendState = stateFromBackendHealth(heartbeat);
+  if (backendState) return backendState[0];
+
   // Priority 2: Check for alerts (backward compat)
   if (activeAlert?.type === 'tilt_alarm' || activeAlert?.alert_type === 'tilt_alarm') {
     return 'ALERT';
   }
 
-  // Priority 3: Check fault status
+  // Priority 3: E2 is a power cut; E3-E5 are actionable faults.
+  // E1/ZCD is non-blocking and continues to lamp-state classification.
+  if (getStatusCode(heartbeat) === 'E2') {
+    return 'POWER_CUT';
+  }
+
   if (isFaultStatus(heartbeat)) {
-    if (heartbeat.status === 'E2' || heartbeat.ack_code === 'E2') return 'POWER_CUT';
-    return 'FAULT';
+    return 'UNKNOWN';
   }
 
   // Priority 4: Check voltage (warning only, not fault)
@@ -251,8 +718,18 @@ export const getStatusTone = (status) => {
       return 'bg-amber-500/15 text-amber-200 border-amber-400/30';
     case 'OFF':
       return 'bg-slate-500/15 text-slate-200 border-slate-400/20';
+    case 'CRITICAL':
+      return 'bg-red-950/45 text-red-100 border-red-700/50';
+    case 'FAULTY':
     case 'FAULT':
+    case 'LANTERN_FAULT':
       return 'bg-rose-500/15 text-rose-200 border-rose-400/30';
+    case 'SUPPLY_FAULT':
+      return 'bg-blue-500/15 text-blue-200 border-blue-400/30';
+    case 'NODE_FAULT':
+      return 'bg-orange-500/15 text-orange-200 border-orange-400/30';
+    case 'SENSOR_FAULT':
+      return 'bg-amber-500/15 text-amber-200 border-amber-400/30';
     case 'ALERT':
       return 'bg-rose-500/15 text-rose-200 border-rose-400/30';
     case 'POWER_CUT':

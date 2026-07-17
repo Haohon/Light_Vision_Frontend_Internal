@@ -1,6 +1,6 @@
 import { io } from 'socket.io-client';
 
-const DEFAULT_SOCKET_URL = window.location.origin.replace(/:\d+$/, ':8081');
+const DEFAULT_SOCKET_URL = window.location.origin;
 
 let socket;
 
@@ -46,4 +46,3 @@ export default {
   disconnectSocket,
   subscribeSocketEvents,
 };
-

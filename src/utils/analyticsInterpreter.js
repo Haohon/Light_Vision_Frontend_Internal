@@ -38,7 +38,8 @@ export const getLastNightStart = () => {
     lastNight.setDate(lastNight.getDate() - 1);
     lastNight.setHours(NIGHT_START_HOUR, 0, 0, 0);
   } else {
-    // If it's after 06:00 (day time), get today's 19:00
+    // If it's after 06:00, use the completed night that started yesterday.
+    lastNight.setDate(lastNight.getDate() - 1);
     lastNight.setHours(NIGHT_START_HOUR, 0, 0, 0);
   }
   
@@ -59,8 +60,7 @@ export const getLastNightEnd = () => {
     // If it's before 06:00, the night ended this morning
     lastNightEnd.setHours(NIGHT_END_HOUR, 0, 0, 0);
   } else {
-    // If it's after 06:00, night ends tomorrow morning
-    lastNightEnd.setDate(lastNightEnd.getDate() + 1);
+    // If it's after 06:00, the completed night ended this morning.
     lastNightEnd.setHours(NIGHT_END_HOUR, 0, 0, 0);
   }
   
@@ -84,7 +84,7 @@ export const isInTimeWindow = (timestamp, startTime, endTime) => {
  *   ON: count,           // Unique lanterns confirmed ON (fresh + power > 10W)
  *   DIM: count,          // Unique lanterns confirmed DIM (fresh + 0-99% brightness)
  *   OFF: count,          // Unique lanterns confirmed OFF (fresh + power = 0)
- *   FAULT: count,        // Unique lanterns with error codes (E1-E5)
+ *   FAULT: count,        // Unique lanterns with backend-confirmed lantern_faulty=true
  *   UNKNOWN: count,      // Unique lanterns with stale/no heartbeat
  *   total: count,        // Total unique lanterns processed
  *   uniqueLanterns: Set  // Unique lantern IDs
@@ -137,7 +137,7 @@ export const analyzeHeartbeatsByState = (heartbeats, startTime = null, endTime =
       states.DIM++;
     } else if (stateInfo.state === 'OFF') {
       states.OFF++;
-    } else if (stateInfo.state === 'FAULT') {
+    } else if (stateInfo.state === 'LANTERN_FAULT') {
       states.FAULT++;
     } else if (stateInfo.state === 'UNKNOWN') {
       states.UNKNOWN++;
@@ -166,7 +166,6 @@ export const getMorningAnalytics = (heartbeatHistory = []) => {
   // Calculate health for the night window
   const totalNightLanterns = nightMetrics.total;
   const activeNightLanterns = nightMetrics.ON + nightMetrics.DIM;
-  const issueNightLanterns = nightMetrics.FAULT + nightMetrics.UNKNOWN;
   const offNightLanterns = nightMetrics.OFF;
   
   const nightHealth = totalNightLanterns > 0 
@@ -214,7 +213,6 @@ export const formatAnalyticsSummary = (metrics) => {
   
   const { ON, DIM, OFF, FAULT, UNKNOWN, total } = metrics;
   const active = ON + DIM;
-  const issues = FAULT + UNKNOWN;
 
   const parts = [];
   

@@ -15,16 +15,28 @@ export class ApiError extends Error {
   }
 }
 
+export const isRouteUnavailableError = (error) => (
+  error instanceof ApiError
+  && typeof error.message === 'string'
+  && error.message.startsWith('API route is unavailable:')
+);
+
 export async function apiFetch(path, options = {}) {
   const {
     timeout = 10000,
     headers,
     body,
+    signal: externalSignal,
     ...fetchOptions
   } = options;
 
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), timeout);
+  
+  if (externalSignal) {
+    externalSignal.addEventListener('abort', () => controller.abort());
+  }
+
   const requestBody = body && typeof body !== 'string' ? JSON.stringify(body) : body;
 
   try {
@@ -45,6 +57,22 @@ export async function apiFetch(path, options = {}) {
     const data = contentType.includes('application/json')
       ? await response.json()
       : await response.text();
+
+    if (!contentType.includes('application/json')) {
+      const looksLikeHtml = typeof data === 'string' && /<!doctype|<html/i.test(data);
+      throw new ApiError(
+        looksLikeHtml
+          ? `API route is unavailable: ${path}`
+          : `API returned an unsupported response: ${path}`,
+        {
+          status: response.status,
+          path,
+          body: looksLikeHtml
+            ? { error: 'The server returned an HTML page instead of API JSON.' }
+            : data,
+        }
+      );
+    }
 
     if (!response.ok) {
       throw new ApiError(`API ${response.status}: ${path}`, {
@@ -70,8 +98,20 @@ export const apiPost = (path, body, options) => apiFetch(path, { ...options, met
 export const apiPatch = (path, body, options) => apiFetch(path, { ...options, method: 'PATCH', body });
 export const apiDelete = (path, options) => apiFetch(path, { ...options, method: 'DELETE' });
 
+export const apiGetOptional = async (path, options = {}) => {
+  const { fallback = null, ...fetchOptions } = options;
+
+  try {
+    return await apiGet(path, fetchOptions);
+  } catch (error) {
+    if (isRouteUnavailableError(error)) return fallback;
+    throw error;
+  }
+};
+
 export const asArray = (value) => {
   if (Array.isArray(value)) return value;
+  if (Array.isArray(value?.items)) return value.items;
   if (Array.isArray(value?.data)) return value.data;
   if (Array.isArray(value?.rows)) return value.rows;
   if (Array.isArray(value?.devices)) return value.devices;
