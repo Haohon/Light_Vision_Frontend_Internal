@@ -45,7 +45,7 @@ function Brand(props) {
       </div>
       <div className="min-w-0">
         <div className="break-words text-[13px] font-black leading-tight tracking-tight text-slate-950 [overflow-wrap:anywhere] xl:text-sm 2xl:text-base dark:text-white">
-          <span className="text-amber-500">KL</span> Lantern Grid
+          <span className="text-amber-500">KL</span> Light Vision
         </div>
         <div className={`hidden text-[7px] font-black uppercase leading-[1.35] tracking-[0.22em] text-slate-500 transition-all duration-300 2xl:block ${compact ? 'max-h-0 overflow-hidden opacity-0' : 'max-h-7 overflow-visible opacity-100'}`}>
           DBKL Street Light Monitoring
@@ -167,11 +167,10 @@ export default function Header() {
                 onClick={() => navigate(item.id)}
                 aria-current={isActive ? 'page' : undefined}
                 title={item.label}
-                className={`group relative flex min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl px-2 py-2 text-[9px] font-black uppercase leading-none tracking-[0.03em] transition-all duration-300 min-[1280px]:gap-1.5 min-[1280px]:px-2.5 min-[1280px]:text-[9.5px] min-[1500px]:px-3 min-[1700px]:gap-2 min-[1700px]:px-3.5 min-[1700px]:text-[10px] min-[1700px]:tracking-[0.07em] ${
-                  isActive
+                className={`group relative flex min-w-0 items-center justify-center gap-1.5 overflow-hidden rounded-xl px-2 py-2 text-[9px] font-black uppercase leading-none tracking-[0.03em] transition-all duration-300 min-[1280px]:gap-1.5 min-[1280px]:px-2.5 min-[1280px]:text-[9.5px] min-[1500px]:px-3 min-[1700px]:gap-2 min-[1700px]:px-3.5 min-[1700px]:text-[10px] min-[1700px]:tracking-[0.07em] ${isActive
                     ? 'bg-slate-950 text-white shadow-lg shadow-slate-950/20 dark:bg-amber-400 dark:text-slate-950 dark:shadow-amber-500/15'
                     : 'text-slate-500 hover:-translate-y-0.5 hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white'
-                }`}
+                  }`}
               >
                 <Icon className={`h-4 w-4 transition-transform duration-300 group-hover:scale-110 min-[1700px]:h-[17px] min-[1700px]:w-[17px] ${isActive ? 'text-amber-400 dark:text-slate-950' : ''}`} />
                 <span className="whitespace-nowrap">{item.label}</span>
@@ -277,11 +276,10 @@ export default function Header() {
                   key={item.id}
                   type="button"
                   onClick={() => navigate(item.id)}
-                  className={`flex items-center gap-2 rounded-xl px-3 py-3 text-left text-xs font-black transition ${
-                    isActive
+                  className={`flex items-center gap-2 rounded-xl px-3 py-3 text-left text-xs font-black transition ${isActive
                       ? 'bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950'
                       : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                  }`}
+                    }`}
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}

@@ -74,8 +74,11 @@ export default function MapDataPanel({
       incident.title,
       incident.name,
     ].filter(Boolean).join(' ').toLowerCase();
+    if (['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss'].some((token) => normalized.includes(token))) {
+      return 'CRITICAL';
+    }
     if (normalized.includes('critical')) return 'CRITICAL';
-    if (normalized.includes('supply') || normalized.includes('power')) return 'SUPPLY_FAULT';
+    if (normalized.includes('supply') || normalized.includes('undervoltage') || normalized.includes('overvoltage')) return 'SUPPLY_FAULT';
     if (normalized.includes('node') || normalized.includes('controller') || normalized.includes('circuit')) return 'NODE_FAULT';
     if (normalized.includes('sensor') || normalized.includes('meter') || normalized.includes('measurement')) return 'SENSOR_FAULT';
     if (normalized.includes('blackout')) return 'BLACKOUT';
@@ -161,14 +164,14 @@ export default function MapDataPanel({
             <div className="overflow-hidden">
               <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-700 dark:bg-[#111827]">
                 {[
-                  ['ON/DIM', stats.on, stats.total ? Math.round((stats.on / stats.total) * 100) : 0, 'bg-emerald-500'],
+                  ['ON', stats.on, stats.total ? Math.round((stats.on / stats.total) * 100) : 0, 'bg-emerald-500'],
                   ['OFF', stats.off, stats.total ? Math.round((stats.off / stats.total) * 100) : 0, 'bg-slate-400'],
-                  ['CRITICAL', stats.critical, stats.total ? Math.round((stats.critical / stats.total) * 100) : 0, 'bg-red-950'],
+                  ['CRITICAL FAULT', stats.critical, stats.total ? Math.round((stats.critical / stats.total) * 100) : 0, 'bg-red-950'],
                   ['LANTERN FAULT', stats.lanternFault, stats.total ? Math.round((stats.lanternFault / stats.total) * 100) : 0, 'bg-rose-500'],
-                  ['SUPPLY FAULT', stats.supplyFault, stats.total ? Math.round((stats.supplyFault / stats.total) * 100) : 0, 'bg-blue-500'],
-                  ['OFFLINE', stats.offline, stats.total ? Math.round((stats.offline / stats.total) * 100) : 0, 'bg-slate-500'],
+                  ['DAY BURNER', stats.dayBurner, stats.total ? Math.round((stats.dayBurner / stats.total) * 100) : 0, 'bg-orange-500'],
+                  ['OFFLINE', stats.noRecentHeartbeat, stats.total ? Math.round((stats.noRecentHeartbeat / stats.total) * 100) : 0, 'bg-slate-500'],
                 ].map(([label, value, percent, color]) => (
-                  <div key={label} className="grid grid-cols-[82px_1fr_38px] items-center gap-2 text-[10px] font-bold">
+                  <div key={label} className="grid grid-cols-[100px_1fr_38px] items-center gap-2 text-[10px] font-bold">
                     <span>{label}</span>
                     <span className="h-2 overflow-hidden rounded-full bg-slate-200/50 dark:bg-slate-800/50">
                       <span className={`block h-full rounded-full ${color}`} style={{ width: `${percent}%` }} />
@@ -178,7 +181,10 @@ export default function MapDataPanel({
                 ))}
                 <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-1 text-[11px] font-black">
                   <span className="text-slate-500 dark:text-slate-400">
-                    Total Lanterns <span className="text-slate-800 dark:text-slate-200">{stats.total}</span>
+                    Registered <span className="text-slate-800 dark:text-slate-200">{stats.total}</span>
+                  </span>
+                  <span className="text-cyan-700 dark:text-cyan-300">
+                    Fresh &lt;1h <span className="text-cyan-800 dark:text-cyan-200">{stats.freshTelemetry}</span>
                   </span>
                   {!selectedGroup && !selectedAffectedRoad && (
                     <span className="text-violet-600 dark:text-violet-300">

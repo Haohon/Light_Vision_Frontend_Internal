@@ -7,32 +7,32 @@ import { formatNumber, formatPercent, number } from '../statisticsFormatters';
 export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan' }) {
   const tones = {
     cyan: {
-      card: 'bg-cyan-500/[0.09] text-cyan-300 ring-1 ring-inset ring-cyan-300/10',
-      icon: 'bg-cyan-300/10 text-cyan-200',
+      card: 'bg-cyan-50 dark:bg-cyan-500/[0.09] text-cyan-700 dark:text-cyan-300 ring-1 ring-inset ring-cyan-500/20 dark:ring-cyan-300/10',
+      icon: 'bg-cyan-100 dark:bg-cyan-300/10 text-cyan-700 dark:text-cyan-200',
     },
     emerald: {
-      card: 'bg-emerald-500/[0.09] text-emerald-300 ring-1 ring-inset ring-emerald-300/10',
-      icon: 'bg-emerald-300/10 text-emerald-200',
+      card: 'bg-emerald-50 dark:bg-emerald-500/[0.09] text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/20 dark:ring-emerald-300/10',
+      icon: 'bg-emerald-100 dark:bg-emerald-300/10 text-emerald-700 dark:text-emerald-200',
     },
     blue: {
-      card: 'bg-blue-500/[0.1] text-blue-300 ring-1 ring-inset ring-blue-300/10',
-      icon: 'bg-blue-300/12 text-blue-200',
+      card: 'bg-blue-50 dark:bg-blue-500/[0.1] text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/20 dark:ring-blue-300/10',
+      icon: 'bg-blue-100 dark:bg-blue-300/12 text-blue-700 dark:text-blue-200',
     },
     amber: {
-      card: 'bg-amber-500/[0.1] text-amber-300 ring-1 ring-inset ring-amber-300/10',
-      icon: 'bg-amber-300/12 text-amber-200',
+      card: 'bg-amber-50 dark:bg-amber-500/[0.1] text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/20 dark:ring-amber-300/10',
+      icon: 'bg-amber-100 dark:bg-amber-300/12 text-amber-700 dark:text-amber-200',
     },
     rose: {
-      card: 'bg-rose-500/[0.1] text-rose-300 ring-1 ring-inset ring-rose-300/10',
-      icon: 'bg-rose-300/12 text-rose-200',
+      card: 'bg-rose-50 dark:bg-rose-500/[0.1] text-rose-700 dark:text-rose-300 ring-1 ring-inset ring-rose-500/20 dark:ring-rose-300/10',
+      icon: 'bg-rose-100 dark:bg-rose-300/12 text-rose-700 dark:text-rose-200',
     },
     slate: {
-      card: 'bg-slate-900/70 text-slate-300 ring-1 ring-inset ring-slate-400/10',
-      icon: 'bg-slate-700/45 text-slate-300',
+      card: 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 ring-1 ring-inset ring-slate-200 dark:ring-slate-400/10',
+      icon: 'bg-slate-100 dark:bg-slate-700/45 text-slate-700 dark:text-slate-300',
     },
     violet: {
-      card: 'bg-violet-500/[0.09] text-violet-300 ring-1 ring-inset ring-violet-300/10',
-      icon: 'bg-violet-300/10 text-violet-200',
+      card: 'bg-violet-50 dark:bg-violet-500/[0.09] text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20 dark:ring-violet-300/10',
+      icon: 'bg-violet-100 dark:bg-violet-300/10 text-violet-700 dark:text-violet-200',
     },
   };
   const glowColors = {
@@ -73,14 +73,14 @@ export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan' }) {
 
 export function Section({ id, title, subtitle, icon: Icon, children, action }) {
   return (
-    <GlowingCard id={id} className="scroll-mt-28 rounded-lg border border-slate-800 bg-slate-950/88 p-5 shadow-xl shadow-slate-950/25">
+    <GlowingCard id={id} className="scroll-mt-28 rounded-lg border border-slate-200 dark:border-slate-800 bg-white dark:bg-slate-950/[0.88] p-5 shadow-xl shadow-slate-200/50 dark:shadow-slate-950/25">
       <div className="mb-4 flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
         <div className="min-w-0">
-          <h2 className="flex items-center gap-2 text-lg font-black text-white">
-            {Icon && <Icon className="h-5 w-5 text-amber-400" />}
+          <h2 className="flex items-center gap-2 text-lg font-black text-slate-900 dark:text-white">
+            {Icon && <Icon className="h-5 w-5 text-amber-500 dark:text-amber-400" />}
             {title}
           </h2>
-          {subtitle && <p className="mt-1 text-sm font-medium text-slate-400">{subtitle}</p>}
+          {subtitle && <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">{subtitle}</p>}
         </div>
         {action}
       </div>

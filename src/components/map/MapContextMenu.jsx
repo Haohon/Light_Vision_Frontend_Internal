@@ -45,6 +45,8 @@ export default function MapContextMenu({
   setIsSettingsOpen,
   setSelectedStatuses,
   toggleTheme,
+  activeIssueColorFilter,
+  setActiveIssueColorFilter,
 }) {
   const [isIssueMenuOpen, setIsIssueMenuOpen] = useState(false);
 
@@ -107,6 +109,38 @@ export default function MapContextMenu({
           <div>
             <div className="mb-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Live Status</div>
             <StatusFilterButtons selectedStatuses={selectedStatuses} setSelectedStatuses={setSelectedStatuses} compact />
+          </div>
+
+          <div className="mt-3 mb-3">
+            <div className="mb-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Issue Density</div>
+            <div className="flex items-end gap-1.5 p-3 rounded-lg border border-slate-800 bg-slate-900/40">
+              {[
+                { color: '#916b00', h: '24px', label: '< 20%' },
+                { color: '#eab308', h: '34px', label: '20-49%' },
+                { color: '#f97316', h: '44px', label: '50-79%' },
+                { color: '#ef4444', h: '54px', label: '≥ 80%' },
+              ].map((bar) => {
+                const isActive = activeIssueColorFilter === bar.color;
+                const isFaded = activeIssueColorFilter && !isActive;
+                return (
+                  <div key={bar.color} className="flex flex-1 flex-col items-center justify-end gap-1.5">
+                    <button
+                      type="button"
+                      onClick={() => setActiveIssueColorFilter(isActive ? null : bar.color)}
+                      className={`w-full rounded-sm transition-all duration-300 hover:brightness-125 ${
+                        isFaded ? 'opacity-30 grayscale-[50%]' : 'opacity-100'
+                      } ${isActive ? 'ring-2 ring-white/50 ring-offset-2 ring-offset-slate-900' : ''}`}
+                      style={{ backgroundColor: bar.color, height: bar.h }}
+                      aria-label={`Filter by ${bar.color}`}
+                      title={`Filter by density color ${bar.color}`}
+                    />
+                    <span className={`text-[8.5px] font-black tracking-wider ${isActive ? 'text-white' : 'text-slate-500'}`}>
+                      {bar.label}
+                    </span>
+                  </div>
+                );
+              })}
+            </div>
           </div>
 
           <div className="grid grid-cols-3 gap-1.5">

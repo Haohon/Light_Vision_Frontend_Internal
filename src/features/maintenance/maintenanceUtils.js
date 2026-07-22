@@ -35,9 +35,16 @@ export const normalizeIssueList = (payload) => (
   asArray(payload?.issues || payload?.maintenance_issues || payload).map(normalizeIssue)
 );
 
-export const formatIssueStatus = (status) => (
-  String(status || 'open').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase())
-);
+export const formatIssueStatus = (status) => {
+  const labels = {
+    open: 'To-do',
+    in_progress: 'In Progress',
+    on_hold: 'On Hold',
+    resolved: 'Resolved',
+    verified: 'Verified',
+  };
+  return labels[status] || String(status || 'open').replace(/_/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
+};
 
 export const formatIssueDate = (value) => {
   const date = new Date(value || '');

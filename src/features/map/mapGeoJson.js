@@ -105,7 +105,7 @@ export function getHexBin(lng, lat, radiusMeters) {
   };
 }
 
-export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null) {
+export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null, colorFilter = null) {
   const clustersMap = new Map();
   const allowedStateSet = normalizeAllowedIssueStates(allowedIssueStates);
 
@@ -227,6 +227,10 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
         bandMinHeight + Math.max(0, count - bandStartCount) * bandHeightStep
       );
 
+      if (colorFilter && color !== colorFilter) {
+        return null;
+      }
+
       return {
         type: 'Feature',
         geometry: {
@@ -243,6 +247,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
           critical: cluster.states.CRITICAL || 0,
           lanternFault: cluster.states.LANTERN_FAULT || 0,
           supplyFault: cluster.states.SUPPLY_FAULT || 0,
+          dayBurner: cluster.states.DAY_BURNER || 0,
           nodeFault: cluster.states.NODE_FAULT || 0,
           sensorFault: cluster.states.SENSOR_FAULT || 0,
           centerLng: center[0],
@@ -252,7 +257,8 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
           radius: barRadius,
         },
       };
-    });
+    })
+    .filter(Boolean);
 
   return {
     type: 'FeatureCollection',
@@ -513,4 +519,3 @@ export function buildHexGridGeoJson(bounds, radiusMeters = 140, boundaryFeatures
   cachedHexGridKey = cacheKey;
   return result;
 }
-

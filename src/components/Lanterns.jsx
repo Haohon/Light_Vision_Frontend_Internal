@@ -51,6 +51,16 @@ const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1Ijoic3RzLWxvby
 const LANTERN_STATUS_PAGE_SIZE = 100;
 const SELMOS_ASSET_PAGE_SIZE = 100;
 
+const optionValue = (item) => (
+  typeof item === 'string' || typeof item === 'number'
+    ? String(item).trim()
+    : String(item?.name ?? item?.value ?? item?.label ?? item?.parlimen ?? item?.status ?? '').trim()
+);
+
+const optionCount = (item) => (
+  typeof item === 'object' && item !== null && item.count !== undefined ? Number(item.count) : null
+);
+
 const metersToLngLat = ([lng, lat], dxMeters = 0, dyMeters = 0) => {
   const latOffset = dyMeters / 111320;
   const lngOffset = dxMeters / (111320 * Math.cos((lat * Math.PI) / 180));
@@ -123,7 +133,10 @@ const getIdentityKeys = (row = {}) => [
   row.id,
 ].filter(Boolean).map((value) => String(value).trim().toLowerCase()).filter(Boolean);
 
-const formatSelectLabel = (value) => String(value || '').replace(/_/g, ' ');
+const formatSelectLabel = (value) => String(value || '')
+  .trim()
+  .replace(/_/g, ' ')
+  .replace(/\b\w/g, (char) => char.toUpperCase());
 
 const setIdentity = (map, row, value) => {
   getIdentityKeys(row).forEach((key) => map.set(key, value));
@@ -1009,7 +1022,7 @@ function LanternStatusPanel() {
   };
 
   return (
-    <div className="h-full overflow-auto bg-slate-950 p-6 text-white sm:p-8">
+    <div className="h-full overflow-auto bg-slate-50 p-6 text-slate-950 dark:bg-slate-950 dark:text-white sm:p-8">
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white">Lantern Status</h1>
@@ -1316,6 +1329,8 @@ function SelmosFeedPanel() {
   const pageCount = payload?.total_pages || 1;
   const parliaments = payload?.filters?.parlimens || [];
   const statuses = payload?.filters?.statuses || [];
+  const totalNodes = payload?.kpis?.total_nodes ?? payload?.kpis?.total ?? payload?.total_rows ?? 0;
+  const filteredNodes = payload?.kpis?.filtered_nodes ?? payload?.kpis?.filtered ?? payload?.filtered_rows ?? 0;
   const lastSynced = payload?.kpis?.latest_synced_at
     ? new Date(payload.kpis.latest_synced_at).toLocaleString()
     : '-';
@@ -1324,19 +1339,19 @@ function SelmosFeedPanel() {
     <div className="h-full overflow-auto bg-slate-950 p-6 text-white sm:p-8">
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
-          <h1 className="text-3xl font-bold text-white">SELMOS Feed</h1>
-          <p className="mt-2 max-w-3xl text-slate-400">
+          <h1 className="text-3xl font-bold text-slate-950 dark:text-white">SELMOS Feed</h1>
+          <p className="mt-2 max-w-3xl text-slate-600 dark:text-slate-400">
             Read-only SELMOS assets from the stored feed. These are not S5 physical inventory bindings until you bind them to poles/arms.
           </p>
         </div>
-        <div className="rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-sm text-slate-400">
-          Last sync: <span className="text-slate-100">{lastSynced}</span>
+        <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-400">
+          Last sync: <span className="font-semibold text-slate-950 dark:text-slate-100">{lastSynced}</span>
         </div>
       </div>
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <StatusCard icon={<RadioTower className="h-5 w-5" />} title="Stored SELMOS Nodes" value={payload?.kpis?.total_nodes || 0} tone="cyan" />
-        <StatusCard icon={<Search className="h-5 w-5" />} title="Filtered" value={payload?.kpis?.filtered_nodes || 0} tone="slate" />
+        <StatusCard icon={<RadioTower className="h-5 w-5" />} title="Stored SELMOS Nodes" value={totalNodes} tone="cyan" />
+        <StatusCard icon={<Search className="h-5 w-5" />} title="Filtered" value={filteredNodes} tone="slate" />
         <StatusCard icon={<Clock3 className="h-5 w-5" />} title="Page Size" value={SELMOS_ASSET_PAGE_SIZE} tone="green" />
       </div>
 
@@ -1347,42 +1362,48 @@ function SelmosFeedPanel() {
             value={query}
             onChange={(event) => setQuery(event.target.value)}
             placeholder="Search node, lantern, street, pole, parliament"
-            className="h-11 w-full rounded-xl border border-white/10 bg-slate-900/80 pl-10 pr-3 text-sm text-white outline-none transition placeholder:text-slate-500 focus:border-cyan-400/60"
+            className="h-11 w-full rounded-xl border border-slate-200 bg-white pl-10 pr-3 text-sm font-semibold text-slate-950 outline-none transition placeholder:text-slate-400 focus:border-cyan-400/60 dark:border-white/10 dark:bg-slate-900/80 dark:text-white dark:placeholder:text-slate-500"
           />
         </div>
         <select
           value={parliament}
           onChange={(event) => setParliament(event.target.value)}
-          className="h-11 min-w-0 rounded-xl border border-white/10 bg-slate-900/80 px-3 text-sm text-white outline-none focus:border-cyan-400/60"
+          className="h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950 outline-none focus:border-cyan-400/60 dark:border-white/10 dark:bg-slate-900/80 dark:text-white"
         >
           <option value="all">All parliaments</option>
-          {parliaments.map((item) => (
-            <option key={item.name} value={item.name}>{item.name} ({item.count})</option>
-          ))}
+          {parliaments.map((item) => {
+            const value = optionValue(item);
+            const count = optionCount(item);
+            if (!value) return null;
+            return <option key={value} value={value}>{value}{count !== null ? ` (${count})` : ''}</option>;
+          })}
         </select>
         <select
           value={status}
           onChange={(event) => setStatus(event.target.value)}
-          className="h-11 min-w-0 rounded-xl border border-white/10 bg-slate-900/80 px-3 text-sm text-white outline-none focus:border-cyan-400/60"
+          className="h-11 min-w-0 rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-950 outline-none focus:border-cyan-400/60 dark:border-white/10 dark:bg-slate-900/80 dark:text-white"
         >
           <option value="all">All statuses</option>
-          {statuses.map((item) => (
-            <option key={item.name} value={item.name}>{formatSelectLabel(item.name)} ({item.count})</option>
-          ))}
+          {statuses.map((item) => {
+            const value = optionValue(item);
+            const count = optionCount(item);
+            if (!value) return null;
+            return <option key={value} value={value}>{formatSelectLabel(value)}{count !== null ? ` (${count})` : ''}</option>;
+          })}
         </select>
       </div>
 
       {loading && <LoadingState message="Loading SELMOS feed..." />}
       {!loading && error && <ErrorState message={error} onRetry={() => setPage((value) => value)} />}
       {!loading && !error && (
-        <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/80">
-          <div className="flex flex-col gap-2 border-b border-white/10 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/80">
+          <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-slate-600 dark:border-white/10 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
             <span>Showing {rows.length} of {payload?.filtered_rows || 0} filtered, {payload?.total_rows || 0} total</span>
             <span>Page {payload?.page || page} of {pageCount}</span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px] text-left text-sm">
-              <thead className="border-b border-white/10 bg-slate-950/70 text-xs uppercase tracking-wide text-slate-500">
+              <thead className="border-b border-slate-200 bg-slate-100/80 text-xs uppercase tracking-wide text-slate-600 dark:border-white/10 dark:bg-slate-950/70 dark:text-slate-400">
                 <tr>
                   <th className="px-4 py-3">Lantern / Node</th>
                   <th className="px-4 py-3">Parliament</th>
@@ -1395,31 +1416,31 @@ function SelmosFeedPanel() {
                   <th className="px-4 py-3">GPS</th>
                 </tr>
               </thead>
-              <tbody className="divide-y divide-white/10">
+              <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                 {rows.length === 0 ? (
                   <tr>
                     <td colSpan="9" className="px-4 py-10 text-center text-sm font-semibold text-slate-400">No SELMOS rows match this filter.</td>
                   </tr>
                 ) : rows.map((row) => (
-                  <tr key={row.row_id || row.node_id} className="transition hover:bg-white/[0.04]">
+                  <tr key={row.row_id || row.node_id} className="transition hover:bg-slate-50 dark:hover:bg-white/[0.04]">
                     <td className="px-4 py-3">
-                      <div className="font-semibold text-cyan-200">{row.lantern_id || '-'}</div>
-                      <div className="mt-1 font-mono text-xs text-slate-500">{row.node_id || '-'}</div>
+                      <div className="font-semibold text-cyan-700 dark:text-cyan-200">{row.lantern_id || '-'}</div>
+                      <div className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-500">{row.node_id || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-200">
-                      <div>{row.parlimen || '-'}</div>
-                      <div className="mt-1 text-xs text-slate-500">{row.parliament_id || '-'}</div>
+                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                      <div>{row.parliament || row.parlimen || '-'}</div>
+                      <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">{row.parliament_id || '-'}</div>
                     </td>
-                    <td className="px-4 py-3 text-slate-200">
+                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
                       <div>{row.street_code || '-'}</div>
-                      <div className="mt-1 text-xs text-slate-500">{row.pole_id || '-'}</div>
+                      <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">{row.pole_id || '-'}</div>
                     </td>
                     <td className="px-4 py-3"><StatusBadge status={row.status || 'unknown'} /></td>
-                    <td className="px-4 py-3 text-slate-200">{formatVoltage(row.voltage)}</td>
-                    <td className="px-4 py-3 text-slate-200">{formatPower(row.active_power)}</td>
-                    <td className="px-4 py-3 text-slate-200">{row.dim ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-300">{timeAgo(row.refresh_time)}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-400">
+                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{formatVoltage(row.voltage)}</td>
+                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{formatPower(row.active_power)}</td>
+                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{row.dim ?? '-'}</td>
+                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{timeAgo(row.refresh_time)}</td>
+                    <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-400">
                       {Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lon))
                         ? `${Number(row.lat).toFixed(5)}, ${Number(row.lon).toFixed(5)}`
                         : '-'}
@@ -1429,11 +1450,11 @@ function SelmosFeedPanel() {
               </tbody>
             </table>
           </div>
-          <div className="flex flex-col gap-2 border-t border-white/10 px-4 py-3 text-xs font-black text-slate-400 sm:flex-row sm:items-center sm:justify-between">
+          <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 text-xs font-black text-slate-600 dark:border-white/10 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
             <span>Page {payload?.page || page} of {pageCount}</span>
             <div className="flex gap-2">
-              <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
-              <button type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+              <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10">Previous</button>
+              <button type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10">Next</button>
             </div>
           </div>
         </div>

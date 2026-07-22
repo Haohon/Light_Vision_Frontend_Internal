@@ -13,6 +13,7 @@ export const getAlert = (id) => apiGet(`/alerts/${encodeURIComponent(id)}`);
 export const acknowledgeAlert = (id, data = {}) => apiPatch(`/alerts/${encodeURIComponent(id)}/ack`, data);
 export const resolveAlert = (id, data = {}) => apiPatch(`/alerts/${encodeURIComponent(id)}/resolve`, data);
 export const createIssueFromAlert = (id, data = {}) => apiPost(`/alerts/${encodeURIComponent(id)}/create-issue`, data);
+export const createIssueFromDerivedBlackout = (data = {}) => apiPost('/alerts/derived/create-issue', data);
 export const listEvents = (params = {}) => apiGet(withQuery('/events', params));
 export const getEvent = (id) => apiGet(`/events/${encodeURIComponent(id)}`);
 
@@ -23,6 +24,7 @@ export default {
   acknowledgeAlert,
   resolveAlert,
   createIssueFromAlert,
+  createIssueFromDerivedBlackout,
   listEvents,
   getEvent,
 };

@@ -34,7 +34,7 @@ export const getWarningsByZone = ({ signal, ...params } = {}) => {
 };
 export const getRepeatedFaultLocations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGetOptional(`/analytics/repeated-fault-locations${query ? `?${query}` : ''}`, { fallback: { rows: [] }, signal });
+  return apiGetOptional(`/analytics/repeated-fault-locations${query ? `?${query}` : ''}`, { fallback: { rows: [] }, timeout: 60000, signal });
 };
 export const getNightEnergyPattern = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();

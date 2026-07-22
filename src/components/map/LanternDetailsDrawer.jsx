@@ -235,7 +235,7 @@ function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow 
 
   return (
     <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-amber-400/25 bg-slate-50/80 dark:bg-slate-950/45">
-      <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="block min-h-0 flex-1 w-full" role="img" aria-label="24 hour expected and actual brightness chart">
+      <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="block min-h-0 flex-1 w-full" role="img" aria-label="24 hour expected profile and SELMOS-reported dim chart">
         <defs>
           <linearGradient id="timetable-area" x1="0" x2="0" y1="0" y2="1">
             <stop offset="0%" stopColor="#38bdf8" stopOpacity="0.42" />
@@ -374,7 +374,7 @@ function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow 
                     <div className="flex items-center gap-1.5 text-[9px] font-bold text-slate-300">
                       <span className={`h-2 w-2 shrink-0 rounded-[2px] ${isActual ? 'bg-amber-500' : 'bg-[#38bdf8]'}`}></span>
                       <span>
-                        {isActual ? 'Actual' : 'Expected'}: {hoveredPoint.dim} <span className="font-normal text-slate-400">({hoveredPoint.label})</span>
+                        {isActual ? 'Reported dim' : 'Expected'}: {hoveredPoint.dim} <span className="font-normal text-slate-400">({hoveredPoint.label})</span>
                       </span>
                     </div>
                   </div>
@@ -391,7 +391,7 @@ function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow 
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-0.5 w-5 rounded-full bg-amber-500" />
-          Actual {actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.time}` : ''}
+          Reported dim {actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.time}` : ''}
         </span>
       </div>
     </div>
@@ -504,11 +504,15 @@ export default function LanternDetailsDrawer({
   const lastSeenRaw = getLanternLastSeenRaw(selectedNodeProfile, selectedNode);
   const dossierTitle = getLanternDossierTitle(selectedNodeProfile, selectedNode);
   const telemetrySource = latestHeartbeat || selectedNode?.heartbeat || selectedNode?.latestHeartbeat || selectedNode?.live || selectedNode;
+  const reportedDimValue = getActualBrightnessValue(selectedNode);
+  const lampOutputState = String(selectedNode?.lamp_state || selectedNode?.current_state || '').toLowerCase();
+  const hasDimConflict = reportedDimValue === 0 && (lampOutputState === 'on' || lampOutputState === 'dim');
+  const powerFactorSource = telemetrySource?.power_factor_source || selectedNode?.power_factor_source;
   const electricalDetails = [
     ['Voltage', formatMaybeNumber(getTelemetryValue(telemetrySource?.vrms, telemetrySource?.voltage, telemetrySource?.line_voltage, telemetrySource?.mains_voltage), 2, 'V')],
     ['Current', formatMaybeNumber(getTelemetryValue(telemetrySource?.irms, telemetrySource?.current, telemetrySource?.current_a, telemetrySource?.load_current), 3, 'A')],
     ['Power', formatMaybeNumber(getTelemetryValue(telemetrySource?.pwr, telemetrySource?.powerW, telemetrySource?.power, telemetrySource?.power_consumption, telemetrySource?.active_power), 2, 'W')],
-    ['Power Factor', formatMaybeNumber(getTelemetryValue(telemetrySource?.pf, telemetrySource?.power_factor, telemetrySource?.powerFactor), 3)],
+    [powerFactorSource?.startsWith('derived_') ? 'Power Factor (Derived)' : 'Power Factor', formatMaybeNumber(getTelemetryValue(telemetrySource?.pf, telemetrySource?.power_factor, telemetrySource?.powerFactor), 3)],
   ];
   const groupName = getGroupName(selectedNode);
   const nodeIdentifier = formatDetailValue(selectedNode.node_id || selectedNode.eui64);
@@ -581,8 +585,8 @@ export default function LanternDetailsDrawer({
                               <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{nodeIdentifier}</div>
                             </div>
                             <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Brightness</div>
-                              <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 dark:text-white">{getNumber(getActualBrightnessValue(selectedNode), 0)}%</div>
+                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Dim / Brightness</div>
+                              <div className={`mt-0.5 text-[9px] font-black leading-[11px] ${hasDimConflict ? 'text-amber-600 dark:text-amber-300' : 'text-slate-950 dark:text-white'}`} title={hasDimConflict ? 'Reported dim conflicts with measured electrical lamp load' : undefined}>{reportedDimValue == null ? '—' : `${getNumber(reportedDimValue, 0)}%${hasDimConflict ? ' ⚠' : ''}`}</div>
                             </div>
                             <div className="min-w-0">
                               <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Seen</div>

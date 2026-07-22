@@ -1,6 +1,7 @@
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   acknowledgeAlert,
+  createIssueFromDerivedBlackout,
   createIssueFromAlert,
   listAlerts,
   listEvents,
@@ -20,6 +21,17 @@ const actionRequest = async ({ action, alert }) => {
     return {};
   }
   if (action === 'issue') {
+    if (!alert.id) {
+      return createIssueFromDerivedBlackout({
+        source: alert.source,
+        parlimen: alert.parlimen || alert.target?.parlimen,
+        group_id: alert.group_id || alert.target?.group_id,
+        affected_count: alert.blackout_affected_count || alert.count,
+        required_count: alert.blackout_required_count,
+        total: alert.total,
+        affected_lantern_ids: alert.latest_payload?.affected_lantern_ids,
+      });
+    }
     return createIssueFromAlert(alert.id);
   }
   throw new Error(`Unsupported alert action: ${action}`);

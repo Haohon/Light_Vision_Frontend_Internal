@@ -8,6 +8,7 @@ const MapView = lazy(() => import('./components/MapView'));
 const StatisticsPage = lazy(() => import('./components/StatisticsPage'));
 const LanternManagement = lazy(() => import('./components/Lanterns'));
 const PlaceholderPages = lazy(() => import('./components/PlaceholderPages'));
+const ReportsPage = lazy(() => import('./components/ReportsPage'));
 const SimulationManager = lazy(() => import('./components/SimulationManager'));
 const NotificationsCenter = lazy(() => import('./components/NotificationsCenter'));
 const MaintenancePage = lazy(() => import('./components/MaintenancePage'));
@@ -56,7 +57,7 @@ export default function App() {
       case 'alerts':
         return <NotificationsCenter />;
       case 'reports':
-        return <PlaceholderPages page="reports" />;
+        return <ReportsPage />;
       case 'settings':
         return <SimulationManager />;
       default:

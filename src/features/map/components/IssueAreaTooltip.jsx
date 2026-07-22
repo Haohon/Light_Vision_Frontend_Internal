@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 
 const ISSUE_ROWS = [
-  ['critical', 'Critical fault', 'bg-red-950'],
+  ['critical', 'Critical fault', 'bg-red-600 dark:bg-red-500'],
   ['lanternFault', 'Lantern fault', 'bg-rose-500'],
   ['supplyFault', 'Supply fault', 'bg-blue-500'],
   ['nodeFault', 'Node fault', 'bg-orange-500'],
@@ -25,19 +25,19 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
           top: `${point.y + 18}px`,
         }}
       >
-        <div className="w-[236px] rounded-md border border-cyan-300/25 bg-[#071421]/90 px-3.5 py-3 text-white shadow-2xl backdrop-blur-md">
-          <div className="flex items-start justify-between gap-3 border-b border-white/10 pb-2">
+        <div className="w-[236px] rounded-md border border-slate-200 dark:border-cyan-300/25 bg-white/95 dark:bg-[#071421]/90 px-3.5 py-3 text-slate-900 dark:text-white shadow-2xl backdrop-blur-md">
+          <div className="flex items-start justify-between gap-3 border-b border-slate-200 dark:border-white/10 pb-2">
             <div>
-              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-cyan-200">
+              <div className="text-[11px] font-black uppercase tracking-[0.18em] text-cyan-700 dark:text-cyan-200">
                 Issue Breakdown
               </div>
-              <div className="mt-0.5 text-[11px] font-semibold text-slate-400">
+              <div className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                 Selected hexagon area
               </div>
             </div>
-            <div className="rounded bg-yellow-300/15 px-2 py-1 text-right">
-              <div className="text-2xl font-black leading-none text-yellow-300">{properties.count || 0}</div>
-              <div className="text-[9px] font-bold uppercase tracking-wide text-yellow-100/80">total</div>
+            <div className="rounded bg-yellow-500/10 dark:bg-yellow-300/15 px-2 py-1 text-right">
+              <div className="text-2xl font-black leading-none text-yellow-600 dark:text-yellow-300">{properties.count || 0}</div>
+              <div className="text-[9px] font-bold uppercase tracking-wide text-yellow-700/80 dark:text-yellow-100/80">total</div>
             </div>
           </div>
           <div className="mt-2 space-y-1.5">
@@ -45,9 +45,9 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
               <div key={label} className="flex items-center justify-between gap-3 text-[12px]">
                 <span className="inline-flex min-w-0 items-center gap-2">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${color}`} />
-                  <span className="truncate font-semibold text-slate-100">{label}</span>
+                  <span className="truncate font-semibold text-slate-700 dark:text-slate-100">{label}</span>
                 </span>
-                <span className="rounded bg-white/8 px-1.5 py-0.5 font-black tabular-nums text-slate-50">
+                <span className="rounded bg-slate-100 dark:bg-white/8 px-1.5 py-0.5 font-black tabular-nums text-slate-900 dark:text-slate-50">
                   {count}
                 </span>
               </div>
@@ -66,12 +66,12 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
         top: `${point.y + 18}px`,
       }}
     >
-      <div className="min-w-[208px] border border-black/20 bg-[#2f2f2f]/95 px-2.5 py-2 text-white shadow-xl">
+      <div className="min-w-[208px] border border-slate-200 dark:border-black/20 bg-white/95 dark:bg-[#2f2f2f]/95 px-2.5 py-2 text-slate-900 dark:text-white shadow-xl">
         <div className="flex items-baseline justify-between gap-4 font-serif text-base leading-tight">
           <span>Affected lanterns</span>
           <span>{properties.count || 0}</span>
         </div>
-        <div className="mt-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-slate-300">
+        <div className="mt-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
           In this hexagonal area
         </div>
         <div className="mt-1 space-y-0.5 font-serif text-[15px] leading-tight">

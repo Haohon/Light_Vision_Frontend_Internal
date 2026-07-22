@@ -2,7 +2,7 @@
 import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
 import { formatNumber } from '../statisticsFormatters';
 
-const normalizeName = (value = '') => String(value || '').replace(/^PARLIMEN\s+/i, '').trim().toUpperCase();
+const normalizeName = (value = '') => String(value || '').trim().toUpperCase().replace(/^P\.?\s*\d+\s*/i, '').replace(/^PARLIMEN\s+/i, '').trim();
 
 export default function ParliamentSidebar({
   displayScope,

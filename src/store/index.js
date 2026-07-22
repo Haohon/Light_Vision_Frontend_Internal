@@ -7,12 +7,22 @@ import {
   writePageUrl,
 } from '../utils/pageRoutes';
 
+const getDefaultTheme = () => {
+  if (typeof window === 'undefined') return 'dark';
+  const hour = new Date().getHours();
+  // Operational time (7pm to 6:59am) is dark mode. Non-operational (7am to 6:59pm) is light mode.
+  if (hour >= 7 && hour < 19) {
+    return 'light';
+  }
+  return 'dark';
+};
+
 /**
  * Client-only UI state. Data returned by the server belongs in TanStack Query.
  */
 export const useUiStore = create((set) => ({
   currentPage: typeof window === 'undefined' ? DEFAULT_PAGE : getPageFromPath(),
-  theme: 'dark',
+  theme: getDefaultTheme(),
   notifications: [],
   toasts: [],
 
