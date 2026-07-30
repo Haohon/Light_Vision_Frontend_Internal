@@ -1,20 +1,57 @@
 /* eslint-disable react/prop-types */
+import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
 
-export default function LanternLayers({
-  isCameraMoving = false,
+// Selection rings identify the pole base; they should not grow with the
+// detailed arm geometry or cover neighbouring arm click targets at high zoom.
+const SELECTION_RING_RADIUS = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 1,
+  14, 4,
+  16, 10,
+  18, 18,
+  20, 22,
+  22, 24,
+];
+
+const AFFECTED_RING_RADIUS = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 1,
+  14, 5,
+  16, 12,
+  18, 21,
+  20, 25,
+  22, 28,
+];
+
+const SELECTION_RING_STROKE_WIDTH = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.5,
+  14, 1.25,
+  18, 2,
+  22, 2.5,
+];
+
+function LanternLayers({
   isDarkMode,
   lantern3dPartsGeoJson,
   lanternsGeoJson,
+  showGlowEffects = true,
   showDetailedLanterns,
   showOfflineCircles = false,
 }) {
+  // A second large blurred pass is visually redundant when thousands of
+  // lanterns overlap at parliament scale, and is one of the most expensive
+  // WebGL layers to turn on after a camera transition.
+  const useReducedGlow = lanternsGeoJson.features.length > 2500;
+
   return (
     <>
       <Source id="lantern-dots-source" type="geojson" data={lanternsGeoJson} buffer={0}>
         <Layer
           id="lantern-glow-outer"
           type="circle"
+          layout={{ visibility: showGlowEffects && !useReducedGlow ? 'visible' : 'none' }}
           paint={{
             'circle-color': [
               'match', ['get', 'state'],
@@ -72,21 +109,9 @@ export default function LanternLayers({
           filter={['==', ['get', 'selected'], true]}
           paint={{
             'circle-color': 'transparent',
-            'circle-radius': [
-              'interpolate', ['exponential', 2], ['zoom'],
-              10, 0.1,
-              14, 1.6,
-              18, 25.6,
-              20, 102.4,
-            ],
+            'circle-radius': SELECTION_RING_RADIUS,
             'circle-stroke-color': '#22c55e',
-            'circle-stroke-width': [
-              'interpolate', ['linear'], ['zoom'],
-              10, 0.2,
-              13, 1.0,
-              18, 2.5,
-              20, 3.5,
-            ],
+            'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
             'circle-stroke-opacity': 0.95,
             'circle-pitch-alignment': 'map',
           }}
@@ -98,21 +123,9 @@ export default function LanternLayers({
           filter={['==', ['get', 'affectedSelected'], true]}
           paint={{
             'circle-color': 'transparent',
-            'circle-radius': [
-              'interpolate', ['exponential', 2], ['zoom'],
-              10, 0.12,
-              14, 1.9,
-              18, 30.4,
-              20, 121.6,
-            ],
+            'circle-radius': AFFECTED_RING_RADIUS,
             'circle-stroke-color': '#f97316',
-            'circle-stroke-width': [
-              'interpolate', ['linear'], ['zoom'],
-              10, 0.3,
-              13, 1.2,
-              18, 3.0,
-              20, 4.0,
-            ],
+            'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
             'circle-stroke-opacity': 0.95,
             'circle-pitch-alignment': 'map',
           }}
@@ -125,21 +138,9 @@ export default function LanternLayers({
             filter={['==', ['get', 'state'], 'OFFLINE']}
             paint={{
               'circle-color': 'transparent',
-              'circle-radius': [
-                'interpolate', ['exponential', 2], ['zoom'],
-                10, 0.1,
-                14, 1.6,
-                18, 25.6,
-                20, 102.4,
-              ],
+              'circle-radius': SELECTION_RING_RADIUS,
               'circle-stroke-color': '#475569',
-              'circle-stroke-width': [
-                'interpolate', ['linear'], ['zoom'],
-                10, 0.2,
-                13, 1.0,
-                18, 2.5,
-                20, 3.5,
-              ],
+              'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
               'circle-stroke-opacity': 0.95,
               'circle-pitch-alignment': 'map',
             }}
@@ -147,7 +148,7 @@ export default function LanternLayers({
         )}
       </Source>
 
-      {showDetailedLanterns && (
+      {lantern3dPartsGeoJson.features.length > 0 && (
         <Source
           id="lantern-3d-parts-source"
           type="geojson"
@@ -159,11 +160,12 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'base']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#a3a3a3' : '#737373',
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.82 : 1,
+              'fill-extrusion-opacity': 1,
             }}
           />
           <Layer
@@ -171,6 +173,7 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'pole']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],
@@ -181,7 +184,7 @@ export default function LanternLayers({
               ],
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.82 : 1,
+              'fill-extrusion-opacity': 1,
             }}
           />
           <Layer
@@ -189,11 +192,12 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'top-collar']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#94a3b8' : '#64748b',
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.82 : 1,
+              'fill-extrusion-opacity': 1,
             }}
           />
           <Layer
@@ -201,11 +205,12 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'arm']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#94a3b8' : '#64748b',
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.82 : 1,
+              'fill-extrusion-opacity': 1,
             }}
           />
           <Layer
@@ -213,6 +218,7 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'lamp-head']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],
@@ -232,7 +238,7 @@ export default function LanternLayers({
               ],
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.84 : 1,
+              'fill-extrusion-opacity': 1,
             }}
           />
           <Layer
@@ -240,6 +246,7 @@ export default function LanternLayers({
             type="fill-extrusion"
             minzoom={15}
             filter={['==', ['get', 'part'], 'lamp-glass']}
+            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],
@@ -259,7 +266,7 @@ export default function LanternLayers({
               ],
               'fill-extrusion-height': ['get', 'height'],
               'fill-extrusion-base': ['get', 'base'],
-              'fill-extrusion-opacity': isCameraMoving ? 0.78 : 0.9,
+              'fill-extrusion-opacity': 0.9,
             }}
           />
         </Source>
@@ -267,3 +274,5 @@ export default function LanternLayers({
     </>
   );
 }
+
+export default memo(LanternLayers);

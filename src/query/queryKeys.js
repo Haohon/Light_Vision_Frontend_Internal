@@ -15,6 +15,7 @@ export const queryKeys = {
     all: ['devices'],
     detail: (id) => ['devices', 'detail', id],
     list: (params = {}) => ['devices', 'list', params],
+    latestHeartbeats: ['devices', 'latest-heartbeats'],
     management: ['devices', 'management'],
   },
   events: {

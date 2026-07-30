@@ -54,16 +54,20 @@ body :where(button, input, select, textarea) {
   font-weight: 400;
 }
 
-body .app-header-nav :where(
-  .font-medium,
-  .font-semibold,
-  .font-bold,
-  .font-extrabold,
-  .font-black,
-  b,
-  strong
-) {
+body .app-header-nav .font-medium {
+  font-weight: 500 !important;
+}
+
+body .app-header-nav .font-semibold {
+  font-weight: 600 !important;
+}
+
+body .app-header-nav .font-bold {
   font-weight: 700 !important;
+}
+
+body .app-header-nav .font-black {
+  font-weight: 800 !important;
 }
 
 /* Dark mode */

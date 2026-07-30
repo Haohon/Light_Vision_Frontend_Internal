@@ -243,7 +243,7 @@ export default function MapContextMenu({
                         <Icon className="h-3.5 w-3.5 shrink-0" style={{ color: active ? undefined : color }} />
                         <span className="truncate">{label}</span>
                       </span>
-                      <span className={`rounded px-2 py-0.5 text-[11px] tabular-nums ${active ? 'bg-slate-950/10 text-slate-950' : 'bg-white/8'}`} style={{ color: active ? undefined : color }}>
+                      <span className={`rounded px-2 py-0.5 text-[11px] tabular-nums ${active ? 'bg-slate-950/10 text-slate-950' : 'bg-white/10'}`} style={{ color: active ? undefined : color }}>
                         {count}
                       </span>
                     </button>

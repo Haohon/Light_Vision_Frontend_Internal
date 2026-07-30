@@ -1,12 +1,27 @@
 import { asArray } from '../api/client';
-import { listAlerts, listEvents } from '../api/alerts';
+import {
+  createIssueFromAlert,
+  createIssueFromDerivedBlackout,
+  listBlackoutIncidentGroups,
+  listAlerts,
+  listEvents,
+} from '../api/alerts';
 import { getLanternOverview } from '../api/analytics';
 import { subscribeSocketEvents } from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
+import { uniqueOverviewZones } from '../utils/overviewZones';
+import {
+  isSelmosIndividualAlert,
+  isStructuralMaintenanceAlert,
+  maintenanceSignalSeverity,
+} from '../features/notifications/notificationPolicy';
 
 const READ_KEY = 's5.notification.read.v1';
 const MAX_ITEMS = 300;
+const NOTIFICATION_ALERT_PARAMS = { event_code: '', severity: '', eui64: '', limit: 100 };
+const NOTIFICATION_EVENT_PARAMS = { event_code: '', severity: '', state: '', eui64: '', date_from: '', date_to: '', limit: 100 };
+const BLACKOUT_INCIDENT_PARAMS = { view: 'active', page: 1, limit: 100 };
 
 let alerts = [];
 let events = [];
@@ -17,8 +32,14 @@ let loading = false;
 let error = null;
 let booted = false;
 let socketCleanup = null;
+let refreshTimer = null;
+let visibilityCleanup = null;
+const SOCKET_QUERY_REFRESH_INTERVAL_MS = 10_000;
+const socketQueryRefreshTimers = new Map();
+const socketQueryLastRefreshedAt = new Map();
 let readRecords = readStoredRecords();
 const listeners = new Set();
+const automatedTicketKeys = new Set();
 
 function readStoredRecords() {
   try {
@@ -116,7 +137,7 @@ const isAlertRead = (key, raw, latestAt) => {
 
 const buildBlackoutGroupAlerts = (overviewPayload = {}) => {
   const now = new Date().toISOString();
-  return asArray(overviewPayload.zones)
+  return uniqueOverviewZones(asArray(overviewPayload.zones))
     .map((zone) => {
       const total = Number(zone.total || 0);
       const faulty = Number(zone.faulty || 0);
@@ -162,6 +183,116 @@ const buildBlackoutGroupAlerts = (overviewPayload = {}) => {
     .filter(Boolean);
 };
 
+const autoCreateBlackoutTickets = async (blackoutAlerts = []) => {
+  const pending = blackoutAlerts
+    .filter((alert) => alert.group_id && alert.parlimen)
+    .filter((alert) => !automatedTicketKeys.has(alert.alert_key))
+    .map(async (alert) => {
+      automatedTicketKeys.add(alert.alert_key);
+      try {
+        await createIssueFromDerivedBlackout({
+          source: 'selmos_blackout_automation',
+          parlimen: alert.parlimen,
+          group_id: alert.group_id,
+          affected_count: alert.blackout_affected_count || alert.count,
+          required_count: alert.blackout_required_count,
+          total: alert.total,
+          affected_lantern_ids: alert.latest_payload?.affected_lantern_ids,
+        });
+      } catch (requestError) {
+        automatedTicketKeys.delete(alert.alert_key);
+        // Notification loading must remain available if ticket automation is
+        // temporarily unavailable. A later refresh will retry the idempotent
+        // blackout-group request.
+        return requestError;
+      }
+      return null;
+    });
+
+  if (!pending.length) return;
+  await Promise.all(pending);
+  queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all });
+};
+
+const autoCreateStructuralTickets = async (deviceAlerts = []) => {
+  const pending = deviceAlerts
+    .filter((alert) => alert.id && isStructuralMaintenanceAlert(alert))
+    .map((alert) => ({
+      alert,
+      key: `structural:${alert.id}:${alert.latest_event_id || alert.last_seen_at || alert.updatedAt || 'active'}`,
+    }))
+    .filter(({ key }) => !automatedTicketKeys.has(key))
+    .map(async ({ alert, key }) => {
+      automatedTicketKeys.add(key);
+      try {
+        await createIssueFromAlert(alert.id);
+      } catch (requestError) {
+        automatedTicketKeys.delete(key);
+        return requestError;
+      }
+      return null;
+    });
+
+  if (!pending.length) return;
+  await Promise.all(pending);
+  queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all });
+};
+
+const structuralIdentity = (item = {}) => ({
+  code: text(item.event_code || item.raw?.event_code).toUpperCase(),
+  device: text(
+    item.eui64
+      || item.ftd_eui64
+      || item.node_id
+      || item.target?.eui64
+      || item.target?.node_id
+      || item.raw?.eui64
+  ).toUpperCase(),
+});
+
+const autoCreateTicketsFromStructuralEvents = async (deviceEvents = [], deviceAlerts = []) => {
+  const latestActiveEpisodes = new Map();
+  deviceEvents.forEach((event) => {
+    if (!isStructuralMaintenanceAlert(event)) return;
+    const identity = structuralIdentity(event);
+    if (!identity.code || !identity.device) return;
+    const key = `${identity.device}:${identity.code}`;
+    if (!latestActiveEpisodes.has(key)) latestActiveEpisodes.set(key, event);
+  });
+
+  const pending = [...latestActiveEpisodes.values()]
+    .map((event) => {
+      const identity = structuralIdentity(event);
+      const alert = deviceAlerts.find((candidate) => {
+        const candidateIdentity = structuralIdentity(candidate);
+        return candidateIdentity.code === identity.code && candidateIdentity.device === identity.device;
+      });
+      return {
+        alert,
+        event,
+        coveredByActiveAlert: alert ? isStructuralMaintenanceAlert(alert) : false,
+        key: `structural-event:${event.id || event.msg_id || event.createdAt || event.created_at}`,
+      };
+    })
+    .filter(({ alert, coveredByActiveAlert, key }) => (
+      alert?.id && !coveredByActiveAlert && !automatedTicketKeys.has(key)
+    ))
+    .map(async ({ alert, key }) => {
+      automatedTicketKeys.add(key);
+      try {
+        await createIssueFromAlert(alert.id);
+      } catch (requestError) {
+        automatedTicketKeys.delete(key);
+        return requestError;
+      }
+      return null;
+    });
+
+  if (!pending.length) return;
+  await Promise.all(pending);
+  queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all });
+};
+
 export function normalizeAlert(raw = {}, source = 'api') {
   const createdAt = validDate(raw.last_seen_at, raw.lastSeenAt, raw.createdAt, raw.created_at, raw.timestamp);
   const key = stableKey('alert', raw, createdAt);
@@ -172,7 +303,7 @@ export function normalizeAlert(raw = {}, source = 'api') {
     key,
     kind: 'alert',
     type,
-    severity: normalizeSeverity(raw.severity || inferSeverity(raw)),
+    severity: normalizeSeverity(maintenanceSignalSeverity(raw) || inferSeverity(raw)),
     status: raw.status || 'active',
     title: text(raw.title || raw.event_name || raw.event_code, titleize(type)),
     message: text(raw.message || raw.reason || raw.event_name, titleize(type)),
@@ -193,7 +324,7 @@ export function normalizeEvent(raw = {}, source = 'api') {
     key: stableKey('event', merged, createdAt),
     kind: 'event',
     type,
-    severity: normalizeSeverity(raw.severity || raw.details?.severity || inferSeverity(merged)),
+    severity: normalizeSeverity(maintenanceSignalSeverity(merged) || inferSeverity(merged)),
     title: text(raw.title || raw.event_name || raw.event_code, titleize(type)),
     message: text(raw.message || raw.reason || raw.event_name, titleize(type)),
     target: targetFrom(merged),
@@ -222,41 +353,48 @@ function bindSocket() {
       alerts = item.status === 'resolved'
         ? alerts.filter((alert) => alert.key !== item.key)
         : upsert(alerts, item);
+      autoCreateStructuralTickets([item]);
       emit();
-      queryClient.invalidateQueries({ queryKey: queryKeys.alerts.all });
+      scheduleSocketQueryRefresh(queryKeys.alerts.all);
     },
     device_alert_resolved: (payload) => {
       const item = normalizeAlert({ ...payload, status: 'resolved' }, 'device_alert_resolved');
       alerts = alerts.filter((alert) => alert.key !== item.key);
       emit();
-      queryClient.invalidateQueries({ queryKey: queryKeys.alerts.all });
+      scheduleSocketQueryRefresh(queryKeys.alerts.all);
     },
     device_event_update: (payload) => {
-      events = upsert(events, normalizeEvent(payload, 'device_event_update'));
+      const item = normalizeEvent(payload, 'device_event_update');
+      events = upsert(events, item);
+      autoCreateTicketsFromStructuralEvents([item], alerts);
       emit();
-      queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      scheduleSocketQueryRefresh(queryKeys.events.all);
     },
     snode_tilt_alarm_update: (payload) => {
-      events = upsert(events, normalizeEvent(payload, 'snode_tilt_alarm_update'));
+      const item = normalizeEvent(payload, 'snode_tilt_alarm_update');
+      events = upsert(events, item);
+      autoCreateTicketsFromStructuralEvents([item], alerts);
       emit();
-      queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      scheduleSocketQueryRefresh(queryKeys.events.all);
     },
     commission_status_update: (payload) => {
       events = upsert(events, normalizeEvent(payload, 'commission_status_update'));
       emit();
-      queryClient.invalidateQueries({ queryKey: queryKeys.events.all });
+      scheduleSocketQueryRefresh(queryKeys.events.all);
     },
   });
 }
 
 export function getNotificationSnapshot() {
   const activeAlerts = alerts
-    .filter((item) => item.status !== 'resolved')
+    .filter((item) => item.status !== 'resolved' && !isSelmosIndividualAlert(item))
     .map((item) => ({ ...item, read: isAlertRead(item.key, item, alertTimestamp(item, item.createdAt)) }));
   const activeDerivedAlerts = derivedAlerts
     .filter((item) => item.status !== 'resolved')
     .map((item) => ({ ...item, read: isAlertRead(item.key, item, alertTimestamp(item, item.createdAt)) }));
-  const viewEvents = events.map((item) => ({ ...item, read: true }));
+  const viewEvents = events
+    .filter((item) => !isSelmosIndividualAlert(item))
+    .map((item) => ({ ...item, read: true }));
   const allActiveAlerts = newest([...activeDerivedAlerts, ...activeAlerts]);
   const items = newest([...allActiveAlerts, ...viewEvents]);
   return {
@@ -285,30 +423,87 @@ function emit() {
   listeners.forEach((listener) => listener(snapshot));
 }
 
+function scheduleSocketQueryRefresh(queryKey) {
+  const cacheKey = JSON.stringify(queryKey);
+  if (document.hidden || socketQueryRefreshTimers.has(cacheKey)) return;
+  const elapsed = Date.now() - Number(socketQueryLastRefreshedAt.get(cacheKey) || 0);
+  const delay = Math.max(500, SOCKET_QUERY_REFRESH_INTERVAL_MS - elapsed);
+  const timer = window.setTimeout(() => {
+    socketQueryRefreshTimers.delete(cacheKey);
+    if (document.hidden) return;
+    socketQueryLastRefreshedAt.set(cacheKey, Date.now());
+    queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
+  }, delay);
+  socketQueryRefreshTimers.set(cacheKey, timer);
+}
+
 export async function loadNotifications({ force = false } = {}) {
   if (loading || (booted && !force)) return getNotificationSnapshot();
   loading = true;
   error = null;
   emit();
   try {
+    const staleTime = force ? 0 : 30_000;
     const [alertResult, eventResult, overviewResult, incidentResult] = await Promise.allSettled([
-      listAlerts({ limit: 100 }),
-      listEvents({ limit: 100 }),
-      getLanternOverview({ include_points: true }),
-      listAlerts({ status: 'all', type: 'blackout', limit: 500 }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.alerts.list(NOTIFICATION_ALERT_PARAMS),
+        queryFn: () => listAlerts(NOTIFICATION_ALERT_PARAMS),
+        staleTime,
+      }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.events.list(NOTIFICATION_EVENT_PARAMS),
+        queryFn: () => listEvents(NOTIFICATION_EVENT_PARAMS),
+        staleTime,
+      }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.analytics.overview({ include_points: false }),
+        queryFn: () => getLanternOverview({ include_points: false }),
+        staleTime: force ? 0 : 25_000,
+      }),
+      queryClient.fetchQuery({
+        queryKey: queryKeys.alerts.list(BLACKOUT_INCIDENT_PARAMS),
+        queryFn: () => listBlackoutIncidentGroups(BLACKOUT_INCIDENT_PARAMS),
+        staleTime,
+      }),
     ]);
     if (alertResult.status === 'rejected') throw alertResult.reason;
     if (eventResult.status === 'rejected') throw eventResult.reason;
     const alertResponse = alertResult.value;
     const eventResponse = eventResult.value;
     alerts = newest(asArray(alertResponse).map((item) => normalizeAlert(item)));
+    autoCreateStructuralTickets(alerts);
     events = newest(asArray(eventResponse).map((item) => normalizeEvent(item)));
+    autoCreateTicketsFromStructuralEvents(events, alerts);
     operationalOverview = overviewResult.status === 'fulfilled' ? overviewResult.value : {};
     derivedAlerts = overviewResult.status === 'fulfilled'
       ? newest(buildBlackoutGroupAlerts(operationalOverview))
       : [];
+    autoCreateBlackoutTickets(derivedAlerts);
     blackoutIncidents = incidentResult.status === 'fulfilled'
-      ? asArray(incidentResult.value).map((item) => normalizeAlert(item, 'stored_blackout_incident'))
+      ? asArray(incidentResult.value).map((group) => normalizeAlert({
+        alert_key: group.scope_key,
+        type: 'blackout',
+        event: 'blackout',
+        event_code: 'BO-01',
+        event_name: 'Group Blackout',
+        severity: 'critical',
+        status: group.current_status,
+        source: group.source,
+        group_id: group.blackout_group,
+        parlimen: group.parliament,
+        first_seen_at: group.current_started_at,
+        last_seen_at: group.last_activity_at,
+        count: group.affected_count,
+        latest_payload: {
+          scope_key: group.scope_key,
+          source: group.source,
+          parlimen: group.parliament,
+          group_id: group.blackout_group,
+          affected_count: group.affected_count,
+          denominator_count: group.denominator_count,
+          episodes_7d: group.episodes_7d,
+        },
+      }, 'stored_blackout_incident'))
       : [];
     booted = true;
   } catch (requestError) {
@@ -325,7 +520,26 @@ export function subscribeNotifications(listener) {
   listeners.add(listener);
   listener(getNotificationSnapshot());
   loadNotifications();
-  return () => listeners.delete(listener);
+  if (!refreshTimer) {
+    const refreshWhenVisible = () => {
+      if (!document.hidden) loadNotifications({ force: true });
+    };
+    refreshTimer = window.setInterval(refreshWhenVisible, 30_000);
+    const handleVisibilityChange = () => {
+      if (!document.hidden) loadNotifications({ force: true });
+    };
+    document.addEventListener('visibilitychange', handleVisibilityChange);
+    visibilityCleanup = () => document.removeEventListener('visibilitychange', handleVisibilityChange);
+  }
+  return () => {
+    listeners.delete(listener);
+    if (!listeners.size && refreshTimer) {
+      window.clearInterval(refreshTimer);
+      refreshTimer = null;
+      visibilityCleanup?.();
+      visibilityCleanup = null;
+    }
+  };
 }
 
 export function markNotificationRead(key) {

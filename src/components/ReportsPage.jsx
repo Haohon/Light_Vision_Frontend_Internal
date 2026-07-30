@@ -126,7 +126,13 @@ const buildReportSections = (report, includeEvidence = false) => {
   const uptimeByParliament = safeRows(report?.uptime_by_parlimen || report?.uptime_by_parliament);
   const uptimeByJalan = safeRows(report?.uptime_by_jalan);
   const lanterns = includeEvidence
-    ? safeRows(report?.lanterns || report?.details || report?.items || report?.rows)
+    ? safeRows(
+      report?.lanterns
+      || report?.details
+      || report?.items
+      || report?.rows
+      || turnOn?.lanterns
+    )
     : [];
 
   const sections = [

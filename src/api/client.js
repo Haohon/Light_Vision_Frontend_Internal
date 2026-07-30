@@ -32,9 +32,11 @@ export async function apiFetch(path, options = {}) {
 
   const controller = new AbortController();
   const timeoutId = window.setTimeout(() => controller.abort(), timeout);
-  
+  const abortFromExternalSignal = () => controller.abort();
+
   if (externalSignal) {
-    externalSignal.addEventListener('abort', () => controller.abort());
+    if (externalSignal.aborted) controller.abort();
+    else externalSignal.addEventListener('abort', abortFromExternalSignal, { once: true });
   }
 
   const requestBody = body && typeof body !== 'string' ? JSON.stringify(body) : body;
@@ -90,6 +92,7 @@ export async function apiFetch(path, options = {}) {
     throw error;
   } finally {
     window.clearTimeout(timeoutId);
+    externalSignal?.removeEventListener('abort', abortFromExternalSignal);
   }
 }
 

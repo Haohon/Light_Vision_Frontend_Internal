@@ -35,6 +35,7 @@ import LazyChartMount from '../features/statistics/components/LazyChartMount';
 import StatisticsHeader from '../features/statistics/components/StatisticsHeader';
 import ParliamentSidebar from '../features/statistics/components/ParliamentSidebar';
 import RecurringHotspotsSection from '../features/statistics/components/RecurringHotspotsSection';
+import LiveLanternStateSection from '../features/statistics/components/LiveLanternStateSection';
 import {
   CustomTooltip,
   NightReportSection,
@@ -55,6 +56,7 @@ import {
 } from '../features/statistics/statisticsFormatters';
 import { downloadSectionedXlsx } from '../utils/excelExport';
 import { getLanternDisplayState, isBackendLanternFaulty } from '../utils/lanternStatus';
+import { countActiveBlackoutGroups, uniqueOverviewZones } from '../utils/overviewZones';
 import ErrorState from './common/ErrorState';
 import GlowingCard from './common/GlowingCard';
 import GlowingBadge from './common/GlowingBadge';
@@ -526,7 +528,7 @@ const auditNightFaultCodes = (payload = {}, window = {}, overviewPoints = []) =>
 
 const normalizeOverview = (payload = {}) => ({
   summary: payload.summary || {},
-  zones: asArray(payload.zones),
+  zones: uniqueOverviewZones(asArray(payload.zones)),
   incidents: asArray(payload.incidents),
   points: asArray(payload.lantern_light_points || payload.points || payload.lanterns),
 });
@@ -705,7 +707,9 @@ const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
     });
   }
 
-  if (fallbackSummary.blackout_zone_count != null || fallbackSummary.blackout_areas != null) {
+  if (zones.length) {
+    counts.blackout = countActiveBlackoutGroups(zones);
+  } else if (fallbackSummary.blackout_zone_count != null || fallbackSummary.blackout_areas != null) {
     counts.blackout = number(fallbackSummary.blackout_zone_count ?? fallbackSummary.blackout_areas);
   }
 
@@ -1080,16 +1084,16 @@ export default function StatisticsPage() {
     ?? 0
   );
   const periodExpectedOff = number(operationsKpis.expected_on_but_off ?? dashboardKpis.lantern_late_on);
-  const periodBlackout = number(
-    state.overview.summary?.blackout_zone_count
-    ?? state.overview.summary?.blackout_areas
-    ?? operationsKpis.blackout_zone_count
-    ?? operationsKpis.blackout
-    ?? operationsKpis.lantern_blackout
-    ?? dashboardKpis.blackout_zone_count
-    ?? dashboardKpis.blackout_areas
-    ?? dashboardKpis.lantern_blackout
-  );
+  const periodBlackout = isToday
+    ? liveMetrics.blackout
+    : number(
+      operationsKpis.blackout_zone_count
+      ?? operationsKpis.blackout
+      ?? operationsKpis.lantern_blackout
+      ?? dashboardKpis.blackout_zone_count
+      ?? dashboardKpis.blackout_areas
+      ?? dashboardKpis.lantern_blackout
+    );
   const periodExclusiveOff = Math.max(
     0,
     periodTotal - periodOn - periodExpectedOff - periodCritical - periodFault - periodNodeFault - periodSensorFault - periodSupplyFault
@@ -1526,6 +1530,13 @@ export default function StatisticsPage() {
   });
   const hasHistoricalLateOn = nightTrend.some((row) => row.lateOn !== null);
   const hasHistoricalUptime = nightTrend.some((row) => row.uptime !== null);
+  const latestHistoricalNightDate = dateKeyFromValue(nightTrend.at(-1)?.date);
+  const latestHistoricalNightStartDate = latestHistoricalNightDate
+    ? addDaysToDateKey(latestHistoricalNightDate, -1)
+    : null;
+  const missingHistoricalNightDates = nightTrend
+    .filter((row) => row.dataMissing)
+    .map((row) => row.date);
   const nightEnergyRows = buildContinuousNightRows(state.nightEnergyPattern.rows, historicalNightDays).map((row) => ({
     date: row.date,
     label: formatDate(row.date),
@@ -1940,53 +1951,13 @@ export default function StatisticsPage() {
           />
 
           {isToday && (
-            <Section id="live-lantern-state" title="Live Lantern State" subtitle={`${displayScope}: current ON, DIM, OFF, lantern fault, supply fault, node fault, sensor fault, blackout, and offline state from /analytics/lantern-overview`} icon={Activity}>
-              <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                <StatCard icon={Lightbulb} label="Live Lanterns" value={formatNumber(liveMetrics.total)} detail={selectedParliament ? 'selected parliament' : 'all 11 parliaments'} tone="cyan" />
-                <StatCard icon={CheckCircle2} label="ON / DIM" value={formatNumber(liveMetrics.active)} detail={`${formatPercent(liveMetrics.active, liveMetrics.total)} of network · ${liveMetrics.on} on, ${liveMetrics.dim} dim`} tone="emerald" />
-                <StatCard icon={Moon} label="OFF" value={formatNumber(liveMetrics.off)} detail={`${formatPercent(liveMetrics.off, liveMetrics.total)} of network`} tone="slate" />
-                <StatCard icon={ShieldCheck} label="Availability" value={`${liveMetrics.availability}%`} detail={`${liveMetrics.offline} offline · ${formatPercent(liveMetrics.offline, liveMetrics.total)}`} tone={liveMetrics.availability >= 90 ? 'emerald' : 'amber'} />
-                <StatCard icon={AlertTriangle} label="Critical" value={formatNumber(liveMetrics.critical)} detail={`${formatPercent(liveMetrics.critical, liveMetrics.total)} severe`} tone="rose" />
-                <StatCard icon={AlertTriangle} label="Lantern Fault" value={formatNumber(liveMetrics.faulty)} detail={`${formatPercent(liveMetrics.faulty, liveMetrics.total)} confirmed lantern`} tone="rose" />
-                <StatCard icon={Zap} label="Supply Fault" value={formatNumber(liveMetrics.power_loss)} detail={`${formatPercent(liveMetrics.power_loss, liveMetrics.total)} affected`} tone="blue" />
-                <StatCard icon={AlertTriangle} label="Day Burner" value={formatNumber(liveMetrics.day_burner)} detail={`${formatPercent(liveMetrics.day_burner, liveMetrics.total)} on outside timetable`} tone="amber" />
-                <StatCard icon={AlertTriangle} label="Node Fault" value={formatNumber(liveMetrics.node_fault)} detail={`${formatPercent(liveMetrics.node_fault, liveMetrics.total)} control/circuit`} tone="amber" />
-                <StatCard icon={AlertTriangle} label="Sensor Fault" value={formatNumber(liveMetrics.sensor_fault)} detail={`${formatPercent(liveMetrics.sensor_fault, liveMetrics.total)} measurement`} tone="amber" />
-                <StatCard icon={AlertTriangle} label="Blackout Groups" value={formatNumber(liveMetrics.blackout)} detail={`${formatNumber(liveMetrics.blackout)} confirmed Jalan / group`} tone="rose" />
-              </div>
-
-              <div className="mt-4 grid gap-4 xl:grid-cols-[360px_minmax(0,1fr)]">
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                  <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">Live State Distribution</div>
-                  <div className="h-[240px]">
-                    <ResponsiveContainer width="100%" height="100%">
-                      <PieChart>
-                        <Pie data={livePieData} dataKey="value" nameKey="name" innerRadius={58} outerRadius={92} paddingAngle={2}>
-                          {livePieData.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
-                        </Pie>
-                        <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                      </PieChart>
-                    </ResponsiveContainer>
-                  </div>
-                </div>
-
-                <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                  <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">Active Incidents in Scope</div>
-                  <div className="grid gap-2 lg:grid-cols-2">
-                    {state.overview.incidents.length ? state.overview.incidents.slice(0, 6).map((incident) => (
-                      <div key={incident.id || `${incident.zone}-${incident.type}`} className="rounded-lg border border-rose-200 dark:border-rose-500/25 bg-rose-50 dark:bg-rose-500/10 px-3 py-2">
-                        <div className="break-words text-sm font-black leading-5 text-slate-900 dark:text-white [overflow-wrap:anywhere]">{incident.title || incident.zone || 'Incident'}</div>
-                        <div className="mt-1 text-xs font-semibold text-rose-700 dark:text-rose-200">{incident.type || 'issue'} | {formatNumber(incident.count)} affected ({formatPercent(incident.count, liveMetrics.total)}) | {incident.parlimen || 'Unknown'}</div>
-                      </div>
-                    )) : (
-                      <div className="rounded-lg border border-emerald-500/25 bg-emerald-500/10 px-3 py-6 text-center text-sm font-bold text-emerald-200 lg:col-span-2">
-                        No active incidents from live overview.
-                      </div>
-                    )}
-                  </div>
-                </div>
-              </div>
-            </Section>
+            <LiveLanternStateSection
+              liveMetrics={liveMetrics}
+              livePieData={livePieData}
+              incidents={state.overview.incidents}
+              displayScope={displayScope}
+              selectedParliament={selectedParliament}
+            />
           )}
 
           {(isToday || isNight) && (
@@ -2509,7 +2480,20 @@ export default function StatisticsPage() {
 
                   <div className="grid gap-4 xl:grid-cols-2">
                     <GlowingCard glowColor="56 189 248" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                      <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">Night Outcome Timeline</div>
+                      <div className="mb-3">
+                        <div className="text-sm font-black text-slate-900 dark:text-white">Night Outcome Timeline</div>
+                        <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                          Dates are the night-ending morning in MYT
+                          {latestHistoricalNightDate && latestHistoricalNightStartDate
+                            ? ` · ${formatDate(latestHistoricalNightDate)} covers ${formatDate(latestHistoricalNightStartDate)} 19:00 → ${formatDate(latestHistoricalNightDate)} 07:00`
+                            : ''}
+                        </div>
+                        {missingHistoricalNightDates.length > 0 && (
+                          <div className="mt-2 rounded-md border border-amber-400/35 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
+                            Missing stored nightly aggregate: {missingHistoricalNightDates.map(formatDate).join(', ')}
+                          </div>
+                        )}
+                      </div>
                       <div className="h-[340px]">
                         <ResponsiveContainer width="100%" height="100%">
                           <LineChart data={nightTrend}>
@@ -2517,14 +2501,23 @@ export default function StatisticsPage() {
                             <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
                             <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
                             <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                            <Line type="monotone" dataKey="normal" name="Normal" stroke="#10b981" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="warning" name="Warning" stroke="#f59e0b" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="critical" name="Critical Fault" stroke="#dc2626" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="lantern_fault" name="Lantern Fault" stroke="#f43f5e" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="supply_fault" name="Supply Fault" stroke="#f97316" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="node_fault" name="Node Fault" stroke="#ea580c" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="sensor_fault" name="Sensor Fault" stroke="#eab308" strokeWidth={2} dot={false} />
-                            <Line type="monotone" dataKey="no_data" name="No Data" stroke="#94a3b8" strokeWidth={2} dot={false} />
+                            {missingHistoricalNightDates.map((date) => (
+                              <ReferenceLine
+                                key={date}
+                                x={date}
+                                stroke="#f59e0b"
+                                strokeDasharray="4 4"
+                                label={{ value: 'Missing', fill: '#f59e0b', fontSize: 9, position: 'insideTop' }}
+                              />
+                            ))}
+                            <Line type="monotone" dataKey="normal" name="Normal" stroke="#10b981" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="warning" name="Warning" stroke="#f59e0b" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="critical" name="Critical Fault" stroke="#dc2626" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="lantern_fault" name="Lantern Fault" stroke="#f43f5e" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="supply_fault" name="Supply Fault" stroke="#f97316" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="node_fault" name="Node Fault" stroke="#ea580c" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="sensor_fault" name="Sensor Fault" stroke="#eab308" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
+                            <Line type="monotone" dataKey="no_data" name="No Data" stroke="#94a3b8" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
                           </LineChart>
                         </ResponsiveContainer>
                       </div>
@@ -2592,121 +2585,6 @@ export default function StatisticsPage() {
                     </GlowingCard>
                   </div>
 
-                  <div className="mt-4 grid gap-3 md:grid-cols-2 xl:grid-cols-4">
-                    {nightTrend.slice(-4).map((row) => {
-                      const total = row.dataMissing
-                        ? null
-                        : number(row.normal)
-                          + number(row.warning)
-                          + number(row.critical)
-                          + number(row.lantern_fault)
-                          + number(row.supply_fault)
-                          + number(row.sensor_fault)
-                          + number(row.node_fault)
-                          + number(row.no_data);
-                      const outcomeSegments = [
-                        { label: 'Normal', value: row.normal, color: 'bg-emerald-400', text: 'text-emerald-700 dark:text-emerald-300' },
-                        { label: 'Warning', value: row.warning, color: 'bg-amber-400', text: 'text-amber-700 dark:text-amber-300' },
-                        { label: 'Critical', value: row.critical, color: 'bg-red-600', text: 'text-red-700 dark:text-red-300' },
-                        { label: 'Lantern Fault', value: row.lantern_fault, color: 'bg-rose-500', text: 'text-rose-700 dark:text-rose-300' },
-                        { label: 'Supply Fault', value: row.supply_fault, color: 'bg-orange-400', text: 'text-orange-700 dark:text-orange-300' },
-                        { label: 'Node Fault', value: row.node_fault, color: 'bg-orange-600', text: 'text-orange-700 dark:text-orange-300' },
-                        { label: 'Sensor Fault', value: row.sensor_fault, color: 'bg-yellow-400', text: 'text-yellow-700 dark:text-yellow-300' },
-                        { label: 'No Data', value: row.no_data, color: 'bg-slate-500', text: 'text-slate-700 dark:text-slate-300' },
-                      ];
-                      const uptime = row.uptime === null ? null : Math.max(0, Math.min(100, row.uptime));
-                      const uptimeTone = uptime === null
-                        ? 'text-slate-500'
-                        : uptime >= 95
-                          ? 'text-emerald-700 dark:text-emerald-300'
-                          : uptime >= 85
-                            ? 'text-amber-700 dark:text-amber-300'
-                            : 'text-rose-700 dark:text-rose-300';
-                      const uptimeBar = uptime === null
-                        ? 'bg-slate-400'
-                        : uptime >= 95
-                          ? 'bg-emerald-400'
-                          : uptime >= 85
-                            ? 'bg-amber-400'
-                            : 'bg-rose-500';
-
-                      return (
-                        <GlowingCard key={row.date} glowColor="56 189 248" className="rounded-xl border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/55 p-4">
-                          <div className="flex items-start justify-between gap-3">
-                            <div>
-                              <div className="text-base font-black text-slate-900 dark:text-white">{formatDate(row.date)}</div>
-                              <div className="mt-1 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
-                                {row.dataMissing ? 'Missing stored night' : `${formatNumber(total)} lantern records`}
-                              </div>
-                            </div>
-                            <div className="text-right">
-                              <div className={`text-xl font-black ${uptimeTone}`}>
-                                {uptime === null ? '--' : `${formatNumber(uptime, 1)}%`}
-                              </div>
-                              <div className="text-[9px] font-black uppercase tracking-wide text-slate-500">Uptime</div>
-                            </div>
-                          </div>
-
-                          <div className="mt-4">
-                            <div
-                              className="flex h-3 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800 ring-1 ring-black/5 dark:ring-white/5"
-                              role="img"
-                              aria-label={row.dataMissing
-                                ? `${formatDate(row.date)} missing stored nightly data`
-                                : `${formatDate(row.date)} outcomes: ${outcomeSegments.map((item) => `${item.label} ${item.value}`).join(', ')}`}
-                            >
-                              {outcomeSegments.map((item) => (
-                                item.value > 0 && (
-                                  <span
-                                    key={item.label}
-                                    className={`${item.color} h-full transition-all duration-500`}
-                                    style={{ width: `${total > 0 ? (item.value / total) * 100 : 0}%` }}
-                                  />
-                                )
-                              ))}
-                            </div>
-                            <div className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2">
-                              {outcomeSegments.map((item) => (
-                                <div key={item.label} className="flex min-w-0 items-center justify-between gap-2 text-[11px] font-bold">
-                                  <span className="flex min-w-0 items-center gap-1.5 text-slate-500">
-                                    <span className={`h-2 w-2 shrink-0 rounded-full ${item.color}`} />
-                                    <span>{item.label}</span>
-                                  </span>
-                                  <span className={`shrink-0 ${item.text}`}>
-                                    {row.dataMissing ? '--' : formatNumber(item.value)}
-                                    {!row.dataMissing && <span className="text-[9px] opacity-70"> {formatPercent(item.value, total)}</span>}
-                                  </span>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-
-                          <div className="mt-4 border-t border-slate-200 dark:border-slate-800 pt-3">
-                            <div className="mb-1.5 flex items-center justify-between text-[10px] font-black uppercase tracking-wide">
-                              <span className="text-slate-500">Operational uptime</span>
-                              <span className={uptimeTone}>{uptime === null ? 'No data' : `${formatNumber(uptime, 1)}%`}</span>
-                            </div>
-                            <div className="h-1.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                              <div
-                                className={`h-full rounded-full transition-all duration-500 ${uptimeBar}`}
-                                style={{ width: `${uptime ?? 0}%` }}
-                              />
-                            </div>
-                          </div>
-
-                          <div className="mt-3 flex items-center justify-between rounded-lg border border-amber-400/15 bg-amber-400/[0.06] px-3 py-2">
-                            <span className="inline-flex items-center gap-2 text-[10px] font-black uppercase tracking-wide text-amber-700 dark:text-amber-300">
-                              <Clock3 className="h-3.5 w-3.5" />
-                              Late ON
-                            </span>
-                            <span className="text-sm font-black text-amber-800 dark:text-amber-200">
-                              {row.lateOn === null ? '--' : formatNumber(row.lateOn)}
-                            </span>
-                          </div>
-                        </GlowingCard>
-                      );
-                    })}
-                  </div>
                 </Section>
               )}
 

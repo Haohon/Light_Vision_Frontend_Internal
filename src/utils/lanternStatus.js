@@ -4,6 +4,7 @@
 // ============================================================
 
 const OFFLINE_THRESHOLD_MS = 60 * 60 * 1000; // 1 hour
+const LAST_STATUS_RETENTION_MS = 2 * 24 * 60 * 60 * 1000; // 2 days
 const POWER_LOSS_VOLTAGE_THRESHOLD = 50;
 const LOW_SUPPLY_VOLTAGE_THRESHOLD = 180;
 const HIGH_SUPPLY_VOLTAGE_THRESHOLD = 260;
@@ -417,7 +418,7 @@ export const getLanternDisplayState = (device = {}) => {
     return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
   }
 
-  const health = getBackendHealthStatus(device);
+  const health = getBackendHealthLabel(device);
   const domain = getBackendFaultDomain(device);
   const faultCode = getBackendFaultCode(device, null);
 
@@ -441,6 +442,118 @@ export const getLanternDisplayState = (device = {}) => {
   }
 
   return null;
+};
+
+/**
+ * Live-map state is intentionally different from connectivity state.
+ *
+ * A lantern becomes offline in the details UI after one hour, but the map
+ * keeps showing the state reported by its latest heartbeat for up to 2 days.
+ * This preserves useful last-known ON/DIM/OFF/fault information without
+ * presenting extremely old or timestamp-less telemetry as meaningful.
+ */
+export const getLastKnownLanternDisplayState = (device = {}) => {
+  if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+
+  const timestamp = getHeartbeatTimeMs(device);
+  const age = Number.isFinite(timestamp) ? Math.max(0, Date.now() - timestamp) : Infinity;
+  if (age >= LAST_STATUS_RETENTION_MS) {
+    return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  }
+
+  if (isHeartbeatRecent(device)) {
+    return getLanternDisplayState(device)
+      || { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  }
+
+  const health = getBackendHealthLabel(device);
+  const domain = getBackendFaultDomain(device);
+  const faultCode = getBackendFaultCode(device, null);
+  const explicitPowerLoss = normalizeStatusToken(device?.supply_status) === 'POWER_LOSS'
+    || normalizeStatusToken(device?.power_loss_status) === 'ACTIVE'
+    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(
+      normalizeStatusToken(device?.mains_status)
+    )
+    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(getAckCodeLabel(device));
+
+  if (health === 'CRITICAL' || explicitPowerLoss) {
+    return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
+  }
+  if (health === 'SUPPLY_FAULT') {
+    return { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' };
+  }
+  if (health === 'FAULTY') {
+    return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
+  }
+  if (faultCode === 'DAY_BURNING_OBSERVED') {
+    return { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' };
+  }
+  if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
+    return { state: 'NODE_FAULT', displayLabel: 'NODE FAULT' };
+  }
+  if (health === 'SENSOR_FAULT' || domain === 'sensor') {
+    return { state: 'SENSOR_FAULT', displayLabel: 'SENSOR FAULT' };
+  }
+
+  const rawLastState = normalizeStatusToken(
+    device?.last_status
+    || device?.last_state
+    || device?.derived_status
+    || device?.lantern_actual_state
+    || device?.actual_state
+    || device?.lamp_state
+    || device?.current_state
+    || device?.status
+  );
+  const rawFaultState = {
+    CRITICAL: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
+    POWER_CUT: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
+    POWER_LOSS: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
+    FAULT: { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' },
+    FAULTY: { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' },
+    LANTERN_FAULT: { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' },
+    SUPPLY_FAULT: { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' },
+    NODE_FAULT: { state: 'NODE_FAULT', displayLabel: 'NODE FAULT' },
+    SENSOR_FAULT: { state: 'SENSOR_FAULT', displayLabel: 'SENSOR FAULT' },
+    DAY_BURNER: { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' },
+    DAY_BURNING: { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' },
+  }[rawLastState];
+  if (rawFaultState) return rawFaultState;
+  if (['ON', 'DIM', 'OFF'].includes(rawLastState)) {
+    return { state: rawLastState, displayLabel: rawLastState };
+  }
+
+  const voltageValue = device?.vrms ?? device?.voltage ?? device?.voltage_v;
+  const currentValue = device?.irms ?? device?.current ?? device?.current_a ?? device?.load_current;
+  const powerValue = device?.pwr ?? device?.power ?? device?.powerW ?? device?.power_consumption;
+  const hasCompleteElectricalSnapshot = [voltageValue, currentValue, powerValue]
+    .every((value) => value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value)));
+  const isAllZeroElectricalSnapshot = hasCompleteElectricalSnapshot
+    && Number(voltageValue) === 0
+    && Number(currentValue) === 0
+    && Number(powerValue) === 0;
+  if (isAllZeroElectricalSnapshot) {
+    return { state: 'OFF', displayLabel: 'OFF' };
+  }
+
+  // Some older overview records do not carry a stored derived/lamp state.
+  // Only for those records, reconstruct the final snapshot from telemetry.
+  if (hasActiveSupplyLoss(device)) {
+    return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
+  }
+  if (hasSupplyVoltageFault(device)) {
+    return { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' };
+  }
+  if (isBackendLanternFaulty(device)) {
+    return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
+  }
+
+  const lampState = getLampState(device);
+  if (['ON', 'DIM', 'OFF'].includes(lampState)) {
+    return { state: lampState, displayLabel: lampState };
+  }
+
+  return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
 };
 
 /**

@@ -8,31 +8,31 @@ export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan' }) {
   const tones = {
     cyan: {
       card: 'bg-cyan-50 dark:bg-cyan-500/[0.09] text-cyan-700 dark:text-cyan-300 ring-1 ring-inset ring-cyan-500/20 dark:ring-cyan-300/10',
-      icon: 'bg-cyan-100 dark:bg-cyan-300/10 text-cyan-700 dark:text-cyan-200',
+      icon: 'bg-cyan-100 text-cyan-700 dark:bg-cyan-950/70 dark:text-cyan-300 dark:border dark:border-cyan-500/30',
     },
     emerald: {
       card: 'bg-emerald-50 dark:bg-emerald-500/[0.09] text-emerald-700 dark:text-emerald-300 ring-1 ring-inset ring-emerald-500/20 dark:ring-emerald-300/10',
-      icon: 'bg-emerald-100 dark:bg-emerald-300/10 text-emerald-700 dark:text-emerald-200',
+      icon: 'bg-emerald-100 text-emerald-700 dark:bg-emerald-950/70 dark:text-emerald-300 dark:border dark:border-emerald-500/30',
     },
     blue: {
       card: 'bg-blue-50 dark:bg-blue-500/[0.1] text-blue-700 dark:text-blue-300 ring-1 ring-inset ring-blue-500/20 dark:ring-blue-300/10',
-      icon: 'bg-blue-100 dark:bg-blue-300/12 text-blue-700 dark:text-blue-200',
+      icon: 'bg-blue-100 text-blue-700 dark:bg-blue-950/70 dark:text-blue-300 dark:border dark:border-blue-500/30',
     },
     amber: {
       card: 'bg-amber-50 dark:bg-amber-500/[0.1] text-amber-700 dark:text-amber-300 ring-1 ring-inset ring-amber-500/20 dark:ring-amber-300/10',
-      icon: 'bg-amber-100 dark:bg-amber-300/12 text-amber-700 dark:text-amber-200',
+      icon: 'bg-amber-100 text-amber-700 dark:bg-amber-950/70 dark:text-amber-300 dark:border dark:border-amber-500/30',
     },
     rose: {
       card: 'bg-rose-50 dark:bg-rose-500/[0.1] text-rose-700 dark:text-rose-300 ring-1 ring-inset ring-rose-500/20 dark:ring-rose-300/10',
-      icon: 'bg-rose-100 dark:bg-rose-300/12 text-rose-700 dark:text-rose-200',
+      icon: 'bg-rose-100 text-rose-700 dark:bg-rose-950/70 dark:text-rose-300 dark:border dark:border-rose-500/30',
     },
     slate: {
       card: 'bg-white dark:bg-slate-900/70 text-slate-700 dark:text-slate-300 ring-1 ring-inset ring-slate-200 dark:ring-slate-400/10',
-      icon: 'bg-slate-100 dark:bg-slate-700/45 text-slate-700 dark:text-slate-300',
+      icon: 'bg-slate-100 text-slate-700 dark:bg-slate-800/80 dark:text-slate-300 dark:border dark:border-slate-700',
     },
     violet: {
       card: 'bg-violet-50 dark:bg-violet-500/[0.09] text-violet-700 dark:text-violet-300 ring-1 ring-inset ring-violet-500/20 dark:ring-violet-300/10',
-      icon: 'bg-violet-100 dark:bg-violet-300/10 text-violet-700 dark:text-violet-200',
+      icon: 'bg-violet-100 text-violet-700 dark:bg-violet-950/70 dark:text-violet-300 dark:border dark:border-violet-500/30',
     },
   };
   const glowColors = {

@@ -62,8 +62,6 @@ export const ISSUE_AREA_TYPE_FILTERS = [
 export const LANTERN_INTERACTION_LAYER_IDS = [
   'lantern-glow-inner',
   'lantern-glow-outer',
-  'lantern-selection-highlight',
-  'affected-selection-highlight',
   'lantern-3d-base',
   'lantern-3d-pole',
   'lantern-3d-top-collar',

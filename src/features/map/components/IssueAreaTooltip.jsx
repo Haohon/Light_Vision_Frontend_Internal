@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types */
+import { memo } from 'react';
 
 const ISSUE_ROWS = [
   ['critical', 'Critical fault', 'bg-red-600 dark:bg-red-500'],
@@ -8,7 +9,7 @@ const ISSUE_ROWS = [
   ['sensorFault', 'Sensor fault', 'bg-amber-500'],
 ];
 
-export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
+function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
   const properties = feature?.properties;
   if (!properties || !point) return null;
 
@@ -21,8 +22,10 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
       <div
         className="pointer-events-none absolute z-[35]"
         style={{
-          left: `${point.x + 18}px`,
-          top: `${point.y + 18}px`,
+          left: 0,
+          top: 0,
+          transform: `translate3d(var(--map-tooltip-x, ${point.x + 18}px), var(--map-tooltip-y, ${point.y + 18}px), 0)`,
+          willChange: 'transform',
         }}
       >
         <div className="w-[236px] rounded-md border border-slate-200 dark:border-cyan-300/25 bg-white/95 dark:bg-[#071421]/90 px-3.5 py-3 text-slate-900 dark:text-white shadow-2xl backdrop-blur-md">
@@ -47,7 +50,7 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${color}`} />
                   <span className="truncate font-semibold text-slate-700 dark:text-slate-100">{label}</span>
                 </span>
-                <span className="rounded bg-slate-100 dark:bg-white/8 px-1.5 py-0.5 font-black tabular-nums text-slate-900 dark:text-slate-50">
+                <span className="min-w-[24px] text-center rounded border border-slate-200/80 bg-slate-100 px-2 py-0.5 font-black tabular-nums text-slate-900 dark:border-white/15 dark:bg-white/10 dark:text-white">
                   {count}
                 </span>
               </div>
@@ -62,8 +65,10 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
     <div
       className="pointer-events-none absolute z-[35]"
       style={{
-        left: `${point.x + 18}px`,
-        top: `${point.y + 18}px`,
+        left: 0,
+        top: 0,
+        transform: `translate3d(var(--map-tooltip-x, ${point.x + 18}px), var(--map-tooltip-y, ${point.y + 18}px), 0)`,
+        willChange: 'transform',
       }}
     >
       <div className="min-w-[208px] border border-slate-200 dark:border-black/20 bg-white/95 dark:bg-[#2f2f2f]/95 px-2.5 py-2 text-slate-900 dark:text-white shadow-xl">
@@ -89,3 +94,5 @@ export default function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
     </div>
   );
 }
+
+export default memo(IssueAreaTooltip);

@@ -11,6 +11,7 @@ export const PAGE_ROUTES = {
   alerts: 'incidents',
   reports: 'reports',
   settings: 'management',
+  account: 'account-settings',
 };
 
 export const PAGE_TITLES = {
@@ -22,6 +23,7 @@ export const PAGE_TITLES = {
   alerts: 'Incidents',
   reports: 'Reports',
   settings: 'Management',
+  account: 'Account Settings',
 };
 
 const ROUTE_PAGES = Object.entries(PAGE_ROUTES).reduce((routes, [page, route]) => {

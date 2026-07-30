@@ -8,6 +8,12 @@ import { normalizeIssue, normalizeIssueList } from '../maintenanceUtils';
 
 export default function useMaintenanceIssues() {
   const queryClient = useQueryClient();
+  const invalidateMaintenanceData = async () => {
+    await Promise.all([
+      queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all }),
+      queryClient.invalidateQueries({ queryKey: queryKeys.alerts.all }),
+    ]);
+  };
 
   const issuesQuery = useQuery({
     queryKey: queryKeys.maintenance.issues(),
@@ -23,19 +29,39 @@ export default function useMaintenanceIssues() {
       if (issue.id) {
         queryClient.setQueryData(queryKeys.maintenance.detail(issue.id), issue);
       }
-      await Promise.all([
-        queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all }),
-        queryClient.invalidateQueries({ queryKey: queryKeys.alerts.all }),
-      ]);
+      await invalidateMaintenanceData();
     },
   });
 
+  const updateManyMutation = useMutation({
+    mutationFn: async ({ ids = [], data }) => {
+      const uniqueIds = [...new Set(ids.filter((id) => id !== undefined && id !== null))];
+      const updated = [];
+
+      // Keep request pressure bounded when a long-running group accumulated
+      // many duplicate reports.
+      for (let index = 0; index < uniqueIds.length; index += 8) {
+        const batch = uniqueIds.slice(index, index + 8);
+        const results = await Promise.all(
+          batch.map((id) => updateMaintenanceIssue(id, data))
+        );
+        updated.push(...results);
+      }
+      return updated;
+    },
+    onSuccess: invalidateMaintenanceData,
+  });
+
   return {
-    error: issuesQuery.error || updateMutation.error,
+    // A failed card update must not replace the entire board with a
+    // misleading "Unable to load data" banner.
+    error: issuesQuery.error,
     issues: issuesQuery.data || [],
     loading: issuesQuery.isPending,
     refreshing: issuesQuery.isFetching,
     refresh: issuesQuery.refetch,
+    mutationError: updateMutation.error,
     updateMutation,
+    updateManyMutation,
   };
 }

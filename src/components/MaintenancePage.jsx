@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useMemo, useState, useEffect } from 'react';
+import { useCallback, useMemo, useState, useEffect } from 'react';
 import {
   AlertTriangle,
   CalendarDays,
@@ -15,7 +15,6 @@ import {
   Clock,
   Link as LinkIcon,
   Image as ImageIcon,
-  User,
   Filter
 } from 'lucide-react';
 import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
@@ -24,15 +23,29 @@ import {
   formatIssueDate,
   formatIssueStatus,
   ISSUE_STATUSES,
+  attachBlackoutGroup,
+  attachLiveLanternPosition,
+  attachMaintenanceParliament,
+  attachStructuralEvent,
+  groupRepeatedMaintenanceIssues,
+  isBlackoutMaintenanceIssue,
+  isPoleLeaningMaintenanceIssue,
   normalizeIssue,
   normalizeText,
 } from '../features/maintenance/maintenanceUtils';
+import { buildNotificationHierarchy } from '../features/notifications/notificationHierarchy';
+import useNotifications from '../hooks/useNotifications';
 import { useUiStore } from '../store';
 import EmptyState from './common/EmptyState';
 import ErrorState from './common/ErrorState';
 import LoadingState from './common/LoadingState';
 
 const inputClass = 'h-11 w-full rounded-xl border border-slate-200 bg-white px-3 text-sm font-semibold text-slate-900 outline-none transition focus:border-cyan-400 dark:border-white/10 dark:bg-white/5 dark:text-white';
+
+const withActorMarker = (note, actorName) => {
+  const cleanName = String(actorName || '').replaceAll('[', '').replaceAll(']', '').trim();
+  return cleanName ? `[[actor:${cleanName}]] ${note}` : note;
+};
 
 const statusClass = {
   open: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300',
@@ -101,6 +114,7 @@ const accentClass = {
 };
 
 const getIssuePriority = (issue) => {
+  if (isPoleLeaningMaintenanceIssue(issue)) return 'P1 Critical';
   const explicitPriority = issue.priority || issue.priority_level || issue.severity;
   if (explicitPriority) return String(explicitPriority).replace(/^priority\s*/i, 'Priority ');
   if (issue.status === 'open') return 'Priority 1';
@@ -109,14 +123,10 @@ const getIssuePriority = (issue) => {
   return 'Priority 4';
 };
 
-const getIssueInitials = (issue) => {
-  const values = [
-    issue.assetId,
-    issue.lanternId,
-    issue.poleId,
-  ].filter(Boolean);
-  const seed = values.length ? values : [issue.title, issue.location, `Report ${issue.id}`];
-  return seed.slice(0, 3).map((value) => String(value).replace(/[^A-Za-z0-9]/g, '').slice(0, 2).toUpperCase() || 'MT');
+const getAccountInitials = (name) => {
+  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
+  if (!parts.length) return '?';
+  return parts.slice(0, 2).map((part) => part[0]).join('').toUpperCase();
 };
 
 function StatusPill({ status }) {
@@ -127,14 +137,9 @@ function StatusPill({ status }) {
   );
 }
 
-function InitialAvatar({ label, index }) {
-  const tones = [
-    'bg-cyan-400 text-slate-950',
-    'bg-amber-300 text-slate-950',
-    'bg-rose-300 text-slate-950',
-  ];
+function InitialAvatar({ label }) {
   return (
-    <span className={`grid h-7 w-7 place-items-center rounded-full border-2 border-slate-950 text-[9px] font-black shadow-sm ${tones[index % tones.length]}`}>
+    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-slate-950 bg-cyan-400 text-[9px] font-black text-slate-950 shadow-sm">
       {label}
     </span>
   );
@@ -156,9 +161,111 @@ function HighlightedText({ text, query }) {
   );
 }
 
+const faultBuckets = [
+  {
+    id: 'critical',
+    title: 'Critical Faults',
+    description: 'Power loss, AC supply cut, E2',
+    badge: 'border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-300',
+    dot: 'bg-rose-500',
+  },
+  {
+    id: 'lantern_fault',
+    title: 'Lantern Faults',
+    description: 'Driver, lamp, open circuit, undercurrent',
+    badge: 'border-amber-500/25 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+    dot: 'bg-amber-400',
+  },
+  {
+    id: 'other_fault',
+    title: 'Other Faults',
+    description: 'Sensor, meter, node, communication, offline',
+    badge: 'border-slate-400/25 bg-slate-500/10 text-slate-600 dark:text-slate-300',
+    dot: 'bg-slate-400',
+  },
+];
+
+const groupBucketCount = (group, bucketId) => {
+  const liveCount = (group?.lanterns || []).filter((lantern) => lantern.level === bucketId).length;
+  if (bucketId === 'critical') return Math.max(liveCount, Number(group?.criticalCount || 0));
+  if (bucketId === 'lantern_fault') return Math.max(liveCount, Number(group?.lanternFaultCount || 0));
+  return Math.max(liveCount, Number(group?.otherFaultCount || 0));
+};
+
+function BlackoutFaultSummary({ group }) {
+  if (!group) return null;
+  return (
+    <div className="mt-3 grid grid-cols-3 gap-1.5">
+      {faultBuckets.map((bucket) => (
+        <span key={bucket.id} className={`rounded-md border px-2 py-1.5 text-center text-[9px] font-black ${bucket.badge}`}>
+          {groupBucketCount(group, bucket.id)} {bucket.id === 'critical' ? 'critical' : bucket.id === 'lantern_fault' ? 'lantern' : 'other'}
+        </span>
+      ))}
+    </div>
+  );
+}
+
+function BlackoutLanternBreakdown({ group }) {
+  if (!group) return null;
+
+  return (
+    <section className="rounded-2xl border border-rose-500/20 bg-rose-500/[0.035] p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <div className="text-[10px] font-black uppercase tracking-wider text-rose-600 dark:text-rose-300">Active blackout zone</div>
+          <h3 className="mt-1 text-lg font-black">{group.name}</h3>
+          <p className="mt-1 text-xs font-semibold text-slate-500">
+            {group.affected} affected of {group.total || '—'} lanterns · largest continuous cluster {group.largestCluster || group.affected}
+          </p>
+        </div>
+        <span className="rounded-lg bg-rose-500 px-3 py-2 text-[10px] font-black uppercase text-white">P1 Critical</span>
+      </div>
+
+      <div className="mt-5 space-y-3">
+        {faultBuckets.map((bucket) => {
+          const lanterns = (group.lanterns || []).filter((lantern) => lantern.level === bucket.id);
+          const count = groupBucketCount(group, bucket.id);
+          return (
+            <details key={bucket.id} open={bucket.id === 'critical'} className="overflow-hidden rounded-xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0b1728]">
+              <summary className="flex cursor-pointer list-none items-center justify-between gap-3 p-3">
+                <span className="flex min-w-0 items-center gap-3">
+                  <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${bucket.dot}`} />
+                  <span>
+                    <strong className="block text-sm">{bucket.title}</strong>
+                    <span className="block text-[10px] font-semibold text-slate-500">{bucket.description}</span>
+                  </span>
+                </span>
+                <span className={`rounded-full border px-2.5 py-1 text-[10px] font-black ${bucket.badge}`}>{count}</span>
+              </summary>
+              <div className="border-t border-slate-200 dark:border-white/10">
+                {lanterns.length ? lanterns.map((lantern) => (
+                  <div key={`${bucket.id}:${lantern.id}`} className="flex items-start justify-between gap-3 border-b border-slate-100 px-4 py-3 last:border-b-0 dark:border-white/5">
+                    <div className="min-w-0">
+                      <div className="break-all font-mono text-xs font-black">{lantern.id}</div>
+                      <div className="mt-1 text-[10px] font-semibold text-slate-500">{lantern.reason}</div>
+                    </div>
+                    <span className="shrink-0 text-[9px] font-bold text-slate-400">{formatIssueDate(lantern.lastSeenAt)}</span>
+                  </div>
+                )) : (
+                  <div className="px-4 py-3 text-xs font-semibold text-slate-500">
+                    {count
+                      ? `${count} lanterns reported in the zone aggregate; individual IDs are not available in this snapshot.`
+                      : `No ${bucket.title.toLowerCase()} in this blackout zone.`}
+                  </div>
+                )}
+              </div>
+            </details>
+          );
+        })}
+      </div>
+    </section>
+  );
+}
+
 function IssueCard({ issue, accent, index, searchQuery, onOpen }) {
   const tone = accentClass[accent] || accentClass.cyan;
-  const initials = getIssueInitials(issue);
+  const isGroupedBlackout = isBlackoutMaintenanceIssue(issue);
+  const actorName = issue.status === 'open' ? '' : issue.assignedTo;
 
   return (
     <Draggable draggableId={String(issue.id)} index={index}>
@@ -189,19 +296,21 @@ function IssueCard({ issue, accent, index, searchQuery, onOpen }) {
                 {formatIssueStatus(issue.status)}
               </span>
             </div>
-            <span className="text-slate-400 transition group-hover:text-slate-600 dark:group-hover:text-slate-300">
-              <User className="h-4 w-4" />
-            </span>
           </div>
 
           <div className="flex items-start gap-2">
             <span className="mt-1 h-3.5 w-3.5 shrink-0 rounded border border-slate-300 dark:border-slate-500 bg-slate-100 dark:bg-slate-900" />
             <div className="min-w-0">
               <h3 className="break-words text-sm font-black leading-5 text-slate-900 dark:text-white">
-                <HighlightedText text={issue.title} query={searchQuery} />
+                <HighlightedText
+                  text={isGroupedBlackout ? (issue.parlimen || 'Parliament unavailable') : issue.title}
+                  query={searchQuery}
+                />
               </h3>
               <p className="mt-1 font-mono text-[10px] font-bold text-slate-500">
-                Report #{issue.id}
+                {issue.ticketCount > 1
+                  ? `${issue.ticketCount} repeated reports grouped`
+                  : `Report #${issue.id}`}
               </p>
             </div>
           </div>
@@ -210,16 +319,19 @@ function IssueCard({ issue, accent, index, searchQuery, onOpen }) {
             <div className="flex items-start gap-2">
               <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-300" />
               <span className="break-words truncate">
+                {isGroupedBlackout && <span className="text-slate-400">Jalan / Group: </span>}
                 <HighlightedText text={issue.location || 'No location'} query={searchQuery} />
               </span>
             </div>
-            <div className="flex items-start gap-2">
-              <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-              <span className="break-words">
-                Asset/Pole:{' '}
-                <HighlightedText text={issue.assetId || issue.lanternId || issue.poleId || 'No asset linked'} query={searchQuery} />
-              </span>
-            </div>
+            {!isGroupedBlackout && (
+              <div className="flex items-start gap-2">
+                <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
+                <span className="break-words">
+                  Asset/Pole:{' '}
+                  <HighlightedText text={issue.assetId || issue.lanternId || issue.poleId || 'No asset linked'} query={searchQuery} />
+                </span>
+              </div>
+            )}
           </div>
 
           {issue.actionNote && (
@@ -228,10 +340,17 @@ function IssueCard({ issue, accent, index, searchQuery, onOpen }) {
             </div>
           )}
 
+          {issue.blackoutGroup && <BlackoutFaultSummary group={issue.blackoutGroup} />}
+
           <div className="mt-4 flex items-center justify-between gap-3">
-            <div className="flex -space-x-2">
-              {initials.map((label, i) => <InitialAvatar key={`${label}-${i}`} label={label} index={i} />)}
-            </div>
+            {actorName ? (
+              <div className="flex min-w-0 items-center gap-2" title={`Updated by ${actorName}`}>
+                <InitialAvatar label={getAccountInitials(actorName)} />
+                <span className="truncate text-[10px] font-bold text-slate-500 dark:text-slate-300">
+                  {actorName}
+                </span>
+              </div>
+            ) : <span />}
             <div className="flex items-center gap-1.5 text-[10px] font-black text-slate-400">
               <CalendarDays className="h-3 w-3" />
               <span>{formatIssueDate(issue.updatedAt).split(',')[0]}</span>
@@ -296,7 +415,7 @@ function BoardColumn({ column, issues, searchQuery, onOpen, onAdd }) {
   );
 }
 
-function IssueDrawer({ issue, onClose, onSave, working }) {
+function IssueDrawer({ issue, onClose, onSave, onViewMap, working }) {
   const [actionNote, setActionNote] = useState(issue.actionNote || '');
 
   const submitStatus = async (newStatus) => {
@@ -307,8 +426,8 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
   };
 
   return (
-    <div className="fixed inset-0 z-[90] bg-slate-950/65 backdrop-blur-sm flex justify-end" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
-      <aside className="relative flex w-full max-w-2xl flex-col border-l border-white/10 bg-white text-slate-900 shadow-2xl dark:bg-[#07111f] dark:text-white h-full animate-in slide-in-from-right duration-300">
+    <div className="fixed inset-0 z-[90] grid place-items-center bg-slate-950/65 p-3 backdrop-blur-sm sm:p-6" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
+      <aside className="relative flex max-h-[92vh] w-full max-w-4xl flex-col overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl animate-in fade-in zoom-in-95 duration-200 dark:border-white/10 dark:bg-[#07111f] dark:text-white">
         <header className="flex flex-shrink-0 items-start justify-between border-b border-slate-200 p-6 dark:border-white/10 bg-slate-50 dark:bg-[#0b1728]">
           <div>
             <div className="flex items-center gap-3">
@@ -317,8 +436,16 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
                 {getIssuePriority(issue)}
               </span>
             </div>
-            <h2 className="mt-4 text-2xl font-black">{issue.title}</h2>
-            <p className="mt-1 font-mono text-xs font-medium text-slate-500">Maintenance Report #{issue.id}</p>
+            <h2 className="mt-4 text-2xl font-black">
+              {isBlackoutMaintenanceIssue(issue)
+                ? `${issue.parlimen || 'Parliament unavailable'} · ${issue.blackoutGroupId || issue.location}`
+                : issue.title}
+            </h2>
+            <p className="mt-1 font-mono text-xs font-medium text-slate-500">
+              {issue.ticketCount > 1
+                ? `${issue.ticketCount} source reports consolidated into one group ticket`
+                : `Maintenance Report #${issue.id}`}
+            </p>
           </div>
           <button type="button" onClick={onClose} className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-slate-200 hover:bg-slate-300 text-slate-600 dark:bg-white/5 dark:text-slate-300 transition"><X className="h-5 w-5" /></button>
         </header>
@@ -326,9 +453,12 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
         <div className="custom-scrollbar flex-1 space-y-6 overflow-y-auto p-6">
           <section className="grid gap-4 sm:grid-cols-2">
             {[
-              ['Asset / Lantern ID', issue.assetId || issue.lanternId || '—'],
+              [
+                isBlackoutMaintenanceIssue(issue) ? 'Blackout Zone' : 'Asset / Lantern ID',
+                issue.blackoutGroupId || issue.blackoutGroup?.name || issue.assetId || issue.lanternId || '—',
+              ],
               ['Pole ID', issue.poleId || '—'],
-              ['Location', issue.location || '—'],
+              ['Parliament', issue.parlimen || issue.parliament || '—'],
               ['Created', formatIssueDate(issue.createdAt)],
             ].map(([label, value]) => (
               <div key={label} className="rounded-2xl border border-slate-200 bg-white p-3 dark:border-white/10 dark:bg-[#0b1728]">
@@ -338,13 +468,25 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
             ))}
           </section>
 
-          {issue.latitude != null && issue.longitude != null && (
-            <button type="button" onClick={() => window.location.href = `/map?lat=${issue.latitude}&lng=${issue.longitude}`} className="flex w-full items-center justify-between gap-2 rounded-2xl border border-cyan-500/20 bg-cyan-50 dark:bg-cyan-500/[0.06] p-4 text-sm font-semibold text-cyan-700 dark:text-cyan-300 transition hover:bg-cyan-100 dark:hover:bg-cyan-500/10">
+          <BlackoutLanternBreakdown group={issue.blackoutGroup} />
+
+          {((issue.latitude != null && issue.longitude != null) ||
+            (isBlackoutMaintenanceIssue(issue) &&
+              (issue.blackoutGroup || issue.blackoutGroupId || issue.location))) && (
+            <button type="button" onClick={() => onViewMap(issue)} className="flex w-full items-center justify-between gap-2 rounded-2xl border border-cyan-500/20 bg-cyan-50 dark:bg-cyan-500/[0.06] p-4 text-sm font-semibold text-cyan-700 dark:text-cyan-300 transition hover:bg-cyan-100 dark:hover:bg-cyan-500/10">
               <div className="flex items-center gap-3">
                 <MapPin className="h-5 w-5" />
-                <span>View Coordinates on Map</span>
+                <span>
+                  {isBlackoutMaintenanceIssue(issue)
+                    ? 'View Blackout Lanterns on Map'
+                    : 'View Coordinates on Map'}
+                </span>
               </div>
-              <span className="font-mono text-xs">{issue.latitude}, {issue.longitude}</span>
+              <span className="font-mono text-xs">
+                {isBlackoutMaintenanceIssue(issue)
+                  ? `${issue.blackoutGroup?.affected ?? issue.affectedLanterns ?? 'All'} faulted lanterns`
+                  : `${issue.latitude}, ${issue.longitude}`}
+              </span>
             </button>
           )}
 
@@ -353,9 +495,15 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
               <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-slate-500">
                 <LinkIcon className="h-4 w-4" /> Linked Incidents
               </div>
-              <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
-                No incidents explicitly linked.
-              </div>
+              {issue.blackoutGroup ? (
+                <div className="rounded-lg border border-rose-500/20 bg-rose-500/5 p-3 text-xs font-semibold text-slate-600 dark:text-slate-300">
+                  SELMOS blackout incident · {issue.parlimen || 'Unknown parliament'} · {issue.blackoutGroup.name}
+                </div>
+              ) : (
+                <div className="rounded-lg border border-dashed border-slate-300 bg-slate-50 p-3 text-center text-xs font-semibold text-slate-500 dark:border-white/10 dark:bg-white/5 dark:text-slate-400">
+                  No incidents explicitly linked.
+                </div>
+              )}
             </div>
             <div className="rounded-2xl border border-slate-200 bg-white p-4 dark:border-white/10 dark:bg-[#0b1728]">
               <div className="mb-3 flex items-center gap-2 text-xs font-black uppercase tracking-wide text-slate-500">
@@ -432,11 +580,14 @@ function IssueDrawer({ issue, onClose, onSave, working }) {
 }
 
 export default function MaintenancePage() {
-  const { addToast } = useUiStore();
+  const { accountUser, addToast, setMapFocus, setPage } = useUiStore();
   const maintenance = useMaintenanceIssues();
+  const notifications = useNotifications();
+  const accountName = accountUser?.display_name || accountUser?.username || '';
   
   const [query, setQuery] = useState('');
   const [debouncedQuery, setDebouncedQuery] = useState('');
+  const [selectedParliament, setSelectedParliament] = useState('all');
   const [selectedStatuses, setSelectedStatuses] = useState(new Set(['all']));
   const [selectedIssue, setSelectedIssue] = useState(null);
   
@@ -466,16 +617,62 @@ export default function MaintenancePage() {
     setSelectedStatuses(newStatuses);
   };
 
-  const getEffectiveStatus = (issue) => {
-    return optimisticStatuses[issue.id] || issue.status;
-  };
+  const getEffectiveStatus = useCallback(
+    (issue) => optimisticStatuses[issue.groupKey] || optimisticStatuses[issue.id] || issue.status,
+    [optimisticStatuses]
+  );
   
   const getIssueColumn = (status) => (['resolved', 'verified'].includes(status) ? 'resolved' : status);
 
+  const blackoutHierarchy = useMemo(
+    () => buildNotificationHierarchy(
+      notifications.operationalOverview,
+      notifications.activeAlerts,
+      notifications.blackoutIncidents
+    ),
+    [
+      notifications.activeAlerts,
+      notifications.blackoutIncidents,
+      notifications.operationalOverview,
+    ]
+  );
+
+  const enrichedIssues = useMemo(
+    () => maintenance.issues.map((issue) => attachMaintenanceParliament(
+      attachLiveLanternPosition(
+        attachStructuralEvent(
+          attachBlackoutGroup(issue, blackoutHierarchy),
+          notifications.events
+        ),
+        notifications.operationalOverview
+      ),
+      notifications.operationalOverview
+    )),
+    [
+      blackoutHierarchy,
+      maintenance.issues,
+      notifications.events,
+      notifications.operationalOverview,
+    ]
+  );
+
+  const allIssues = useMemo(
+    () => groupRepeatedMaintenanceIssues(enrichedIssues),
+    [enrichedIssues]
+  );
+
+  const parliamentOptions = useMemo(
+    () => [...new Set(allIssues.map((issue) => issue.parlimen).filter(Boolean))]
+      .sort((left, right) => left.localeCompare(right)),
+    [allIssues]
+  );
+
   const filteredIssues = useMemo(() => {
     const search = normalizeText(debouncedQuery);
-    return maintenance.issues.filter((issue) => {
+    return allIssues.filter((issue) => {
       const effStatus = getEffectiveStatus(issue);
+
+      if (selectedParliament !== 'all' && issue.parlimen !== selectedParliament) return false;
       
       if (!selectedStatuses.has('all')) {
         if (!selectedStatuses.has(effStatus) && !(selectedStatuses.has('verified') && effStatus === 'resolved')) {
@@ -491,13 +688,15 @@ export default function MaintenancePage() {
         issue.lanternId,
         issue.poleId,
         issue.location,
+        issue.parlimen,
+        issue.blackoutGroupId,
       ].some((value) => normalizeText(value).includes(search));
     });
-  }, [maintenance.issues, debouncedQuery, selectedStatuses, optimisticStatuses]);
+  }, [allIssues, debouncedQuery, getEffectiveStatus, selectedParliament, selectedStatuses]);
 
   const summary = useMemo(() => {
     const counts = { open: 0, inProgress: 0, onHold: 0, resolved: 0 };
-    maintenance.issues.forEach(issue => {
+    allIssues.forEach(issue => {
       const status = getEffectiveStatus(issue);
       if (status === 'open') counts.open++;
       else if (status === 'in_progress') counts.inProgress++;
@@ -505,7 +704,7 @@ export default function MaintenancePage() {
       else if (['resolved', 'verified'].includes(status)) counts.resolved++;
     });
     return counts;
-  }, [maintenance.issues, optimisticStatuses]);
+  }, [allIssues, getEffectiveStatus]);
 
   const boardIssues = useMemo(() => (
     boardColumns.reduce((acc, column) => {
@@ -514,20 +713,61 @@ export default function MaintenancePage() {
         .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
       return acc;
     }, {})
-  ), [filteredIssues]);
+  ), [filteredIssues, getEffectiveStatus]);
 
   const updateIssue = async (id, data) => {
+    const currentIssue = allIssues.find((issue) => String(issue.id) === String(id)) || selectedIssue;
+    const targetIds = currentIssue?.groupedTicketIds?.length
+      ? currentIssue.groupedTicketIds
+      : [id];
+    const optimisticKeys = [
+      currentIssue?.groupKey,
+      ...targetIds,
+    ].filter(Boolean);
+    const actionNote = data.action_note?.trim()
+      || currentIssue?.actionNote?.trim()
+      || `Status updated to ${formatIssueStatus(data.status || currentIssue?.status)}.`;
+    const updateData = {
+      ...data,
+      action_note: withActorMarker(actionNote, accountName),
+    };
     if (data.status) {
-      setOptimisticStatuses((prev) => ({ ...prev, [id]: data.status }));
+      setOptimisticStatuses((previous) => {
+        const next = { ...previous };
+        optimisticKeys.forEach((key) => {
+          next[key] = data.status;
+        });
+        return next;
+      });
     }
     try {
-      const result = await maintenance.updateMutation.mutateAsync({ id, data });
-      setSelectedIssue(normalizeIssue(result));
-      addToast('Maintenance ticket saved successfully.', 'success');
+      if (targetIds.length > 1) {
+        await maintenance.updateManyMutation.mutateAsync({ ids: targetIds, data: updateData });
+        setSelectedIssue((current) => current ? {
+          ...current,
+          status: data.status || current.status,
+          actionNote,
+          assignedTo: accountName || current.assignedTo,
+        } : current);
+      } else {
+        const result = await maintenance.updateMutation.mutateAsync({ id, data: updateData });
+        setSelectedIssue((current) => attachBlackoutGroup({
+          ...current,
+          ...normalizeIssue(result?.issue || result?.data || result),
+        }, blackoutHierarchy));
+      }
+      addToast(
+        targetIds.length > 1
+          ? `Grouped ticket saved across ${targetIds.length} repeated reports.`
+          : 'Maintenance ticket saved successfully.',
+        'success'
+      );
     } catch {
-      setOptimisticStatuses((prev) => {
-        const next = { ...prev };
-        delete next[id];
+      setOptimisticStatuses((previous) => {
+        const next = { ...previous };
+        optimisticKeys.forEach((key) => {
+          delete next[key];
+        });
         return next;
       });
       addToast('Unable to save maintenance ticket.', 'error');
@@ -540,23 +780,102 @@ export default function MaintenancePage() {
     if (destination.droppableId === source.droppableId && destination.index === source.index) return;
 
     const newStatus = destination.droppableId;
-    
-    setOptimisticStatuses((prev) => ({ ...prev, [draggableId]: newStatus }));
+    const currentIssue = allIssues.find((issue) => String(issue.id) === String(draggableId));
+    const targetIds = currentIssue?.groupedTicketIds?.length
+      ? currentIssue.groupedTicketIds
+      : [draggableId];
+    const optimisticKeys = [
+      currentIssue?.groupKey,
+      ...targetIds,
+    ].filter(Boolean);
+
+    setOptimisticStatuses((previous) => {
+      const next = { ...previous };
+      optimisticKeys.forEach((key) => {
+        next[key] = newStatus;
+      });
+      return next;
+    });
     
     try {
-      await maintenance.updateMutation.mutateAsync({ 
-        id: draggableId, 
-        data: { status: newStatus } 
-      });
-      addToast(`Moved ticket to ${formatIssueStatus(newStatus)}`, 'success');
+      const actionNote = currentIssue?.actionNote?.trim()
+        || `Status moved to ${formatIssueStatus(newStatus)} from the maintenance board.`;
+      const updateData = {
+        status: newStatus,
+        action_note: withActorMarker(actionNote, accountName),
+      };
+      if (targetIds.length > 1) {
+        await maintenance.updateManyMutation.mutateAsync({ ids: targetIds, data: updateData });
+      } else {
+        await maintenance.updateMutation.mutateAsync({ id: draggableId, data: updateData });
+      }
+      addToast(
+        targetIds.length > 1
+          ? `Moved grouped ticket (${targetIds.length} reports) to ${formatIssueStatus(newStatus)}`
+          : `Moved ticket to ${formatIssueStatus(newStatus)}`,
+        'success'
+      );
     } catch {
-      setOptimisticStatuses((prev) => {
-        const next = { ...prev };
-        delete next[draggableId];
+      setOptimisticStatuses((previous) => {
+        const next = { ...previous };
+        optimisticKeys.forEach((key) => {
+          delete next[key];
+        });
         return next;
       });
       addToast('Failed to update ticket status.', 'error');
     }
+  };
+
+  const viewIssueOnMap = (issue) => {
+    const blackoutGroupId =
+      issue?.blackoutGroup?.name ||
+      issue?.blackoutGroupId ||
+      issue?.location;
+
+    if (isBlackoutMaintenanceIssue(issue) && blackoutGroupId) {
+      const lanternIds = (issue.blackoutGroup?.lanterns || [])
+        .flatMap((lantern) => [
+          lantern?.id,
+          lantern?.lanternId,
+          lantern?.eui64,
+          lantern?.nodeId,
+        ])
+        .filter(Boolean);
+
+      setMapFocus({
+        kind: 'blackout_group',
+        groupId: blackoutGroupId,
+        parliament: issue.parlimen || issue.parliament,
+        lanternIds: [...new Set(lanternIds)],
+        label: issue.title || `Blackout Zone - ${blackoutGroupId}`,
+        issueId: issue.id,
+        title: issue.title,
+      });
+      setSelectedIssue(null);
+      setPage('map');
+      return;
+    }
+
+    const latitude = Number(issue.latitude);
+    const longitude = Number(issue.longitude);
+    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
+      addToast('This maintenance ticket does not have valid map coordinates.', 'error');
+      return;
+    }
+    setMapFocus({
+      latitude,
+      longitude,
+      label: issue.assetId || issue.lanternId || issue.title,
+      assetId: issue.assetId,
+      lanternId: issue.lanternId,
+      poleId: issue.poleId,
+      eui64: issue.eui64 || issue.nodeId,
+      issueId: issue.id,
+      title: issue.title,
+    });
+    setSelectedIssue(null);
+    setPage('map');
   };
 
   if (maintenance.loading) return <LoadingState message="Loading maintenance reports..." />;
@@ -568,8 +887,8 @@ export default function MaintenancePage() {
           <div className="flex items-center gap-4">
             <span className="grid h-12 w-12 place-items-center rounded-2xl bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20"><Wrench className="h-6 w-6" /></span>
             <div>
-              <h1 className="text-2xl font-black">Maintenance Kanban</h1>
-              <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">Drag and drop tickets to update status or click to view details.</p>
+              <h1 className="text-2xl font-black">Maintenance Operations</h1>
+              <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">Tickets are created automatically for active blackout zones and structural pole alerts.</p>
             </div>
           </div>
           <button type="button" onClick={() => maintenance.refresh()} className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-black dark:border-white/10 dark:bg-white/5 transition hover:bg-slate-50 dark:hover:bg-white/10">
@@ -623,6 +942,15 @@ export default function MaintenancePage() {
                   {formatIssueStatus(status)}
                 </button>
               ))}
+              <select
+                value={selectedParliament}
+                onChange={(event) => setSelectedParliament(event.target.value)}
+                className="h-8 rounded-full border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-600 outline-none transition focus:border-cyan-400 dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
+                aria-label="Filter by parliament"
+              >
+                <option value="all">All Parliaments</option>
+                {parliamentOptions.map((parliament) => <option key={parliament} value={parliament}>{parliament}</option>)}
+              </select>
             </div>
             
             <div className="relative w-full lg:w-[320px]">
@@ -637,11 +965,16 @@ export default function MaintenancePage() {
           </div>
 
           <div className="text-xs font-semibold text-slate-500">
-            Showing {filteredIssues.length} of {maintenance.issues.length} tickets matching filters.
+            Showing {filteredIssues.length} of {allIssues.length} grouped work items from {enrichedIssues.length} source reports.
+            {enrichedIssues.length > allIssues.length && (
+              <span className="ml-1 text-cyan-600 dark:text-cyan-300">
+                {enrichedIssues.length - allIssues.length} repeated group reports consolidated.
+              </span>
+            )}
           </div>
 
-          {!maintenance.issues.length ? (
-            <EmptyState title="No maintenance reports" message="Use Create issue from the Incidents module to generate a maintenance report." />
+          {!allIssues.length ? (
+            <EmptyState title="No maintenance reports" message="A ticket will be created automatically for an active blackout zone, pole-leaning alert, or qualifying vibration alert." />
           ) : (
             <div className="custom-scrollbar overflow-x-auto pb-4">
               {filteredIssues.length ? (
@@ -672,7 +1005,7 @@ export default function MaintenancePage() {
         </section>
       </div>
 
-      {selectedIssue && <IssueDrawer issue={selectedIssue} onClose={() => setSelectedIssue(null)} onSave={updateIssue} working={maintenance.updateMutation.isPending} />}
+      {selectedIssue && <IssueDrawer issue={selectedIssue} onClose={() => setSelectedIssue(null)} onSave={updateIssue} onViewMap={viewIssueOnMap} working={maintenance.updateMutation.isPending || maintenance.updateManyMutation.isPending} />}
     </div>
   );
 }

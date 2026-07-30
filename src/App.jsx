@@ -2,16 +2,25 @@ import { lazy, Suspense, useEffect } from 'react';
 import { useUiStore } from './store';
 import Header from './components/Header';
 import { getPageFromPath, updateDocumentTitle, writePageUrl } from './utils/pageRoutes';
+import { preloadPageModule, schedulePageModulePreloads } from './utils/pageModules';
+import useAccountSession from './features/account/hooks/useAccountSession';
+import { hasPermission, PAGE_PERMISSIONS } from './features/account/accountPermissions';
+import LoginPage from './components/LoginPage';
 import './App.css';
 
-const MapView = lazy(() => import('./components/MapView'));
-const StatisticsPage = lazy(() => import('./components/StatisticsPage'));
-const LanternManagement = lazy(() => import('./components/Lanterns'));
-const PlaceholderPages = lazy(() => import('./components/PlaceholderPages'));
-const ReportsPage = lazy(() => import('./components/ReportsPage'));
-const SimulationManager = lazy(() => import('./components/SimulationManager'));
-const NotificationsCenter = lazy(() => import('./components/NotificationsCenter'));
-const MaintenancePage = lazy(() => import('./components/MaintenancePage'));
+// Start the current route chunk immediately. Previously it did not begin
+// downloading until after account-session validation completed.
+preloadPageModule(getPageFromPath()).catch(() => {});
+
+const MapView = lazy(() => preloadPageModule('map'));
+const StatisticsPage = lazy(() => preloadPageModule('dashboard'));
+const LanternManagement = lazy(() => preloadPageModule('lanterns'));
+const PlaceholderPages = lazy(() => preloadPageModule('schedules'));
+const ReportsPage = lazy(() => preloadPageModule('reports'));
+const SimulationManager = lazy(() => preloadPageModule('settings'));
+const NotificationsCenter = lazy(() => preloadPageModule('alerts'));
+const MaintenancePage = lazy(() => preloadPageModule('groups'));
+const AccountSettingsPage = lazy(() => preloadPageModule('account'));
 
 function PageLoadingState() {
   return (
@@ -24,9 +33,53 @@ function PageLoadingState() {
   );
 }
 
+function SessionLoadingState() {
+  const theme = useUiStore((state) => state.theme);
+  const dark = getPageFromPath() === 'map' || theme === 'dark';
+
+  return (
+    <div
+      className={`${dark ? 'dark theme-dark' : 'theme-light'} grid min-h-screen place-items-center`}
+      style={{
+        background: dark
+          ? 'radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.12), transparent 34%), #050a12'
+          : 'radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.08), transparent 34%), #f1f5f9',
+        color: dark ? '#94a3b8' : '#64748b',
+      }}
+      role="status"
+      aria-label="Restoring account session"
+    >
+      <div className="flex items-center gap-2.5 text-[13px] font-semibold">
+        <span
+          className="h-[17px] w-[17px] animate-spin rounded-full border-2 border-slate-400/30 border-t-cyan-400"
+          aria-hidden="true"
+        />
+        <span>Loading live map…</span>
+      </div>
+    </div>
+  );
+}
+
 export default function App() {
-  const { currentPage, setPage, toasts, removeToast, theme } = useUiStore();
+  const { currentPage, setPage, toasts, removeToast, theme, themePreference, syncAutoTheme, accountUser, accountReady } = useUiStore();
   const isMapPage = currentPage === 'map';
+  const sessionQuery = useAccountSession();
+
+  useEffect(() => {
+    if (themePreference !== 'auto') return undefined;
+    syncAutoTheme();
+    const interval = setInterval(() => {
+      syncAutoTheme();
+    }, 60_000);
+    return () => clearInterval(interval);
+  }, [themePreference, syncAutoTheme]);
+
+  useEffect(() => {
+    const keepMapChromeDark = isMapPage && (!accountReady || Boolean(accountUser));
+    document.documentElement.dataset.bootTheme = keepMapChromeDark || theme === 'dark'
+      ? 'dark'
+      : 'light';
+  }, [accountReady, accountUser, isMapPage, theme]);
 
   useEffect(() => {
     updateDocumentTitle(currentPage);
@@ -41,6 +94,23 @@ export default function App() {
     window.addEventListener('popstate', syncPageFromUrl);
     return () => window.removeEventListener('popstate', syncPageFromUrl);
   }, [setPage]);
+
+  useEffect(() => schedulePageModulePreloads(currentPage), [currentPage]);
+
+  useEffect(() => {
+    if (!accountReady || accountUser) return;
+    const loginPath = `${import.meta.env.BASE_URL}login`.replace(/\/{2,}/g, '/');
+    if (window.location.pathname !== loginPath) {
+      window.history.replaceState({ auth: 'login' }, '', loginPath);
+    }
+    document.title = 'Sign In | KL Lantern Grid';
+  }, [accountReady, accountUser]);
+
+  if (!accountReady && sessionQuery.isLoading) {
+    return <SessionLoadingState />;
+  }
+
+  if (!accountUser) return <LoginPage />;
 
   const renderPage = () => {
     switch (currentPage) {
@@ -60,14 +130,22 @@ export default function App() {
         return <ReportsPage />;
       case 'settings':
         return <SimulationManager />;
+      case 'account':
+        return <AccountSettingsPage />;
       default:
         return <MapView />;
     }
   };
 
+  const canAccessCurrentPage = hasPermission(accountUser, PAGE_PERMISSIONS[currentPage]);
+  const appThemeClass = isMapPage || theme === 'dark'
+    ? 'dark theme-dark'
+    : 'theme-light';
+
   return (
-    // The `dark` class here activates all `dark:` Tailwind utilities throughout the app
-    <div className={`${theme === 'dark' ? 'dark theme-dark' : 'theme-light'} h-screen w-full`}>
+    // Live Map always keeps dark application chrome. Its basemap reads the
+    // selected theme separately, so light mode affects only the map itself.
+    <div className={`${appThemeClass} h-screen w-full`}>
       <div className="app-shell flex h-screen flex-col bg-slate-50 text-slate-900 transition-colors duration-300 dark:bg-[#070d18] dark:text-slate-100">
         <Header />
 
@@ -78,7 +156,17 @@ export default function App() {
               : 'border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]'
           }`}>
             <Suspense fallback={<PageLoadingState />}>
-              {renderPage()}
+              {canAccessCurrentPage ? renderPage() : (
+                <div className="grid h-full place-items-center bg-slate-50 p-6 text-center dark:bg-[#080f1b]">
+                  <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-7 shadow-sm dark:border-rose-500/20 dark:bg-white/5">
+                    <div className="text-lg font-black text-slate-950 dark:text-white">Access restricted</div>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">Your assigned role does not permit access to this module.</p>
+                    <button type="button" onClick={() => setPage('map')} className="mt-5 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-black text-white dark:bg-amber-400 dark:text-slate-950">
+                      Return to Live Map
+                    </button>
+                  </div>
+                </div>
+              )}
             </Suspense>
           </div>
         </main>

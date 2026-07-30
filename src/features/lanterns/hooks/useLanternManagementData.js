@@ -24,7 +24,7 @@ export default function useLanternManagementData(buildRows) {
         getLatestHeartbeats(),
         listActiveAlerts(),
         listLanterns(),
-        getLanternOverview({ include_selmos: false }),
+        getLanternOverview({ include_selmos: false, include_heatmap: false, compact_points: true }),
       ]);
 
       if (devicesResult.status === 'rejected') {

@@ -13,36 +13,40 @@ export function buildLanternPointsGeoJson({
   selectedLantern,
   isSelectedLantern,
 }) {
+  const features = [];
+  for (let index = 0; index < devices.length; index += 1) {
+    const device = devices[index];
+    const position = getLanternPosition(device);
+    if (!position) continue;
+    const state = getLanternState(device);
+
+    features.push({
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: position },
+      properties: {
+        array_index: index,
+        power: getDevicePower(device),
+        state,
+        label: device.eui64
+          ? device.eui64.substring(0, 6)
+          : (device.node_id || 'NODE'),
+        selected: Boolean(
+          selectedLantern
+            ? isSelectedLantern?.(device, selectedLantern)
+            : selectedGroup && isDeviceInGroup(device, selectedGroup)
+        ),
+        affectedSelected: Boolean(
+          selectedAffectedRoad
+          && isDeviceInGroup(device, selectedAffectedRoad)
+          && matchesAffectedStatus(device, state, selectedAffectedStatus)
+        ),
+      },
+    });
+  }
+
   return {
     type: 'FeatureCollection',
-    features: devices.map((device, index) => {
-      const position = getLanternPosition(device);
-      if (!position) return null;
-      const state = getLanternState(device);
-
-      return {
-        type: 'Feature',
-        geometry: { type: 'Point', coordinates: position },
-        properties: {
-          array_index: index,
-          power: getDevicePower(device),
-          state,
-          label: device.eui64
-            ? device.eui64.substring(0, 6)
-            : (device.node_id || 'NODE'),
-          selected: Boolean(
-            selectedLantern
-              ? isSelectedLantern?.(device, selectedLantern)
-              : selectedGroup && isDeviceInGroup(device, selectedGroup)
-          ),
-          affectedSelected: Boolean(
-            selectedAffectedRoad
-            && isDeviceInGroup(device, selectedAffectedRoad)
-            && matchesAffectedStatus(device, state, selectedAffectedStatus)
-          ),
-        },
-      };
-    }).filter(Boolean),
+    features,
   };
 }
 
@@ -105,32 +109,53 @@ export function getHexBin(lng, lat, radiusMeters) {
   };
 }
 
+const baselineHexBinsCache = new WeakMap();
+
+function getBaselineHexBins(baselineGeoJson, hexRadiusMeters) {
+  if (!baselineGeoJson?.features || typeof baselineGeoJson !== 'object') return null;
+
+  let binsByRadius = baselineHexBinsCache.get(baselineGeoJson);
+  if (!binsByRadius) {
+    binsByRadius = new Map();
+    baselineHexBinsCache.set(baselineGeoJson, binsByRadius);
+  }
+  if (binsByRadius.has(hexRadiusMeters)) return binsByRadius.get(hexRadiusMeters);
+
+  const bins = new Map();
+  baselineGeoJson.features.forEach((feature) => {
+    const coordinates = feature.geometry?.coordinates;
+    if (!Array.isArray(coordinates)) return;
+    const [lng, lat] = coordinates.map(Number);
+    if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
+
+    const bin = getHexBin(lng, lat, hexRadiusMeters);
+    const cached = bins.get(bin.key);
+    if (cached) {
+      cached.totalCount += 1;
+    } else {
+      bins.set(bin.key, { center: bin.center, totalCount: 1 });
+    }
+  });
+  binsByRadius.set(hexRadiusMeters, bins);
+  return bins;
+}
+
 export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null, colorFilter = null) {
   const clustersMap = new Map();
   const allowedStateSet = normalizeAllowedIssueStates(allowedIssueStates);
 
   // If baselineGeoJson is provided, pre-populate totalCount per bin for accurate fault ratio calculation
-  if (baselineGeoJson?.features) {
-    baselineGeoJson.features.forEach((feature) => {
-      const coordinates = feature.geometry?.coordinates;
-      if (!Array.isArray(coordinates)) return;
-      const [lng, lat] = coordinates.map(Number);
-      if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
-
-      const bin = getHexBin(lng, lat, hexRadiusMeters);
-      let cluster = clustersMap.get(bin.key);
-      if (!cluster) {
-        cluster = {
-          totalCount: 0,
-          count: 0,
-          center: bin.center,
-          points: [],
-          states: {},
-          dominantState: null,
-        };
-        clustersMap.set(bin.key, cluster);
-      }
-      cluster.totalCount += 1;
+  const baselineBins = getBaselineHexBins(baselineGeoJson, hexRadiusMeters);
+  if (baselineBins) {
+    baselineBins.forEach((bin, key) => {
+      clustersMap.set(key, {
+        totalCount: bin.totalCount,
+        count: 0,
+        center: bin.center,
+        points: [],
+        states: {},
+        dominantState: null,
+      });
     });
   }
 

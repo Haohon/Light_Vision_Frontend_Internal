@@ -1,7 +1,8 @@
 /* eslint-disable react/prop-types */
+import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
 
-export default function BoundaryLayers({
+function BoundaryLayers({
   isDarkMode,
   parliamentLabelsGeoJson,
   styledGeoJsonData,
@@ -16,6 +17,7 @@ export default function BoundaryLayers({
             paint={{
               'fill-color': ['get', 'color'],
               'fill-opacity': ['get', 'fillOpacity'],
+              'fill-opacity-transition': { duration: 300, delay: 0 },
             }}
           />
           <Layer
@@ -27,6 +29,8 @@ export default function BoundaryLayers({
               'line-color': ['get', 'color'],
               'line-opacity': ['get', 'lineOpacity'],
               'line-width': ['get', 'weight'],
+              'line-opacity-transition': { duration: 320, delay: 0 },
+              'line-width-transition': { duration: 320, delay: 0 },
             }}
           />
           <Layer
@@ -38,6 +42,8 @@ export default function BoundaryLayers({
               'line-color': ['get', 'color'],
               'line-opacity': 1,
               'line-width': ['+', ['get', 'weight'], 1],
+              'line-opacity-transition': { duration: 320, delay: 0 },
+              'line-width-transition': { duration: 320, delay: 0 },
             }}
           />
         </Source>
@@ -68,6 +74,7 @@ export default function BoundaryLayers({
                 : 'rgba(255, 255, 255, 0.9)',
               'text-halo-width': 2.8,
               'text-opacity': ['get', 'opacity'],
+              'text-opacity-transition': { duration: 320, delay: 0 },
             }}
           />
         </Source>
@@ -76,3 +83,4 @@ export default function BoundaryLayers({
   );
 }
 
+export default memo(BoundaryLayers);

@@ -1,4 +1,5 @@
 import { asArray } from '../../api/client';
+import { uniqueOverviewZones } from '../../utils/overviewZones';
 
 const stringValue = (value, fallback = '') => String(value ?? '').trim() || fallback;
 const normalize = (value) => stringValue(value).toLowerCase().replace(/[\s-]+/g, '_');
@@ -36,7 +37,7 @@ const lanternIdentity = (point = {}) => stringValue(
   'Unknown lantern'
 );
 
-const classifyLantern = (point = {}) => {
+export const classifyBlackoutLantern = (point = {}) => {
   const heartbeat = point.latest_heartbeat || point.heartbeat || {};
   const data = { ...point, ...heartbeat };
   const evidence = [
@@ -49,6 +50,9 @@ const classifyLantern = (point = {}) => {
     data.status_category,
     data.issue_type,
     data.fault_status,
+    data.lantern_fault_status,
+    data.lantern_fault_reason,
+    data.lantern_fault_code,
     data.worst_state,
     data.fault_code,
     data.event_code,
@@ -73,19 +77,51 @@ const classifyLantern = (point = {}) => {
     };
   }
 
-  const fault = trueValue(data.faulty)
-    || trueValue(data.lantern_faulty)
+  const explicitOtherFaultEvidence =
+    /(sensor|meter|invalid|offline|communication|comms|node)/.test(evidence);
+  const genericFaultState = ['fault', 'faulty'].includes(
+    normalize(data.current_state || data.status || data.state)
+  );
+  const lanternFault = trueValue(data.lantern_faulty)
+    || trueValue(data.lantern_fault_status)
+    || trueValue(data.driver_fault)
+    || (genericFaultState && !explicitOtherFaultEvidence)
+    || /(lantern_fault|driver|led_failure|lamp_failure|open_circuit|under_current|undercurrent|overcurrent|overpower)/.test(evidence);
+
+  if (lanternFault) {
+    return {
+      level: 'lantern_fault',
+      label: 'Lantern fault',
+      reason: stringValue(
+        data.lantern_fault_reason
+        || data.lantern_fault_code
+        || data.fault_code
+        || data.event_name
+        || data.health_status
+        || data.status,
+        'Lantern or driver failure'
+      ),
+    };
+  }
+
+  const otherFault = trueValue(data.faulty)
     || trueValue(data.supply_fault)
     || trueValue(data.node_fault)
     || trueValue(data.sensor_fault)
-    || /(fault|failed|failure|open_circuit|under_current|undercurrent|overcurrent|overpower)/.test(evidence);
+    || /(fault|failed|failure|sensor|meter|invalid|offline|communication|comms|node)/.test(evidence);
 
-  if (!fault) return null;
+  if (!otherFault) return null;
   return {
-    level: 'fault',
-    label: 'Fault',
-    reason: stringValue(data.fault_code || data.event_name || data.health_status || data.status, 'Lantern fault detected'),
+    level: 'other_fault',
+    label: 'Other fault',
+    reason: stringValue(data.fault_code || data.event_name || data.health_status || data.status, 'Sensor, meter, node, or communication fault'),
   };
+};
+
+const faultOrder = {
+  critical: 0,
+  lantern_fault: 1,
+  other_fault: 2,
 };
 
 const isBlackoutZone = (zone = {}) => {
@@ -100,9 +136,21 @@ const eventTime = (item = {}) => item.latest_update
   || item.createdAt
   || null;
 
-export function buildNotificationHierarchy(overview = {}, alerts = [], storedIncidents = []) {
+export function buildNotificationHierarchy(overview = {}, alerts = [], storedIncidents = null) {
   const points = asArray(overview.lantern_light_points || overview.points || overview.lanterns);
-  const zones = asArray(overview.zones).filter(isBlackoutZone);
+  const stored = asArray(storedIncidents);
+  const confirmedGroupKeys = new Set(stored
+    .filter((incident) => normalize(incident.status) !== 'resolved')
+    .map((incident) => {
+      const payload = incident.latest_payload || incident.payload || {};
+      return `${parliamentKey(parliamentName({ ...incident, ...payload }))}:${normalize(groupName({ ...incident, ...payload }))}`;
+    }));
+  const zones = uniqueOverviewZones(asArray(overview.zones))
+    .filter(isBlackoutZone)
+    .filter((zone) => (
+      storedIncidents === null
+      || confirmedGroupKeys.has(`${parliamentKey(parliamentName(zone))}:${normalize(groupName(zone))}`)
+    ));
   const incidents = asArray(overview.incidents);
   const buckets = new Map();
 
@@ -134,7 +182,7 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
           && sameName(groupName(point), name);
       })
       .map((point) => {
-        const classification = classifyLantern(point);
+        const classification = classifyBlackoutLantern(point);
         if (!classification) return null;
         return {
           ...classification,
@@ -145,10 +193,17 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
         };
       })
       .filter(Boolean)
-      .sort((left, right) => (left.level === right.level ? left.id.localeCompare(right.id) : left.level === 'critical' ? -1 : 1));
+      .sort((left, right) => (
+        left.level === right.level
+          ? left.id.localeCompare(right.id)
+          : (faultOrder[left.level] ?? 99) - (faultOrder[right.level] ?? 99)
+      ));
 
     const criticalCount = Math.max(numberValue(zone.critical) + numberValue(zone.power_loss), lanterns.filter((item) => item.level === 'critical').length);
-    const faultCount = Math.max(numberValue(zone.faulty) + numberValue(zone.supply_fault), lanterns.filter((item) => item.level === 'fault').length);
+    const lanternFaultCount = lanterns.filter((item) => item.level === 'lantern_fault').length;
+    const otherFaultCount = lanterns.filter((item) => item.level === 'other_fault').length;
+    const fallbackFaultCount = Math.max(0, numberValue(zone.faulty) + numberValue(zone.supply_fault) - lanternFaultCount);
+    const faultCount = Math.max(numberValue(zone.faulty) + numberValue(zone.supply_fault), lanternFaultCount + otherFaultCount);
     const reportedAffected = Math.max(zoneAffected, criticalCount + faultCount, lanterns.length);
     const affected = total > 0 ? Math.min(total, reportedAffected) : reportedAffected;
 
@@ -160,6 +215,8 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
       affected,
       criticalCount,
       faultCount,
+      lanternFaultCount,
+      otherFaultCount: Math.max(otherFaultCount, fallbackFaultCount),
       largestCluster: numberValue(zone.blackout_largest_continuous_cluster) || affected,
       latestAt: eventTime(zone),
       lanterns,
@@ -167,7 +224,7 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
     });
   });
 
-  asArray(storedIncidents)
+  stored
     .filter((incident) => normalize(incident.status) !== 'resolved')
     .forEach((incident) => {
       const payload = incident.latest_payload || incident.payload || {};
@@ -176,7 +233,24 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
       const total = numberValue(payload.denominator_count || payload.total || incident.total);
       const affected = numberValue(payload.affected_count || payload.peak_affected_count || incident.count);
       const statusCounts = payload.status_counts || {};
-      const faultCount = Math.min(affected, numberValue(statusCounts.faulty) + numberValue(statusCounts.fault));
+      const lanternFaultCount = Math.min(
+        affected,
+        numberValue(statusCounts.lantern_fault) + numberValue(statusCounts.lantern_faulty)
+      );
+      const otherFaultCount = Math.min(
+        Math.max(0, affected - lanternFaultCount),
+        numberValue(statusCounts.sensor_fault)
+          + numberValue(statusCounts.node_fault)
+          + numberValue(statusCounts.offline)
+          + numberValue(statusCounts.meter_invalid)
+      );
+      const faultCount = Math.min(
+        affected,
+        Math.max(
+          lanternFaultCount + otherFaultCount,
+          numberValue(statusCounts.faulty) + numberValue(statusCounts.fault)
+        )
+      );
       const criticalCount = Math.max(0, affected - faultCount);
       const latestAt = payload.evaluated_at || eventTime(incident);
       const existing = parliament.groups.find((group) => sameName(group.name, name));
@@ -186,6 +260,8 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
         existing.affected = Math.max(existing.affected, affected);
         existing.criticalCount = Math.max(existing.criticalCount, criticalCount);
         existing.faultCount = Math.max(existing.faultCount, faultCount);
+        existing.lanternFaultCount = Math.max(existing.lanternFaultCount || 0, lanternFaultCount);
+        existing.otherFaultCount = Math.max(existing.otherFaultCount || 0, otherFaultCount);
         existing.largestCluster = Math.max(existing.largestCluster, affected);
         if (new Date(latestAt || 0).getTime() > new Date(existing.latestAt || 0).getTime()) existing.latestAt = latestAt;
         existing.incident = incident;
@@ -198,8 +274,12 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
       const lanterns = affectedIds.map((id, index) => ({
         id,
         eui64: id,
-        level: index < criticalCount ? 'critical' : 'fault',
-        label: index < criticalCount ? 'Critical fault' : 'Fault',
+        level: index < criticalCount
+          ? 'critical'
+          : (index < criticalCount + lanternFaultCount ? 'lantern_fault' : 'other_fault'),
+        label: index < criticalCount
+          ? 'Critical fault'
+          : (index < criticalCount + lanternFaultCount ? 'Lantern fault' : 'Other fault'),
         reason: 'Affected in stored blackout incident',
         lastSeenAt: latestAt,
         raw: incident,
@@ -213,6 +293,8 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
         affected,
         criticalCount,
         faultCount,
+        lanternFaultCount,
+        otherFaultCount,
         largestCluster: affected,
         latestAt,
         lanterns,
@@ -247,13 +329,15 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
         affected: groups.reduce((sum, group) => sum + group.affected, 0),
         criticalCount: groups.reduce((sum, group) => sum + group.criticalCount, 0),
         faultCount: groups.reduce((sum, group) => sum + group.faultCount, 0),
+        lanternFaultCount: groups.reduce((sum, group) => sum + (group.lanternFaultCount || 0), 0),
+        otherFaultCount: groups.reduce((sum, group) => sum + (group.otherFaultCount || 0), 0),
         latestAt: groups.reduce((latest, group) => {
           const next = new Date(group.latestAt || 0).getTime();
           return next > new Date(latest || 0).getTime() ? group.latestAt : latest;
         }, parliament.latestAt),
       };
     })
-    .filter((parliament) => parliament.blackoutGroups > 0 || parliament.otherIncidents > 0)
+    .filter((parliament) => parliament.blackoutGroups > 0)
     .sort((left, right) => right.criticalCount - left.criticalCount || right.blackoutGroups - left.blackoutGroups || left.name.localeCompare(right.name));
 }
 
@@ -263,5 +347,7 @@ export function hierarchyTotals(parliaments = []) {
     groups: total.groups + parliament.blackoutGroups,
     critical: total.critical + parliament.criticalCount,
     faults: total.faults + parliament.faultCount,
-  }), { parliaments: 0, groups: 0, critical: 0, faults: 0 });
+    lanternFaults: total.lanternFaults + (parliament.lanternFaultCount || 0),
+    otherFaults: total.otherFaults + (parliament.otherFaultCount || 0),
+  }), { parliaments: 0, groups: 0, critical: 0, faults: 0, lanternFaults: 0, otherFaults: 0 });
 }

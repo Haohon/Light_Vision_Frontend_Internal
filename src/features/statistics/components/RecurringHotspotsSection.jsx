@@ -72,7 +72,7 @@ export default function RecurringHotspotsSection({ repeatedFaults, nightTrend, a
     let totalAffected = 0;
     let totalSamples = 0;
     const sourceCounts = { ...(repeatedFaults?.source_counts || {}) };
-    const dailyRows = asArray(repeatedFaults?.daily_by_parliament);
+    const dailyRows = dailyByParliamentRows;
     const sourceAffectedCounts = {};
 
     if (dailyRows.length) {
@@ -121,16 +121,19 @@ export default function RecurringHotspotsSection({ repeatedFaults, nightTrend, a
   }, [dailyByParliamentRows, repeatedFaults?.source_counts, rows]);
 
   const topLocations = useMemo(() => {
-    return rows.slice(0, 6).map(row => ({
-      name: row.jalan_id || row.zone || 'Unknown',
-      faults: countFrom(row.affected_lanterns || row.occurrences),
-      samples: countFrom(row.occurrences),
-      s5: sourceAffectedCount(row, 's5'),
-      selmos: sourceAffectedCount(row, 'selmos'),
-      zone: row.parlimen || row.zone || '-',
-      issue: row.top_warning_type ? row.top_warning_type.replace(/_/g, ' ') : '-',
-      lastSeen: row.latest_warning_at,
-    }));
+    return rows
+      .map(row => ({
+        name: row.jalan_id || row.zone || 'Unknown',
+        faults: countFrom(row.affected_lanterns ?? row.occurrences),
+        samples: countFrom(row.occurrences),
+        s5: sourceAffectedCount(row, 's5'),
+        selmos: sourceAffectedCount(row, 'selmos'),
+        zone: row.parlimen || row.zone || '-',
+        issue: row.top_warning_type ? row.top_warning_type.replace(/_/g, ' ') : '-',
+        lastSeen: row.latest_warning_at,
+      }))
+      .sort((a, b) => b.faults - a.faults)
+      .slice(0, 6);
   }, [rows]);
 
   const dailyParliamentData = useMemo(() => {

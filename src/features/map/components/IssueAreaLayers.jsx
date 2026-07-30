@@ -1,10 +1,13 @@
 /* eslint-disable react/prop-types */
+import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
 
-export default function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
+const EMPTY_HOVER_DATA = { type: 'FeatureCollection', features: [] };
+
+function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
   const hoverData = hoveredFeature
     ? { type: 'FeatureCollection', features: [hoveredFeature] }
-    : { type: 'FeatureCollection', features: [] };
+    : EMPTY_HOVER_DATA;
 
   return (
     <>
@@ -66,3 +69,5 @@ export default function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
     </>
   );
 }
+
+export default memo(IssueAreaLayers);

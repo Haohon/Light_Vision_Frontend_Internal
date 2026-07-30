@@ -1,3 +1,4 @@
+import { useMemo } from 'react';
 import { useMutation, useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   acknowledgeAlert,
@@ -10,6 +11,7 @@ import {
 import { asArray } from '../../../api/client';
 import { queryKeys } from '../../../query/queryKeys';
 import { loadNotifications } from '../../../services/notifications';
+import { canCreateIncidentTicket } from '../notificationPolicy';
 
 const actionRequest = async ({ action, alert }) => {
   if (action === 'ack') {
@@ -21,6 +23,9 @@ const actionRequest = async ({ action, alert }) => {
     return {};
   }
   if (action === 'issue') {
+    if (!canCreateIncidentTicket(alert)) {
+      throw new Error('Maintenance incidents can only be created for a blackout group or an active structural pole alert.');
+    }
     if (!alert.id) {
       return createIssueFromDerivedBlackout({
         source: alert.source,
@@ -39,17 +44,21 @@ const actionRequest = async ({ action, alert }) => {
 
 export default function useNotificationCenterData({ alertFilters, eventFilters }) {
   const queryClient = useQueryClient();
+  const alertQueryParams = useMemo(() => ({ ...alertFilters, limit: 100 }), [alertFilters]);
+  const eventQueryParams = useMemo(() => ({ ...eventFilters, limit: 100 }), [eventFilters]);
 
   const alertsQuery = useQuery({
-    queryKey: queryKeys.alerts.list(alertFilters),
-    queryFn: () => listAlerts({ ...alertFilters, limit: 100 }),
+    queryKey: queryKeys.alerts.list(alertQueryParams),
+    queryFn: ({ signal }) => listAlerts(alertQueryParams, { signal }),
     select: asArray,
+    staleTime: 30_000,
   });
 
   const eventsQuery = useQuery({
-    queryKey: queryKeys.events.list(eventFilters),
-    queryFn: () => listEvents({ ...eventFilters, limit: 100 }),
+    queryKey: queryKeys.events.list(eventQueryParams),
+    queryFn: ({ signal }) => listEvents(eventQueryParams, { signal }),
     select: asArray,
+    staleTime: 30_000,
   });
 
   const actionMutation = useMutation({
