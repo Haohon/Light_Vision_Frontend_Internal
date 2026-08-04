@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { Component, useEffect, useRef, useState } from 'react';
+import { Component, useEffect, useMemo, useRef, useState } from 'react';
 import {
   X,
   Zap,
@@ -72,6 +72,9 @@ const getActualBrightnessValue = (node = {}) => {
     node.brightness,
     node.dim_level,
     node.pwm,
+    node.dim_ctrl,
+    node.raw?.dim_ctrl,
+    node.raw && node.dim,
   ].find((value) => value !== null && value !== undefined && value !== '');
 
   const parsedValue = parsePercentValue(explicitValue);
@@ -106,10 +109,95 @@ const getRowTimestamp = (row = {}) => (
   || row.ts
   || row.timestamp
   || row.time_stamp
+  || row.refresh_time
+  || row.generate_time
   || row.reported_at
   || row.updated_at
   ) : null
 );
+
+const getLatestTelemetryRow = (history = []) => {
+  const rows = Array.isArray(history)
+    ? history.filter((row) => row && !Array.isArray(row) && typeof row === 'object')
+    : [];
+  if (!rows.length) return null;
+
+  return rows.reduce((latest, row) => {
+    const latestTime = Date.parse(getRowTimestamp(latest) || '');
+    const rowTime = Date.parse(getRowTimestamp(row) || '');
+    if (!Number.isFinite(latestTime)) return row;
+    if (!Number.isFinite(rowTime)) return latest;
+    return rowTime >= latestTime ? row : latest;
+  }, rows[0]);
+};
+
+const flattenRawTelemetry = (value, prefix = '', entries = [], seen = new WeakSet()) => {
+  if (!value || typeof value !== 'object' || Array.isArray(value)) return entries;
+  if (seen.has(value)) {
+    entries.push([prefix || 'value', '[Circular]']);
+    return entries;
+  }
+  seen.add(value);
+
+  const fields = Object.entries(value);
+  if (!fields.length && prefix) entries.push([prefix, '{}']);
+
+  fields.forEach(([key, fieldValue]) => {
+    const fieldName = prefix ? `${prefix}.${key}` : key;
+    if (fieldValue && typeof fieldValue === 'object' && !Array.isArray(fieldValue)) {
+      flattenRawTelemetry(fieldValue, fieldName, entries, seen);
+      return;
+    }
+    if (Array.isArray(fieldValue)) {
+      entries.push([fieldName, JSON.stringify(fieldValue)]);
+      return;
+    }
+    if (fieldValue === null) {
+      entries.push([fieldName, 'null']);
+      return;
+    }
+    if (fieldValue === undefined) {
+      entries.push([fieldName, 'undefined']);
+      return;
+    }
+    entries.push([fieldName, String(fieldValue)]);
+  });
+
+  return entries;
+};
+
+const SELMOS_DOCUMENTED_TELEMETRY_FIELDS = [
+  'time_stamp',
+  'dc_status',
+  'vrms',
+  'irms',
+  'pwr',
+  'pf',
+  'node_id',
+  'ack_code',
+  'msg_id',
+  'siv',
+  'hdop',
+  'gps_timefix',
+  'ac_status',
+  'zcd',
+  'vsensor',
+  'off_ctrl',
+  'on_ctrl',
+  'dim_ctrl',
+  'auto_profile',
+  'ctrl_mode',
+  'lamp_ctrl',
+  'queue_msg',
+];
+
+const selectDocumentedSelmosTelemetry = (telemetry) => {
+  if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) return null;
+  return Object.fromEntries(SELMOS_DOCUMENTED_TELEMETRY_FIELDS.map((field) => [
+    field,
+    telemetry[field] ?? null,
+  ]));
+};
 
 const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt = null) => {
   const rows = Array.isArray(history) ? history : [];
@@ -192,7 +280,14 @@ const buildExpectedDayPoints = (stages = []) => {
   return points.filter((point, index, list) => index === 0 || point.minutes !== list[index - 1].minutes);
 };
 
-function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow }) {
+function TimetableChart({
+  stages,
+  actualHistory,
+  actualNode,
+  actualAt,
+  actualSeriesLabel = 'Reported dim',
+  isNarrow,
+}) {
   const [hoveredPoint, setHoveredPoint] = useState(null);
 
   const expectedPoints = buildExpectedDayPoints(stages);
@@ -374,7 +469,7 @@ function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow 
                     <div className="flex items-center gap-1.5 text-[9px] font-bold text-slate-300">
                       <span className={`h-2 w-2 shrink-0 rounded-[2px] ${isActual ? 'bg-amber-500' : 'bg-[#38bdf8]'}`}></span>
                       <span>
-                        {isActual ? 'Reported dim' : 'Expected'}: {hoveredPoint.dim} <span className="font-normal text-slate-400">({hoveredPoint.label})</span>
+                        {isActual ? actualSeriesLabel : 'Expected'}: {hoveredPoint.dim} <span className="font-normal text-slate-400">({hoveredPoint.label})</span>
                       </span>
                     </div>
                   </div>
@@ -391,7 +486,7 @@ function TimetableChart({ stages, actualHistory, actualNode, actualAt, isNarrow 
         </span>
         <span className="inline-flex items-center gap-1.5">
           <span className="h-0.5 w-5 rounded-full bg-amber-500" />
-          Reported dim {actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.time}` : ''}
+          {actualSeriesLabel} {actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.time}` : ''}
         </span>
       </div>
     </div>
@@ -403,6 +498,9 @@ export default function LanternDetailsDrawer({
   selectedNodeProfile,
   selectedNodeProfileError,
   selectedNodeHistory = [],
+  selectedNodeHistoryLoading = false,
+  selectedNodeHistoryError = null,
+  isSelmosNode = false,
   isExpanded,
   showZonesPanel,
   showIncidentsPanel,
@@ -412,6 +510,9 @@ export default function LanternDetailsDrawer({
   const drawerRef = useRef(null);
   const [measuredDrawerWidth, setMeasuredDrawerWidth] = useState(0);
   const [latestHeartbeat, setLatestHeartbeat] = useState(null);
+  const [latestHeartbeatLoading, setLatestHeartbeatLoading] = useState(false);
+  const [latestHeartbeatError, setLatestHeartbeatError] = useState(null);
+  const [showRawTelemetry, setShowRawTelemetry] = useState(false);
 
   const {
     formatDetailValue,
@@ -437,6 +538,27 @@ export default function LanternDetailsDrawer({
   } = helpers;
 
   const isOpen = Boolean(selectedNode && isExpanded);
+  const selectedNodeKey = getNodeKey(selectedNode);
+  const selmosRawTelemetry = useMemo(
+    () => getLatestTelemetryRow(selectedNodeHistory),
+    [selectedNodeHistory]
+  );
+  const rawTelemetry = isSelmosNode
+    ? selmosRawTelemetry
+    : latestHeartbeat;
+  const rawTelemetryFields = isSelmosNode
+    ? selectDocumentedSelmosTelemetry(rawTelemetry)
+    : rawTelemetry;
+  const rawTelemetryEntries = useMemo(
+    () => flattenRawTelemetry(rawTelemetryFields),
+    [rawTelemetryFields]
+  );
+  const rawTelemetryLoading = isSelmosNode
+    ? selectedNodeHistoryLoading
+    : latestHeartbeatLoading;
+  const rawTelemetryError = isSelmosNode
+    ? selectedNodeHistoryError
+    : latestHeartbeatError;
 
   useEffect(() => {
     let cancelled = false;
@@ -444,9 +566,20 @@ export default function LanternDetailsDrawer({
     const loadLatestHeartbeat = async () => {
       if (!selectedNode) {
         setLatestHeartbeat(null);
+        setLatestHeartbeatLoading(false);
+        setLatestHeartbeatError(null);
         return;
       }
 
+      if (isSelmosNode) {
+        setLatestHeartbeat(null);
+        setLatestHeartbeatLoading(false);
+        setLatestHeartbeatError(null);
+        return;
+      }
+
+      setLatestHeartbeatLoading(true);
+      setLatestHeartbeatError(null);
       try {
         const heartbeatPayload = await getLatestHeartbeats();
         if (cancelled) return;
@@ -461,8 +594,13 @@ export default function LanternDetailsDrawer({
         });
 
         setLatestHeartbeat(matchedHeartbeat || null);
-      } catch {
-        if (!cancelled) setLatestHeartbeat(null);
+      } catch (error) {
+        if (!cancelled) {
+          setLatestHeartbeat(null);
+          setLatestHeartbeatError(error?.message || 'Latest heartbeat is unavailable.');
+        }
+      } finally {
+        if (!cancelled) setLatestHeartbeatLoading(false);
       }
     };
 
@@ -471,8 +609,11 @@ export default function LanternDetailsDrawer({
     return () => {
       cancelled = true;
     };
-  }, [selectedNode]);
+  }, [isSelmosNode, selectedNode]);
 
+  useEffect(() => {
+    setShowRawTelemetry(false);
+  }, [selectedNodeKey]);
   useEffect(() => {
     if (!drawerRef.current) return undefined;
     const observer = new ResizeObserver(([entry]) => {
@@ -501,13 +642,34 @@ export default function LanternDetailsDrawer({
   const profile = getProfilePayload(selectedNodeProfile) || null;
   const profileId = getProfileId(selectedNodeProfile, profile, selectedNode);
   const expectedNow = getExpectedNow(selectedNodeProfile, selectedNode);
-  const lastSeenRaw = getLanternLastSeenRaw(selectedNodeProfile, selectedNode);
   const dossierTitle = getLanternDossierTitle(selectedNodeProfile, selectedNode);
-  const telemetrySource = latestHeartbeat || selectedNode?.heartbeat || selectedNode?.latestHeartbeat || selectedNode?.live || selectedNode;
+  // SELMOS operational cards must match the map's authoritative parliament
+  // bulk-status snapshot. Raw status-history (including provider FAKE
+  // placeholders) is intentionally confined to the telemetry inspector.
+  const telemetrySource = isSelmosNode
+    ? selectedNode
+    : (
+        latestHeartbeat
+        || selectedNode?.heartbeat
+        || selectedNode?.latestHeartbeat
+        || selectedNode?.live
+        || selectedNode
+      );
+  const telemetryTimestamp = getRowTimestamp(telemetrySource);
+  const lastSeenRaw = telemetryTimestamp || getLanternLastSeenRaw(selectedNodeProfile, selectedNode);
+  // The operational card and map share the parliament bulk-status `dim`.
+  // Raw `dim_ctrl` remains visible in the 22-field telemetry inspector but
+  // must not replace or reclassify the live map when the drawer is opened.
   const reportedDimValue = getActualBrightnessValue(selectedNode);
+  const dimLabel = 'Dim / Brightness';
   const lampOutputState = String(selectedNode?.lamp_state || selectedNode?.current_state || '').toLowerCase();
   const hasDimConflict = reportedDimValue === 0 && (lampOutputState === 'on' || lampOutputState === 'dim');
-  const powerFactorSource = telemetrySource?.power_factor_source || selectedNode?.power_factor_source;
+  const powerFactorSource = isSelmosNode && (
+    selmosRawTelemetry?.power_factor != null
+    || selmosRawTelemetry?.pf != null
+  )
+    ? selmosRawTelemetry?.power_factor_source
+    : telemetrySource?.power_factor_source || selectedNode?.power_factor_source;
   const electricalDetails = [
     ['Voltage', formatMaybeNumber(getTelemetryValue(telemetrySource?.vrms, telemetrySource?.voltage, telemetrySource?.line_voltage, telemetrySource?.mains_voltage), 2, 'V')],
     ['Current', formatMaybeNumber(getTelemetryValue(telemetrySource?.irms, telemetrySource?.current, telemetrySource?.current_a, telemetrySource?.load_current), 3, 'A')],
@@ -517,6 +679,21 @@ export default function LanternDetailsDrawer({
   const groupName = getGroupName(selectedNode);
   const nodeIdentifier = formatDetailValue(selectedNode.node_id || selectedNode.eui64);
   const lastSeenDisplay = formatLanternLastSeen(lastSeenRaw);
+  const selmosTelemetryMeta = selmosRawTelemetry?.__telemetryMeta || {};
+  const selmosTelemetrySource = String(selmosTelemetryMeta.source || 'unknown');
+  const rawTelemetrySourceLabel = isSelmosNode
+    ? ({
+        raw_status_history: 'Live SELMOS status-history · documented 22 fields',
+        live_status_fallback: 'Live SELMOS node-status fallback · documented schema',
+        stored_raw_fallback: 'Stored SELMOS fallback · documented schema',
+        stored_selmos_snapshot: 'Stored SELMOS snapshot · documented schema',
+      }[selmosTelemetrySource] || 'SELMOS telemetry · documented 22 fields')
+    : 'Native latest heartbeat';
+  const isSelmosFallback = isSelmosNode && [
+    'live_status_fallback',
+    'stored_raw_fallback',
+    'stored_selmos_snapshot',
+  ].includes(selmosTelemetrySource);
   const timetableStages = profile
     ? TIMETABLE_KEYS.map(({ key, label, aliases }) => {
       const stage = getProfileStage(profile, key, aliases);
@@ -563,6 +740,17 @@ export default function LanternDetailsDrawer({
                           <GlowingBadge status={stateInfo.state} className={getStateBadgeClass(stateInfo.state)}>
                             {stateInfo.displayLabel}
                           </GlowingBadge>
+                          <button
+                            type="button"
+                            onClick={() => setShowRawTelemetry(true)}
+                            aria-expanded={showRawTelemetry}
+                            className="ml-auto rounded-md border border-violet-400/25 bg-violet-500/10 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-200"
+                            title={`View all fields from ${rawTelemetrySourceLabel}`}
+                          >
+                            {rawTelemetryLoading
+                              ? 'Telemetry…'
+                              : `Telemetry${rawTelemetryEntries.length ? ` ${rawTelemetryEntries.length}` : ''}`}
+                          </button>
                         </div>
                         <div className="mt-1 text-[clamp(0.9rem,1.05vw,1.05rem)] font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{dossierTitle}</div>
                         <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[8px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
@@ -585,7 +773,7 @@ export default function LanternDetailsDrawer({
                               <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{nodeIdentifier}</div>
                             </div>
                             <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Dim / Brightness</div>
+                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">{dimLabel}</div>
                               <div className={`mt-0.5 text-[9px] font-black leading-[11px] ${hasDimConflict ? 'text-amber-600 dark:text-amber-300' : 'text-slate-950 dark:text-white'}`} title={hasDimConflict ? 'Reported dim conflicts with measured electrical lamp load' : undefined}>{reportedDimValue == null ? '—' : `${getNumber(reportedDimValue, 0)}%${hasDimConflict ? ' ⚠' : ''}`}</div>
                             </div>
                             <div className="min-w-0">
@@ -613,6 +801,71 @@ export default function LanternDetailsDrawer({
                       </div>
                       {selectedNodeProfileError && <div className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-300">{selectedNodeProfileError}</div>}
                     </div>
+                    {showRawTelemetry && (
+                      <div className="absolute inset-1 z-30 flex min-h-0 flex-col overflow-hidden rounded-lg border border-violet-400/30 bg-white/95 shadow-xl backdrop-blur-md dark:bg-slate-950/95">
+                        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-violet-400/20 px-2 py-1">
+                          <div className="min-w-0">
+                            <div className="truncate text-[8px] font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">All telemetry fields</div>
+                            <div className="truncate text-[7px] font-semibold text-slate-500 dark:text-slate-400">{rawTelemetrySourceLabel}</div>
+                          </div>
+                          <button
+                            type="button"
+                            onClick={() => setShowRawTelemetry(false)}
+                            className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-slate-200 text-[12px] font-black leading-none text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            aria-label="Close all telemetry fields"
+                          >
+                            ×
+                          </button>
+                        </div>
+                        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
+                          {rawTelemetryLoading && !rawTelemetryEntries.length && (
+                            <div className="grid h-full place-items-center text-[9px] font-bold text-violet-600 dark:text-violet-300">
+                              Loading telemetry…
+                            </div>
+                          )}
+                          {rawTelemetryLoading && rawTelemetryEntries.length > 0 && (
+                            <div className="mb-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-cyan-700 dark:text-cyan-200">
+                              Refreshing live SELMOS telemetry. Keeping the last telemetry record on screen until the refresh finishes.
+                            </div>
+                          )}
+                          {!rawTelemetryLoading && rawTelemetryError && !rawTelemetryEntries.length && (
+                            <div className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-rose-700 dark:text-rose-200">
+                              {rawTelemetryError}
+                            </div>
+                          )}
+                          {!rawTelemetryLoading && rawTelemetryError && rawTelemetryEntries.length > 0 && (
+                            <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-amber-700 dark:text-amber-200">
+                              Live SELMOS raw telemetry is temporarily unavailable. Showing the latest stored lantern telemetry.
+                            </div>
+                          )}
+                          {!rawTelemetryLoading && !rawTelemetryError && isSelmosFallback && rawTelemetryEntries.length > 0 && (
+                            <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-amber-700 dark:text-amber-200">
+                              SELMOS status-history was unavailable for this refresh. Values supplied by the live or stored bulk fallback are shown; fields that endpoint does not provide remain null.
+                            </div>
+                          )}
+                          {!rawTelemetryLoading && !rawTelemetryError && selmosTelemetryMeta.providerPlaceholder && rawTelemetryEntries.length > 0 && (
+                            <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-rose-700 dark:text-rose-200">
+                              SELMOS status-history returned ack_code FAKE for this node. The null fields below are present in the provider response and were not generated by this application.
+                            </div>
+                          )}
+                          {!rawTelemetryLoading && !rawTelemetryEntries.length && (
+                            <div className="grid h-full place-items-center text-center text-[9px] font-bold text-slate-500 dark:text-slate-400">
+                              No raw telemetry is available for this lantern.
+                            </div>
+                          )}
+                          {rawTelemetryEntries.length > 0 && (
+                            <div className="divide-y divide-slate-200/80 dark:divide-slate-800">
+                              {rawTelemetryEntries.map(([field, value], index) => (
+                                <div key={`${field}-${index}`} className="grid grid-cols-[minmax(90px,0.8fr)_minmax(0,1.2fr)] gap-2 py-1 text-[8px] leading-3">
+                                  <div className="break-all font-black text-violet-700 dark:text-violet-300">{field}</div>
+                                  <div className="break-all text-right font-mono font-semibold text-slate-700 dark:text-slate-200" title={value}>{value}</div>
+                                </div>
+                              ))}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                    )}
                   </div>
 
                   <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] rounded-lg border border-amber-400/25 bg-amber-50/35 p-1.5 shadow-sm shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45">
@@ -632,8 +885,9 @@ export default function LanternDetailsDrawer({
                       <TimetableChart
                         stages={timetableStages}
                         actualHistory={selectedNodeHistory}
-                        actualNode={selectedNode}
+                        actualNode={isSelmosNode && selmosRawTelemetry ? selmosRawTelemetry : selectedNode}
                         actualAt={lastSeenRaw}
+                        actualSeriesLabel={isSelmosNode ? 'Commanded dim' : 'Reported dim'}
                         isNarrow={isNarrowDrawer}
                       />
                     ) : (

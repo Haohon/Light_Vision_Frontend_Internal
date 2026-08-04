@@ -39,7 +39,6 @@ export const PAGE_PERMISSIONS = {
   schedules: 'schedules.view',
   alerts: 'incidents.view',
   reports: 'reports.view',
-  settings: 'management.view',
   account: 'account.view',
 };
 

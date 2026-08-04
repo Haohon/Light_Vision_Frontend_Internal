@@ -10,7 +10,6 @@ export const PAGE_ROUTES = {
   schedules: 'schedules',
   alerts: 'incidents',
   reports: 'reports',
-  settings: 'management',
   account: 'account-settings',
 };
 
@@ -22,7 +21,6 @@ export const PAGE_TITLES = {
   schedules: 'Schedules',
   alerts: 'Incidents',
   reports: 'Reports',
-  settings: 'Management',
   account: 'Account Settings',
 };
 

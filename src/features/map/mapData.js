@@ -1,8 +1,26 @@
 import { asArray } from '../../api/client';
 import { uniqueOverviewZones } from '../../utils/overviewZones';
 
+const unpackLanternPoints = (payload = {}) => {
+  const fields = Array.isArray(payload.lantern_point_fields)
+    ? payload.lantern_point_fields
+    : null;
+  const rows = asArray(payload.lantern_light_points || payload.points || payload.lanterns);
+  if (!fields?.length || !rows.some(Array.isArray)) return rows;
+
+  return rows.map((row) => {
+    if (!Array.isArray(row)) return row;
+    const point = {};
+    for (let index = 0; index < fields.length; index += 1) {
+      const value = row[index];
+      if (value !== null && value !== undefined) point[fields[index]] = value;
+    }
+    return point;
+  });
+};
+
 export function normalizeLanternOverview(payload = {}) {
-  const points = asArray(payload.lantern_light_points || payload.points || payload.lanterns)
+  const points = unpackLanternPoints(payload)
     .filter((point) => point?.lantern_id && point.lantern_id !== '-');
 
   return {

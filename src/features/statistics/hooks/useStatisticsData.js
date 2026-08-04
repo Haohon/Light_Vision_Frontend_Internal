@@ -9,7 +9,6 @@ import {
   getNightOperationTrend,
   getNightOperationWarnings,
   getRepeatedFaultLocations,
-  getWarningsByZone,
 } from '../../../api/analytics';
 import { getHeatmapReplay } from '../../../api/devices';
 import { queryKeys } from '../../../query/queryKeys';
@@ -31,11 +30,6 @@ export default function useStatisticsData({
     queryKey: queryKeys.analytics.statistics(period, selectedParliament),
     staleTime: 30_000,
     queryFn: async ({ signal }) => {
-      const params = buildPeriodParams(period, selectedParliament);
-      const dashboardParams = isNight
-        ? buildPeriodParams('today', selectedParliament)
-        : params;
-      const operationParams = { ...dashboardParams, limit: 500 };
       const nightParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
 

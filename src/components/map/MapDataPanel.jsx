@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types */
+import { memo } from 'react';
 import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
 import { FAULT_ISSUE_STATES } from '../../features/map/mapConstants';
@@ -20,7 +21,7 @@ function AccordionButton({ accentClass, colorClass, isOpen, label, onClick }) {
   );
 }
 
-export default function MapDataPanel({
+function MapDataPanel({
   blackoutGroups,
   criticalAlerts,
   flyToPoint,
@@ -413,3 +414,5 @@ export default function MapDataPanel({
     </div>
   );
 }
+
+export default memo(MapDataPanel);

@@ -33,12 +33,15 @@ export default function MapContextMenu({
   changeMapType,
   contextMenu,
   fitToAllLanterns,
+  fullMapLanternDisplayMode,
+  fullMapLanternModeVisible,
   issueAreaFilterCounts,
   issueFilterVisible,
   isDarkMode,
   isSettingsOpen,
   mapType,
   onClose,
+  onFullMapLanternModeToggle,
   onIssueFilterChange,
   resetSelection,
   selectedStatuses,
@@ -174,6 +177,28 @@ export default function MapContextMenu({
                   Issues
                 </button>
               </div>
+            )}
+            {fullMapLanternModeVisible && (
+              <button
+                type="button"
+                onClick={onFullMapLanternModeToggle}
+                className={`flex h-9 items-center justify-center gap-2 rounded-lg border text-[11px] font-black transition active:scale-95 ${
+                  fullMapLanternDisplayMode === 'all'
+                    ? 'border-teal-300/70 bg-teal-400 text-slate-950'
+                    : 'border-rose-400/60 bg-rose-500/15 text-rose-200 hover:bg-rose-500/25'
+                }`}
+                aria-pressed={fullMapLanternDisplayMode === 'all'}
+                title={
+                  fullMapLanternDisplayMode === 'all'
+                    ? 'Show issue lanterns only'
+                    : 'Show every lantern status'
+                }
+              >
+                {fullMapLanternDisplayMode === 'all'
+                  ? <AlertTriangle className="h-3.5 w-3.5" />
+                  : <Layers className="h-3.5 w-3.5" />}
+                {fullMapLanternDisplayMode === 'all' ? 'Issues Only' : 'Show All'}
+              </button>
             )}
             <button
               type="button"

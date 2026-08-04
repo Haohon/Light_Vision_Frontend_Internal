@@ -6,11 +6,10 @@ export const pageModuleLoaders = {
   schedules: () => import('../components/PlaceholderPages'),
   alerts: () => import('../components/NotificationsCenter'),
   reports: () => import('../components/ReportsPage'),
-  settings: () => import('../components/SimulationManager'),
   account: () => import('../components/AccountSettingsPage'),
 };
 
-const preloadOrder = ['map', 'dashboard', 'lanterns', 'groups', 'alerts', 'reports', 'settings', 'schedules'];
+const preloadOrder = ['map', 'dashboard', 'lanterns', 'groups', 'alerts', 'reports', 'schedules'];
 const preloadPromises = new Map();
 
 export function preloadPageModule(page) {

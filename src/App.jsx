@@ -17,7 +17,6 @@ const StatisticsPage = lazy(() => preloadPageModule('dashboard'));
 const LanternManagement = lazy(() => preloadPageModule('lanterns'));
 const PlaceholderPages = lazy(() => preloadPageModule('schedules'));
 const ReportsPage = lazy(() => preloadPageModule('reports'));
-const SimulationManager = lazy(() => preloadPageModule('settings'));
 const NotificationsCenter = lazy(() => preloadPageModule('alerts'));
 const MaintenancePage = lazy(() => preloadPageModule('groups'));
 const AccountSettingsPage = lazy(() => preloadPageModule('account'));
@@ -128,8 +127,6 @@ export default function App() {
         return <NotificationsCenter />;
       case 'reports':
         return <ReportsPage />;
-      case 'settings':
-        return <SimulationManager />;
       case 'account':
         return <AccountSettingsPage />;
       default:

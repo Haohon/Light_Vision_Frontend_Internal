@@ -1,5 +1,4 @@
-/* eslint-disable react/prop-types */
-import { useEffect, useState } from 'react';
+import { Component, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { Archive, ChevronLeft, ChevronRight, History, RefreshCw, Search, X } from 'lucide-react';
 import { listBlackoutIncidentEpisodes, listBlackoutIncidentGroups } from '../api/alerts';
@@ -32,7 +31,80 @@ const statusStyle = {
   resolved: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300',
 };
 
-export default function StoredIncidentGroups() {
+const safeText = (value, fallback = '—') => {
+  if (value === null || value === undefined || value === '') return fallback;
+  if (typeof value === 'string' || typeof value === 'number') return String(value);
+  return fallback;
+};
+
+const safePayload = (value) => {
+  if (value && typeof value === 'object' && !Array.isArray(value)) return value;
+  if (typeof value !== 'string') return {};
+  try {
+    const parsed = JSON.parse(value);
+    return parsed && typeof parsed === 'object' && !Array.isArray(parsed) ? parsed : {};
+  } catch {
+    return {};
+  }
+};
+
+const normalizeGroup = (group, index) => {
+  const source = group && typeof group === 'object' ? group : {};
+  return {
+    ...source,
+    scope_key: safeText(source.scope_key, `unknown-scope-${index}`),
+    source: safeText(source.source, 'unknown'),
+    parliament: safeText(source.parliament, 'Unknown parliament'),
+    blackout_group: safeText(source.blackout_group, 'Unknown group'),
+    current_status: safeText(source.current_status, 'resolved').toLowerCase(),
+    total_episodes: Number(source.total_episodes) || 0,
+    episodes_7d: Number(source.episodes_7d) || 0,
+    merged_duplicates: Number(source.merged_duplicates) || 0,
+    affected_count: Number(source.affected_count) || 0,
+    denominator_count: Number(source.denominator_count) || 0,
+  };
+};
+
+const normalizeEpisode = (episode, index) => {
+  const source = episode && typeof episode === 'object' ? episode : {};
+  return {
+    ...source,
+    id: safeText(source.id, `unknown-episode-${index}`),
+    alert_key: safeText(source.alert_key, ''),
+    status: safeText(source.status, 'resolved').toLowerCase(),
+    archived_reason: safeText(source.archived_reason, ''),
+    latest_payload: safePayload(source.latest_payload),
+  };
+};
+
+class IncidentRegisterErrorBoundary extends Component {
+  constructor(props) {
+    super(props);
+    this.state = { error: null };
+  }
+
+  static getDerivedStateFromError(error) {
+    return { error };
+  }
+
+  render() {
+    // Boundary children are intentionally opaque; only render failures are contained here.
+    // eslint-disable-next-line react/prop-types
+    if (!this.state.error) return this.props.children;
+    return (
+      <div className="grid min-h-[280px] place-items-center p-8 text-center">
+        <div>
+          <Archive className="mx-auto h-8 w-8 text-rose-500" />
+          <h4 className="mt-3 text-sm font-black text-slate-900 dark:text-white">Stored incidents could not be displayed</h4>
+          <p className="mt-1 text-xs text-slate-500 dark:text-slate-400">The incident register rejected an invalid historical record instead of closing the Incident module.</p>
+          <button type="button" onClick={() => this.setState({ error: null })} className="mt-4 rounded-lg bg-cyan-500 px-4 py-2 text-xs font-black text-slate-950">Try again</button>
+        </div>
+      </div>
+    );
+  }
+}
+
+function StoredIncidentRegister() {
   const [view, setView] = useState('active');
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState('');
@@ -44,7 +116,10 @@ export default function StoredIncidentGroups() {
   const [filters, setFilters] = useState({ search: '', source: '', parlimen: '', group_id: '', date_from: '', date_to: '' });
   const [selected, setSelected] = useState(null);
   const [episodePage, setEpisodePage] = useState(1);
-  const params = { view, page, limit: 25, ...filters };
+  const params = useMemo(
+    () => ({ view, page, limit: 25, ...filters }),
+    [filters, page, view]
+  );
   const groupsQuery = useQuery({
     queryKey: ['alerts', 'blackout-groups', params],
     queryFn: ({ signal }) => listBlackoutIncidentGroups(params, { signal }),
@@ -56,10 +131,18 @@ export default function StoredIncidentGroups() {
     enabled: Boolean(selected?.scope_key),
     staleTime: 20_000,
   });
-  const groups = groupsQuery.data?.items || [];
+  const groups = useMemo(
+    () => (Array.isArray(groupsQuery.data?.items) ? groupsQuery.data.items : [])
+      .map(normalizeGroup),
+    [groupsQuery.data]
+  );
   const total = Number(groupsQuery.data?.total || 0);
   const pages = Math.max(1, Math.ceil(total / 25));
-  const episodes = episodeQuery.data?.items || [];
+  const episodes = useMemo(
+    () => (Array.isArray(episodeQuery.data?.items) ? episodeQuery.data.items : [])
+      .map(normalizeEpisode),
+    [episodeQuery.data]
+  );
   const episodeTotal = Number(episodeQuery.data?.total || 0);
   const episodePages = Math.max(1, Math.ceil(episodeTotal / 25));
 
@@ -178,6 +261,7 @@ export default function StoredIncidentGroups() {
                 </tbody>
               </table>
               {episodeQuery.isFetching && <div className="p-5 text-center text-xs font-bold text-slate-500 dark:text-slate-400">Loading episode history…</div>}
+              {episodeQuery.error && <div className="p-5 text-center text-xs font-bold text-rose-500">{episodeQuery.error?.body?.error || episodeQuery.error.message || 'Episode history is unavailable.'}</div>}
             </div>
             <footer className="flex items-center justify-between border-t border-slate-200 px-5 py-3 text-xs dark:border-white/10">
               <span className="font-semibold text-slate-500 dark:text-slate-400">{episodeTotal} audit records</span>
@@ -195,5 +279,13 @@ export default function StoredIncidentGroups() {
         </div>
       )}
     </>
+  );
+}
+
+export default function StoredIncidentGroups() {
+  return (
+    <IncidentRegisterErrorBoundary>
+      <StoredIncidentRegister />
+    </IncidentRegisterErrorBoundary>
   );
 }

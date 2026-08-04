@@ -13,6 +13,34 @@ const numberValue = (value) => {
   return Number.isFinite(result) ? result : 0;
 };
 const trueValue = (value) => value === true || value === 1 || ['true', '1', 'yes', 'active'].includes(normalize(value));
+const isLiveBlackoutTime = (value, nowMs = Date.now()) => {
+  const observedMs = new Date(value || 0).getTime();
+  return Number.isFinite(observedMs)
+    && observedMs <= nowMs
+    && nowMs - observedMs < 60 * 60 * 1000;
+};
+const isFreshPoint = (point = {}, nowMs = Date.now()) => {
+  const heartbeat = point.latest_heartbeat || point.heartbeat || {};
+  const data = { ...point, ...heartbeat };
+  const controller = normalize(data.controller_status || data.availability_status || data.telemetry_time_status);
+  if (['online', 'valid'].includes(controller)) return true;
+  if (['offline', 'stale', 'missing', 'invalid'].includes(controller)) return false;
+  return isLiveBlackoutTime(
+    data.last_seen
+    || data.last_seen_at
+    || data.time_stamp
+    || data.timestamp
+    || data.updated_at,
+    nowMs
+  );
+};
+const isSelmosPoint = (point = {}) => [
+  point.node_class,
+  point.source,
+  point.source_system,
+  point.provider,
+  point.integration,
+].some((value) => normalize(value).includes('selmos'));
 
 const parliamentName = (item = {}) => stringValue(
   item.parlimen || item.parliament || item.region || item.target?.parlimen,
@@ -74,6 +102,7 @@ export const classifyBlackoutLantern = (point = {}) => {
       level: 'critical',
       label: 'Critical fault',
       reason: stringValue(data.fault_code || data.event_name || data.health_status || data.status, 'Power or supply failure'),
+      blackoutEligible: true,
     };
   }
 
@@ -101,6 +130,7 @@ export const classifyBlackoutLantern = (point = {}) => {
         || data.status,
         'Lantern or driver failure'
       ),
+      blackoutEligible: true,
     };
   }
 
@@ -115,6 +145,9 @@ export const classifyBlackoutLantern = (point = {}) => {
     level: 'other_fault',
     label: 'Other fault',
     reason: stringValue(data.fault_code || data.event_name || data.health_status || data.status, 'Sensor, meter, node, or communication fault'),
+    blackoutEligible: trueValue(data.supply_fault)
+      || normalize(data.current_state || data.status || data.state) === 'supply_fault'
+      || /(supply_fault|undervoltage|overvoltage)/.test(evidence),
   };
 };
 
@@ -122,10 +155,6 @@ const faultOrder = {
   critical: 0,
   lantern_fault: 1,
   other_fault: 2,
-};
-
-const isBlackoutZone = (zone = {}) => {
-  return numberValue(zone.blackout) > 0;
 };
 
 const eventTime = (item = {}) => item.latest_update
@@ -136,21 +165,125 @@ const eventTime = (item = {}) => item.latest_update
   || item.createdAt
   || null;
 
-export function buildNotificationHierarchy(overview = {}, alerts = [], storedIncidents = null) {
+export function deriveFreshBlackoutGroups(overview = {}, nowMs = Date.now()) {
   const points = asArray(overview.lantern_light_points || overview.points || overview.lanterns);
+  const zones = uniqueOverviewZones(asArray(overview.zones));
+  const pointsByOperationalGroup = new Map();
+  points.forEach((point) => {
+    const key = `${normalize(parliamentName(point))}:${normalize(groupName(point))}`;
+    const groupPoints = pointsByOperationalGroup.get(key);
+    if (groupPoints) groupPoints.push(point);
+    else pointsByOperationalGroup.set(key, [point]);
+  });
+  const unknownParliamentKey = normalize('Unknown parliament');
+
+  return zones.map((zone) => {
+    const name = groupName(zone);
+    const parlimen = parliamentName(zone);
+    const normalizedGroup = normalize(name);
+    const normalizedParliament = normalize(parlimen);
+    const exactGroupPoints = pointsByOperationalGroup.get(
+      `${normalizedParliament}:${normalizedGroup}`
+    ) || [];
+    const unknownParliamentPoints = normalizedParliament === unknownParliamentKey
+      ? []
+      : (pointsByOperationalGroup.get(`${unknownParliamentKey}:${normalizedGroup}`) || []);
+    const groupPoints = unknownParliamentPoints.length
+      ? [...exactGroupPoints, ...unknownParliamentPoints]
+      : exactGroupPoints;
+    const total = numberValue(zone.total) || groupPoints.length;
+
+    if (!groupPoints.length) {
+      if (String(zone.zone_id || '').toUpperCase().startsWith('BLACKOUT_')) return null;
+      // Lightweight notification polling omits the 38k+ lantern rows. These
+      // zone electrical counters belong to the current snapshot; persisted
+      // blackout flags and affected counts are deliberately ignored.
+      const criticalCount = numberValue(zone.power_loss) + numberValue(zone.critical);
+      const dayBurnerCount = asArray(overview.incidents)
+        .filter((incident) => sameName(groupName(incident), name))
+        .filter((incident) => normalize(incident.type || incident.event) === 'day_burning')
+        .reduce((sum, incident) => sum + numberValue(incident.count), 0);
+      const lanternFaultCount = Math.max(0, numberValue(zone.faulty) - dayBurnerCount);
+      const supplyFaultCount = numberValue(zone.supply_fault);
+      const selmosAffected = criticalCount + lanternFaultCount + supplyFaultCount;
+      const nativeConfirmed = total > 0 && criticalCount >= 3 && criticalCount / total >= 0.30;
+      const selmosConfirmed = total > 0 && selmosAffected >= 1 && selmosAffected / total >= 0.75;
+      if (!nativeConfirmed && !selmosConfirmed) return null;
+      const affected = nativeConfirmed ? criticalCount : selmosAffected;
+      return {
+        key: `${parliamentKey(parlimen)}:${normalize(name)}`,
+        name,
+        parlimen,
+        jalan: stringValue(zone.jalan),
+        total,
+        affected,
+        criticalCount,
+        faultCount: nativeConfirmed ? 0 : lanternFaultCount + supplyFaultCount,
+        lanternFaultCount: nativeConfirmed ? 0 : lanternFaultCount,
+        otherFaultCount: nativeConfirmed ? 0 : supplyFaultCount,
+        largestCluster: affected,
+        latestAt: eventTime(zone) || overview.summary?.evaluated_at || null,
+        lanterns: [],
+        raw: zone,
+      };
+    }
+
+    const allSelmos = groupPoints.every(isSelmosPoint);
+    const lanterns = groupPoints
+      .filter((point) => isFreshPoint(point, nowMs))
+      .map((point) => {
+        const classification = classifyBlackoutLantern(point);
+        if (!classification?.blackoutEligible) return null;
+        return {
+          ...classification,
+          id: lanternIdentity(point),
+          eui64: stringValue(point.eui64 || point.device_eui64 || point.node_id),
+          lastSeenAt: eventTime(point) || eventTime(point.latest_heartbeat || {}),
+          raw: point,
+        };
+      })
+      .filter(Boolean)
+      .filter((lantern) => allSelmos || lantern.level === 'critical');
+    const affected = lanterns.length;
+    const minimumAffected = allSelmos ? 1 : 3;
+    const minimumRatio = allSelmos ? 0.75 : 0.30;
+    if (total <= 0 || affected < minimumAffected || affected / total < minimumRatio) return null;
+
+    const criticalCount = lanterns.filter((item) => item.level === 'critical').length;
+    const lanternFaultCount = lanterns.filter((item) => item.level === 'lantern_fault').length;
+    const otherFaultCount = lanterns.filter((item) => item.level === 'other_fault').length;
+    const latestAt = lanterns.reduce((latest, lantern) => (
+      new Date(lantern.lastSeenAt || 0).getTime() > new Date(latest || 0).getTime()
+        ? lantern.lastSeenAt
+        : latest
+    ), null);
+
+    return {
+      key: `${parliamentKey(parlimen)}:${normalize(name)}`,
+      name,
+      parlimen,
+      jalan: stringValue(zone.jalan),
+      total,
+      affected,
+      criticalCount,
+      faultCount: lanternFaultCount + otherFaultCount,
+      lanternFaultCount,
+      otherFaultCount,
+      largestCluster: affected,
+      latestAt,
+      lanterns: lanterns.sort((left, right) => (
+        left.level === right.level
+          ? left.id.localeCompare(right.id)
+          : (faultOrder[left.level] ?? 99) - (faultOrder[right.level] ?? 99)
+      )),
+      raw: zone,
+    };
+  }).filter(Boolean);
+}
+
+export function buildNotificationHierarchy(overview = {}, alerts = [], storedIncidents = null) {
   const stored = asArray(storedIncidents);
-  const confirmedGroupKeys = new Set(stored
-    .filter((incident) => normalize(incident.status) !== 'resolved')
-    .map((incident) => {
-      const payload = incident.latest_payload || incident.payload || {};
-      return `${parliamentKey(parliamentName({ ...incident, ...payload }))}:${normalize(groupName({ ...incident, ...payload }))}`;
-    }));
-  const zones = uniqueOverviewZones(asArray(overview.zones))
-    .filter(isBlackoutZone)
-    .filter((zone) => (
-      storedIncidents === null
-      || confirmedGroupKeys.has(`${parliamentKey(parliamentName(zone))}:${normalize(groupName(zone))}`)
-    ));
+  const liveGroups = deriveFreshBlackoutGroups(overview);
   const incidents = asArray(overview.incidents);
   const buckets = new Map();
 
@@ -169,58 +302,11 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
     return buckets.get(key);
   };
 
-  zones.forEach((zone) => {
-    const parliament = getParliament(parliamentName(zone));
-    const name = groupName(zone);
-    const total = numberValue(zone.total);
-    const zoneAffected = numberValue(zone.blackout_affected_count)
-      || Math.min(total, numberValue(zone.faulty) + numberValue(zone.power_loss) + numberValue(zone.critical) + numberValue(zone.supply_fault));
-    const lanterns = points
-      .filter((point) => {
-        const pointParliament = parliamentName(point);
-        return (pointParliament === 'Unknown parliament' || sameName(pointParliament, parliament.name))
-          && sameName(groupName(point), name);
-      })
-      .map((point) => {
-        const classification = classifyBlackoutLantern(point);
-        if (!classification) return null;
-        return {
-          ...classification,
-          id: lanternIdentity(point),
-          eui64: stringValue(point.eui64 || point.device_eui64 || point.node_id),
-          lastSeenAt: eventTime(point) || eventTime(point.latest_heartbeat || {}),
-          raw: point,
-        };
-      })
-      .filter(Boolean)
-      .sort((left, right) => (
-        left.level === right.level
-          ? left.id.localeCompare(right.id)
-          : (faultOrder[left.level] ?? 99) - (faultOrder[right.level] ?? 99)
-      ));
-
-    const criticalCount = Math.max(numberValue(zone.critical) + numberValue(zone.power_loss), lanterns.filter((item) => item.level === 'critical').length);
-    const lanternFaultCount = lanterns.filter((item) => item.level === 'lantern_fault').length;
-    const otherFaultCount = lanterns.filter((item) => item.level === 'other_fault').length;
-    const fallbackFaultCount = Math.max(0, numberValue(zone.faulty) + numberValue(zone.supply_fault) - lanternFaultCount);
-    const faultCount = Math.max(numberValue(zone.faulty) + numberValue(zone.supply_fault), lanternFaultCount + otherFaultCount);
-    const reportedAffected = Math.max(zoneAffected, criticalCount + faultCount, lanterns.length);
-    const affected = total > 0 ? Math.min(total, reportedAffected) : reportedAffected;
-
+  liveGroups.forEach((group) => {
+    const parliament = getParliament(group.parlimen);
     parliament.groups.push({
-      key: `${parliament.key}:${normalize(name)}`,
-      name,
-      jalan: stringValue(zone.jalan),
-      total,
-      affected,
-      criticalCount,
-      faultCount,
-      lanternFaultCount,
-      otherFaultCount: Math.max(otherFaultCount, fallbackFaultCount),
-      largestCluster: numberValue(zone.blackout_largest_continuous_cluster) || affected,
-      latestAt: eventTime(zone),
-      lanterns,
-      raw: zone,
+      ...group,
+      key: `${parliament.key}:${normalize(group.name)}`,
     });
   });
 
@@ -228,79 +314,13 @@ export function buildNotificationHierarchy(overview = {}, alerts = [], storedInc
     .filter((incident) => normalize(incident.status) !== 'resolved')
     .forEach((incident) => {
       const payload = incident.latest_payload || incident.payload || {};
-      const parliament = getParliament(parliamentName({ ...incident, ...payload }));
+      const parliament = buckets.get(parliamentKey(parliamentName({ ...incident, ...payload })));
+      if (!parliament) return;
       const name = groupName({ ...incident, ...payload });
-      const total = numberValue(payload.denominator_count || payload.total || incident.total);
-      const affected = numberValue(payload.affected_count || payload.peak_affected_count || incident.count);
-      const statusCounts = payload.status_counts || {};
-      const lanternFaultCount = Math.min(
-        affected,
-        numberValue(statusCounts.lantern_fault) + numberValue(statusCounts.lantern_faulty)
-      );
-      const otherFaultCount = Math.min(
-        Math.max(0, affected - lanternFaultCount),
-        numberValue(statusCounts.sensor_fault)
-          + numberValue(statusCounts.node_fault)
-          + numberValue(statusCounts.offline)
-          + numberValue(statusCounts.meter_invalid)
-      );
-      const faultCount = Math.min(
-        affected,
-        Math.max(
-          lanternFaultCount + otherFaultCount,
-          numberValue(statusCounts.faulty) + numberValue(statusCounts.fault)
-        )
-      );
-      const criticalCount = Math.max(0, affected - faultCount);
-      const latestAt = payload.evaluated_at || eventTime(incident);
       const existing = parliament.groups.find((group) => sameName(group.name, name));
-
-      if (existing) {
-        existing.total = Math.max(existing.total, total);
-        existing.affected = Math.max(existing.affected, affected);
-        existing.criticalCount = Math.max(existing.criticalCount, criticalCount);
-        existing.faultCount = Math.max(existing.faultCount, faultCount);
-        existing.lanternFaultCount = Math.max(existing.lanternFaultCount || 0, lanternFaultCount);
-        existing.otherFaultCount = Math.max(existing.otherFaultCount || 0, otherFaultCount);
-        existing.largestCluster = Math.max(existing.largestCluster, affected);
-        if (new Date(latestAt || 0).getTime() > new Date(existing.latestAt || 0).getTime()) existing.latestAt = latestAt;
-        existing.incident = incident;
-        return;
-      }
-
-      const affectedIds = [...new Set(asArray(payload.affected_lantern_ids)
-        .map((id) => stringValue(id))
-        .filter((id) => id && normalize(id) !== 'default'))];
-      const lanterns = affectedIds.map((id, index) => ({
-        id,
-        eui64: id,
-        level: index < criticalCount
-          ? 'critical'
-          : (index < criticalCount + lanternFaultCount ? 'lantern_fault' : 'other_fault'),
-        label: index < criticalCount
-          ? 'Critical fault'
-          : (index < criticalCount + lanternFaultCount ? 'Lantern fault' : 'Other fault'),
-        reason: 'Affected in stored blackout incident',
-        lastSeenAt: latestAt,
-        raw: incident,
-      }));
-
-      parliament.groups.push({
-        key: `${parliament.key}:${normalize(name)}`,
-        name,
-        jalan: stringValue(payload.jalan || incident.target?.jalan),
-        total,
-        affected,
-        criticalCount,
-        faultCount,
-        lanternFaultCount,
-        otherFaultCount,
-        largestCluster: affected,
-        latestAt,
-        lanterns,
-        raw: payload,
-        incident,
-      });
+      // Stored rows can enrich a telemetry-confirmed group, but they can
+      // never create a live group or increase current affected counts.
+      if (existing) existing.incident = incident;
     });
 
   incidents.forEach((incident) => {

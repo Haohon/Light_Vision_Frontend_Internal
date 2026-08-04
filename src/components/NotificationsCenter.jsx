@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useMemo, useState } from 'react';
+import { useMemo, useState } from 'react';
 import {
   Bell,
   CheckCircle2,
@@ -40,6 +40,17 @@ const severityClass = {
 };
 
 const displaySeverity = (item = {}) => maintenanceSignalSeverity(item) || item.severity || 'info';
+const blackoutScopePart = (value) => String(value || '')
+  .trim()
+  .toUpperCase()
+  .replace(/^PARLIMEN\s+/, '')
+  .replace(/[^A-Z0-9]+/g, '');
+const blackoutIdentity = (item = {}) => ({
+  group: blackoutScopePart(item.group_id || item.target?.group_id || item.latest_payload?.group_id),
+  parliament: blackoutScopePart(item.parlimen || item.target?.parlimen || item.latest_payload?.parlimen),
+  blackout: `${item.type || ''} ${item.event || ''} ${item.event_code || ''}`.toLowerCase().includes('blackout')
+    || String(item.event_code || '').toUpperCase() === 'BO-01',
+});
 
 const statusClass = {
   active: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300',
@@ -52,16 +63,6 @@ const formatDate = (value) => {
   return Number.isNaN(date.getTime())
     ? '—'
     : date.toLocaleString('en-MY', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
-};
-
-const formatDuration = (start, end) => {
-  const startMs = new Date(start).getTime();
-  const endMs = new Date(end || Date.now()).getTime();
-  if (!Number.isFinite(startMs) || !Number.isFinite(endMs) || endMs < startMs) return '—';
-  const minutes = Math.max(1, Math.round((endMs - startMs) / 60000));
-  if (minutes < 60) return `${minutes} min`;
-  const hours = Math.floor(minutes / 60);
-  return `${hours}h ${minutes % 60}m`;
 };
 
 const targetId = (item = {}) => {
@@ -255,14 +256,36 @@ export default function NotificationsCenter() {
   const [message, setMessage] = useState('');
   const [createdIssue, setCreatedIssue] = useState(null);
   const [details, setDetails] = useState(null);
-  const { actionMutation, alerts, error: requestError, events, loading, refresh } = useNotificationCenterData({ alertFilters: appliedAlertFilters, eventFilters: appliedEventFilters });
+  const {
+    actionMutation,
+    alerts,
+    error: requestError,
+    events,
+    loading,
+    operationalOverview,
+    refresh,
+  } = useNotificationCenterData({
+    alertFilters: appliedAlertFilters,
+    eventFilters: appliedEventFilters,
+    loadOperationalOverview: view === 'operations',
+  });
   const error = requestError?.body?.error || requestError?.message || snapshot.error || '';
   const working = actionMutation.isPending ? `${actionMutation.variables?.action}:${actionMutation.variables?.alert?.id}` : '';
 
   const displayedAlerts = useMemo(() => {
     const byKey = new Map();
     const storedBlackouts = (snapshot.blackoutIncidents || []).filter((alert) => ['active', 'acknowledged'].includes(alert.status));
-    const persistedAlerts = [...alerts, ...storedBlackouts].filter((alert) => !isSelmosIndividualAlert(alert));
+    const freshBlackoutScopes = (snapshot.derivedAlerts || []).map(blackoutIdentity);
+    const isFreshBlackout = (alert) => {
+      const identity = blackoutIdentity(alert);
+      if (!identity.blackout) return true;
+      return Boolean(identity.group && freshBlackoutScopes.some((fresh) => (
+        fresh.group === identity.group
+        && (!fresh.parliament || !identity.parliament || fresh.parliament === identity.parliament)
+      )));
+    };
+    const persistedAlerts = [...alerts, ...storedBlackouts]
+      .filter((alert) => !isSelmosIndividualAlert(alert) && isFreshBlackout(alert));
     const persistedGroups = new Set(persistedAlerts
       .filter((alert) => String(alert.type || alert.event || '').toLowerCase().includes('blackout'))
       .map((alert) => String(alert.group_id || alert.target?.group_id || alert.latest_payload?.group_id || '').trim().toUpperCase())
@@ -278,8 +301,18 @@ export default function NotificationsCenter() {
     return [...byKey.values()].sort((a, b) => new Date(b.last_seen_at || b.updatedAt || b.createdAt || b.created_at || 0) - new Date(a.last_seen_at || a.updatedAt || a.createdAt || a.created_at || 0));
   }, [alerts, snapshot.blackoutIncidents, snapshot.derivedAlerts]);
   const hierarchy = useMemo(
-    () => buildNotificationHierarchy(snapshot.operationalOverview, snapshot.activeAlerts, snapshot.blackoutIncidents),
-    [snapshot.activeAlerts, snapshot.blackoutIncidents, snapshot.operationalOverview]
+    () => buildNotificationHierarchy(
+      (view === 'operations' && operationalOverview) || snapshot.operationalOverview,
+      snapshot.activeAlerts,
+      snapshot.blackoutIncidents
+    ),
+    [
+      operationalOverview,
+      snapshot.activeAlerts,
+      snapshot.blackoutIncidents,
+      snapshot.operationalOverview,
+      view,
+    ]
   );
   const totals = useMemo(() => hierarchyTotals(hierarchy), [hierarchy]);
   const inputClass = 'mt-1 h-9 w-full rounded-lg border border-slate-200 bg-white px-3 text-xs font-semibold normal-case tracking-normal text-slate-900 outline-none transition focus:border-cyan-400 dark:border-white/10 dark:bg-white/5 dark:text-white';

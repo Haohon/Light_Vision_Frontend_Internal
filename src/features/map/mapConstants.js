@@ -35,6 +35,10 @@ export const KL_CENTER = {
   bearing: -18,
 };
 
+// Physical pole geometry is only useful at close street level. Keep this
+// separate from the wider overview threshold used by issue bars and history.
+export const LIVE_3D_LANTERN_MIN_ZOOM = 18.5;
+
 export const ISSUE_STATES = [
   'CRITICAL',
   'LANTERN_FAULT',

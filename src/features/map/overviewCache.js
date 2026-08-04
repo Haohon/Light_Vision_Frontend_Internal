@@ -1,10 +1,14 @@
 const DATABASE_NAME = 's5-live-map-cache';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'snapshots';
-const OVERVIEW_KEY = 'lantern-overview-v1';
+// v3 invalidates snapshots written before SELMOS operational and raw-detail
+// telemetry were separated. Those snapshots could briefly render a provider
+// FAKE placeholder as a live DAY BURNER until the first network refresh.
+const OVERVIEW_KEY = 'lantern-overview-bootstrap-v3';
+// This is a rendering bootstrap, not an operational source. Keep it recent
+// enough to remove the blank hard-refresh state while the live request runs.
 const MAX_CACHE_AGE_MS = 10 * 60 * 1000;
 const MIN_CACHE_WRITE_INTERVAL_MS = 5 * 60 * 1000;
-
 let databasePromise = null;
 let lastSavedSnapshot = '';
 let lastSavedAt = 0;
@@ -58,10 +62,12 @@ export async function writeCachedOverview(payload = {}) {
 
   const database = await openDatabase();
   if (!database) return;
-
   await new Promise((resolve) => {
     const transaction = database.transaction(STORE_NAME, 'readwrite');
-    transaction.objectStore(STORE_NAME).put({ savedAt: Date.now(), payload }, OVERVIEW_KEY);
+    transaction.objectStore(STORE_NAME).put({
+      savedAt: Date.now(),
+      payload,
+    }, OVERVIEW_KEY);
     transaction.oncomplete = resolve;
     transaction.onerror = resolve;
     transaction.onabort = resolve;

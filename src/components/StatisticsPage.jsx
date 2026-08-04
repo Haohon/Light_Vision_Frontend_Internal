@@ -26,7 +26,6 @@ import {
   Moon,
   Search,
   ShieldCheck,
-  Zap,
 } from 'lucide-react';
 import { asArray } from '../api/client';
 import { getNightOperationSummary } from '../api/analytics';
@@ -134,21 +133,6 @@ function ResponsiveContainer(props) {
     </LazyChartMount>
   );
 }
-
-const getOperationStatusColor = (status = '') => {
-  const normalized = String(status || '').toLowerCase();
-  if (normalized.includes('power_cut')) return STATUS_COLORS.critical;
-  if (normalized.includes('power')) return STATUS_COLORS.power_loss;
-  if (normalized.includes('supply')) return STATUS_COLORS.power_loss;
-  if (normalized.includes('node') || normalized.includes('controller')) return STATUS_COLORS.node_fault;
-  if (normalized.includes('sensor') || normalized.includes('meter')) return STATUS_COLORS.sensor_fault;
-  if (normalized.includes('critical')) return STATUS_COLORS.critical;
-  if (normalized.includes('fault')) return STATUS_COLORS.faulty;
-  if (normalized.includes('miss') || normalized.includes('late')) return STATUS_COLORS.dim;
-  if (normalized.includes('off')) return STATUS_COLORS.off;
-  if (normalized.includes('on') || normalized.includes('normal')) return STATUS_COLORS.on;
-  return '#38bdf8';
-};
 
 const emptyOverview = {
   summary: {},
@@ -303,16 +287,6 @@ const SENSOR_EVIDENCE_TYPES = new Set([
   'VOLTAGE_SENSOR_INCONSISTENT',
   'METER_INVALID',
   'DATA_INCOMPLETE',
-]);
-
-const SUPPLY_FAULT_CODES = new Set([
-  'SUPPLY_POWER_CUT',
-  'SUPPLY_POWER_CUT_E2',
-  'SUPPLY_UNDERVOLTAGE',
-  'SUPPLY_OVERVOLTAGE',
-  'POWER_CUT',
-  'POWER_LOSS',
-  'E2',
 ]);
 
 const NODE_FAULT_CODES = new Set([
@@ -1098,17 +1072,6 @@ export default function StatisticsPage() {
     0,
     periodTotal - periodOn - periodExpectedOff - periodCritical - periodFault - periodNodeFault - periodSensorFault - periodSupplyFault
   );
-  const statusChartData = [
-    { name: 'ON', value: periodOn, fill: STATUS_COLORS.on },
-    { name: 'OFF', value: periodExclusiveOff, fill: STATUS_COLORS.off },
-    { name: 'Expected ON but OFF', value: periodExpectedOff, fill: STATUS_COLORS.dim },
-    { name: 'Critical', value: periodCritical, fill: STATUS_COLORS.critical },
-    { name: 'Supply Fault', value: periodSupplyFault, fill: STATUS_COLORS.power_loss },
-    { name: 'Lantern Fault', value: periodFault, fill: STATUS_COLORS.faulty },
-    { name: 'Node Fault', value: periodNodeFault, fill: STATUS_COLORS.node_fault },
-    { name: 'Sensor Fault', value: periodSensorFault, fill: STATUS_COLORS.sensor_fault },
-  ].filter((item) => item.value > 0 || periodTotal === 0);
-
   const livePieData = Object.entries(STATUS_LABELS)
     .filter(([key]) => key !== 'blackout')
     .map(([key, label]) => ({ name: label, value: liveMetrics[key] || 0, fill: STATUS_COLORS[key] }))

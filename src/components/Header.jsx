@@ -35,7 +35,6 @@ const navItems = [
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
   { id: 'alerts', label: 'Incidents', icon: AlertTriangle },
   { id: 'reports', label: 'Reports', icon: Gauge },
-  { id: 'settings', label: 'Management', icon: Settings },
 ];
 
 const pageTitles = Object.fromEntries(navItems.map((item) => [item.id, item.label]));

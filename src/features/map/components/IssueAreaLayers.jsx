@@ -24,22 +24,6 @@ function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
             'fill-extrusion-vertical-gradient': true,
           }}
         />
-        <Layer
-          id="issue-area-count"
-          type="symbol"
-          minzoom={9}
-          layout={{
-            'text-field': ['to-string', ['get', 'count']],
-            'text-size': ['interpolate', ['linear'], ['zoom'], 12, 10, 16, 14],
-            'text-font': ['Open Sans Bold', 'Arial Unicode MS Bold'],
-            'text-allow-overlap': false,
-          }}
-          paint={{
-            'text-color': '#ffffff',
-            'text-halo-color': '#111827',
-            'text-halo-width': 1.5,
-          }}
-        />
       </Source>
 
       <Source id="issue-area-hover-source" type="geojson" data={hoverData}>

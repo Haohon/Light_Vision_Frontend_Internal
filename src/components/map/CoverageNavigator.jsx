@@ -11,6 +11,9 @@ export default function CoverageNavigator({
   onBackToAreas,
   onOpenLanternDetails,
   parliaments,
+  isLiveDataLoading,
+  isLiveDataRefreshing,
+  liveSnapshotAt,
   searchQuery,
   searchResults,
   selectedGroup,
@@ -31,6 +34,15 @@ export default function CoverageNavigator({
       listScrollRef.current.scrollTop = 0;
     }
   }, [selectedParliament]);
+  const snapshotTime = liveSnapshotAt && !Number.isNaN(new Date(liveSnapshotAt).getTime())
+    ? new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      hour: '2-digit',
+      minute: '2-digit',
+      second: '2-digit',
+      hour12: false,
+    }).format(new Date(liveSnapshotAt))
+    : null;
 
   return (
     <div className="absolute left-3 top-3 bottom-[56px] z-20 hidden w-[280px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
@@ -68,7 +80,9 @@ export default function CoverageNavigator({
                 {selectedParliamentData ? selectedParliamentData.name : 'Coverage Navigator'}
               </h2>
               <div className="break-words text-[9px] font-medium uppercase tracking-[0.16em] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
-                {parliaments.length} areas · Kuala Lumpur grid
+                {isLiveDataLoading
+                  ? 'Loading trusted live snapshot…'
+                  : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`}
               </div>
             </div>
           </div>
@@ -96,10 +110,10 @@ export default function CoverageNavigator({
 
           <div className="mt-2 grid w-full grid-cols-4 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-inner dark:border-slate-500/40 dark:bg-[#111a2b]">
             {[
-              ['Lanterns', stats.total, false],
-              ['ON/DIM', stats.on, false],
-              ['OFF', stats.off, false],
-              ['ISSUES', stats.issues, true],
+              ['Lanterns', isLiveDataLoading ? '—' : stats.total, false],
+              ['ON/DIM', isLiveDataLoading ? '—' : stats.on, false],
+              ['OFF', isLiveDataLoading ? '—' : stats.off, false],
+              ['ISSUES', isLiveDataLoading ? '—' : stats.issues, true],
             ].map(([label, value, isIssue], index) => (
               <div key={label} className={`px-1 py-1.5 text-center ${isIssue ? 'bg-rose-500/10 dark:bg-rose-500/10' : ''} ${index < 3 ? 'border-r border-slate-200/60 dark:border-slate-500/30' : ''}`}>
                 <div className={`text-[8px] font-semibold uppercase tracking-[0.1em] antialiased ${isIssue ? 'text-rose-500 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'}`}>{label}</div>

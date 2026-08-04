@@ -27,6 +27,7 @@ export function buildLanternPointsGeoJson({
         array_index: index,
         power: getDevicePower(device),
         state,
+        stale: device.__mapStale === true,
         label: device.eui64
           ? device.eui64.substring(0, 6)
           : (device.node_id || 'NODE'),

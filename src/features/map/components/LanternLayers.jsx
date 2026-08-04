@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
+import { LIVE_3D_LANTERN_MIN_ZOOM } from '../mapConstants';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
@@ -32,13 +33,36 @@ const SELECTION_RING_STROKE_WIDTH = [
   22, 2.5,
 ];
 
+const OUTER_GLOW_PAINT = {
+  'circle-color': [
+    'match', ['get', 'state'],
+    'ON', '#fff27a',
+    'DIM', '#e5a50a',
+    'CRITICAL', '#7f1d1d',
+    'LANTERN_FAULT', '#e00000',
+    'SUPPLY_FAULT', '#2563eb',
+    'DAY_BURNER', '#f97316',
+    'NODE_FAULT', '#f97316',
+    'SENSOR_FAULT', '#f59e0b',
+    'BLACKOUT', '#9467f4',
+    'OFF', '#4f5359',
+    'OFFLINE', 'transparent',
+    'UNKNOWN', 'transparent',
+    'transparent',
+  ],
+  'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 13, 8, 15, 20, 18, 65],
+  'circle-blur': ['interpolate', ['linear'], ['zoom'], 10, 0.2, 14, 0.8, 18, 1.2],
+  'circle-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.15, 14, 0.25, 18, 0.14],
+  'circle-pitch-alignment': 'map',
+};
+
 function LanternLayers({
   isDarkMode,
   lantern3dPartsGeoJson,
   lanternsGeoJson,
   showGlowEffects = true,
   showDetailedLanterns,
-  showOfflineCircles = false,
+  showOfflineCircles = true,
 }) {
   // A second large blurred pass is visually redundant when thousands of
   // lanterns overlap at parliament scale, and is one of the most expensive
@@ -52,28 +76,15 @@ function LanternLayers({
           id="lantern-glow-outer"
           type="circle"
           layout={{ visibility: showGlowEffects && !useReducedGlow ? 'visible' : 'none' }}
-          paint={{
-            'circle-color': [
-              'match', ['get', 'state'],
-              'ON', '#fff27a',
-              'DIM', '#e5a50a',
-              'CRITICAL', '#7f1d1d',
-              'LANTERN_FAULT', '#e00000',
-              'SUPPLY_FAULT', '#2563eb',
-              'DAY_BURNER', '#f97316',
-              'NODE_FAULT', '#f97316',
-              'SENSOR_FAULT', '#f59e0b',
-              'BLACKOUT', '#9467f4',
-              'OFF', '#4f5359',
-              'OFFLINE', 'transparent',
-              'UNKNOWN', 'transparent',
-              'transparent',
-            ],
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 1.5, 13, 8, 15, 20, 18, 65],
-            'circle-blur': ['interpolate', ['linear'], ['zoom'], 10, 0.2, 14, 0.8, 18, 1.2],
-            'circle-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.15, 14, 0.25, 18, 0.14],
-            'circle-pitch-alignment': 'map',
-          }}
+          paint={OUTER_GLOW_PAINT}
+        />
+
+        <Layer
+          id="lantern-active-glow-outer"
+          type="circle"
+          filter={['in', ['get', 'state'], ['literal', ['ON', 'DIM']]]}
+          layout={{ visibility: showGlowEffects && useReducedGlow ? 'visible' : 'none' }}
+          paint={OUTER_GLOW_PAINT}
         />
 
         <Layer
@@ -103,6 +114,25 @@ function LanternLayers({
           }}
         />
 
+        {showOfflineCircles && (
+          <Layer
+            id="offline-selection-highlight"
+            type="circle"
+            filter={['==', ['get', 'state'], 'OFFLINE']}
+            paint={{
+              'circle-color': 'transparent',
+              'circle-radius': SELECTION_RING_RADIUS,
+              'circle-stroke-color': '#475569',
+              'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
+              'circle-stroke-opacity': 0.95,
+              'circle-pitch-alignment': 'map',
+            }}
+          />
+        )}
+
+        {/* Selection layers must follow the offline layer. Most assets in a
+            selected group can be offline, and the equal-radius gray ring used
+            to paint over their green selected ring. */}
         <Layer
           id="lantern-selection-highlight"
           type="circle"
@@ -130,22 +160,6 @@ function LanternLayers({
             'circle-pitch-alignment': 'map',
           }}
         />
-
-        {showOfflineCircles && (
-          <Layer
-            id="offline-selection-highlight"
-            type="circle"
-            filter={['==', ['get', 'state'], 'OFFLINE']}
-            paint={{
-              'circle-color': 'transparent',
-              'circle-radius': SELECTION_RING_RADIUS,
-              'circle-stroke-color': '#475569',
-              'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
-              'circle-stroke-opacity': 0.95,
-              'circle-pitch-alignment': 'map',
-            }}
-          />
-        )}
       </Source>
 
       {lantern3dPartsGeoJson.features.length > 0 && (
@@ -158,7 +172,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-base"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'base']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
@@ -171,7 +185,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-pole"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'pole']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
@@ -190,7 +204,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-top-collar"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'top-collar']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
@@ -203,7 +217,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-arm"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'arm']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
@@ -216,7 +230,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-lamp-head"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'lamp-head']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{
@@ -244,7 +258,7 @@ function LanternLayers({
           <Layer
             id="lantern-3d-lamp-glass"
             type="fill-extrusion"
-            minzoom={15}
+            minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'lamp-glass']}
             layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
             paint={{

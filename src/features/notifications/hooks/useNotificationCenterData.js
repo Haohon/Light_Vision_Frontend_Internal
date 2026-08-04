@@ -8,10 +8,14 @@ import {
   listEvents,
   resolveAlert,
 } from '../../../api/alerts';
+import { getLanternOverview } from '../../../api/analytics';
 import { asArray } from '../../../api/client';
 import { queryKeys } from '../../../query/queryKeys';
 import { loadNotifications } from '../../../services/notifications';
+import { normalizeLanternOverview } from '../../map/mapData';
 import { canCreateIncidentTicket } from '../notificationPolicy';
+
+const INCIDENT_OPERATIONAL_OVERVIEW_KEY = ['incidents', 'operational-overview-detail'];
 
 const actionRequest = async ({ action, alert }) => {
   if (action === 'ack') {
@@ -42,7 +46,11 @@ const actionRequest = async ({ action, alert }) => {
   throw new Error(`Unsupported alert action: ${action}`);
 };
 
-export default function useNotificationCenterData({ alertFilters, eventFilters }) {
+export default function useNotificationCenterData({
+  alertFilters,
+  eventFilters,
+  loadOperationalOverview = true,
+}) {
   const queryClient = useQueryClient();
   const alertQueryParams = useMemo(() => ({ ...alertFilters, limit: 100 }), [alertFilters]);
   const eventQueryParams = useMemo(() => ({ ...eventFilters, limit: 100 }), [eventFilters]);
@@ -61,6 +69,28 @@ export default function useNotificationCenterData({ alertFilters, eventFilters }
     staleTime: 30_000,
   });
 
+  // The global notification snapshot intentionally omits the 38k+ map points
+  // to keep the header lightweight. Incident Overview needs those records for
+  // its affected-lantern drill-down, so fetch the detailed snapshot only while
+  // this page is mounted.
+  const overviewQuery = useQuery({
+    // Keep this large drill-down snapshot separate from the live-map query
+    // family. Heartbeat invalidations refresh the lightweight notification
+    // summary, but must not re-download tens of megabytes every few seconds.
+    queryKey: INCIDENT_OPERATIONAL_OVERVIEW_KEY,
+    queryFn: ({ signal }) => getLanternOverview({
+      include_points: true,
+      include_heatmap: false,
+      compact_points: 'packed',
+      points_scope: 'issues',
+      signal,
+    }),
+    select: normalizeLanternOverview,
+    enabled: loadOperationalOverview,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+
   const actionMutation = useMutation({
     mutationFn: actionRequest,
     onSuccess: async () => {
@@ -74,19 +104,27 @@ export default function useNotificationCenterData({ alertFilters, eventFilters }
   });
 
   const refresh = async () => {
-    await Promise.all([
+    const requests = [
       alertsQuery.refetch(),
       eventsQuery.refetch(),
       loadNotifications({ force: true }),
-    ]);
+    ];
+    if (loadOperationalOverview) requests.push(overviewQuery.refetch());
+    await Promise.all(requests);
   };
 
   return {
     actionMutation,
     alerts: alertsQuery.data || [],
-    error: alertsQuery.error || eventsQuery.error || actionMutation.error,
+    error: alertsQuery.error
+      || eventsQuery.error
+      || (loadOperationalOverview ? overviewQuery.error : null)
+      || actionMutation.error,
     events: eventsQuery.data || [],
-    loading: alertsQuery.isFetching || eventsQuery.isFetching,
+    loading: alertsQuery.isFetching
+      || eventsQuery.isFetching
+      || (loadOperationalOverview && overviewQuery.isFetching),
+    operationalOverview: loadOperationalOverview ? overviewQuery.data : null,
     refresh,
   };
 }

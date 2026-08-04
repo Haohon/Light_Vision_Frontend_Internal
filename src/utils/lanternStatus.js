@@ -223,13 +223,16 @@ export const getLanternClassification = (heartbeat = {}, activeAlert = null) => 
   const supplyLoss = hasActiveSupplyLoss(heartbeat) || getAckCodeLabel(heartbeat) === 'E2';
   const supplyVoltageFault = !supplyLoss && hasSupplyVoltageFault(heartbeat);
   const lanternFaulty = !supplyLoss && !supplyVoltageFault && isBackendLanternFaulty(heartbeat);
+  const dayBurner = !supplyLoss && !supplyVoltageFault && !lanternFaulty && isDayBurnerCondition(heartbeat);
   const measuredHealthStatus = supplyLoss
     ? 'CRITICAL'
     : supplyVoltageFault
       ? 'SUPPLY_FAULT'
       : lanternFaulty
         ? 'FAULTY'
-        : '';
+        : dayBurner
+          ? 'NODE_FAULT'
+          : '';
   const inheritedHealthStatus = ['NORMAL', 'SUSPECT', 'NODE_FAULT', 'SENSOR_FAULT', 'UNKNOWN'].includes(healthStatus)
     ? healthStatus
     : '';
@@ -240,14 +243,16 @@ export const getLanternClassification = (heartbeat = {}, activeAlert = null) => 
       ? (getMeasuredVoltage(heartbeat) < LOW_SUPPLY_VOLTAGE_THRESHOLD ? 'SUPPLY_UNDERVOLTAGE' : 'SUPPLY_OVERVOLTAGE')
       : lanternFaulty
         ? 'LANTERN_LOW_LOAD_AT_FULL_DIM'
-        : (preserveBackendFault ? backendFaultCode : '');
+        : dayBurner
+          ? 'DAY_BURNING_OBSERVED'
+          : (preserveBackendFault ? backendFaultCode : '');
   const backendFaultDomain = getBackendFaultDomainLabel(heartbeat);
   const faultDomain = supplyLoss || supplyVoltageFault
     ? 'supply'
-    : (lanternFaulty ? 'lantern' : (preserveBackendFault ? backendFaultDomain : ''));
+    : (lanternFaulty ? 'lantern' : (dayBurner ? 'node_controller' : (preserveBackendFault ? backendFaultDomain : '')));
   const severity = supplyLoss
     ? 'CRITICAL'
-    : supplyVoltageFault || lanternFaulty
+    : supplyVoltageFault || lanternFaulty || dayBurner
       ? 'MAJOR'
       : (preserveBackendFault ? (getBackendSeverity(heartbeat) || normalizeStatusToken(activeAlert?.severity)) : 'NORMAL');
   const effectiveCommand = normalizeStatusToken(
@@ -413,6 +418,54 @@ const stateFromBackendHealth = (heartbeat) => {
   return null;
 };
 
+export const isDayBurnerCondition = (device = {}) => {
+  if (!device || typeof device !== 'object') return false;
+  const faultCode = getBackendFaultCode(device, null);
+  if (faultCode === 'DAY_BURNING_OBSERVED' || faultCode === 'DAY_BURNER') return true;
+
+  const dim = Number(
+    device?.dim_ctrl
+    ?? device?.dim
+    ?? device?.brightness
+    ?? device?.actual_pwm
+    ?? device?.lantern_actual_brightness
+    ?? device?.actual_brightness
+    ?? device?.brightness_percent
+    ?? device?.dim_level
+    ?? 0
+  );
+
+  const power = Number(
+    device?.power_w
+    ?? device?.pwr
+    ?? device?.power
+    ?? device?.powerW
+    ?? device?.power_consumption
+    ?? device?.active_power
+  );
+
+  const current = Number(
+    device?.irms
+    ?? device?.current
+    ?? device?.current_a
+    ?? device?.load_current
+  );
+
+  const rawState = normalizeStatusToken(
+    device?.lantern_actual_state
+    || device?.actual_state
+    || device?.lamp_state
+    || device?.current_state
+    || device?.status
+    || ''
+  );
+
+  const isCommandedOff = dim === 0 || ['OFF', 'STANDBY', 'NORMAL_STANDBY', '0'].includes(rawState);
+  const isPowerOn = (Number.isFinite(power) && power >= 30) || (Number.isFinite(current) && current >= 0.15);
+
+  return isCommandedOff && isPowerOn && !hasActiveSupplyLoss(device) && !hasSupplyVoltageFault(device);
+};
+
 export const getLanternDisplayState = (device = {}) => {
   if (!device || !isHeartbeatRecent(device)) {
     return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
@@ -425,7 +478,7 @@ export const getLanternDisplayState = (device = {}) => {
   if (hasActiveSupplyLoss(device)) return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
   if (hasSupplyVoltageFault(device)) return { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' };
   if (isBackendLanternFaulty(device)) return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
-  if (faultCode === 'DAY_BURNING_OBSERVED') {
+  if (faultCode === 'DAY_BURNING_OBSERVED' || isDayBurnerCondition(device)) {
     return { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' };
   }
   if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
@@ -452,12 +505,15 @@ export const getLanternDisplayState = (device = {}) => {
  * This preserves useful last-known ON/DIM/OFF/fault information without
  * presenting extremely old or timestamp-less telemetry as meaningful.
  */
-export const getLastKnownLanternDisplayState = (device = {}) => {
+export const getLastKnownLanternDisplayState = (
+  device = {},
+  { maxAgeMs = LAST_STATUS_RETENTION_MS } = {}
+) => {
   if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
 
   const timestamp = getHeartbeatTimeMs(device);
   const age = Number.isFinite(timestamp) ? Math.max(0, Date.now() - timestamp) : Infinity;
-  if (age >= LAST_STATUS_RETENTION_MS) {
+  if (Number.isFinite(maxAgeMs) && age >= maxAgeMs) {
     return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
   }
 
@@ -485,7 +541,7 @@ export const getLastKnownLanternDisplayState = (device = {}) => {
   if (health === 'FAULTY') {
     return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
   }
-  if (faultCode === 'DAY_BURNING_OBSERVED') {
+  if (faultCode === 'DAY_BURNING_OBSERVED' || isDayBurnerCondition(device)) {
     return { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' };
   }
   if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
@@ -498,6 +554,17 @@ export const getLastKnownLanternDisplayState = (device = {}) => {
   const rawLastState = normalizeStatusToken(
     device?.last_status
     || device?.last_state
+    || device?.selmos_reported_state
+    || device?.selmos_latest_status?.final_status
+    || device?.selmos_latest_status?.status
+    || device?.latest_status?.final_status
+    || device?.latest_status?.status
+    || device?.latestStatus?.final_status
+    || device?.latestStatus?.status
+    || device?.latestHeartbeat?.lamp_state
+    || device?.latestHeartbeat?.status
+    || device?.heartbeat?.lamp_state
+    || device?.heartbeat?.status
     || device?.derived_status
     || device?.lantern_actual_state
     || device?.actual_state
@@ -519,8 +586,14 @@ export const getLastKnownLanternDisplayState = (device = {}) => {
     DAY_BURNING: { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' },
   }[rawLastState];
   if (rawFaultState) return rawFaultState;
-  if (['ON', 'DIM', 'OFF'].includes(rawLastState)) {
-    return { state: rawLastState, displayLabel: rawLastState };
+  if (['ON', 'ACTIVE', 'NORMAL', '1'].includes(rawLastState)) {
+    return { state: 'ON', displayLabel: 'ON' };
+  }
+  if (['DIM', 'DIMMING'].includes(rawLastState)) {
+    return { state: 'DIM', displayLabel: 'DIM' };
+  }
+  if (['OFF', 'STANDBY', 'NORMAL_STANDBY', '0'].includes(rawLastState)) {
+    return { state: 'OFF', displayLabel: 'OFF' };
   }
 
   const voltageValue = device?.vrms ?? device?.voltage ?? device?.voltage_v;
@@ -548,7 +621,14 @@ export const getLastKnownLanternDisplayState = (device = {}) => {
     return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
   }
 
-  const lampState = getLampState(device);
+  // A stale classifier commonly stores lamp_state=UNKNOWN after the one-hour
+  // boundary. That connectivity placeholder must not hide the last electrical
+  // snapshot: power/current are stronger evidence of the lamp's prior output.
+  const reportedLampState = normalizeStatusToken(device?.lamp_state);
+  const lastSnapshot = ['UNKNOWN', 'OFFLINE', 'STALE', 'NO_HEARTBEAT'].includes(reportedLampState)
+    ? { ...device, lamp_state: undefined }
+    : device;
+  const lampState = getLampState(lastSnapshot);
   if (['ON', 'DIM', 'OFF'].includes(lampState)) {
     return { state: lampState, displayLabel: lampState };
   }

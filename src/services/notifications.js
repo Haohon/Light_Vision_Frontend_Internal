@@ -10,7 +10,8 @@ import { getLanternOverview } from '../api/analytics';
 import { subscribeSocketEvents } from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
-import { uniqueOverviewZones } from '../utils/overviewZones';
+import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
+import { normalizeLanternOverview } from '../features/map/mapData';
 import {
   isSelmosIndividualAlert,
   isStructuralMaintenanceAlert,
@@ -106,6 +107,31 @@ const targetLabel = (target = {}) => (
   target.lantern_id || target.node_id || target.eui64 || target.otbr_id || target.group_id || 'System'
 );
 
+const notificationScopePart = (value) => text(value)
+  .toUpperCase()
+  .replace(/^PARLIMEN\s+/, '')
+  .replace(/[^A-Z0-9]+/g, '');
+
+const isBlackoutNotification = (item = {}) => {
+  const identity = `${item.type || ''} ${item.event || ''} ${item.event_code || ''}`.toLowerCase();
+  return identity.includes('blackout') || identity.includes('bo-01');
+};
+
+const matchesFreshBlackout = (item = {}) => {
+  if (!isBlackoutNotification(item)) return true;
+  const target = targetFrom(item);
+  const itemGroup = notificationScopePart(target.group_id);
+  const itemParliament = notificationScopePart(target.parlimen);
+  if (!itemGroup) return false;
+  return derivedAlerts.some((fresh) => {
+    const freshTarget = targetFrom(fresh);
+    const freshGroup = notificationScopePart(freshTarget.group_id);
+    const freshParliament = notificationScopePart(freshTarget.parlimen);
+    return freshGroup === itemGroup
+      && (!itemParliament || !freshParliament || itemParliament === freshParliament);
+  });
+};
+
 const inferSeverity = (raw = {}) => {
   const value = `${raw.severity || ''} ${raw.status || ''} ${raw.state || ''} ${raw.type || ''} ${raw.event || ''}`.toLowerCase();
   if (raw.alert_required || value.includes('critical') || value.includes('alarm') || value.includes('fault')) return 'critical';
@@ -136,26 +162,15 @@ const isAlertRead = (key, raw, latestAt) => {
 };
 
 const buildBlackoutGroupAlerts = (overviewPayload = {}) => {
-  const now = new Date().toISOString();
-  return uniqueOverviewZones(asArray(overviewPayload.zones))
-    .map((zone) => {
-      const total = Number(zone.total || 0);
-      const faulty = Number(zone.faulty || 0);
-      const powerLoss = Number(zone.power_loss || 0);
-      const critical = Number(zone.critical || 0);
-      const supplyFault = Number(zone.supply_fault || 0);
-      const totalIssues = faulty + powerLoss + critical + supplyFault;
-
-      const blackout = Number(zone.blackout || 0);
-      const affected = Number(zone.blackout_affected_count || 0);
-      const required = Number(zone.blackout_required_count || 0);
-      if (blackout <= 0) return null;
-
-      const groupName = text(zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan, 'Unassigned group');
-      const parlimen = text(zone.parlimen || zone.parliament, 'Unknown parliament');
-      const largestCluster = Number(zone.blackout_largest_continuous_cluster || 0) || (blackout ? totalIssues : 0);
-      const latestAt = validDate(zone.latest_update, overviewPayload.summary?.last_updated, overviewPayload.summary?.evaluated_at, now);
+  return deriveFreshBlackoutGroups(overviewPayload)
+    .map((group) => {
+      const groupName = text(group.name, 'Unassigned group');
+      const parlimen = text(group.parlimen, 'Unknown parliament');
+      const total = Number(group.total || 0);
+      const affected = Number(group.affected || 0);
+      const latestAt = validDate(group.latestAt, overviewPayload.summary?.evaluated_at);
       const percent = total > 0 ? Math.round((affected / total) * 100) : 0;
+      const affectedLanternIds = group.lanterns.map((lantern) => lantern.id).filter(Boolean);
 
       return normalizeAlert({
         id: null,
@@ -166,21 +181,26 @@ const buildBlackoutGroupAlerts = (overviewPayload = {}) => {
         severity: 'critical',
         status: 'active',
         title: `Blackout Group: ${groupName}`,
-        message: `${parlimen} · ${affected}/${required || total} issue · ${percent}% affected · largest continuous cluster ${largestCluster}`,
+        message: `${parlimen} · ${affected}/${total} issue · ${percent}% affected · largest continuous cluster ${group.largestCluster}`,
         group_id: groupName,
         parlimen,
-        jalan: zone.jalan || null,
+        jalan: group.jalan || null,
         count: affected,
         total,
-        blackout,
+        blackout: 1,
         blackout_affected_count: affected,
-        blackout_required_count: required || total,
-        blackout_largest_continuous_cluster: largestCluster,
+        blackout_required_count: total,
+        blackout_largest_continuous_cluster: group.largestCluster,
         last_seen_at: latestAt,
-        latest_payload: zone,
+        latest_payload: {
+          ...group.raw,
+          affected_count: affected,
+          denominator_count: total,
+          affected_lantern_ids: affectedLanternIds,
+          evaluated_at: overviewPayload.summary?.evaluated_at || latestAt,
+        },
       }, 'live_blackout_overview');
     })
-    .filter(Boolean);
 };
 
 const autoCreateBlackoutTickets = async (blackoutAlerts = []) => {
@@ -387,7 +407,7 @@ function bindSocket() {
 
 export function getNotificationSnapshot() {
   const activeAlerts = alerts
-    .filter((item) => item.status !== 'resolved' && !isSelmosIndividualAlert(item))
+    .filter((item) => item.status !== 'resolved' && !isSelmosIndividualAlert(item) && matchesFreshBlackout(item))
     .map((item) => ({ ...item, read: isAlertRead(item.key, item, alertTimestamp(item, item.createdAt)) }));
   const activeDerivedAlerts = derivedAlerts
     .filter((item) => item.status !== 'resolved')
@@ -401,7 +421,7 @@ export function getNotificationSnapshot() {
     activeAlerts: allActiveAlerts,
     derivedAlerts: activeDerivedAlerts,
     operationalOverview,
-    blackoutIncidents,
+    blackoutIncidents: blackoutIncidents.filter(matchesFreshBlackout),
     events: viewEvents,
     items,
     loading,
@@ -444,6 +464,10 @@ export async function loadNotifications({ force = false } = {}) {
   emit();
   try {
     const staleTime = force ? 0 : 30_000;
+    const isLiveMapRoute = /\/map\/?$/.test(window.location.pathname);
+    const overviewQueryKey = isLiveMapRoute
+      ? queryKeys.analytics.overview()
+      : queryKeys.analytics.overview({ include_points: false });
     const [alertResult, eventResult, overviewResult, incidentResult] = await Promise.allSettled([
       queryClient.fetchQuery({
         queryKey: queryKeys.alerts.list(NOTIFICATION_ALERT_PARAMS),
@@ -456,9 +480,17 @@ export async function loadNotifications({ force = false } = {}) {
         staleTime,
       }),
       queryClient.fetchQuery({
-        queryKey: queryKeys.analytics.overview({ include_points: false }),
-        queryFn: () => getLanternOverview({ include_points: false }),
-        staleTime: force ? 0 : 25_000,
+        // On Live Map, share the exact heavy overview request instead of
+        // launching a second 38k-row database query at the same time.
+        queryKey: overviewQueryKey,
+        queryFn: () => getLanternOverview(
+          isLiveMapRoute
+            ? { include_heatmap: false, compact_points: 'packed' }
+            : { include_points: false }
+        ),
+        // A notification refresh must not immediately repeat a Live Map
+        // overview query that completed within this refresh window.
+        staleTime: isLiveMapRoute ? 25_000 : (force ? 0 : 25_000),
       }),
       queryClient.fetchQuery({
         queryKey: queryKeys.alerts.list(BLACKOUT_INCIDENT_PARAMS),
@@ -474,7 +506,18 @@ export async function loadNotifications({ force = false } = {}) {
     autoCreateStructuralTickets(alerts);
     events = newest(asArray(eventResponse).map((item) => normalizeEvent(item)));
     autoCreateTicketsFromStructuralEvents(events, alerts);
-    operationalOverview = overviewResult.status === 'fulfilled' ? overviewResult.value : {};
+    operationalOverview = overviewResult.status === 'fulfilled'
+      ? (
+          isLiveMapRoute
+            ? {
+                summary: overviewResult.value?.summary || {},
+                zones: overviewResult.value?.zones || [],
+                incidents: overviewResult.value?.incidents || [],
+                points: [],
+              }
+            : normalizeLanternOverview(overviewResult.value)
+        )
+      : {};
     derivedAlerts = overviewResult.status === 'fulfilled'
       ? newest(buildBlackoutGroupAlerts(operationalOverview))
       : [];

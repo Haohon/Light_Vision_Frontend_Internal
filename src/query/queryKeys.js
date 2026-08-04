@@ -33,11 +33,6 @@ export const queryKeys = {
     detail: (id) => ['maintenance', 'detail', id],
     issues: (params = {}) => ['maintenance', 'issues', params],
   },
-  simulations: {
-    all: ['simulations'],
-    lanterns: (scenarioId) => ['simulations', 'lanterns', scenarioId],
-    scenarios: ['simulations', 'scenarios'],
-  },
   staticAssets: {
     parliamentBoundaries: ['static-assets', 'parliament-boundaries'],
     roadNetwork: ['static-assets', 'road-network'],
