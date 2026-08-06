@@ -1,112 +1,117 @@
 <!doctype html>
 <html lang="en">
-  <head>
-    <meta charset="UTF-8" />
-    <link rel="icon" type="image/svg+xml" href="/lantern-grid.svg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com" />
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
-    <link rel="dns-prefetch" href="//api.mapbox.com" />
-    <link rel="preconnect" href="https://api.mapbox.com" crossorigin />
-    <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap" rel="stylesheet" />
-    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-    <meta name="theme-color" content="#07111f" />
-    <title>DBKL Street Light Monitoring</title>
-    <script>
-      (() => {
-        const pathParts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
-        const route = pathParts[pathParts.length - 1] || '';
-        const nonMapRoutes = new Set([
-          'statistic',
-          'assets',
-          'maintenance',
-          'schedules',
-          'incidents',
-          'reports',
-          'account-settings',
-          'login',
-        ]);
-        const isMap = route === 'map' || !nonMapRoutes.has(route);
-        let preference = 'auto';
-        try {
-          preference = localStorage.getItem('app_theme_preference') || 'auto';
-        } catch {
-          // Storage may be unavailable in privacy-restricted browsers.
-        }
-        const hour = new Date().getHours();
-        const autoDark = hour < 7 || hour >= 19;
-        const isDark = isMap || preference === 'dark' || (preference === 'auto' && autoDark);
-        document.documentElement.dataset.bootTheme = isDark ? 'dark' : 'light';
-      })();
-    </script>
-    <style>
-      html,
-      body,
-      #root {
-        width: 100%;
-        height: 100%;
-        margin: 0;
-      }
 
-      html[data-boot-theme="dark"],
-      html[data-boot-theme="dark"] body,
-      html[data-boot-theme="dark"] #root {
-        background: #050a12;
+<head>
+  <meta charset="UTF-8" />
+  <link rel="icon" type="image/svg+xml" href="/lantern-grid.svg" />
+  <link rel="preconnect" href="https://fonts.googleapis.com" />
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+  <link rel="dns-prefetch" href="//api.mapbox.com" />
+  <link rel="preconnect" href="https://api.mapbox.com" crossorigin />
+  <link href="https://fonts.googleapis.com/css2?family=Inter:wght@400&display=swap" rel="stylesheet" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <meta name="theme-color" content="#07111f" />
+  <title>DBKL Street Light Monitoring</title>
+  <script>
+    (() => {
+      const pathParts = window.location.pathname.replace(/^\/+|\/+$/g, '').split('/').filter(Boolean);
+      const route = pathParts[pathParts.length - 1] || '';
+      const nonMapRoutes = new Set([
+        'statistic',
+        'assets',
+        'maintenance',
+        'schedules',
+        'incidents',
+        'reports',
+        'account-settings',
+        'login',
+      ]);
+      const isMap = route === 'map' || !nonMapRoutes.has(route);
+      let preference = 'auto';
+      try {
+        preference = localStorage.getItem('app_theme_preference') || 'auto';
+      } catch {
+        // Storage may be unavailable in privacy-restricted browsers.
       }
+      const hour = new Date().getHours();
+      const autoDark = hour < 7 || hour >= 19;
+      const isDark = isMap || preference === 'dark' || (preference === 'auto' && autoDark);
+      document.documentElement.dataset.bootTheme = isDark ? 'dark' : 'light';
+    })();
+  </script>
+  <style>
+    html,
+    body,
+    #root {
+      width: 100%;
+      height: 100%;
+      margin: 0;
+    }
 
-      html[data-boot-theme="light"],
-      html[data-boot-theme="light"] body,
-      html[data-boot-theme="light"] #root {
-        background: #f1f5f9;
-      }
+    html[data-boot-theme="dark"],
+    html[data-boot-theme="dark"] body,
+    html[data-boot-theme="dark"] #root {
+      background: #050a12;
+    }
 
-      .boot-surface {
-        display: grid;
-        width: 100%;
-        height: 100%;
-        place-items: center;
-        background:
-          radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.12), transparent 34%),
-          #050a12;
-        color: #94a3b8;
-        font: 600 13px/1.5 Inter, system-ui, sans-serif;
-      }
+    html[data-boot-theme="light"],
+    html[data-boot-theme="light"] body,
+    html[data-boot-theme="light"] #root {
+      background: #f1f5f9;
+    }
 
-      html[data-boot-theme="light"] .boot-surface {
-        background:
-          radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.08), transparent 34%),
-          #f1f5f9;
-        color: #64748b;
-      }
+    .boot-surface {
+      display: grid;
+      width: 100%;
+      height: 100%;
+      place-items: center;
+      background:
+        radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.12), transparent 34%),
+        #050a12;
+      color: #94a3b8;
+      font: 600 13px/1.5 Inter, system-ui, sans-serif;
+    }
 
-      .boot-indicator {
-        display: flex;
-        align-items: center;
-        gap: 10px;
-      }
+    html[data-boot-theme="light"] .boot-surface {
+      background:
+        radial-gradient(circle at 50% 42%, rgba(8, 145, 178, 0.08), transparent 34%),
+        #f1f5f9;
+      color: #64748b;
+    }
 
-      .boot-spinner {
-        width: 17px;
-        height: 17px;
-        border: 2px solid rgba(148, 163, 184, 0.28);
-        border-top-color: #22d3ee;
-        border-radius: 999px;
-        animation: boot-spin 0.8s linear infinite;
-      }
+    .boot-indicator {
+      display: flex;
+      align-items: center;
+      gap: 10px;
+    }
 
-      @keyframes boot-spin {
-        to { transform: rotate(360deg); }
+    .boot-spinner {
+      width: 17px;
+      height: 17px;
+      border: 2px solid rgba(148, 163, 184, 0.28);
+      border-top-color: #22d3ee;
+      border-radius: 999px;
+      animation: boot-spin 0.8s linear infinite;
+    }
+
+    @keyframes boot-spin {
+      to {
+        transform: rotate(360deg);
       }
-    </style>
-  </head>
-  <body>
-    <div id="root">
-      <div class="boot-surface" role="status" aria-label="Loading application">
-        <div class="boot-indicator">
-          <span class="boot-spinner" aria-hidden="true"></span>
-          <span>Loading live map…</span>
-        </div>
+    }
+  </style>
+</head>
+
+<body>
+  <div id="root">
+    <div class="boot-surface" role="status" aria-label="Loading application">
+      <div class="boot-indicator">
+        <span class="boot-spinner" aria-hidden="true"></span>
+        <span>Loading live map…</span>
       </div>
     </div>
-    <script type="module" src="/src/main.jsx"></script>
-  </body>
+  </div>
+  <script type="module" src="/src/main.jsx"></script>
+</body>
+
 </html>

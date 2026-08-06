@@ -1,5 +1,5 @@
 // src/components/MapView.jsx
-import { startTransition, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import { lazy, startTransition, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
 import { MapPin } from 'lucide-react';
 import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapbox';
@@ -44,6 +44,8 @@ import {
 } from '../utils/lanternOrientation';
 import { getLastKnownLanternDisplayState, isHeartbeatRecent } from '../utils/lanternStatus';
 import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
+
+const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 
 // -------------------------------------------------------------
 // HELPER FUNCTIONS
@@ -1560,66 +1562,95 @@ const HistoricalTimelineControls = ({
     }
   }, []);
 
+  const sliderProgressValue = (Number(draftHour || 0) / 23) * 100;
+  const sliderProgress = `${sliderProgressValue}%`;
+  const sliderLabelPosition = `${Math.max(4, Math.min(96, sliderProgressValue))}%`;
+
   return (
-    <div className="grid flex-1 gap-3 md:grid-cols-[150px_1fr_84px_150px]">
-      <input
-        type="date"
-        value={historicalDate}
-        onChange={(event) => {
-          setHistoricalDate(event.target.value);
-        }}
-        className="h-10 rounded-none border border-white/35 bg-black/20 px-3 text-xs font-black text-white outline-none backdrop-blur-sm"
-      />
-      <div className="flex items-center gap-3">
+    <div className="grid min-w-0 flex-1 items-center gap-2 md:grid-cols-[142px_minmax(280px,1fr)_178px]">
+      <label className="group relative flex h-12 items-center rounded-xl border border-slate-400/20 bg-slate-950/25 px-3 transition hover:border-sky-300/35 hover:bg-slate-950/35">
+        <span className="pointer-events-none absolute left-3 top-1.5 text-[8px] font-bold uppercase tracking-[0.16em] text-slate-400">
+          Date
+        </span>
         <input
-          type="range"
-          min="0"
-          max="23"
-          value={draftHour}
-          onPointerDown={() => {
-            isDraggingRef.current = true;
-            prefetchHistoricalHours(historicalHour);
-          }}
-          onPointerUp={(event) => {
-            isDraggingRef.current = false;
-            const value = Number(event.currentTarget.value);
-            commitImmediately(value);
-            prefetchHistoricalHours(value);
-          }}
-          onKeyUp={(event) => {
-            isDraggingRef.current = false;
-            const value = Number(event.currentTarget.value);
-            commitImmediately(value);
-            prefetchHistoricalHours(value);
-          }}
-          onBlur={(event) => {
-            isDraggingRef.current = false;
-            commitImmediately(Number(event.currentTarget.value));
-          }}
+          type="date"
+          value={historicalDate}
           onChange={(event) => {
-            const nextHour = Number(event.target.value);
-            setDraftHour(nextHour);
-            // Keep the thumb and hour label instant, but collapse rapid
-            // intermediate changes into one data request.
-            scheduleCommit(nextHour);
+            setHistoricalDate(event.target.value);
           }}
-          className="h-2 w-full accent-cyan-400"
+          className="mt-3 h-7 w-full bg-transparent text-[11px] font-black text-white [color-scheme:dark] outline-none"
         />
+      </label>
+
+      <div className="min-w-0 px-2">
+        <div className="relative h-[54px] pt-[23px]">
+          <span
+            className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-sky-300/25 bg-slate-800/95 px-2 py-0.5 text-[9px] font-black text-sky-100 shadow-lg shadow-black/25"
+            style={{ left: sliderLabelPosition }}
+          >
+            {String(draftHour).padStart(2, '0')}:00
+          </span>
+          <input
+            type="range"
+            min="0"
+            max="23"
+            value={draftHour}
+            style={{ '--historical-progress': sliderProgress }}
+            onPointerDown={() => {
+              isDraggingRef.current = true;
+              prefetchHistoricalHours(historicalHour);
+            }}
+            onPointerUp={(event) => {
+              isDraggingRef.current = false;
+              const value = Number(event.currentTarget.value);
+              commitImmediately(value);
+              prefetchHistoricalHours(value);
+            }}
+            onKeyUp={(event) => {
+              isDraggingRef.current = false;
+              const value = Number(event.currentTarget.value);
+              commitImmediately(value);
+              prefetchHistoricalHours(value);
+            }}
+            onBlur={(event) => {
+              isDraggingRef.current = false;
+              commitImmediately(Number(event.currentTarget.value));
+            }}
+            onChange={(event) => {
+              const nextHour = Number(event.target.value);
+              setDraftHour(nextHour);
+              // Keep the thumb and hour label instant, but collapse rapid
+              // intermediate changes into one data request.
+              scheduleCommit(nextHour);
+            }}
+            className="historical-hour-slider w-full"
+            aria-label="Historical hour"
+          />
+          <div className="mt-2 flex justify-between px-px text-[8px] font-semibold text-slate-400">
+            {[0, 6, 12, 18, 23].map((hour) => (
+              <span
+                key={hour}
+                className={Number(draftHour) === hour ? 'font-black text-sky-300' : ''}
+              >
+                {String(hour).padStart(2, '0')}:00
+              </span>
+            ))}
+          </div>
+        </div>
       </div>
-      <div className="flex h-10 items-center justify-center rounded-none border border-white/35 bg-black/20 px-3 text-xs font-black uppercase text-white shadow-[0_1px_0_rgba(255,255,255,0.2)] backdrop-blur-sm">
-        {String(draftHour).padStart(2, '0')}:00
-      </div>
-      <div className="min-w-[150px] rounded-none border border-white/35 bg-black/20 px-3 py-2 text-right backdrop-blur-sm">
-        <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-200">
+
+      <div className="relative min-w-[170px] overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-3 py-2.5 text-right shadow-lg shadow-black/20">
+        <span className="absolute inset-y-3 right-0 w-0.5 rounded-l-full bg-sky-400" aria-hidden="true" />
+        <div className="text-[9px] font-black uppercase tracking-[0.18em] text-sky-200/80">
           {mode || 'History'}{isFetching && !isPending ? ' · Updating' : ''}
         </div>
-        <div className="text-sm font-black text-white">
+        <div className="mt-0.5 text-[14px] font-black leading-tight text-white">
           {isPending
             ? 'Loading...'
             : `${Number(affectedLanterns || 0).toLocaleString()} affected lanterns`}
         </div>
         {!isPending && (
-          <div className="mt-0.5 text-[10px] font-semibold text-slate-300">
+          <div className="mt-1 text-[9px] font-medium leading-tight text-slate-400">
             {Number(areaBars || 0).toLocaleString()} area bars · labels show lanterns per area
           </div>
         )}
@@ -1682,6 +1713,7 @@ export default function MapView() {
   const pendingHeartbeatsRef = useRef(null);
   const hoverFrameRef = useRef(0);
   const hoveredIssueAreaKeyRef = useRef('');
+  const lastHoverQueryTimeRef = useRef(0);
   const rightClickGestureRef = useRef(null);
   const handledMapFocusRequestRef = useRef(null);
   const [isMapReady, setIsMapReady] = useState(false);
@@ -3161,7 +3193,7 @@ export default function MapView() {
     const issueFeatures = sourceFeatures.filter((feature) => {
       const props = feature.properties || {};
       const status = String(props.status || '').toUpperCase();
-      return props.kind !== 'aggregate' && HISTORICAL_ISSUE_STATES.has(status);
+      return props.kind !== 'aggregate' && historicalStatusToLanternState(status) === 'CRITICAL';
     });
 
     return {
@@ -3249,15 +3281,26 @@ export default function MapView() {
   const historicalIssueAreaGeoJson = useMemo(() => {
     if (!isHistoricalMode) return emptyFeatureCollection;
     const sourceFeatures = asArray(historicalMapQuery.data?.data?.features);
-    const nonAggregateFeatures = sourceFeatures.filter((feature) => feature.properties?.kind !== 'aggregate');
+    const nonAggregateFeatures = sourceFeatures.filter((feature) => {
+      if (feature.properties?.kind === 'aggregate') return false;
+
+      if (selectedParliamentData) {
+        const parliamentName = feature.properties?.parliament || feature.properties?.parlimen || feature.properties?.PARLIMEN || feature.properties?.region;
+        if (normalizeName(parliamentName) !== normalizeName(selectedParliamentData.name)) {
+          return false;
+        }
+      }
+
+      const status = String(feature.properties?.status || '').toUpperCase();
+      return historicalStatusToLanternState(status) === 'CRITICAL';
+    });
 
     const mappedFeatures = nonAggregateFeatures.map(feature => {
-      const status = String(feature.properties?.status || '').toUpperCase();
       return {
         ...feature,
         properties: {
           ...feature.properties,
-          state: historicalStatusToLanternState(status),
+          state: 'CRITICAL',
         }
       };
     });
@@ -3269,7 +3312,7 @@ export default function MapView() {
       allLanternsGeoJson,
       activeIssueColorFilter
     );
-  }, [historicalMapQuery.data, isHistoricalMode, allLanternsGeoJson, activeIssueColorFilter]);
+  }, [historicalMapQuery.data, isHistoricalMode, allLanternsGeoJson, activeIssueColorFilter, selectedParliamentData]);
 
   const historicalAffectedLanterns = useMemo(() => (
     historicalIssueAreaGeoJson.features.reduce(
@@ -4147,6 +4190,18 @@ export default function MapView() {
     const pointerPoint = e.point ? { x: e.point.x, y: e.point.y } : null;
     hoverFrameRef.current = requestAnimationFrame(() => {
       hoverFrameRef.current = 0;
+
+      // 1. Instantly update position if tooltip is already active (60fps)
+      if (hoveredIssueAreaKeyRef.current && pointerPoint) {
+        mapShellRef.current?.style.setProperty('--map-tooltip-x', `${pointerPoint.x + 18}px`);
+        mapShellRef.current?.style.setProperty('--map-tooltip-y', `${pointerPoint.y + 18}px`);
+      }
+
+      // 2. Throttle expensive spatial queries to ~16fps to prevent CPU spiking
+      const now = performance.now();
+      if (now - lastHoverQueryTimeRef.current < 60) return;
+      lastHoverQueryTimeRef.current = now;
+
       const features = queryInteractiveFeatures(e, true);
       canvas.style.cursor = features.length ? 'pointer' : '';
       const issueAreaFeature = features.find((feature) => (
@@ -4155,7 +4210,8 @@ export default function MapView() {
         || feature.layer.id === 'focused-issue-area-fill'
       ));
 
-      if (issueAreaFeature && pointerPoint) {
+      // 3. Ensure position is updated if tooltip just appeared
+      if (!hoveredIssueAreaKeyRef.current && issueAreaFeature && pointerPoint) {
         mapShellRef.current?.style.setProperty('--map-tooltip-x', `${pointerPoint.x + 18}px`);
         mapShellRef.current?.style.setProperty('--map-tooltip-y', `${pointerPoint.y + 18}px`);
       }
@@ -4809,9 +4865,33 @@ export default function MapView() {
         </>
       )}
 
-      <div className={`pointer-events-auto absolute left-1/2 top-4 z-20 -translate-x-1/2 text-white ${isHistoricalMode ? 'w-[min(900px,calc(100%-32px))]' : 'w-auto'}`}>
-        <div className="flex flex-col gap-3 lg:flex-row lg:items-center">
-          <div className="inline-flex h-10 shrink-0 rounded-lg border border-slate-700 bg-slate-900 p-1">
+      {isHistoricalMode && (
+        <Suspense fallback={null}>
+          <HistoricalCoverageNavigator
+            historicalDate={historicalDate}
+            historicalHour={historicalHour}
+            commitHistoricalHour={commitHistoricalHour}
+            historicalMapBaseParams={historicalMapBaseParams}
+            parliaments={parliaments}
+            selectedParliament={selectedParliament}
+            selectParliament={selectParliament}
+            showZonesPanel={showZonesPanel}
+            setShowZonesPanel={setShowZonesPanel}
+          />
+        </Suspense>
+      )}
+
+      <div className={`pointer-events-auto absolute left-1/2 top-3 z-20 -translate-x-1/2 text-white ${isHistoricalMode ? 'w-[min(1120px,calc(100%-24px))]' : 'w-auto'}`}>
+        <div className={`flex flex-col gap-2 lg:flex-row lg:items-center ${
+          isHistoricalMode
+            ? 'rounded-[22px] border border-slate-300/25 bg-gradient-to-r from-[#1c2c3b]/90 via-[#243746]/88 to-[#152536]/92 p-2 shadow-[0_16px_50px_-18px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl'
+            : ''
+        }`}>
+          <div className={`inline-flex h-12 shrink-0 rounded-xl border p-1 ${
+            isHistoricalMode
+              ? 'border-slate-300/20 bg-slate-950/30'
+              : 'h-10 border-slate-700 bg-slate-900'
+          }`}>
             {[
               ['live', 'Live'],
               ['history', 'Historical'],
@@ -4823,9 +4903,9 @@ export default function MapView() {
                   setMapTimelineMode(key);
                   if (key === 'history') syncHistoricalViewport();
                 }}
-                className={`rounded-md px-4 text-xs font-black transition ${mapTimelineMode === key
-                  ? 'bg-cyan-400 text-slate-950'
-                  : 'text-slate-300 hover:bg-slate-800'
+                className={`rounded-lg px-4 text-[10px] font-black uppercase tracking-wide transition-all duration-200 ${mapTimelineMode === key
+                  ? 'bg-sky-400 text-slate-950 shadow-[0_0_18px_rgba(56,189,248,0.28)]'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
                   }`}
               >
                 {label}

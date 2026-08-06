@@ -709,7 +709,7 @@ export default function LanternDetailsDrawer({
   return (
     <section
       ref={drawerRef}
-      className={`pointer-events-auto absolute bottom-3 left-3 right-3 z-30 h-[192px] max-h-[192px] min-h-[172px] overflow-hidden rounded-xl border border-cyan-400/20 bg-white/[0.97] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-all duration-300 ease-out dark:border-cyan-400/20 dark:bg-slate-950/[0.97] dark:text-white sm:left-4 sm:right-4 sm:h-[190px] sm:max-h-[190px] lg:h-[190px] lg:max-h-[190px] ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}
+      className={`pointer-events-auto absolute bottom-3 left-3 right-3 z-30 mx-auto w-full max-w-[1080px] h-[192px] max-h-[192px] min-h-[172px] overflow-hidden rounded-xl border border-cyan-400/20 bg-white/[0.97] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-all duration-300 ease-out dark:border-cyan-400/20 dark:bg-slate-950/[0.97] dark:text-white sm:left-4 sm:right-4 sm:h-[190px] sm:max-h-[190px] lg:h-[190px] lg:max-h-[190px] ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}
         ${isOpen ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0 pointer-events-none'}`}
       role="dialog"
       aria-label="Selected lantern details"

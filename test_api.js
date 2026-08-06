@@ -1,14 +1,8 @@
-import http from 'http';
-
-http.get('http://127.0.0.1:8181/api/analytics/night-operation-summary', (res) => {
-  let data = '';
-  res.on('data', chunk => data += chunk);
-  res.on('end', () => {
-    try {
-      const parsed = JSON.parse(data);
-      console.log(JSON.stringify(parsed.summary, null, 2));
-    } catch (e) {
-      console.log('Error parsing JSON:', e.message);
-    }
-  });
-}).on('error', err => console.error(err.message));
+async function test() {
+  const url = 'http://localhost:3000/api/analytics/historical-issue-trend?date=2026-08-06';
+  try {
+    const res = await fetch(url);
+    console.log(res.status, await res.text());
+  } catch (e) { console.error(e); }
+}
+test();

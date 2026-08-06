@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   CheckCircle2,
@@ -21,6 +21,8 @@ import {
 } from '../features/notifications/notificationHierarchy';
 import useNotifications from '../hooks/useNotifications';
 import IncidentHistory from './IncidentHistory';
+import { useUiStore } from '../store';
+import { acknowledgeAlert, resolveAlert } from '../api/alerts';
 
 const EMPTY_ALERT_FILTERS = { status: '', event_code: '', severity: '', eui64: '' };
 const EMPTY_EVENT_FILTERS = {
@@ -57,8 +59,9 @@ const incidentStartedAt = (group = {}) => {
 };
 
 const formatDate = (value) => {
+  if (!value) return 'Not available';
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
+  return Number.isNaN(date.getTime()) || date.getTime() === 0
     ? 'Not available'
     : date.toLocaleString('en-MY', {
       day: 'numeric',
@@ -69,8 +72,9 @@ const formatDate = (value) => {
 };
 
 const durationMinutes = (value) => {
+  if (!value) return 0;
   const started = new Date(value).getTime();
-  if (!Number.isFinite(started)) return 0;
+  if (!Number.isFinite(started) || started === 0) return 0;
   return Math.max(1, Math.round((Date.now() - started) / 60000));
 };
 
@@ -141,9 +145,13 @@ function TimelineStep({ complete, label, detail, last }) {
   );
 }
 
-function IncidentDrawer({ group, onClose }) {
+function IncidentDrawer({ group, onClose, onRefresh }) {
+  const { setPage, setMapFocus, addToast } = useUiStore();
+  const [submitting, setSubmitting] = useState(false);
+
   if (!group) return null;
   const { incident, payload } = incidentPayload(group);
+  const incidentId = incident.id || incident.alert_key;
   const startedAt = incidentStartedAt(group);
   const status = statusFor(group);
   const owner = valueFrom(
@@ -173,11 +181,41 @@ function IncidentDrawer({ group, onClose }) {
   );
   const restoredAt = valueFrom(incident.resolved_at, payload.restored_at, payload.resolved_at);
 
+  const handleJumpToMap = () => {
+    setMapFocus({
+      kind: 'blackout_group',
+      groupId: group.name,
+      lanternIds: group.lanterns.map((l) => l.id),
+    });
+    setPage('map');
+    onClose();
+  };
+
+  const handleAction = async (action) => {
+    if (!incidentId || submitting) return;
+    setSubmitting(true);
+    try {
+      if (action === 'acknowledge') {
+        await acknowledgeAlert(incidentId, { note: 'Acknowledged from Incident Module' });
+        addToast('Incident acknowledged successfully', 'success');
+      } else if (action === 'resolve') {
+        await resolveAlert(incidentId, { resolution: 'Resolved from Incident Module' });
+        addToast('Incident resolved successfully', 'success');
+      }
+      if (onRefresh) onRefresh();
+      onClose();
+    } catch (err) {
+      addToast(err?.body?.error || err.message || `Failed to ${action} incident`, 'error');
+    } finally {
+      setSubmitting(false);
+    }
+  };
+
   return (
     <div className="fixed inset-0 z-[120] bg-slate-950/70 backdrop-blur-sm" onMouseDown={(event) => event.target === event.currentTarget && onClose()}>
       <aside className="absolute right-0 top-0 flex h-full w-full max-w-2xl flex-col border-l border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-white/10 dark:bg-[#0b1728] dark:text-white">
         <header className="flex items-start justify-between gap-4 border-b border-slate-200 p-5 dark:border-white/10">
-          <div className="min-w-0">
+          <div className="min-w-0 flex-1">
             <div className="flex flex-wrap items-center gap-2">
               <ShieldAlert className="h-5 w-5 text-rose-500" />
               <h2 className="truncate text-lg font-black">{group.name}</h2>
@@ -185,9 +223,19 @@ function IncidentDrawer({ group, onClose }) {
             </div>
             <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{group.parliament}{group.jalan ? ` · ${group.jalan}` : ''}</p>
           </div>
-          <button type="button" onClick={onClose} aria-label="Close incident details" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 transition hover:bg-slate-200 dark:bg-white/5 dark:text-slate-400 dark:hover:bg-white/10">
-            <X className="h-4 w-4" />
-          </button>
+          <div className="flex shrink-0 items-center gap-2">
+            <button
+              type="button"
+              onClick={handleJumpToMap}
+              className="flex h-9 items-center gap-1.5 rounded-xl bg-cyan-500/10 px-3 text-xs font-black text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-300"
+            >
+              <MapPin className="h-3.5 w-3.5" />
+              Show on map
+            </button>
+            <button type="button" onClick={onClose} aria-label="Close incident details" className="grid h-9 w-9 shrink-0 place-items-center rounded-xl bg-slate-100 text-slate-500 transition hover:bg-slate-200 dark:bg-white/5 dark:text-slate-400 dark:hover:bg-white/10">
+              <X className="h-4 w-4" />
+            </button>
+          </div>
         </header>
 
         <div className="custom-scrollbar flex-1 space-y-6 overflow-y-auto p-5">
@@ -254,6 +302,30 @@ function IncidentDrawer({ group, onClose }) {
             )}
           </section>
         </div>
+
+        {incidentId && status !== 'Resolved' && (
+          <footer className="flex shrink-0 items-center justify-end gap-3 border-t border-slate-200 p-5 dark:border-white/10">
+            {status === 'Active' && (
+              <button
+                type="button"
+                disabled={submitting}
+                onClick={() => handleAction('acknowledge')}
+                className="flex h-10 items-center justify-center gap-2 rounded-xl border border-slate-200 bg-white px-6 text-xs font-black text-slate-900 transition hover:bg-slate-50 disabled:opacity-50 dark:border-white/10 dark:bg-[#0b1728] dark:text-white dark:hover:bg-white/5"
+              >
+                Acknowledge
+              </button>
+            )}
+            <button
+              type="button"
+              disabled={submitting}
+              onClick={() => handleAction('resolve')}
+              className="flex h-10 items-center justify-center gap-2 rounded-xl bg-emerald-500 px-6 text-xs font-black text-white transition hover:bg-emerald-600 disabled:opacity-50"
+            >
+              {submitting && <RefreshCw className="h-4 w-4 animate-spin" />}
+              Mark as Resolved
+            </button>
+          </footer>
+        )}
       </aside>
     </div>
   );
@@ -312,6 +384,13 @@ export default function IncidentModule() {
     Number(incident.episodes_7d || incident.latest_payload?.episodes_7d || 0) > 1
   )).length;
   const error = requestError?.body?.error || requestError?.message || snapshot.error || '';
+
+  useEffect(() => {
+    const title = totals.groups > 0 ? `(${totals.groups}) Incidents - KL Light Vision` : 'Incidents - KL Light Vision';
+    if (document.title !== title) {
+      document.title = title;
+    }
+  }, [totals.groups]);
 
   return (
     <div className="custom-scrollbar h-full overflow-y-auto bg-slate-50 p-4 text-slate-900 dark:bg-[#070d18] dark:text-white sm:p-6">
@@ -434,7 +513,7 @@ export default function IncidentModule() {
         </p>
       </div>
 
-      {selected && <IncidentDrawer group={selected} onClose={() => setSelected(null)} />}
+      {selected && <IncidentDrawer group={selected} onClose={() => setSelected(null)} onRefresh={refresh} />}
     </div>
   );
 }

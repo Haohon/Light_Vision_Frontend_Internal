@@ -12,6 +12,10 @@ export const getHistoricalIssueMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/historical-issue-map${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
 };
+export const getHistoricalIssueTrend = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/historical-issue-trend${query ? `?${query}` : ''}`, { fallback: null, timeout: 10000, signal });
+};
 export const getLanternOperations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/lantern-operations${query ? `?${query}` : ''}`, { fallback: {}, signal });
@@ -58,6 +62,7 @@ export default {
   getDashboardSummary,
   getLanternOverview,
   getHistoricalIssueMap,
+  getHistoricalIssueTrend,
   getLanternOperations,
   getNightOperationSummary,
   getNightOperationWarnings,
