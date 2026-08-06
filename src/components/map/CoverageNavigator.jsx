@@ -1,8 +1,8 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useRef } from 'react';
+import { memo, useEffect, useRef } from 'react';
 import { AlertTriangle, ArrowLeft, Check, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
 
-export default function CoverageNavigator({
+function CoverageNavigator({
   filteredParliaments,
   getGroupName,
   getLanternDisplayId,
@@ -293,3 +293,5 @@ export default function CoverageNavigator({
     </div>
   );
 }
+
+export default memo(CoverageNavigator);

@@ -43,6 +43,7 @@ import {
   loadLanternBearings,
 } from '../utils/lanternOrientation';
 import { getLastKnownLanternDisplayState, isHeartbeatRecent } from '../utils/lanternStatus';
+import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
 
 // -------------------------------------------------------------
 // HELPER FUNCTIONS
@@ -1144,10 +1145,10 @@ const getMapLanternStateInfo = (device) => {
   if (device.__mapLastKnownState?.state) return device.__mapLastKnownState;
   const lastKnownState = device.__mapStale
     ? getMapLastKnownLanternDisplayState({
-        ...device,
-        controller_status: undefined,
-        availability_status: undefined,
-      })
+      ...device,
+      controller_status: undefined,
+      availability_status: undefined,
+    })
     : getMapLastKnownLanternDisplayState(device);
   if (lastKnownState) return lastKnownState;
   const rawState = String(device?.current_state || device?.status || 'unknown').trim().toLowerCase();
@@ -1631,42 +1632,16 @@ const HistoricalTimelineControls = ({
 // MAIN COMPONENT
 // -------------------------------------------------------------
 const FULL_MAP_LANTERN_ZOOM = 15.35;
-const DETAILED_VIEWPORT_CACHE_PADDING_RATIO = 0.85;
+// Keep enough off-screen 3D geometry for smooth short pans without retaining
+// several viewports of invisible extrusion polygons in the WebGL source.
+const DETAILED_VIEWPORT_CACHE_PADDING_RATIO = 0.4;
 const DETAILED_VIEWPORT_CACHE_EDGE_RATIO = 0.12;
 const HISTORICAL_HOUR_COMMIT_DELAY_MS = 100;
 const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;
 const HISTORICAL_CACHE_GC_MS = 2 * 60 * 60_000;
-const CAMERA_HEAVY_LAYER_IDS = [
-  'issue-area-column',
-  'issue-area-hover-column',
-  'lantern-glow-inner',
-  'lantern-glow-outer',
-  'lantern-active-glow-outer',
-  'lantern-selection-highlight',
-  'affected-selection-highlight',
-  'offline-selection-highlight',
-  'lantern-3d-base',
-  'lantern-3d-pole',
-  'lantern-3d-top-collar',
-  'lantern-3d-arm',
-  'lantern-3d-lamp-head',
-  'lantern-3d-lamp-glass',
-  'historical-issue-area-column',
-  'historical-issue-lantern-base',
-  'historical-issue-lantern-pole',
-  'historical-issue-lantern-collar',
-  'historical-issue-lantern-arm',
-  'historical-issue-lantern-head',
-  'historical-issue-lantern-glass',
-];
-const LIVE_DETAILED_LANTERN_LAYER_IDS = new Set([
-  'lantern-3d-base',
-  'lantern-3d-pole',
-  'lantern-3d-top-collar',
-  'lantern-3d-arm',
-  'lantern-3d-lamp-head',
-  'lantern-3d-lamp-glass',
-]);
+// Let Mapbox finish the visible basemap tile/layout pass before React swaps
+// large GeoJSON sources back in. The fallback keeps slow networks responsive.
+const CAMERA_IDLE_FALLBACK_MS = 420;
 const PARLIAMENT_CAMERA_PADDING = { top: 104, bottom: 132, left: 340, right: 300 };
 const smoothCameraEasing = (progress) => (
   progress * progress * (3 - (2 * progress))
@@ -1685,44 +1660,26 @@ const getIssueAreaFeatureKey = (feature) => {
     properties.dominantState ?? properties.status ?? '',
   ].join(':');
 };
-const hideCameraHeavyLayers = (map, previousVisibility, { preserveDetailedLanterns = false } = {}) => {
-  if (!map || !previousVisibility) return;
-  CAMERA_HEAVY_LAYER_IDS.forEach((layerId) => {
-    try {
-      if (preserveDetailedLanterns && LIVE_DETAILED_LANTERN_LAYER_IDS.has(layerId)) return;
-      if (!map.getLayer(layerId) || previousVisibility.has(layerId)) return;
-      previousVisibility.set(layerId, map.getLayoutProperty(layerId, 'visibility') || 'visible');
-      map.setLayoutProperty(layerId, 'visibility', 'none');
-    } catch (_) {
-      // Layers can be replaced while a camera transition is starting.
-    }
-  });
-};
-const restoreCameraHeavyLayers = (map, previousVisibility) => {
-  if (!map || !previousVisibility) return;
-  previousVisibility.forEach((visibility, layerId) => {
-    try {
-      if (map.getLayer(layerId)) map.setLayoutProperty(layerId, 'visibility', visibility);
-    } catch (_) {
-      // Layers can be replaced while a camera transition is ending.
-    }
-  });
-  previousVisibility.clear();
-};
+const MAP_DRAG_PAN = { linearity: 0.18, maxSpeed: 1100, deceleration: 2600 };
+const MAP_SCROLL_ZOOM = { smooth: true };
+const MAP_STYLE = { width: '100%', height: '100%' };
 
 export default function MapView() {
   const mapRef = useRef();
   const mapShellRef = useRef();
   const mapMovingRef = useRef(false);
-  const cameraLayerVisibilityRef = useRef(new globalThis.Map());
   const parliamentSelectionFrameRef = useRef(0);
+  const pendingParliamentSelectionRef = useRef(null);
   const cameraSettleTimerRef = useRef(null);
+  const cameraIdleListenerRef = useRef(null);
+  const suspendedBaseLabelIdsRef = useRef(new Set());
   const pendingLanternNavigationRef = useRef(null);
   const lanternNavigationTimerRef = useRef(null);
   const lanternNavigationSequenceRef = useRef(0);
   const zoomModeRef = useRef(KL_CENTER.zoom >= FULL_MAP_LANTERN_ZOOM);
   const live3dZoomModeRef = useRef(KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM);
   const pendingOverviewRef = useRef(null);
+  const pendingHeartbeatsRef = useRef(null);
   const hoverFrameRef = useRef(0);
   const hoveredIssueAreaKeyRef = useRef('');
   const rightClickGestureRef = useRef(null);
@@ -1751,6 +1708,7 @@ export default function MapView() {
   const isDarkMode = theme === 'dark';
 
   const [lanterns, setLanterns] = useState([]);
+  const [overviewIncidents, setOverviewIncidents] = useState([]);
   const [overviewZones, setOverviewZones] = useState([]);
   const [overviewSummary, setOverviewSummary] = useState({});
 
@@ -1780,8 +1738,7 @@ export default function MapView() {
   const [selectedNodeHistoryError, setSelectedNodeHistoryError] = useState(null);
   const selectedNodeHistoryKeyRef = useRef('');
   const [hoveredNode, setHoveredNode] = useState(null);
-  const [hoveredIssueAreaFeature, setHoveredIssueAreaFeature] = useState(null);
-  const [hoveredIssueAreaPoint, setHoveredIssueAreaPoint] = useState(null);
+  const issueAreaTooltipRef = useRef(null);
   const [focusedIssueArea, setFocusedIssueArea] = useState(null);
   const [openDataSections, setOpenDataSections] = useState({
     summary: true,
@@ -1806,10 +1763,39 @@ export default function MapView() {
     staleTime: 25_000,
     placeholderData: keepPreviousData,
   });
+  const [mapHeartbeats, setMapHeartbeats] = useState([]);
+
+  useEffect(() => {
+    if (!latestHeartbeatsQuery.data) return;
+    if (mapMovingRef.current) {
+      pendingHeartbeatsRef.current = latestHeartbeatsQuery.data;
+      return;
+    }
+    startTransition(() => setMapHeartbeats(latestHeartbeatsQuery.data));
+  }, [latestHeartbeatsQuery.data]);
   const clearIssueAreaHover = useCallback(() => {
     hoveredIssueAreaKeyRef.current = '';
-    setHoveredIssueAreaFeature(null);
-    setHoveredIssueAreaPoint(null);
+    issueAreaTooltipRef.current?.update(null, null);
+    if (mapRef.current) {
+      const source = mapRef.current.getSource('issue-area-hover-source');
+      if (source) source.setData(emptyFeatureCollection);
+    }
+  }, []);
+
+  const cancelCameraSettle = useCallback(() => {
+    if (cameraSettleTimerRef.current) {
+      window.clearTimeout(cameraSettleTimerRef.current);
+      cameraSettleTimerRef.current = null;
+    }
+    const idleListener = cameraIdleListenerRef.current;
+    if (idleListener) {
+      try {
+        idleListener.map.off('idle', idleListener.handler);
+      } catch (_) {
+        // The map can be replaced while changing the basemap theme.
+      }
+      cameraIdleListenerRef.current = null;
+    }
   }, []);
 
   const changeIssueFilter = useCallback((filterKey) => {
@@ -1906,6 +1892,10 @@ export default function MapView() {
     && !isFullMapLanternZoom
   );
   const isHistoricalMode = mapTimelineMode === 'history';
+  const showLiveOverviewZoomTransition = Boolean(
+    !isHistoricalMode
+    && !selectedParliament
+  );
   const historicalMapBaseParams = useMemo(() => {
     const queryViewport = quantizeHistoricalViewport(historicalViewport);
     if (!queryViewport) return null;
@@ -2016,6 +2006,7 @@ export default function MapView() {
     }
     startTransition(() => {
       setLanterns(withDisplayPositions(overview.points));
+      setOverviewIncidents(asArray(overview.incidents));
       setOverviewZones(overview.zones);
       setOverviewSummary(overview.summary);
     });
@@ -2090,6 +2081,12 @@ export default function MapView() {
       window.removeEventListener('storage', syncStoredBearings);
     };
   }, []);
+
+  const parliamentSummaryByKey = useMemo(() => new globalThis.Map(
+    asArray(overviewSummary?.parliament_breakdown)
+      .map((row) => [normalizeName(row.parlimen || row.parliament || ''), row])
+      .filter(([key]) => Boolean(key))
+  ), [overviewSummary?.parliament_breakdown]);
 
   const parliaments = useMemo(() => {
     if (!geoJsonData?.features) return [];
@@ -2180,32 +2177,25 @@ export default function MapView() {
         (zone) => normalizeName(zone.parlimen || zone.parliament || zone.region || '') === key
       );
 
-      if (nodes.length === 0 && matchingZones.length > 0) {
+      if (matchingZones.length > 0) {
         matchingZones.forEach((zone) => {
           const groupName = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
           const groupTotal = Number(zone.total || zone.total_lanterns || 0);
-          const groupOn = Number(zone.on || zone.on_count || zone.active || 0);
+          const groupOn = Number(zone.on || zone.on_count || 0) + Number(zone.dim || 0);
           const groupOff = Number(zone.off || zone.off_count || 0);
-          const groupIssues = Math.max(
-            Number(zone.issues || zone.issue_count || zone.fault_count || 0),
-            Number(zone.faulty || 0) + Number(zone.power_loss || 0) + Number(zone.critical || 0) + Number(zone.supply_fault || 0)
-          );
+          const groupIssues = Number(zone.power_loss || zone.critical || 0)
+            + Number(zone.supply_fault || 0)
+            + Number(zone.faulty || zone.lantern_fault || 0)
+            + Number(zone.day_burner || 0)
+            + Number(zone.node_fault || 0)
+            + Number(zone.sensor_fault || 0);
           const groupOffline = Number(zone.offline || zone.offline_count || 0);
 
-          operationalStats.total += groupTotal;
-          operationalStats.on += groupOn;
-          operationalStats.off += groupOff;
-          operationalStats.issues += groupIssues;
-          operationalStats.critical += Number(zone.critical || 0);
-          operationalStats.lanternFault += Number(zone.faulty || zone.lantern_fault || 0);
-          operationalStats.supplyFault += Number(zone.supply_fault || zone.power_loss || 0);
-          operationalStats.dayBurner += Number(zone.day_burner || 0);
-          operationalStats.offline += groupOffline;
-
+          const existing = groupsByName.get(groupName);
           groupsByName.set(groupName, {
             name: groupName,
             parliamentName: name,
-            devices: [],
+            devices: existing?.devices || [],
             total: groupTotal,
             on: groupOn,
             off: groupOff,
@@ -2213,8 +2203,48 @@ export default function MapView() {
             offline: groupOffline,
           });
         });
+      }
+
+      const canonical = parliamentSummaryByKey.get(key);
+      if (canonical) {
+        const counts = canonical.status_counts || {};
+        operationalStats.total = Number(canonical.total_lanterns || 0);
+        operationalStats.on = Number(counts.on || 0) + Number(counts.dim || 0);
+        operationalStats.off = Number(counts.off || 0);
+        operationalStats.critical = Number(counts.critical || 0);
+        operationalStats.lanternFault = Number(counts.lantern_fault || 0);
+        operationalStats.supplyFault = Number(counts.supply_fault || 0);
+        operationalStats.dayBurner = Number(counts.day_burner || 0);
+        operationalStats.nodeFault = Number(counts.node_fault || 0);
+        operationalStats.sensorFault = Number(counts.sensor_fault || 0);
+        operationalStats.offline = Number(counts.offline || 0);
+        operationalStats.freshTelemetry = Math.max(0, operationalStats.total - operationalStats.offline);
+        operationalStats.noRecentHeartbeat = operationalStats.offline;
+        operationalStats.issues = Number(canonical.issues || (
+          operationalStats.critical
+          + operationalStats.lanternFault
+          + operationalStats.supplyFault
+          + operationalStats.dayBurner
+          + operationalStats.nodeFault
+          + operationalStats.sensorFault
+        ));
         online = operationalStats.on;
-        offline = Math.max(0, operationalStats.total - online);
+        offline = operationalStats.offline;
+        issues = operationalStats.issues;
+      } else if (nodes.length === 0 && matchingZones.length > 0) {
+        operationalStats.total = matchingZones.reduce((sum, zone) => sum + Number(zone.total || 0), 0);
+        operationalStats.on = matchingZones.reduce((sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0), 0);
+        operationalStats.off = matchingZones.reduce((sum, zone) => sum + Number(zone.off || 0), 0);
+        operationalStats.offline = matchingZones.reduce((sum, zone) => sum + Number(zone.offline || 0), 0);
+        operationalStats.issues = matchingZones.reduce((sum, zone) => sum
+          + Number(zone.power_loss || 0)
+          + Number(zone.supply_fault || 0)
+          + Number(zone.faulty || 0)
+          + Number(zone.day_burner || 0)
+          + Number(zone.node_fault || 0)
+          + Number(zone.sensor_fault || 0), 0);
+        online = operationalStats.on;
+        offline = operationalStats.offline;
         issues = operationalStats.issues;
       }
 
@@ -2230,13 +2260,13 @@ export default function MapView() {
         nodes,
         groups,
         operationalStats,
-        nodeCount: nodes.length || operationalStats.total,
+        nodeCount: canonical ? Number(canonical.total_lanterns || 0) : (nodes.length || operationalStats.total),
         online,
         offline,
         issues,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [geoJsonData, lanterns, overviewZones]);
+  }, [geoJsonData, lanterns, overviewZones, parliamentSummaryByKey]);
 
   const selectedParliamentData = useMemo(() => parliaments.find((p) => p.key === selectedParliament) || null, [parliaments, selectedParliament]);
 
@@ -2267,110 +2297,71 @@ export default function MapView() {
     [lanterns, selectedParliamentData]
   );
 
-  // Build every right-sidebar aggregate from the same <1h lantern snapshot.
-  // Zone rows also contain persisted blackout lifecycle data, so using their
-  // issue counters here can make an old incident look live merely because the
-  // lifecycle row itself was touched recently.
-  const liveGroupSnapshots = useMemo(() => {
-    const zoneByScope = new globalThis.Map();
-    overviewZones.forEach((zone) => {
-      const parliamentKey = normalizeName(zone.parlimen || zone.parliament || zone.region || '');
-      const groupKey = normalizeMatchName(
-        zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || ''
-      );
-      if (groupKey) zoneByScope.set(`${parliamentKey}:${groupKey}`, zone);
+  // Group aggregates come from the server's complete canonical snapshot.
+  // The fast bootstrap intentionally contains issue-only points, so deriving
+  // denominators from browser points would briefly create false blackouts.
+  const confirmedBlackoutByScope = useMemo(() => {
+    const confirmedGroups = deriveFreshBlackoutGroups({
+      incidents: overviewIncidents,
+      points: lanterns,
+      summary: overviewSummary,
+      zones: overviewZones,
     });
+    return new globalThis.Map(confirmedGroups.map((group) => [
+      `${normalizeName(group.parlimen)}:${normalizeMatchName(group.name)}`,
+      group,
+    ]));
+  }, [lanterns, overviewIncidents, overviewSummary, overviewZones]);
 
-    const groups = new globalThis.Map();
-    lanterns.forEach((device) => {
-      const name = getGroupName(device);
-      const parlimen = device.parlimen || device.parliament || device.region || 'Unknown';
-      const scopeKey = `${normalizeName(parlimen)}:${normalizeMatchName(name)}`;
-      const zone = zoneByScope.get(scopeKey);
-      const group = groups.get(scopeKey) || {
+  const liveGroupSnapshots = useMemo(() => {
+    return overviewZones.map((zone) => {
+      const critical = Number(zone.power_loss || zone.critical || 0);
+      const faulty = Number(zone.faulty || zone.lantern_fault || 0);
+      const supplyFault = Number(zone.supply_fault || 0);
+      const dayBurner = Number(zone.day_burner || 0);
+      const nodeFault = Number(zone.node_fault || 0);
+      const sensorFault = Number(zone.sensor_fault || 0);
+      const total = Number(zone.total || zone.total_lanterns || 0);
+      const name = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
+      const parlimen = zone.parlimen || zone.parliament || 'Unknown';
+      const confirmedBlackout = confirmedBlackoutByScope.get(
+        `${normalizeName(parlimen)}:${normalizeMatchName(name)}`
+      );
+      const blackout = confirmedBlackout ? 1 : 0;
+      const blackoutAffected = Number(confirmedBlackout?.affected || 0);
+      return {
         name,
         parlimen,
-        jalan: zone?.jalan || null,
-        center: zone?.center || null,
-        severity: zone?.severity || 'watch',
-        total: 0,
-        fresh: 0,
-        on: 0,
-        off: 0,
-        critical: 0,
-        faulty: 0,
-        supplyFault: 0,
-        dayBurner: 0,
-        nodeFault: 0,
-        sensorFault: 0,
-        selmos: 0,
-        latestUpdate: null,
-      };
-
-      group.total += 1;
-      if (isSelmosDevice(device)) group.selmos += 1;
-
-      if (isHeartbeatRecent(device)) {
-        group.fresh += 1;
-        const state = getLanternStateInfo(device).state;
-        if (['ON', 'DIM'].includes(state)) group.on += 1;
-        else if (state === 'OFF') group.off += 1;
-        else if (state === 'CRITICAL') group.critical += 1;
-        else if (state === 'LANTERN_FAULT') group.faulty += 1;
-        else if (state === 'SUPPLY_FAULT') group.supplyFault += 1;
-        else if (state === 'DAY_BURNER') group.dayBurner += 1;
-        else if (state === 'NODE_FAULT') group.nodeFault += 1;
-        else if (state === 'SENSOR_FAULT') group.sensorFault += 1;
-
-        const observedAt = device.last_seen || device.last_seen_at || device.updated_at || null;
-        const observedMs = new Date(observedAt || 0).getTime();
-        const latestMs = new Date(group.latestUpdate || 0).getTime();
-        if (Number.isFinite(observedMs) && observedMs > latestMs) group.latestUpdate = observedAt;
-      }
-
-      groups.set(scopeKey, group);
-    });
-
-    return [...groups.values()].map((group) => {
-      const isSelmosGroup = group.total > 0 && group.selmos === group.total;
-      // Match the live classifiers: SELMOS uses faulty/supply/power-loss at
-      // 75%, while native mesh blackouts require >=3 power-loss lanterns and
-      // 30%. CRITICAL is the UI's canonical power-loss state.
-      const blackoutAffected = isSelmosGroup
-        ? group.critical + group.faulty + group.supplyFault
-        : group.critical;
-      const minimumAffected = isSelmosGroup ? 1 : 3;
-      const minimumRatio = isSelmosGroup ? 0.75 : 0.30;
-      const blackout = group.total > 0
-        && blackoutAffected >= minimumAffected
-        && blackoutAffected / group.total >= minimumRatio
-        ? 1
-        : 0;
-      const affected = group.critical
-        + group.faulty
-        + group.supplyFault
-        + group.dayBurner
-        + group.nodeFault
-        + group.sensorFault;
-
-      return {
-        ...group,
-        affected,
+        jalan: zone.jalan || null,
+        center: zone.center || null,
+        severity: confirmedBlackout ? 'critical' : (zone.severity || 'watch'),
+        total,
+        fresh: Math.max(0, total - Number(zone.offline || 0)),
+        on: Number(zone.on || 0) + Number(zone.dim || 0),
+        off: Number(zone.off || 0),
+        critical,
+        faulty,
+        supplyFault,
+        dayBurner,
+        nodeFault,
+        sensorFault,
+        affected: critical + faulty + supplyFault + dayBurner + nodeFault + sensorFault,
         blackout,
         blackoutAffected,
-        blackoutRequired: group.total,
-        blackoutLargestCluster: blackout ? blackoutAffected : 0,
-        powerLoss: group.critical,
+        blackoutRequired: total,
+        blackoutLargestCluster: Number(confirmedBlackout?.largestCluster || 0),
+        powerLoss: critical,
+        latestUpdate: confirmedBlackout?.latestAt || zone.latest_update || null,
       };
     });
-  }, [lanterns, overviewZones]);
+  }, [confirmedBlackoutByScope, overviewZones]);
 
   // The overview intentionally classifies >1h records as offline for active
   // KPIs. Native lanterns retain their last reported map state, while stale
   // SELMOS lanterns use one assumed visual state: OFF.
   const mapVisibleLanterns = useMemo(() => {
     const heartbeatByIdentity = new globalThis.Map();
-    asArray(latestHeartbeatsQuery.data).forEach((heartbeat) => {
+    asArray(mapHeartbeats).forEach((heartbeat) => {
       getLanternIdentityKeys(heartbeat).forEach((key) => {
         heartbeatByIdentity.set(key, heartbeat);
       });
@@ -2397,10 +2388,10 @@ export default function MapView() {
           __mapStale: mapStale,
           __mapLastKnownState: mapStale
             ? getMapLastKnownLanternDisplayState({
-                ...device,
-                controller_status: undefined,
-                availability_status: undefined,
-              })
+              ...device,
+              controller_status: undefined,
+              availability_status: undefined,
+            })
             : getMapLastKnownLanternDisplayState(device),
         };
       }
@@ -2426,10 +2417,10 @@ export default function MapView() {
       const mapStale = isLanternHeartbeatStale(mergedDevice) || !isHeartbeatRecent(mergedDevice);
       const baseLastKnownState = mapStale
         ? getMapLastKnownLanternDisplayState({
-            ...device,
-            controller_status: undefined,
-            availability_status: undefined,
-          })
+          ...device,
+          controller_status: undefined,
+          availability_status: undefined,
+        })
         : getMapLastKnownLanternDisplayState(device);
       const mergedLastKnownState = getMapLastKnownLanternDisplayState(mergedDevice);
       const mergedStateIsConnectivityOnly = ['OFFLINE', 'UNKNOWN'].includes(mergedLastKnownState.state);
@@ -2442,7 +2433,7 @@ export default function MapView() {
           : mergedLastKnownState,
       };
     });
-  }, [latestHeartbeatsQuery.data, visibleLanterns]);
+  }, [mapHeartbeats, visibleLanterns]);
 
   const mapLanternStates = useMemo(() => {
     const states = new WeakMap();
@@ -2478,8 +2469,8 @@ export default function MapView() {
         && fullMapLanternDisplayMode === 'issues'
         && !selectedMapStatuses.length
         ? mapVisibleLanterns.filter((device) => (
-            isFaultIssueState(getVisibleMapLanternState(device))
-          ))
+          isFaultIssueState(getVisibleMapLanternState(device))
+        ))
         : mapVisibleLanterns
     );
     if (!selectedMapStatuses.length) return scopedLanterns;
@@ -2779,26 +2770,36 @@ export default function MapView() {
     mapRef.current?.flyTo({ center: [Number(lng), Number(lat)], zoom: 17, duration, pitch: 54, bearing: -18, essential: true });
   }, [cancelPendingLanternNavigation]);
 
+  const navigationLanternIndex = useMemo(() => {
+    const devices = lanterns.length ? lanterns : (overview?.points || []);
+    const byIdentity = new globalThis.Map();
+    const byGroup = new globalThis.Map();
+    devices.forEach((device) => {
+      getLanternIdentityKeys(device).forEach((key) => {
+        const normalizedKey = normalizeMatchName(key);
+        if (normalizedKey && !byIdentity.has(normalizedKey)) {
+          byIdentity.set(normalizedKey, device);
+        }
+      });
+      const groupKey = normalizeMatchName(getGroupName(device));
+      if (!groupKey) return;
+      const groupDevices = byGroup.get(groupKey);
+      if (groupDevices) groupDevices.push(device);
+      else byGroup.set(groupKey, [device]);
+    });
+    return { byGroup, byIdentity };
+  }, [lanterns, overview]);
+
   const resolvedMapFocus = useMemo(() => {
     if (!mapFocus) return null;
-    const liveLanterns = lanterns.length ? lanterns : (overview?.points || []);
 
     if (mapFocus.kind === 'blackout_group') {
-      const requestedIds = new Set(
-        asArray(mapFocus.lanternIds)
-          .map(normalizeMatchName)
-          .filter(Boolean)
-      );
-      const requestedLanterns = requestedIds.size
-        ? liveLanterns.filter((candidate) =>
-            getLanternIdentityKeys(candidate)
-              .map(normalizeMatchName)
-              .some((key) => requestedIds.has(key))
-          )
-        : [];
-      const currentGroupMembers = liveLanterns.filter((candidate) =>
-        isDeviceInGroup(candidate, mapFocus.groupId)
-      );
+      const requestedLanterns = asArray(mapFocus.lanternIds)
+        .map((identity) => navigationLanternIndex.byIdentity.get(normalizeMatchName(identity)))
+        .filter(Boolean);
+      const currentGroupMembers = navigationLanternIndex.byGroup.get(
+        normalizeMatchName(mapFocus.groupId)
+      ) || [];
       const currentGroupFaults = currentGroupMembers.filter((candidate) =>
         isFaultIssueState(getLanternStateInfo(candidate).state)
       );
@@ -2825,7 +2826,9 @@ export default function MapView() {
       node_id: mapFocus.nodeId,
       eui64: mapFocus.eui64,
     };
-    const lantern = liveLanterns.find((candidate) => isSameLantern(candidate, focusIdentity)) || null;
+    const lantern = getLanternIdentityKeys(focusIdentity)
+      .map((identity) => navigationLanternIndex.byIdentity.get(normalizeMatchName(identity)))
+      .find(Boolean) || null;
     const livePosition = getLanternPosition(lantern);
 
     return {
@@ -2835,7 +2838,7 @@ export default function MapView() {
       lantern,
       usesLivePosition: Boolean(livePosition),
     };
-  }, [lanterns, mapFocus, overview]);
+  }, [mapFocus, navigationLanternIndex]);
 
   useEffect(() => {
     if (!isMapReady || !resolvedMapFocus) return;
@@ -2931,8 +2934,8 @@ export default function MapView() {
   }, [displayedMapLanterns, getVisibleMapLanternState, selectedGroup, selectedAffectedRoad, selectedAffectedStatus, selectedNode, selectedParliamentData, showFullMapLanterns]);
 
   const issueAreaLanternsGeoJson = useMemo(() => {
-    if (!isHistoricalMode && !showFullMapIssueBars) return emptyFeatureCollection;
-    if (!isHistoricalMode && showFullMapIssueBars) {
+    if (!isHistoricalMode) {
+      if (selectedParliamentData) return emptyFeatureCollection;
       const liveIssueLanterns = mapVisibleLanterns.filter((device) => (
         isFaultIssueState(getLanternStateInfo(device).state)
       ));
@@ -2964,7 +2967,11 @@ export default function MapView() {
       selectedLantern: selectedNode,
       isSelectedLantern: isSameLantern,
     });
-  }, [getVisibleMapLanternState, isHistoricalMode, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, selectedParliamentData, selectedGroup, selectedAffectedRoad, selectedAffectedStatus, selectedNode, showFullMapIssueBars]);
+  }, [getVisibleMapLanternState, isHistoricalMode, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, selectedParliamentData, selectedGroup, selectedAffectedRoad, selectedAffectedStatus, selectedNode]);
+
+  const liveLanternsGeoJson = lanternsGeoJson.features.length
+    ? lanternsGeoJson
+    : issueAreaLanternsGeoJson;
 
   const activeIssueFilterMeta = useMemo(
     () => ISSUE_AREA_TYPE_FILTERS.find(({ key }) => key === activeIssueFilter) || ISSUE_AREA_TYPE_FILTERS[0],
@@ -3504,8 +3511,8 @@ export default function MapView() {
 
     const historyNodeKey = selectedNode
       ? `${selectedNodeIsSelmos ? 'selmos' : 'native'}:${String(
-          selectedNode.node_id || selectedNode.eui64 || selectedNode.lantern_id || selectedNode.id || ''
-        ).trim().toUpperCase()}`
+        selectedNode.node_id || selectedNode.eui64 || selectedNode.lantern_id || selectedNode.id || ''
+      ).trim().toUpperCase()}`
       : '';
     if (selectedNodeHistoryKeyRef.current !== historyNodeKey) {
       selectedNodeHistoryKeyRef.current = historyNodeKey;
@@ -3563,35 +3570,43 @@ export default function MapView() {
     };
   }, [parliaments, selectedParliament]);
 
-  const selectParliament = (parliament) => {
-    // Keep the camera animation lightweight. The final zoom state is restored
-    // by handleMoveEnd, which then enables detailed lantern geometry if needed.
+  const selectParliament = useCallback((parliament) => {
+    // Keep the camera animation lightweight. Selection state is committed by
+    // the post-camera settle path, after detailed basemap tiles are ready.
+    cancelCameraSettle();
     zoomModeRef.current = false;
     mapMovingRef.current = true;
-    hideCameraHeavyLayers(mapRef.current, cameraLayerVisibilityRef.current);
     mapShellRef.current?.classList.add('map-camera-moving');
     if (parliamentSelectionFrameRef.current) {
-      cancelAnimationFrame(parliamentSelectionFrameRef.current);
+      window.clearTimeout(parliamentSelectionFrameRef.current);
+      parliamentSelectionFrameRef.current = 0;
     }
-    if (cameraSettleTimerRef.current) {
-      clearTimeout(cameraSettleTimerRef.current);
-    }
-    cameraSettleTimerRef.current = setTimeout(() => {
-      mapMovingRef.current = false;
-      restoreCameraHeavyLayers(mapRef.current, cameraLayerVisibilityRef.current);
-      mapShellRef.current?.classList.remove('map-camera-moving');
-      cameraSettleTimerRef.current = null;
-    }, 1400);
+    const scheduleSelectionFallback = (applySelection, duration) => {
+      const commitWhenCameraStops = () => {
+        if (pendingParliamentSelectionRef.current?.apply !== applySelection) return;
+        if (mapRef.current?.isMoving?.()) {
+          parliamentSelectionFrameRef.current = window.setTimeout(
+            commitWhenCameraStops,
+            CAMERA_IDLE_FALLBACK_MS
+          );
+          return;
+        }
+        pendingParliamentSelectionRef.current = null;
+        applySelection();
+        mapMovingRef.current = false;
+        mapShellRef.current?.classList.remove('map-camera-moving');
+        parliamentSelectionFrameRef.current = 0;
+      };
+      parliamentSelectionFrameRef.current = window.setTimeout(
+        commitWhenCameraStops,
+        duration + CAMERA_IDLE_FALLBACK_MS + 500
+      );
+    };
 
     if (selectedParliament === parliament.key) {
       // Deselecting: Zoom back out to the full map
-      mapRef.current?.flyTo({
-        ...KL_CENTER,
-        duration: 650,
-        easing: smoothCameraEasing,
-        essential: true,
-      });
-      parliamentSelectionFrameRef.current = requestAnimationFrame(() => startTransition(() => {
+      const duration = 650;
+      const applySelection = () => {
         setIsFullMapLanternZoom(false);
         setSelectedParliament(null);
         setSelectedGroup(null);
@@ -3601,12 +3616,19 @@ export default function MapView() {
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
         setOpenDataSections((current) => ({ ...current, lanterns: false }));
-        parliamentSelectionFrameRef.current = 0;
-      }));
+      };
+      pendingParliamentSelectionRef.current = { apply: applySelection };
+      mapRef.current?.flyTo({
+        ...KL_CENTER,
+        duration,
+        easing: smoothCameraEasing,
+        essential: true,
+      });
+      scheduleSelectionFallback(applySelection, duration);
     } else {
       // Selecting: Zoom into the specific parliament bounding box
-      fitParliamentBounds(parliament, selectedParliament ? 500 : 650);
-      parliamentSelectionFrameRef.current = requestAnimationFrame(() => startTransition(() => {
+      const duration = selectedParliament ? 500 : 650;
+      const applySelection = () => {
         setIsFullMapLanternZoom(false);
         setSelectedParliament(parliament.key);
         setSelectedGroup(null);
@@ -3615,10 +3637,12 @@ export default function MapView() {
         setSelectedNode(null);
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
-        parliamentSelectionFrameRef.current = 0;
-      }));
+      };
+      pendingParliamentSelectionRef.current = { apply: applySelection };
+      fitParliamentBounds(parliament, duration);
+      scheduleSelectionFallback(applySelection, duration);
     }
-  };
+  }, [cancelCameraSettle, fitParliamentBounds, selectedParliament]);
 
   const selectIssueArea = useCallback((issueArea) => {
     const lng = Number(issueArea?.centerLng ?? issueArea?.lon ?? issueArea?.lng);
@@ -3648,26 +3672,96 @@ export default function MapView() {
     });
   }, [cancelPendingLanternNavigation, clearIssueAreaHover, isHistoricalMode, parliaments]);
 
-  const selectGroup = (group) => {
+  const selectGroup = useCallback((group) => {
     const parliamentKey = normalizeName(group.parliamentName || group.devices?.[0]?.parlimen || group.devices?.[0]?.parliament || '');
     const isSelected = selectedGroup === group.name && (!parliamentKey || selectedParliament === parliamentKey);
     const groupDevices = asArray(group.devices).length
       ? asArray(group.devices).filter((device) => isDeviceInGroup(device, group.name))
       : panelLanterns.filter((device) => isDeviceInGroup(device, group.name));
 
-    if (isSelected) {
-      if (mapRef.current && selectedParliamentData?.bbox) {
-        mapRef.current.fitBounds(selectedParliamentData.bbox, {
-          padding: { top: 104, bottom: 132, left: 340, right: 300 },
-          duration: 650,
-          pitch: 54,
-          bearing: -18,
-          easing: smoothCameraEasing,
-          essential: true
-        });
+    cancelPendingLanternNavigation();
+    cancelCameraSettle();
+    const map = mapRef.current;
+    if (parliamentSelectionFrameRef.current) {
+      window.clearTimeout(parliamentSelectionFrameRef.current);
+      parliamentSelectionFrameRef.current = 0;
+    }
+    pendingParliamentSelectionRef.current = null;
+    if (map?.isMoving?.()) map.stop();
+
+    const runGroupCameraTransition = (commit, navigate, duration) => {
+      const apply = () => {
+        startTransition(commit);
+        window.setTimeout(() => {
+          const hiddenBaseLabelIds = [...suspendedBaseLabelIdsRef.current];
+          suspendedBaseLabelIdsRef.current.clear();
+          hiddenBaseLabelIds.forEach((layerId) => {
+            try {
+              if (map?.getLayer(layerId)) {
+                map.setLayoutProperty(layerId, 'visibility', 'visible');
+              }
+            } catch (_) {
+              // The base style may have changed during navigation.
+            }
+          });
+        }, 120);
+      };
+      if (!map) {
+        apply();
+        return;
       }
 
-      startTransition(() => {
+      // Remove the expensive selected-ring and 3D payloads before translating.
+      // The next group commit produces a new source payload after camera idle.
+      ['lantern-3d-parts-source', 'lantern-dots-source', 'issue-area-hover-source']
+        .forEach((sourceId) => {
+          try {
+            map.getSource(sourceId)?.setData(emptyFeatureCollection);
+          } catch (_) {
+            // A source may be replaced while a previous selection settles.
+          }
+        });
+
+      try {
+        (map.getStyle()?.layers || []).forEach((layer) => {
+          if (layer.type !== 'symbol' || layer.source !== 'composite') return;
+          if (map.getLayoutProperty(layer.id, 'visibility') === 'none') return;
+          suspendedBaseLabelIdsRef.current.add(layer.id);
+          map.setLayoutProperty(layer.id, 'visibility', 'none');
+        });
+      } catch (_) {
+        // Restore any labels that were hidden before the style changed.
+      }
+
+      mapMovingRef.current = true;
+      mapShellRef.current?.classList.add('map-camera-moving');
+      pendingParliamentSelectionRef.current = { apply };
+      navigate(map);
+
+      const commitWhenCameraStops = () => {
+        if (pendingParliamentSelectionRef.current?.apply !== apply) return;
+        if (map.isMoving?.()) {
+          parliamentSelectionFrameRef.current = window.setTimeout(
+            commitWhenCameraStops,
+            CAMERA_IDLE_FALLBACK_MS
+          );
+          return;
+        }
+        pendingParliamentSelectionRef.current = null;
+        apply();
+        mapMovingRef.current = false;
+        mapShellRef.current?.classList.remove('map-camera-moving');
+        parliamentSelectionFrameRef.current = 0;
+      };
+      parliamentSelectionFrameRef.current = window.setTimeout(
+        commitWhenCameraStops,
+        duration + CAMERA_IDLE_FALLBACK_MS + 400
+      );
+    };
+
+    if (isSelected) {
+      const duration = 760;
+      runGroupCameraTransition(() => {
         setSelectedGroup(null);
         setSelectedAffectedRoad(null);
         setSelectedAffectedStatus(null);
@@ -3675,12 +3769,23 @@ export default function MapView() {
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
         setOpenDataSections((current) => ({ ...current, lanterns: false }));
-      });
+      }, (activeMap) => {
+        if (!selectedParliamentData?.bbox) return;
+        activeMap.fitBounds(selectedParliamentData.bbox, {
+          padding: { top: 104, bottom: 132, left: 340, right: 300 },
+          duration,
+          pitch: 54,
+          bearing: -18,
+          easing: smoothCameraEasing,
+          essential: true,
+        });
+      }, duration);
       return;
     }
 
-    focusDevices(groupDevices, 600);
-    startTransition(() => {
+    const bounds = getDeviceBounds(groupDevices);
+    const duration = 760;
+    runGroupCameraTransition(() => {
       if (parliamentKey && selectedParliament !== parliamentKey && parliaments.some((parliament) => parliament.key === parliamentKey)) {
         setSelectedParliament(parliamentKey);
       }
@@ -3696,8 +3801,28 @@ export default function MapView() {
       setIsLanternDetailExpanded(false);
       setShowIncidentsPanel(true);
       setOpenDataSections((current) => ({ ...current, lanterns: true }));
-    });
-  };
+    }, (activeMap) => {
+      if (!bounds) return;
+      zoomModeRef.current = false;
+      activeMap.fitBounds(bounds, {
+        padding: { top: 104, bottom: 132, left: 340, right: 300 },
+        duration,
+        maxZoom: 18,
+        pitch: 54,
+        bearing: -18,
+        easing: smoothCameraEasing,
+        essential: true,
+      });
+    }, duration);
+  }, [
+    cancelCameraSettle,
+    cancelPendingLanternNavigation,
+    panelLanterns,
+    parliaments,
+    selectedGroup,
+    selectedParliament,
+    selectedParliamentData,
+  ]);
 
   const selectParliamentForAffectedDevices = useCallback(() => {
     // Intentionally do not auto-select parliament when focusing an affected zone or incident cluster.
@@ -3787,37 +3912,103 @@ export default function MapView() {
     fitToAllLanterns(800);
   }, [fitToAllLanterns]);
 
+  const returnToAllAreas = useCallback(() => {
+    startTransition(() => {
+      setSelectedParliament(null);
+      setSelectedGroup(null);
+      setSelectedAffectedRoad(null);
+      setSelectedAffectedStatus(null);
+      setSelectedNode(null);
+      setIsLanternDetailExpanded(false);
+      setOpenDataSections((current) => ({ ...current, lanterns: false }));
+    });
+    fitToAllLanterns(800);
+  }, [fitToAllLanterns]);
+
   const resetSelection = () => {
     cancelPendingLanternNavigation();
-    setSelectedParliament(null);
-    setSelectedGroup(null);
-    setSelectedAffectedRoad(null);
-    setSelectedAffectedStatus(null);
-    setSelectedNode(null);
-    setFocusedIssueArea(null);
-    setIsLanternDetailExpanded(false);
     setHoveredNode(null);
-    setSearchQuery('');
-    setOpenDataSections((current) => ({
-      ...current,
-      summary: true,
-      alerts: false,
-      blackout: false,
-      affected: false,
-      lanterns: false,
-    }));
+    cancelCameraSettle();
+    const map = mapRef.current;
 
-    // Smoothly fly back to the initial full map view
-    if (mapRef.current) {
-      if (isHistoricalMode) {
-        setHistoricalViewport(KL_DEFAULT_BOUNDS);
-      }
-      mapRef.current.flyTo({
-        ...KL_CENTER,
-        duration: 1200,
-        essential: true
+    const applyReset = () => {
+      startTransition(() => {
+        setIsFullMapLanternZoom(false);
+        setIsLive3dLanternZoom(false);
+        setSelectedParliament(null);
+        setSelectedGroup(null);
+        setSelectedAffectedRoad(null);
+        setSelectedAffectedStatus(null);
+        setSelectedNode(null);
+        setFocusedIssueArea(null);
+        setIsLanternDetailExpanded(false);
+        setSearchQuery('');
+        setOpenDataSections((current) => ({
+          ...current,
+          summary: true,
+          alerts: false,
+          blackout: false,
+          affected: false,
+          lanterns: false,
+        }));
+        if (isHistoricalMode) setHistoricalViewport(KL_DEFAULT_BOUNDS);
       });
+    };
+
+    if (!map) {
+      applyReset();
+      return;
     }
+
+    // Remove the expensive source payloads before the first zoom-out frame.
+    // Their React state remains intact until camera idle, so the sidebar and
+    // full-city dataset do not rebuild during the animation.
+    ['lantern-3d-parts-source', 'lantern-dots-source', 'issue-area-hover-source']
+      .forEach((sourceId) => {
+        try {
+          map.getSource(sourceId)?.setData(emptyFeatureCollection);
+        } catch (_) {
+          // A source can be replaced while a previous interaction settles.
+        }
+      });
+
+    mapMovingRef.current = true;
+    zoomModeRef.current = false;
+    live3dZoomModeRef.current = false;
+    mapShellRef.current?.classList.add('map-camera-moving');
+    if (parliamentSelectionFrameRef.current) {
+      window.clearTimeout(parliamentSelectionFrameRef.current);
+      parliamentSelectionFrameRef.current = 0;
+    }
+    pendingParliamentSelectionRef.current = { apply: applyReset };
+
+    const duration = 1100;
+    map.flyTo({
+      ...KL_CENTER,
+      duration,
+      easing: smoothCameraEasing,
+      essential: true,
+    });
+
+    const commitWhenCameraStops = () => {
+      if (pendingParliamentSelectionRef.current?.apply !== applyReset) return;
+      if (map.isMoving?.()) {
+        parliamentSelectionFrameRef.current = window.setTimeout(
+          commitWhenCameraStops,
+          CAMERA_IDLE_FALLBACK_MS
+        );
+        return;
+      }
+      pendingParliamentSelectionRef.current = null;
+      applyReset();
+      mapMovingRef.current = false;
+      mapShellRef.current?.classList.remove('map-camera-moving');
+      parliamentSelectionFrameRef.current = 0;
+    };
+    parliamentSelectionFrameRef.current = window.setTimeout(
+      commitWhenCameraStops,
+      duration + CAMERA_IDLE_FALLBACK_MS + 500
+    );
   };
 
   const changeMapType = (type) => {
@@ -3926,10 +4117,16 @@ export default function MapView() {
     return layers;
   }, [focusedIssueAreaGeoJson, isHistoricalMode, isFullMapLanternZoom, showFullMapIssueBars]);
 
-  const queryInteractiveFeatures = useCallback((event) => {
+  const queryInteractiveFeatures = useCallback((event, forHover = false) => {
     const map = event.target;
     if (!map || !event.point) return [];
-    const availableLayers = interactiveLayerIds.filter((layerId) => map.getLayer(layerId));
+
+    // For hover, skip the expensive 3D fill-extrusion layers to maintain 60FPS
+    const layersToQuery = forHover
+      ? interactiveLayerIds.filter(id => !id.startsWith('lantern-3d-'))
+      : interactiveLayerIds;
+
+    const availableLayers = layersToQuery.filter((layerId) => map.getLayer(layerId));
     if (!availableLayers.length) return [];
     const radius = isHistoricalMode ? 8 : 3;
     const box = [
@@ -3950,7 +4147,7 @@ export default function MapView() {
     const pointerPoint = e.point ? { x: e.point.x, y: e.point.y } : null;
     hoverFrameRef.current = requestAnimationFrame(() => {
       hoverFrameRef.current = 0;
-      const features = queryInteractiveFeatures(e);
+      const features = queryInteractiveFeatures(e, true);
       canvas.style.cursor = features.length ? 'pointer' : '';
       const issueAreaFeature = features.find((feature) => (
         feature.layer.id === 'issue-area-column'
@@ -3966,12 +4163,18 @@ export default function MapView() {
       const nextHoverKey = getIssueAreaFeatureKey(issueAreaFeature);
       if (hoveredIssueAreaKeyRef.current === nextHoverKey) return;
       hoveredIssueAreaKeyRef.current = nextHoverKey;
-      setHoveredIssueAreaFeature(issueAreaFeature ? {
+
+      const feature = issueAreaFeature ? {
         type: 'Feature',
         geometry: issueAreaFeature.geometry,
         properties: issueAreaFeature.properties,
-      } : null);
-      setHoveredIssueAreaPoint(issueAreaFeature && pointerPoint ? pointerPoint : null);
+      } : null;
+
+      issueAreaTooltipRef.current?.update(feature, issueAreaFeature && pointerPoint ? pointerPoint : null);
+      if (mapRef.current) {
+        const source = mapRef.current.getSource('issue-area-hover-source');
+        if (source) source.setData(feature ? { type: 'FeatureCollection', features: [feature] } : emptyFeatureCollection);
+      }
     });
   }, [queryInteractiveFeatures]);
 
@@ -4001,70 +4204,99 @@ export default function MapView() {
     }
   }, []);
 
-  const handleMoveStart = useCallback((event) => {
-    mapMovingRef.current = true;
-    clearIssueAreaHover();
-    const preserveDetailedLanterns = (
-      event?.originalEvent?.type === 'wheel'
-      || (
-        isFullMapLanternDetailScope
-        && fullMapLanternDisplayMode === 'issues'
-      )
-    );
-    hideCameraHeavyLayers(
-      mapRef.current,
-      cameraLayerVisibilityRef.current,
-      { preserveDetailedLanterns }
-    );
-    mapShellRef.current?.classList.add('map-camera-moving');
-  }, [clearIssueAreaHover, fullMapLanternDisplayMode, isFullMapLanternDetailScope]);
-
   const handleZoom = useCallback((event) => {
-    const wasDetailedZoom = live3dZoomModeRef.current;
-    // Commit only when a threshold is crossed. This swaps bars, glow points,
-    // and physical poles during continuous wheel input without re-rendering
-    // for every intermediate zoom frame.
+    const wasLive3dZoom = live3dZoomModeRef.current;
     syncFullMapZoomMode(event.target);
     syncLive3dZoomMode(event.target);
-    if (!wasDetailedZoom && live3dZoomModeRef.current) {
+    if (!wasLive3dZoom && live3dZoomModeRef.current) {
       syncDetailedViewportBounds(event.target);
     }
   }, [syncDetailedViewportBounds, syncFullMapZoomMode, syncLive3dZoomMode]);
 
+  const handleMoveStart = useCallback(() => {
+    mapMovingRef.current = true;
+    clearIssueAreaHover();
+    cancelCameraSettle();
+    // Keep every rendered shadow/glow visible. Performance-sensitive data and
+    // source updates are deferred instead of changing the map's appearance.
+    mapShellRef.current?.classList.add('map-camera-moving');
+  }, [cancelCameraSettle, clearIssueAreaHover]);
+
   const handleMoveEnd = useCallback((event) => {
-    if (cameraSettleTimerRef.current) {
-      clearTimeout(cameraSettleTimerRef.current);
-      cameraSettleTimerRef.current = null;
-    }
-    mapMovingRef.current = false;
-    startTransition(() => {
+    cancelCameraSettle();
+    const map = event.target;
+    let settled = false;
+    const finishCameraSettle = () => {
+      if (settled) return;
+      settled = true;
+      cancelCameraSettle();
+
       syncFullMapZoomMode(event.target);
       syncLive3dZoomMode(event.target);
       if (live3dZoomModeRef.current) {
         syncDetailedViewportBounds(event.target);
       }
-    });
-    if (isHistoricalMode) syncHistoricalViewport(event.target);
-    restoreCameraHeavyLayers(event.target, cameraLayerVisibilityRef.current);
-    mapShellRef.current?.classList.remove('map-camera-moving');
-    commitPendingLanternNavigation();
-    const pendingOverview = pendingOverviewRef.current;
-    if (!pendingOverview) return;
-    pendingOverviewRef.current = null;
-    startTransition(() => {
-      setLanterns(withDisplayPositions(pendingOverview.points));
-      setOverviewZones(pendingOverview.zones);
-      setOverviewSummary(pendingOverview.summary);
-    });
-  }, [commitPendingLanternNavigation, isHistoricalMode, syncDetailedViewportBounds, syncFullMapZoomMode, syncHistoricalViewport, syncLive3dZoomMode]);
+
+      const pendingSelection = pendingParliamentSelectionRef.current;
+      if (pendingSelection) {
+        pendingParliamentSelectionRef.current = null;
+        if (parliamentSelectionFrameRef.current) {
+          window.clearTimeout(parliamentSelectionFrameRef.current);
+          parliamentSelectionFrameRef.current = 0;
+        }
+        pendingSelection.apply();
+      }
+
+      commitPendingLanternNavigation();
+      const pendingHeartbeats = pendingHeartbeatsRef.current;
+      if (pendingHeartbeats) {
+        pendingHeartbeatsRef.current = null;
+        startTransition(() => setMapHeartbeats(pendingHeartbeats));
+      }
+      const pendingOverview = pendingOverviewRef.current;
+      if (pendingOverview) {
+        pendingOverviewRef.current = null;
+        startTransition(() => {
+          setLanterns(withDisplayPositions(pendingOverview.points));
+          setOverviewIncidents(asArray(pendingOverview.incidents));
+          setOverviewZones(pendingOverview.zones);
+          setOverviewSummary(pendingOverview.summary);
+        });
+      }
+
+      mapMovingRef.current = false;
+      mapShellRef.current?.classList.remove('map-camera-moving');
+    };
+
+    if (isHistoricalMode) syncHistoricalViewport(map);
+    // `idle` means visible tiles and label placement are complete. A bounded
+    // fallback prevents a slow/missing tile from delaying interaction.
+    const idleHandler = () => finishCameraSettle();
+    cameraIdleListenerRef.current = { map, handler: idleHandler };
+    map.once('idle', idleHandler);
+    cameraSettleTimerRef.current = window.setTimeout(
+      finishCameraSettle,
+      CAMERA_IDLE_FALLBACK_MS
+    );
+  }, [
+    cancelCameraSettle,
+    commitPendingLanternNavigation,
+    isHistoricalMode,
+    syncDetailedViewportBounds,
+    syncFullMapZoomMode,
+    syncHistoricalViewport,
+    syncLive3dZoomMode,
+  ]);
 
   useEffect(() => () => {
     if (hoverFrameRef.current) cancelAnimationFrame(hoverFrameRef.current);
-    if (parliamentSelectionFrameRef.current) cancelAnimationFrame(parliamentSelectionFrameRef.current);
-    if (cameraSettleTimerRef.current) clearTimeout(cameraSettleTimerRef.current);
-    if (lanternNavigationTimerRef.current) clearTimeout(lanternNavigationTimerRef.current);
+    if (parliamentSelectionFrameRef.current) window.clearTimeout(parliamentSelectionFrameRef.current);
+    if (lanternNavigationTimerRef.current) window.clearTimeout(lanternNavigationTimerRef.current);
+    cancelCameraSettle();
+    pendingParliamentSelectionRef.current = null;
     pendingLanternNavigationRef.current = null;
-  }, []);
+    pendingHeartbeatsRef.current = null;
+  }, [cancelCameraSettle]);
 
   return (
     <div
@@ -4084,6 +4316,13 @@ export default function MapView() {
           mapboxAccessToken={MAPBOX_TOKEN}
           reuseMaps
           fadeDuration={0}
+          crossSourceCollisions={false}
+          renderWorldCopies={false}
+          // Retain nearby detailed vector tiles across parliament zoom-out /
+          // zoom-in cycles so roads and buildings do not need to be decoded
+          // again on every selection.
+          minTileCacheSize={32}
+          maxTileCacheSize={96}
 
           minZoom={1}
           maxZoom={22}
@@ -4094,16 +4333,16 @@ export default function MapView() {
             if (canvas) canvas.style.cursor = '';
             clearIssueAreaHover();
           }}
-          onMoveStart={handleMoveStart}
           onZoom={handleZoom}
+          onMoveStart={handleMoveStart}
           onMoveEnd={handleMoveEnd}
           attributionControl
-          dragPan={{ linearity: 0.18, maxSpeed: 1100, deceleration: 2600 }}
-          scrollZoom={{ smooth: true }}
+          dragPan={MAP_DRAG_PAN}
+          scrollZoom={MAP_SCROLL_ZOOM}
           doubleClickZoom
           touchZoomRotate
           maxPitch={85}
-          style={{ width: '100%', height: '100%' }}
+          style={MAP_STYLE}
 
           // ==============================================================
           // STRICT LA-STYLE MAP OVERRIDES
@@ -4156,7 +4395,7 @@ export default function MapView() {
                         map.setPaintProperty(layer.id, 'fill-color', '#111622');
                         map.setPaintProperty(layer.id, 'fill-opacity', 0.85);
                       } else if (layer.type === 'fill-extrusion') {
-                        map.setLayoutProperty(layer.id, 'visibility', 'none');
+                        map.removeLayer(layer.id);
                       }
                     }
 
@@ -4263,7 +4502,7 @@ export default function MapView() {
               source="composite"
               source-layer="building"
               type="fill"
-              minzoom={13}
+              minzoom={15}
               paint={{
                 'fill-color': isBasemapDark ? '#111622' : '#e2e8f0',
                 'fill-opacity': isBasemapDark ? 0.85 : 0.75,
@@ -4321,34 +4560,34 @@ export default function MapView() {
             isFullMapLanternZoom &&
             Number.isFinite(Number(resolvedMapFocus.latitude)) &&
             Number.isFinite(Number(resolvedMapFocus.longitude)) && (
-            <Marker
-              longitude={Number(resolvedMapFocus.longitude)}
-              latitude={Number(resolvedMapFocus.latitude)}
-              anchor="bottom"
-            >
-              <div className="group flex -translate-y-1 flex-col items-center">
-                <div className="mb-1 max-w-[220px] rounded-xl border border-cyan-300/40 bg-slate-950/95 px-3 py-2 text-center text-[10px] font-black text-white shadow-xl backdrop-blur">
-                  <div className="truncate">{resolvedMapFocus.label || resolvedMapFocus.title || 'Maintenance location'}</div>
-                  <div className="mt-0.5 font-mono text-[9px] font-semibold text-cyan-300">
-                    {Number(resolvedMapFocus.latitude).toFixed(6)}, {Number(resolvedMapFocus.longitude).toFixed(6)}
+              <Marker
+                longitude={Number(resolvedMapFocus.longitude)}
+                latitude={Number(resolvedMapFocus.latitude)}
+                anchor="bottom"
+              >
+                <div className="group flex -translate-y-1 flex-col items-center">
+                  <div className="mb-1 max-w-[220px] rounded-xl border border-cyan-300/40 bg-slate-950/95 px-3 py-2 text-center text-[10px] font-black text-white shadow-xl backdrop-blur">
+                    <div className="truncate">{resolvedMapFocus.label || resolvedMapFocus.title || 'Maintenance location'}</div>
+                    <div className="mt-0.5 font-mono text-[9px] font-semibold text-cyan-300">
+                      {Number(resolvedMapFocus.latitude).toFixed(6)}, {Number(resolvedMapFocus.longitude).toFixed(6)}
+                    </div>
+                    <div className="mt-1 text-[8px] font-black uppercase tracking-wide text-emerald-300">
+                      {resolvedMapFocus.usesLivePosition ? 'Live lantern position' : 'Inventory position'}
+                    </div>
                   </div>
-                  <div className="mt-1 text-[8px] font-black uppercase tracking-wide text-emerald-300">
-                    {resolvedMapFocus.usesLivePosition ? 'Live lantern position' : 'Inventory position'}
+                  <div className="relative grid h-10 w-10 place-items-center rounded-full border-4 border-white bg-cyan-500 shadow-xl shadow-cyan-500/40">
+                    <span className="absolute h-10 w-10 animate-ping rounded-full bg-cyan-400/40" />
+                    <MapPin className="relative h-5 w-5 text-slate-950" />
                   </div>
                 </div>
-                <div className="relative grid h-10 w-10 place-items-center rounded-full border-4 border-white bg-cyan-500 shadow-xl shadow-cyan-500/40">
-                  <span className="absolute h-10 w-10 animate-ping rounded-full bg-cyan-400/40" />
-                  <MapPin className="relative h-5 w-5 text-slate-950" />
-                </div>
-              </div>
-            </Marker>
-          )}
+              </Marker>
+            )}
 
-          {!isHistoricalMode && showFullMapIssueBars && (
+          {showLiveOverviewZoomTransition && (
             <IssueAreaLayers
               data={issueAreaGeoJson}
-              hoveredFeature={hoveredIssueAreaFeature}
               isDarkMode={isBasemapDark}
+              maxZoom={FULL_MAP_LANTERN_ZOOM}
             />
           )}
 
@@ -4447,11 +4686,12 @@ export default function MapView() {
             </Source>
           )}
 
-          {!isHistoricalMode && (Boolean(selectedParliament) || showFullMapLanterns) && (
+          {!isHistoricalMode && (
             <LanternLayers
               isDarkMode={isBasemapDark}
               lantern3dPartsGeoJson={lantern3dPartsGeoJson}
-              lanternsGeoJson={lanternsGeoJson}
+              lanternsGeoJson={liveLanternsGeoJson}
+              pointMinZoom={selectedParliament ? undefined : FULL_MAP_LANTERN_ZOOM}
               showDetailedLanterns={shouldRenderDetailedLanterns}
               showOfflineCircles={!selectedMapStatuses.length || selectedMapStatuses.includes('OFFLINE')}
             />
@@ -4464,8 +4704,7 @@ export default function MapView() {
 
       {(showFullMapIssueBars || isHistoricalMode || focusedIssueArea) && (
         <IssueAreaTooltip
-          feature={hoveredIssueAreaFeature}
-          point={hoveredIssueAreaPoint}
+          ref={issueAreaTooltipRef}
           variant={focusedIssueArea ? 'focus' : 'bar'}
         />
       )}
@@ -4509,16 +4748,7 @@ export default function MapView() {
             getLanternDisplayId={getLanternDisplayId}
             getLanternStateInfo={getLanternStateInfo}
             getStateBadgeClass={getStateBadgeClass}
-            onBackToAreas={() => {
-              setSelectedParliament(null);
-              setSelectedGroup(null);
-              setSelectedAffectedRoad(null);
-              setSelectedAffectedStatus(null);
-              setSelectedNode(null);
-              setIsLanternDetailExpanded(false);
-              setOpenDataSections((current) => ({ ...current, lanterns: false }));
-              fitToAllLanterns(800);
-            }}
+            onBackToAreas={returnToAllAreas}
             onOpenLanternDetails={openLanternDetails}
             parliaments={parliaments}
             isLiveDataLoading={isLiveOverviewPending}

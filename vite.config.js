@@ -24,6 +24,10 @@ export default defineConfig(({ mode }) => {
     plugins: [react()],
     build: {
       chunkSizeWarningLimit: 2500,
+      // The preview container serves this directory while deployments build.
+      // Retaining the previous hashed assets and index prevents an interrupted
+      // or overlapping build from turning the live `/v2/` route into a 404.
+      emptyOutDir: false,
       rollupOptions: {
         onwarn(warning, defaultHandler) {
           if (ignoredDirectiveWarning(warning)) return

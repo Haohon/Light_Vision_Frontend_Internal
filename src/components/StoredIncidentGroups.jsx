@@ -4,7 +4,6 @@ import { Archive, ChevronLeft, ChevronRight, History, RefreshCw, Search, X } fro
 import { listBlackoutIncidentEpisodes, listBlackoutIncidentGroups } from '../api/alerts';
 
 const views = [
-  ['active', 'Active incidents'],
   ['recent', 'Recently resolved'],
   ['recurring', 'Recurring groups'],
   ['archive', 'Archived / test data'],
@@ -105,7 +104,7 @@ class IncidentRegisterErrorBoundary extends Component {
 }
 
 function StoredIncidentRegister() {
-  const [view, setView] = useState('active');
+  const [view, setView] = useState('recent');
   const [page, setPage] = useState(1);
   const [searchDraft, setSearchDraft] = useState('');
   const [source, setSource] = useState('');
@@ -133,7 +132,8 @@ function StoredIncidentRegister() {
   });
   const groups = useMemo(
     () => (Array.isArray(groupsQuery.data?.items) ? groupsQuery.data.items : [])
-      .map(normalizeGroup),
+      .map(normalizeGroup)
+      .filter((group) => group.current_status !== 'active'),
     [groupsQuery.data]
   );
   const total = Number(groupsQuery.data?.total || 0);

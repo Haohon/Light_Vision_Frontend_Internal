@@ -4,10 +4,14 @@ import { Layer, Source } from 'react-map-gl/mapbox';
 
 const EMPTY_HOVER_DATA = { type: 'FeatureCollection', features: [] };
 
-function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
-  const hoverData = hoveredFeature
-    ? { type: 'FeatureCollection', features: [hoveredFeature] }
-    : EMPTY_HOVER_DATA;
+function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
+  const hoverData = EMPTY_HOVER_DATA;
+  const baseColumnOpacity = isDarkMode ? 0.78 : 0.68;
+  const fadeOutOpacity = (opacity) => (
+    Number.isFinite(maxZoom)
+      ? ['interpolate', ['linear'], ['zoom'], maxZoom - 0.3, opacity, maxZoom, 0]
+      : opacity
+  );
 
   return (
     <>
@@ -16,11 +20,12 @@ function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
           id="issue-area-column"
           type="fill-extrusion"
           minzoom={1}
+          maxzoom={maxZoom}
           paint={{
             'fill-extrusion-color': ['coalesce', ['get', 'color'], '#f97316'],
             'fill-extrusion-height': ['get', 'height'],
             'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-opacity': isDarkMode ? 0.78 : 0.68,
+            'fill-extrusion-opacity': fadeOutOpacity(baseColumnOpacity),
             'fill-extrusion-vertical-gradient': true,
           }}
         />
@@ -31,11 +36,12 @@ function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
           id="issue-area-hover-column"
           type="fill-extrusion"
           minzoom={1}
+          maxzoom={maxZoom}
           paint={{
             'fill-extrusion-color': '#d99045',
             'fill-extrusion-height': ['*', ['get', 'height'], 1.04],
             'fill-extrusion-base': ['get', 'base'],
-            'fill-extrusion-opacity': isDarkMode ? 0.9 : 0.78,
+            'fill-extrusion-opacity': fadeOutOpacity(isDarkMode ? 0.9 : 0.78),
             'fill-extrusion-vertical-gradient': true,
           }}
         />
@@ -43,10 +49,11 @@ function IssueAreaLayers({ data, hoveredFeature, isDarkMode }) {
           id="issue-area-hover-rim"
           type="line"
           minzoom={1}
+          maxzoom={maxZoom}
           paint={{
             'line-color': '#f8c27a',
             'line-width': 2,
-            'line-opacity': 0.9,
+            'line-opacity': fadeOutOpacity(0.9),
           }}
         />
       </Source>

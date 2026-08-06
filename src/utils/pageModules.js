@@ -4,7 +4,7 @@ export const pageModuleLoaders = {
   lanterns: () => import('../components/Lanterns'),
   groups: () => import('../components/MaintenancePage'),
   schedules: () => import('../components/PlaceholderPages'),
-  alerts: () => import('../components/NotificationsCenter'),
+  alerts: () => import('../components/IncidentModule'),
   reports: () => import('../components/ReportsPage'),
   account: () => import('../components/AccountSettingsPage'),
 };

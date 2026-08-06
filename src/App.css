@@ -297,18 +297,18 @@ textarea:focus {
 .custom-map-popup .mapboxgl-popup-content { width: 100%; min-width: 450px; }
 .custom-map-popup .mapboxgl-popup-close-button { right: 8px; top: 8px; font-size: 20px; font-weight: bold; color: #64748b; }
 
-/*
- * Keep all lantern and map layers visible while panning, while avoiding
- * repeated backdrop-filter compositing over the moving WebGL canvas.
- */
-.map-camera-moving [class*="backdrop-blur"] {
-  -webkit-backdrop-filter: none !important;
-  backdrop-filter: none !important;
-}
-
+/* Avoid unrelated UI transitions competing with the moving WebGL canvas. */
 .map-camera-moving [class*="transition-all"],
 .map-camera-moving [class*="transition-colors"] {
   transition: none !important;
+}
+
+/* Backdrop filters re-sample the moving WebGL canvas every frame. Temporarily
+   suspend them while the camera animates to avoid an expensive full-overlay
+   GPU pass on integrated graphics. */
+.map-camera-moving [class*="backdrop-blur"] {
+  -webkit-backdrop-filter: none !important;
+  backdrop-filter: none !important;
 }
 
 .map-list-row {

@@ -1,49 +1,20 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getLanternOverview } from '../../../api/analytics';
-import { getSelmosOverviewPoints } from '../../../api/selmos';
 import { queryKeys } from '../../../query/queryKeys';
 import { fetchOptionalJsonAsset, normalizeLanternOverview } from '../mapData';
 import { readCachedOverview, writeCachedOverview } from '../overviewCache';
 
 let liveOverviewRequest = null;
+let fastOverviewRequest = null;
 const LIVE_REFRESH_INTERVAL_MS = 30_000;
+const FULL_OVERVIEW_HYDRATION_DELAY_MS = 1_000;
 const OVERVIEW_BOOTSTRAP_QUERY_KEY = ['analytics', 'overview', 'bootstrap-cache'];
-const pointIdentity = (point = {}) => String(
-  point.node_id || point.lantern_id || point.eui64 || ''
-).trim().toUpperCase();
-
-const unpackSelmosOverview = (payload = {}) => {
-  const fields = Array.isArray(payload.point_fields) ? payload.point_fields : null;
-  const rows = Array.isArray(payload.points) ? payload.points : [];
-  if (!fields?.length || !rows.some(Array.isArray)) return payload;
-
-  return {
-    ...payload,
-    points: rows.map((row) => {
-      if (!Array.isArray(row)) {
-        return {
-          ...row,
-          source: 'selmos',
-          data_source: 'selmos',
-          is_selmos: true,
-        };
-      }
-      const point = {};
-      fields.forEach((field, index) => {
-        const value = row[index];
-        if (value !== null && value !== undefined) point[field] = value;
-      });
-      return {
-        ...point,
-        source: 'selmos',
-        data_source: 'selmos',
-        is_selmos: true,
-      };
-    }),
-  };
+const FAST_OVERVIEW_PARAMS = {
+  include_heatmap: false,
+  compact_points: 'packed',
+  points_scope: 'issues',
 };
-
 const fetchLiveOverview = () => {
   if (!liveOverviewRequest) {
     // Packed points cut the 38k-lantern JSON payload roughly in half. The
@@ -56,8 +27,19 @@ const fetchLiveOverview = () => {
   return liveOverviewRequest;
 };
 
+const fetchFastOverview = () => {
+  if (!fastOverviewRequest) {
+    fastOverviewRequest = getLanternOverview(FAST_OVERVIEW_PARAMS)
+      .finally(() => {
+        fastOverviewRequest = null;
+      });
+  }
+  return fastOverviewRequest;
+};
+
 export default function useMapData({ loadOverview = true, loadRoads = false } = {}) {
   const overviewQueryKey = queryKeys.analytics.overview();
+  const [hydrateFullOverview, setHydrateFullOverview] = useState(false);
   const cachedOverviewQuery = useQuery({
     queryKey: OVERVIEW_BOOTSTRAP_QUERY_KEY,
     queryFn: readCachedOverview,
@@ -66,9 +48,12 @@ export default function useMapData({ loadOverview = true, loadRoads = false } = 
     gcTime: Infinity,
   });
 
-  const overviewQuery = useQuery({
-    queryKey: overviewQueryKey,
-    queryFn: fetchLiveOverview,
+  // The first paint only needs current issue points, zones, and summary
+  // counters. This response is a fraction of the full 38k-lantern payload and
+  // is also shared with the notification bootstrap on the Live Map route.
+  const fastOverviewQuery = useQuery({
+    queryKey: queryKeys.analytics.overview({ points_scope: 'issues' }),
+    queryFn: fetchFastOverview,
     enabled: loadOverview,
     select: normalizeLanternOverview,
     refetchInterval: LIVE_REFRESH_INTERVAL_MS,
@@ -76,58 +61,39 @@ export default function useMapData({ loadOverview = true, loadRoads = false } = 
     staleTime: LIVE_REFRESH_INTERVAL_MS - 5_000,
     structuralSharing: false,
   });
-  const liveOverview = overviewQuery.data || null;
-  const baseOverview = liveOverview || cachedOverviewQuery.data?.payload || null;
-  const selmosQuery = useQuery({
-    queryKey: ['selmos', 'live-overview-points'],
-    queryFn: () => getSelmosOverviewPoints({ compact: 'packed' }),
-    enabled: loadOverview,
-    select: unpackSelmosOverview,
+
+  const bootstrapOverview = cachedOverviewQuery.data?.payload
+    || fastOverviewQuery.data
+    || null;
+
+  useEffect(() => {
+    if (!loadOverview) {
+      setHydrateFullOverview(false);
+      return undefined;
+    }
+    if (!bootstrapOverview || hydrateFullOverview) return undefined;
+    const timer = window.setTimeout(
+      () => setHydrateFullOverview(true),
+      FULL_OVERVIEW_HYDRATION_DELAY_MS
+    );
+    return () => window.clearTimeout(timer);
+  }, [bootstrapOverview, hydrateFullOverview, loadOverview]);
+
+  const overviewQuery = useQuery({
+    queryKey: overviewQueryKey,
+    queryFn: fetchLiveOverview,
+    enabled: loadOverview && hydrateFullOverview,
+    select: normalizeLanternOverview,
     refetchInterval: LIVE_REFRESH_INTERVAL_MS,
     refetchIntervalInBackground: false,
     staleTime: LIVE_REFRESH_INTERVAL_MS - 5_000,
-    placeholderData: (previousData) => previousData,
-    retry: false,
+    structuralSharing: false,
   });
-  const overview = useMemo(() => {
-    if (!baseOverview) return null;
-    const selmosPoints = Array.isArray(selmosQuery.data?.points)
-      ? selmosQuery.data.points
-      : (Array.isArray(selmosQuery.data) ? selmosQuery.data : []);
-    if (!selmosPoints.length) return baseOverview;
-
-    // Keep this merge local to the map overview. SELMOS points carry their
-    // own normalized last state (including stale/offline nodes) and are not
-    // fed into the statistics or right-sidebar queries.
-    const selmosByIdentity = new Map(
-      selmosPoints
-        .map((point) => [pointIdentity(point), point])
-        .filter(([identity]) => Boolean(identity))
-    );
-    const consumedSelmosIds = new Set();
-    let replacedCount = 0;
-    const mergedBasePoints = (baseOverview.points || []).map((point) => {
-      const identity = pointIdentity(point);
-      const liveSelmosPoint = selmosByIdentity.get(identity);
-      if (!liveSelmosPoint) return point;
-      consumedSelmosIds.add(identity);
-      replacedCount += 1;
-      // The dedicated SELMOS endpoint is authoritative for current SELMOS
-      // state; preserve only non-live inventory fields from the base overview.
-      return { ...point, ...liveSelmosPoint };
-    });
-    const additionalSelmosPoints = selmosPoints.filter((point) => {
-      const identity = pointIdentity(point);
-      if (!identity || consumedSelmosIds.has(identity)) return false;
-      consumedSelmosIds.add(identity);
-      return Number.isFinite(Number(point?.lat)) && Number.isFinite(Number(point?.lng));
-    });
-    if (!replacedCount && !additionalSelmosPoints.length) return baseOverview;
-    return {
-      ...baseOverview,
-      points: [...mergedBasePoints, ...additionalSelmosPoints],
-    };
-  }, [baseOverview, selmosQuery.data]);
+  const liveOverview = overviewQuery.data || null;
+  const baseOverview = liveOverview || bootstrapOverview;
+  // One API response is one atomic map snapshot. Merging a separately timed
+  // provider response made the first paint internally inconsistent.
+  const overview = baseOverview;
 
   useEffect(() => {
     if (!liveOverview) return undefined;
@@ -156,18 +122,23 @@ export default function useMapData({ loadOverview = true, loadRoads = false } = 
     staleTime: Infinity,
   });
 
-  const error = (!overview && overviewQuery.error)
+  const error = (!overview && (fastOverviewQuery.error || overviewQuery.error))
     || boundariesQuery.error
     || roadsQuery.error;
 
   return {
     dataError: error?.message || null,
     geoJsonData: boundariesQuery.data || null,
-    isFetching: overviewQuery.isFetching || selmosQuery.isFetching,
-    isPending: (!overview && loadOverview && overviewQuery.isPending)
+    isFetching: fastOverviewQuery.isFetching
+      || overviewQuery.isFetching,
+    isPending: (!overview && loadOverview
+      && (fastOverviewQuery.isPending || cachedOverviewQuery.isPending))
       || boundariesQuery.isPending,
     overview,
-    refetchOverview: overviewQuery.refetch,
+    refetchOverview: async () => {
+      await fastOverviewQuery.refetch();
+      if (hydrateFullOverview) await overviewQuery.refetch();
+    },
     roadsGeoJson: roadsQuery.data || null,
   };
 }

@@ -13,6 +13,10 @@ export const listBlackoutIncidentGroups = (params = {}, options) => apiGet(withQ
 export const listBlackoutIncidentEpisodes = (scopeKey, params = {}, options) => (
   apiGet(withQuery(`/alerts/blackout-groups/${encodeURIComponent(scopeKey)}/episodes`, params), options)
 );
+export const listDeviceFaultHistory = (params = {}, options) => apiGet(withQuery('/alerts/fault-history', params), options);
+export const listDeviceFaultEpisodes = (identityKey, params = {}, options) => (
+  apiGet(withQuery(`/alerts/fault-history/${encodeURIComponent(identityKey)}/episodes`, params), options)
+);
 export const getAlert = (id) => apiGet(`/alerts/${encodeURIComponent(id)}`);
 export const acknowledgeAlert = (id, data = {}) => apiPatch(`/alerts/${encodeURIComponent(id)}/ack`, data);
 export const resolveAlert = (id, data = {}) => apiPatch(`/alerts/${encodeURIComponent(id)}/resolve`, data);
@@ -26,6 +30,8 @@ export default {
   listActiveAlerts,
   listBlackoutIncidentGroups,
   listBlackoutIncidentEpisodes,
+  listDeviceFaultHistory,
+  listDeviceFaultEpisodes,
   getAlert,
   acknowledgeAlert,
   resolveAlert,

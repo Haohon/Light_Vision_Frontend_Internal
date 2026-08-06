@@ -23,7 +23,6 @@ services:
     command: >
       sh -c "npm ci --include=dev &&
              npm run build &&
-             chown -R 1000:1000 /app/dist &&
              npm run preview -- --host 0.0.0.0 --port 4200"
 
 volumes:

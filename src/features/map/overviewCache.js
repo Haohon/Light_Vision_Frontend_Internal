@@ -13,6 +13,12 @@ let databasePromise = null;
 let lastSavedSnapshot = '';
 let lastSavedAt = 0;
 
+const isCompleteOverview = (payload = {}) => {
+  const total = Number(payload.summary?.total_lanterns || 0);
+  const points = Array.isArray(payload.points) ? payload.points.length : 0;
+  return total > 0 && points >= total;
+};
+
 const openDatabase = () => {
   if (!('indexedDB' in window)) return Promise.resolve(null);
   if (databasePromise) return databasePromise;
@@ -40,7 +46,9 @@ export async function readCachedOverview() {
     const request = transaction.objectStore(STORE_NAME).get(OVERVIEW_KEY);
     request.onsuccess = () => {
       const record = request.result;
-      const freshEnough = record?.savedAt && Date.now() - record.savedAt <= MAX_CACHE_AGE_MS;
+      const freshEnough = record?.savedAt
+        && Date.now() - record.savedAt <= MAX_CACHE_AGE_MS
+        && isCompleteOverview(record.payload);
       if (freshEnough && record.payload) {
         lastSavedAt = Number(record.savedAt);
         lastSavedSnapshot = String(
@@ -56,6 +64,8 @@ export async function readCachedOverview() {
 }
 
 export async function writeCachedOverview(payload = {}) {
+  // Never persist an issue-only bootstrap as a trusted complete snapshot.
+  if (!isCompleteOverview(payload)) return;
   const snapshot = String(payload.summary?.evaluated_at || payload.summary?.last_updated || '');
   if (snapshot && snapshot === lastSavedSnapshot) return;
   if (lastSavedAt && Date.now() - lastSavedAt < MIN_CACHE_WRITE_INTERVAL_MS) return;

@@ -54,12 +54,63 @@ const OUTER_GLOW_PAINT = {
   'circle-blur': ['interpolate', ['linear'], ['zoom'], 10, 0.2, 14, 0.8, 18, 1.2],
   'circle-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.15, 14, 0.25, 18, 0.14],
   'circle-pitch-alignment': 'map',
+  'circle-pitch-scale': 'map',
 };
+
+// A broad, very soft ground pool gives the light a physical footprint when
+// the map is pitched. It is intentionally one additional GPU circle layer
+// (rather than per-lantern DOM/canvas elements) so large city views remain
+// responsive. Mapbox's map pitch alignment turns this into a ground ellipse.
+const LIGHT_POOL_PAINT = {
+  'circle-color': '#fff4a8',
+  'circle-radius': [
+    'interpolate', ['linear'], ['zoom'],
+    10, 4,
+    12, 10,
+    14, 24,
+    16, 52,
+    18, 92,
+    20, 128,
+  ],
+  'circle-blur': 1,
+  'circle-opacity': [
+    'interpolate', ['linear'], ['zoom'],
+    10, 0.08,
+    12, 0.11,
+    14, 0.14,
+    16, 0.12,
+    18, 0.09,
+    20, 0.06,
+  ],
+  'circle-pitch-alignment': 'map',
+  'circle-pitch-scale': 'map',
+};
+
+const VISIBLE_GLOW_FILTER = [
+  '!',
+  ['in', ['get', 'state'], ['literal', ['OFFLINE', 'UNKNOWN']]],
+];
+
+const OUTER_GLOW_OPACITY = OUTER_GLOW_PAINT['circle-opacity'];
+const INNER_GLOW_OPACITY = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.2,
+  14, 0.42,
+  18, 0.38,
+];
+
+const INNER_GLOW_OPACITY_REDUCED = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.08,
+  14, 0.25,
+  18, 0.38,
+];
 
 function LanternLayers({
   isDarkMode,
   lantern3dPartsGeoJson,
   lanternsGeoJson,
+  pointMinZoom,
   showGlowEffects = true,
   showDetailedLanterns,
   showOfflineCircles = true,
@@ -67,29 +118,88 @@ function LanternLayers({
   // A second large blurred pass is visually redundant when thousands of
   // lanterns overlap at parliament scale, and is one of the most expensive
   // WebGL layers to turn on after a camera transition.
-  const useReducedGlow = lanternsGeoJson.features.length > 2500;
+  // Parliament selections must all use the same full glow treatment. Keep the
+  // reduced pass only for the true city-wide point view, where pointMinZoom is
+  // supplied and the larger source can benefit from the optimization.
+  const useReducedGlow = Number.isFinite(pointMinZoom)
+    && lanternsGeoJson.features.length > 2500
+    && lanternsGeoJson.features.some((feature) => (
+      feature.properties?.state === 'ON' || feature.properties?.state === 'DIM'
+    ));
+  const hasPointZoomTransition = Number.isFinite(pointMinZoom);
+  const pointLayerMinZoom = hasPointZoomTransition
+    ? Math.max(0, pointMinZoom - 0.3)
+    : 0;
+  const pointZoomFade = hasPointZoomTransition
+    ? pointMinZoom - 0.3
+    : 0;
+  const fadePointOpacity = (opacity, opacityAtThreshold = opacity, laterStops = []) => (
+    hasPointZoomTransition
+      ? [
+        'interpolate', ['linear'], ['zoom'],
+        pointZoomFade, 0,
+        pointMinZoom, opacityAtThreshold,
+        ...laterStops,
+      ]
+      : opacity
+  );
 
   return (
     <>
       <Source id="lantern-dots-source" type="geojson" data={lanternsGeoJson} buffer={0}>
         <Layer
+          id="lantern-light-pool"
+          type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={['in', ['get', 'state'], ['literal', ['ON', 'DIM']] ]}
+          layout={{ visibility: showGlowEffects ? 'visible' : 'none' }}
+          paint={{
+            ...LIGHT_POOL_PAINT,
+            'circle-opacity': fadePointOpacity(
+              LIGHT_POOL_PAINT['circle-opacity'],
+              0.11,
+              [18, 0.09]
+            ),
+          }}
+        />
+
+        <Layer
           id="lantern-glow-outer"
           type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={VISIBLE_GLOW_FILTER}
           layout={{ visibility: showGlowEffects && !useReducedGlow ? 'visible' : 'none' }}
-          paint={OUTER_GLOW_PAINT}
+          paint={{
+            ...OUTER_GLOW_PAINT,
+            'circle-opacity': fadePointOpacity(
+              OUTER_GLOW_OPACITY,
+              0.213,
+              [18, 0.14]
+            ),
+          }}
         />
 
         <Layer
           id="lantern-active-glow-outer"
           type="circle"
+          minzoom={pointLayerMinZoom}
           filter={['in', ['get', 'state'], ['literal', ['ON', 'DIM']]]}
           layout={{ visibility: showGlowEffects && useReducedGlow ? 'visible' : 'none' }}
-          paint={OUTER_GLOW_PAINT}
+          paint={{
+            ...OUTER_GLOW_PAINT,
+            'circle-opacity': fadePointOpacity(
+              OUTER_GLOW_OPACITY,
+              0.213,
+              [18, 0.14]
+            ),
+          }}
         />
 
         <Layer
           id="lantern-glow-inner"
           type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={VISIBLE_GLOW_FILTER}
           paint={{
             'circle-color': [
               'match', ['get', 'state'],
@@ -108,23 +218,44 @@ function LanternLayers({
               'transparent',
             ],
             'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 3.5, 15, 10, 18, 25],
-            'circle-blur': ['interpolate', ['linear'], ['zoom'], 10, 0.1, 14, 0.4, 18, 0.7],
-            'circle-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.2, 14, 0.42, 18, 0.38],
+            'circle-blur': useReducedGlow ? 0 : ['interpolate', ['linear'], ['zoom'], 10, 0.1, 14, 0.4, 18, 0.7],
+            'circle-opacity': fadePointOpacity(useReducedGlow ? INNER_GLOW_OPACITY_REDUCED : INNER_GLOW_OPACITY, 0.407, [18, 0.38]),
             'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
           }}
         />
 
+        {/* Keep conditional layers as direct Source children. react-map-gl
+            injects the source id only into direct Layer elements. */}
+        {showOfflineCircles && (
+          <Layer
+            id="lantern-offline-overview-dot"
+            source="lantern-dots-source"
+            type="circle"
+            minzoom={pointLayerMinZoom}
+            maxzoom={17.5}
+            filter={['==', ['get', 'state'], 'OFFLINE']}
+            paint={{
+              'circle-color': '#64748b',
+              'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.25, 17.5, 3],
+              'circle-opacity': fadePointOpacity(0.72),
+              'circle-pitch-alignment': 'map',
+            }}
+          />
+        )}
         {showOfflineCircles && (
           <Layer
             id="offline-selection-highlight"
+            source="lantern-dots-source"
             type="circle"
+            minzoom={Math.max(17.5, pointLayerMinZoom || 0)}
             filter={['==', ['get', 'state'], 'OFFLINE']}
             paint={{
               'circle-color': 'transparent',
               'circle-radius': SELECTION_RING_RADIUS,
               'circle-stroke-color': '#475569',
               'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
-              'circle-stroke-opacity': 0.95,
+              'circle-stroke-opacity': fadePointOpacity(0.95),
               'circle-pitch-alignment': 'map',
             }}
           />
@@ -136,13 +267,14 @@ function LanternLayers({
         <Layer
           id="lantern-selection-highlight"
           type="circle"
+          minzoom={pointLayerMinZoom}
           filter={['==', ['get', 'selected'], true]}
           paint={{
             'circle-color': 'transparent',
             'circle-radius': SELECTION_RING_RADIUS,
             'circle-stroke-color': '#22c55e',
             'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
-            'circle-stroke-opacity': 0.95,
+            'circle-stroke-opacity': fadePointOpacity(0.95),
             'circle-pitch-alignment': 'map',
           }}
         />
@@ -150,13 +282,14 @@ function LanternLayers({
         <Layer
           id="affected-selection-highlight"
           type="circle"
+          minzoom={pointLayerMinZoom}
           filter={['==', ['get', 'affectedSelected'], true]}
           paint={{
             'circle-color': 'transparent',
             'circle-radius': AFFECTED_RING_RADIUS,
             'circle-stroke-color': '#f97316',
             'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
-            'circle-stroke-opacity': 0.95,
+            'circle-stroke-opacity': fadePointOpacity(0.95),
             'circle-pitch-alignment': 'map',
           }}
         />

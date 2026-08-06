@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
+import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
 const ISSUE_ROWS = [
   ['critical', 'Critical fault', 'bg-red-600 dark:bg-red-500'],
@@ -9,7 +9,17 @@ const ISSUE_ROWS = [
   ['sensorFault', 'Sensor fault', 'bg-amber-500'],
 ];
 
-function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
+const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
+  const [feature, setFeature] = useState(null);
+  const [point, setPoint] = useState(null);
+
+  useImperativeHandle(ref, () => ({
+    update: (newFeature, newPoint) => {
+      setFeature(newFeature);
+      setPoint(newPoint);
+    },
+  }));
+
   const properties = feature?.properties;
   if (!properties || !point) return null;
 
@@ -93,6 +103,8 @@ function IssueAreaTooltip({ feature, point, variant = 'bar' }) {
       </div>
     </div>
   );
-}
+});
+
+IssueAreaTooltip.displayName = 'IssueAreaTooltip';
 
 export default memo(IssueAreaTooltip);

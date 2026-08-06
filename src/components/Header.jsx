@@ -42,13 +42,13 @@ pageTitles.account = 'Account Settings';
 
 function Brand() {
   return (
-    <div className="flex min-w-0 items-center gap-2.5">
-      <div className="relative grid h-8 w-8 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20 ring-1 ring-amber-400/40 transition-transform duration-200 hover:scale-105 2xl:h-8.5 2xl:w-8.5 dark:ring-amber-400/30">
-        <Lightbulb className="h-4.5 w-4.5 2xl:h-5 2xl:w-5" fill="currentColor" />
-        <span className="absolute -right-0.5 -top-0.5 h-2 w-2 rounded-full bg-amber-200 ring-2 ring-white dark:ring-[#070e1b]" />
+    <div className="flex min-w-0 items-center gap-3">
+      <div className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20 ring-1 ring-amber-400/40 transition-transform duration-200 hover:scale-105 2xl:h-12 2xl:w-12 dark:ring-amber-400/30">
+        <Lightbulb className="h-6 w-6 2xl:h-7 2xl:w-7" fill="currentColor" />
+        <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-200 ring-2 ring-white dark:ring-[#070e1b]" />
       </div>
       <div className="min-w-0">
-        <div className="break-words text-[13px] font-black leading-tight tracking-tight text-slate-900 xl:text-sm 2xl:text-base dark:text-white">
+        <div className="break-words text-base font-black leading-tight tracking-tight text-slate-900 xl:text-lg 2xl:text-xl dark:text-white">
           <span className="bg-gradient-to-r from-amber-500 to-amber-400 bg-clip-text text-transparent">KL</span> Light Vision
         </div>
       </div>
@@ -151,14 +151,14 @@ export default function Header() {
   };
 
   return (
-    <header className="relative z-50 shrink-0 overflow-x-clip px-2 py-1.5 sm:px-3">
-      <div className="relative mx-auto flex w-full min-w-0 max-w-[1880px] min-h-[46px] items-center rounded-xl border border-slate-200/80 bg-white/80 px-2.5 shadow-sm backdrop-blur-2xl transition-all duration-200 2xl:min-h-[50px] dark:border-white/[0.08] dark:bg-[#070e1b]/85 sm:px-3.5">
-        <button type="button" onClick={() => navigate('map')} className="min-w-0 shrink-0 text-left lg:w-[130px] xl:w-[155px] 2xl:w-[175px]">
+    <header className="relative z-50 shrink-0 overflow-x-clip px-2 py-2 sm:px-4 sm:py-3">
+      <div className="relative mx-auto flex w-full min-w-0 max-w-[2480px] min-h-[72px] items-center rounded-xl border border-slate-200/80 bg-white/80 px-4 shadow-sm backdrop-blur-2xl transition-all duration-200 2xl:min-h-[80px] dark:border-white/[0.08] dark:bg-[#070e1b]/85 sm:px-5">
+        <button type="button" onClick={() => navigate('map')} className="min-w-0 shrink-0 text-left lg:w-[150px] xl:w-[175px] 2xl:w-[200px]">
           <Brand />
         </button>
 
-        <nav className="app-header-nav mx-1.5 hidden min-w-0 flex-1 items-center justify-center lg:flex xl:mx-2">
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.03] dark:border-white/[0.06]">
+        <nav className="app-header-nav mx-2 hidden min-w-0 flex-1 items-center justify-center lg:flex xl:mx-4">
+          <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.03] dark:border-white/[0.06]">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = currentPage === item.id;
@@ -172,15 +172,13 @@ export default function Header() {
                   onPointerEnter={() => preloadPageModule(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   title={item.label}
-                  className={`group relative flex min-w-0 items-center justify-center gap-1.5 rounded-lg px-2.5 py-1 text-xs font-bold tracking-normal transition-all duration-200 xl:gap-2 xl:px-3 xl:text-sm min-[1500px]:px-3.5 ${
-                    isActive
+                  className={`group relative flex min-w-0 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-bold tracking-normal transition-all duration-200 xl:gap-2.5 xl:px-4 xl:text-base min-[1500px]:px-5 ${isActive
                       ? 'bg-slate-900 text-white shadow-sm dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:text-slate-950 dark:shadow-md dark:shadow-amber-500/20'
                       : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white'
-                  }`}
+                    }`}
                 >
-                  <Icon className={`h-4 w-4 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-4.5 xl:w-4.5 ${
-                    isActive ? 'text-amber-400 dark:text-slate-950' : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white'
-                  }`} />
+                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-6 xl:w-6 ${isActive ? 'text-amber-400 dark:text-slate-950' : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white'
+                    }`} />
                   <span className="whitespace-nowrap">{item.label}</span>
                 </button>
               );
@@ -188,43 +186,43 @@ export default function Header() {
           </div>
         </nav>
 
-        <div className="ml-auto flex shrink-0 items-center gap-1.5">
-          <div className="mr-1 hidden text-right min-[1780px]:block">
-            <div className="text-[9.5px] font-black uppercase tracking-[0.16em] text-slate-400">Malaysia time</div>
-            <div className="text-xs font-extrabold text-slate-700 dark:text-slate-200">{timestamp}</div>
+        <div className="ml-auto flex shrink-0 items-center gap-2">
+          <div className="mr-2 hidden text-right min-[1780px]:block">
+            <div className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">Malaysia time</div>
+            <div className="text-sm font-extrabold text-slate-700 dark:text-slate-200">{timestamp}</div>
           </div>
 
-          <div className="flex items-center gap-1 p-1 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.04] dark:border-white/[0.08]">
+          <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.04] dark:border-white/[0.08]">
             <button
               type="button"
               onClick={toggleTheme}
-              className="grid h-8 w-8 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
+              className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
               title={themePreference === 'auto' ? `Theme: Auto (${theme} mode)` : `Theme: ${theme === 'dark' ? 'Dark' : 'Light'} mode`}
             >
-              {isDarkMode ? <Sun className="h-4 w-4 text-amber-400" /> : <Moon className="h-4 w-4" />}
+              {isDarkMode ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
             </button>
 
             <button
               type="button"
               onClick={handleRefresh}
               disabled={refreshing}
-              className="hidden h-8 w-8 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
+              className="hidden h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
               title="Refresh data"
             >
-              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
+              <RefreshCw className={`h-5 w-5 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
             </button>
 
             <button
               type="button"
               onClick={() => setNotificationOpen(true)}
-              className="relative hidden h-8 w-8 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
+              className="relative hidden h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
               title="Notifications"
               aria-label="Open notifications"
               aria-expanded={notificationOpen}
             >
-              <Bell className="h-4 w-4" />
+              <Bell className="h-5 w-5" />
               {notificationSnapshot.stats.unreadAlerts > 0 && (
-                <span className="absolute -right-1 -top-1 grid min-h-4 min-w-4 place-items-center rounded-full bg-gradient-to-r from-rose-500 to-rose-600 px-1 text-[9px] font-black text-white ring-2 ring-white dark:ring-[#070e1b] shadow-sm shadow-rose-500/30 animate-pulse">
+                <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-gradient-to-r from-rose-500 to-rose-600 px-1 text-[10px] font-black text-white ring-2 ring-white dark:ring-[#070e1b] shadow-sm shadow-rose-500/30 animate-pulse">
                   {notificationSnapshot.stats.unreadAlerts > 99 ? '99+' : notificationSnapshot.stats.unreadAlerts}
                 </span>
               )}
@@ -236,23 +234,23 @@ export default function Header() {
                 onClick={() => setProfileOpen((open) => !open)}
                 onFocus={() => preloadPageModule('account')}
                 onPointerEnter={() => preloadPageModule('account')}
-                className="flex h-8 items-center gap-1.5 rounded-lg bg-white/90 dark:bg-white/10 px-2 py-0.5 text-xs font-bold text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:bg-white dark:hover:bg-white/15 transition-all shadow-sm"
+                className="flex h-10 items-center gap-2 rounded-lg bg-white/90 dark:bg-white/10 px-3 py-1 text-sm font-bold text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:bg-white dark:hover:bg-white/15 transition-all shadow-sm"
                 aria-expanded={profileOpen}
               >
-                <div className="grid h-6.5 w-6.5 place-items-center rounded-md bg-gradient-to-br from-amber-400/20 to-orange-500/20 text-amber-600 dark:text-amber-300">
-                  <UserCircle className="h-4 w-4" />
+                <div className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-amber-400/20 to-orange-500/20 text-amber-600 dark:text-amber-300">
+                  <UserCircle className="h-5 w-5" />
                 </div>
                 <div className="hidden text-left min-[1840px]:block">
-                  <div className="text-xs font-extrabold text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
-                  <div className="text-[9px] font-bold uppercase tracking-wide text-slate-400">{accountRole.label}</div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{accountRole.label}</div>
                 </div>
-                <ChevronDown className={`h-3.5 w-3.5 text-slate-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
               </button>
 
               <div className={`absolute right-0 top-[calc(100%+8px)] w-56 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-xl transition-all duration-200 dark:border-white/10 dark:bg-[#0b1728] ${profileOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'}`}>
                 <div className="border-b border-slate-100 px-3 py-1.5 dark:border-white/10">
-                  <div className="text-sm font-black text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
-                  <div className="text-xs text-slate-500">{accountUser?.title || accountRole.label}</div>
+                  <div className="text-base font-black text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
+                  <div className="text-sm text-slate-500">{accountUser?.title || accountRole.label}</div>
                 </div>
                 <button type="button" onClick={() => navigate('account')} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">
                   <Settings className="h-4 w-4" />
@@ -269,11 +267,11 @@ export default function Header() {
           <button
             type="button"
             onClick={() => setMobileOpen((open) => !open)}
-            className="grid h-8 w-8 place-items-center rounded-lg bg-slate-950 text-white shadow-md lg:hidden dark:bg-amber-400 dark:text-slate-950"
+            className="grid h-10 w-10 place-items-center rounded-lg bg-slate-950 text-white shadow-md lg:hidden dark:bg-amber-400 dark:text-slate-950"
             aria-label="Toggle navigation"
             aria-expanded={mobileOpen}
           >
-            {mobileOpen ? <X className="h-4.5 w-4.5" /> : <Menu className="h-4.5 w-4.5" />}
+            {mobileOpen ? <X className="h-6 w-6" /> : <Menu className="h-6 w-6" />}
           </button>
         </div>
 
@@ -297,8 +295,8 @@ export default function Header() {
                   onFocus={() => preloadPageModule(item.id)}
                   onPointerEnter={() => preloadPageModule(item.id)}
                   className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-black transition ${isActive
-                      ? 'bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                    ? 'bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950'
+                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
                     }`}
                 >
                   <Icon className="h-4 w-4" />
