@@ -3893,8 +3893,18 @@ function MapView() {
     )
   ), [historicalIssueAreaGeoJson]);
 
+  // Do not publish a partially located incident snapshot. On first entering
+  // incident mode, `lanterns` only contains the lightweight live overview.
+  // Building against that fallback briefly draws just the incidents whose
+  // coordinates happen to be in the overview, then adds the rest when the
+  // dedicated location index arrives. Waiting for both queries makes the
+  // first visible incident frame the complete one.
+  const isIncidentMapReady = Boolean(
+    incidentDayQuery.data !== undefined
+    && incidentLocationQuery.data !== undefined
+  );
   const incidentMapRecords = useMemo(() => {
-    if (!isIncidentMode) return [];
+    if (!isIncidentMode || !isIncidentMapReady) return [];
     return buildDailyIncidentMapSnapshot(
       incidentDayQuery.data,
       (warning) => {
@@ -3923,6 +3933,7 @@ function MapView() {
   }, [
     incidentDayQuery.data,
     incidentMaintenanceQuery.data,
+    isIncidentMapReady,
     isIncidentMode,
     navigationLanternIndex,
   ]);
