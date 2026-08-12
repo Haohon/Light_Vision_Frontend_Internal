@@ -87,7 +87,8 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
           <span>{properties.count || 0}</span>
         </div>
         <div className="mt-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
-          In this hexagonal area
+          {properties.count || 0} of {properties.totalCount || properties.count || 0} registered
+          {' · '}{properties.faultPct || 0}% affected
         </div>
         <div className="mt-1 space-y-0.5 font-serif text-[15px] leading-tight">
           {rows.map(([label, count, color]) => (

@@ -16,7 +16,10 @@ import {
   Zap,
   X,
 } from 'lucide-react';
-import { ISSUE_AREA_TYPE_FILTERS } from '../../features/map/mapConstants';
+import {
+  ISSUE_AREA_TYPE_FILTERS,
+  ISSUE_DENSITY_BANDS,
+} from '../../features/map/mapConstants';
 import { StatusFilterButtons } from './MapStatusLegend';
 
 const ISSUE_FILTER_ICONS = {
@@ -117,12 +120,7 @@ export default function MapContextMenu({
           <div className="mt-3 mb-3">
             <div className="mb-1.5 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500">Issue Density</div>
             <div className="flex items-end gap-1.5 p-3 rounded-lg border border-slate-800 bg-slate-900/40">
-              {[
-                { color: '#916b00', h: '24px', label: '< 20%' },
-                { color: '#eab308', h: '34px', label: '20-49%' },
-                { color: '#f97316', h: '44px', label: '50-79%' },
-                { color: '#ef4444', h: '54px', label: '≥ 80%' },
-              ].map((bar) => {
+              {ISSUE_DENSITY_BANDS.map((bar) => {
                 const isActive = activeIssueColorFilter === bar.color;
                 const isFaded = activeIssueColorFilter && !isActive;
                 return (
@@ -133,7 +131,7 @@ export default function MapContextMenu({
                       className={`w-full rounded-sm transition-all duration-300 hover:brightness-125 ${
                         isFaded ? 'opacity-30 grayscale-[50%]' : 'opacity-100'
                       } ${isActive ? 'ring-2 ring-white/50 ring-offset-2 ring-offset-slate-900' : ''}`}
-                      style={{ backgroundColor: bar.color, height: bar.h }}
+                      style={{ backgroundColor: bar.color, height: `${bar.legendHeight}px` }}
                       aria-label={`Filter by ${bar.color}`}
                       title={`Filter by density color ${bar.color}`}
                     />

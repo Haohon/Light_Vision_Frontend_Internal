@@ -56,6 +56,7 @@ import {
 import { downloadSectionedXlsx } from '../utils/excelExport';
 import { getLanternDisplayState, isBackendLanternFaulty } from '../utils/lanternStatus';
 import { countActiveBlackoutGroups, uniqueOverviewZones } from '../utils/overviewZones';
+import { combineParliamentUptimeRows } from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
 import GlowingCard from './common/GlowingCard';
 import GlowingBadge from './common/GlowingBadge';
@@ -1357,7 +1358,7 @@ export default function StatisticsPage() {
   const nightUptime = number(nightSummary.operational_uptime_pct ?? nightSummary.uptime_pct);
   const nightCompliance = number(nightSummary.operation_compliance_pct);
   const nightHeartbeat = number(nightSummary.heartbeat_reporting_rate_pct);
-  const nightParliamentChartData = nightParliamentUptime
+  const nightParliamentChartData = combineParliamentUptimeRows(nightParliamentUptime)
     .map((row) => ({
       ...row,
       name: row.name || 'Unknown',

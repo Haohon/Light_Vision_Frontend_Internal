@@ -1,45 +1,32 @@
-import { useEffect, useState } from 'react';
+import { useEffect, useMemo } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { getLanternOverview } from '../../../api/analytics';
 import { queryKeys } from '../../../query/queryKeys';
 import { fetchOptionalJsonAsset, normalizeLanternOverview } from '../mapData';
 import { readCachedOverview, writeCachedOverview } from '../overviewCache';
+import {
+  buildMapDetailOverviewParams,
+  buildMapDetailOverviewQueryKey,
+  fetchLiveMapOverview,
+  LIVE_MAP_OVERVIEW_PARAMS,
+  MAP_DETAIL_OVERVIEW_GC_MS,
+  MAP_DETAIL_OVERVIEW_STALE_MS,
+} from '../liveMapOverviewQuery';
 
-let liveOverviewRequest = null;
-let fastOverviewRequest = null;
 const LIVE_REFRESH_INTERVAL_MS = 30_000;
-const FULL_OVERVIEW_HYDRATION_DELAY_MS = 1_000;
 const OVERVIEW_BOOTSTRAP_QUERY_KEY = ['analytics', 'overview', 'bootstrap-cache'];
-const FAST_OVERVIEW_PARAMS = {
-  include_heatmap: false,
-  compact_points: 'packed',
-  points_scope: 'issues',
-};
-const fetchLiveOverview = () => {
-  if (!liveOverviewRequest) {
-    // Packed points cut the 38k-lantern JSON payload roughly in half. The
-    // normalizer expands it once after parsing.
-    liveOverviewRequest = getLanternOverview({ include_heatmap: false, compact_points: 'packed' })
-      .finally(() => {
-        liveOverviewRequest = null;
-      });
-  }
-  return liveOverviewRequest;
-};
 
-const fetchFastOverview = () => {
-  if (!fastOverviewRequest) {
-    fastOverviewRequest = getLanternOverview(FAST_OVERVIEW_PARAMS)
-      .finally(() => {
-        fastOverviewRequest = null;
-      });
-  }
-  return fastOverviewRequest;
-};
-
-export default function useMapData({ loadOverview = true, loadRoads = false } = {}) {
-  const overviewQueryKey = queryKeys.analytics.overview();
-  const [hydrateFullOverview, setHydrateFullOverview] = useState(false);
+export default function useMapData({
+  detailParliament = null,
+  loadDetailPoints = false,
+  loadOverview = true,
+  loadRoads = false,
+} = {}) {
+  const detailOverviewParams = useMemo(
+    () => buildMapDetailOverviewParams(detailParliament),
+    [detailParliament]
+  );
+  const overviewQueryKey = buildMapDetailOverviewQueryKey(detailParliament);
   const cachedOverviewQuery = useQuery({
     queryKey: OVERVIEW_BOOTSTRAP_QUERY_KEY,
     queryFn: readCachedOverview,
@@ -52,59 +39,58 @@ export default function useMapData({ loadOverview = true, loadRoads = false } = 
   // counters. This response is a fraction of the full 38k-lantern payload and
   // is also shared with the notification bootstrap on the Live Map route.
   const fastOverviewQuery = useQuery({
-    queryKey: queryKeys.analytics.overview({ points_scope: 'issues' }),
-    queryFn: fetchFastOverview,
+    queryKey: queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS),
+    queryFn: fetchLiveMapOverview,
     enabled: loadOverview,
     select: normalizeLanternOverview,
     refetchInterval: LIVE_REFRESH_INTERVAL_MS,
     refetchIntervalInBackground: false,
     staleTime: LIVE_REFRESH_INTERVAL_MS - 5_000,
-    structuralSharing: false,
+    // This response is intentionally small. Preserve equal zones and
+    // parliament aggregates so a polling tick cannot retrigger 38k-device
+    // grouping work when only evaluated_at changed.
   });
 
-  const bootstrapOverview = cachedOverviewQuery.data?.payload
-    || fastOverviewQuery.data
+  const bootstrapOverview = fastOverviewQuery.data
+    || cachedOverviewQuery.data?.payload
     || null;
 
-  useEffect(() => {
-    if (!loadOverview) {
-      setHydrateFullOverview(false);
-      return undefined;
-    }
-    if (!bootstrapOverview || hydrateFullOverview) return undefined;
-    const timer = window.setTimeout(
-      () => setHydrateFullOverview(true),
-      FULL_OVERVIEW_HYDRATION_DELAY_MS
-    );
-    return () => window.clearTimeout(timer);
-  }, [bootstrapOverview, hydrateFullOverview, loadOverview]);
-
-  const overviewQuery = useQuery({
+  const detailOverviewQuery = useQuery({
     queryKey: overviewQueryKey,
-    queryFn: fetchLiveOverview,
-    enabled: loadOverview && hydrateFullOverview,
+    queryFn: ({ signal }) => getLanternOverview({ ...detailOverviewParams, signal }),
+    enabled: loadOverview && loadDetailPoints,
     select: normalizeLanternOverview,
-    refetchInterval: LIVE_REFRESH_INTERVAL_MS,
-    refetchIntervalInBackground: false,
-    staleTime: LIVE_REFRESH_INTERVAL_MS - 5_000,
+    staleTime: MAP_DETAIL_OVERVIEW_STALE_MS,
+    gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
+    refetchOnWindowFocus: false,
     structuralSharing: false,
   });
-  const liveOverview = overviewQuery.data || null;
-  const baseOverview = liveOverview || bootstrapOverview;
-  // One API response is one atomic map snapshot. Merging a separately timed
-  // provider response made the first paint internally inconsistent.
-  const overview = baseOverview;
+  const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
+  const overview = useMemo(() => {
+    const metadata = bootstrapOverview || detailOverview;
+    if (!metadata) return null;
+    return {
+      summary: metadata.summary || {},
+      zones: metadata.zones || [],
+      incidents: metadata.incidents || [],
+      density: metadata.density || detailOverview?.density || null,
+      // Detailed points are deliberately scoped/on-demand. The default map
+      // uses the issue-only bootstrap and packed density bins, so ordinary
+      // camera gestures never hydrate all 38k lanterns.
+      points: detailOverview?.points || metadata.points || [],
+    };
+  }, [bootstrapOverview, detailOverview]);
 
   useEffect(() => {
-    if (!liveOverview) return undefined;
-    const save = () => writeCachedOverview(liveOverview);
+    if (!fastOverviewQuery.data) return undefined;
+    const save = () => writeCachedOverview(fastOverviewQuery.data);
     if ('requestIdleCallback' in window) {
       const idleId = window.requestIdleCallback(save, { timeout: 5000 });
       return () => window.cancelIdleCallback(idleId);
     }
     const timer = window.setTimeout(save, 500);
     return () => window.clearTimeout(timer);
-  }, [liveOverview]);
+  }, [fastOverviewQuery.data]);
 
   const boundariesQuery = useQuery({
     queryKey: queryKeys.staticAssets.parliamentBoundaries,
@@ -122,22 +108,24 @@ export default function useMapData({ loadOverview = true, loadRoads = false } = 
     staleTime: Infinity,
   });
 
-  const error = (!overview && (fastOverviewQuery.error || overviewQuery.error))
+  const error = (!overview && (fastOverviewQuery.error || detailOverviewQuery.error))
     || boundariesQuery.error
     || roadsQuery.error;
 
   return {
+    bootstrapOverview,
     dataError: error?.message || null,
     geoJsonData: boundariesQuery.data || null,
+    hasDetailOverview: Boolean(detailOverview),
     isFetching: fastOverviewQuery.isFetching
-      || overviewQuery.isFetching,
+      || (loadDetailPoints && detailOverviewQuery.isFetching),
     isPending: (!overview && loadOverview
       && (fastOverviewQuery.isPending || cachedOverviewQuery.isPending))
       || boundariesQuery.isPending,
     overview,
     refetchOverview: async () => {
       await fastOverviewQuery.refetch();
-      if (hydrateFullOverview) await overviewQuery.refetch();
+      if (loadDetailPoints) await detailOverviewQuery.refetch();
     },
     roadsGeoJson: roadsQuery.data || null,
   };

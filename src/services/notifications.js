@@ -7,6 +7,10 @@ import {
   listEvents,
 } from '../api/alerts';
 import { getLanternOverview } from '../api/analytics';
+import {
+  fetchLiveMapOverview,
+  LIVE_MAP_OVERVIEW_PARAMS,
+} from '../features/map/liveMapOverviewQuery';
 import { subscribeSocketEvents } from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
@@ -466,7 +470,7 @@ export async function loadNotifications({ force = false } = {}) {
     const staleTime = force ? 0 : 30_000;
     const isLiveMapRoute = /\/map\/?$/.test(window.location.pathname);
     const overviewQueryKey = isLiveMapRoute
-      ? queryKeys.analytics.overview({ points_scope: 'issues' })
+      ? queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS)
       : queryKeys.analytics.overview({ include_points: false });
     const [alertResult, eventResult, overviewResult, incidentResult] = await Promise.allSettled([
       queryClient.fetchQuery({
@@ -483,15 +487,9 @@ export async function loadNotifications({ force = false } = {}) {
         // On Live Map, share the small issue-only bootstrap used by the map.
         // The complete 38k-row inventory hydrates separately after first paint.
         queryKey: overviewQueryKey,
-        queryFn: () => getLanternOverview(
-          isLiveMapRoute
-            ? {
-              include_heatmap: false,
-              compact_points: 'packed',
-              points_scope: 'issues',
-            }
-            : { include_points: false }
-        ),
+        queryFn: () => (isLiveMapRoute
+          ? fetchLiveMapOverview()
+          : getLanternOverview({ include_points: false })),
         // A notification refresh must not immediately repeat a Live Map
         // bootstrap query that completed within this refresh window.
         staleTime: isLiveMapRoute ? 25_000 : (force ? 0 : 25_000),

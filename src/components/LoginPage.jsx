@@ -162,7 +162,7 @@ export default function LoginPage() {
                       maxLength="128"
                       placeholder="At least 8 characters"
                       required
-                      className="min-w-0 flex-1 bg-transparent text-sm font-bold outline-none placeholder:font-medium placeholder:text-slate-400"
+                      className="min-w-0 flex-1 bg-transparent text-sm font-bold text-slate-950 outline-none placeholder:font-medium placeholder:text-slate-400 dark:text-white"
                     />
                     <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="text-slate-400 transition hover:text-slate-700 dark:hover:text-white" aria-label={showPassword ? 'Hide password' : 'Show password'}>
                       {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}

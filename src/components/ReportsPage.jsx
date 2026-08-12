@@ -24,6 +24,7 @@ import {
   number,
 } from '../features/statistics/statisticsFormatters';
 import { downloadSectionedXlsx } from '../utils/excelExport';
+import { combineParliamentUptimeRows } from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
@@ -123,7 +124,9 @@ const buildReportSections = (report, includeEvidence = false) => {
   const counts = getOutcomeCounts(summary);
   const turnOn = report?.turn_on_analysis || {};
   const turnOnSummary = turnOn.summary || turnOn;
-  const uptimeByParliament = safeRows(report?.uptime_by_parlimen || report?.uptime_by_parliament);
+  const uptimeByParliament = combineParliamentUptimeRows(
+    safeRows(report?.uptime_by_parlimen || report?.uptime_by_parliament)
+  );
   const uptimeByJalan = safeRows(report?.uptime_by_jalan);
   const lanterns = includeEvidence
     ? safeRows(
@@ -360,7 +363,9 @@ export default function ReportsPage() {
     .filter((row) => row.date)
     .sort((a, b) => b.date.localeCompare(a.date));
 
-  const uptimeByParliament = safeRows(report.uptime_by_parlimen || report.uptime_by_parliament)
+  const uptimeByParliament = combineParliamentUptimeRows(
+    safeRows(report.uptime_by_parlimen || report.uptime_by_parliament)
+  )
     .map((row) => ({ ...row, name: row.name || row.parlimen || row.parliament }))
     .slice(0, 12);
   const uptimeByJalan = safeRows(report.uptime_by_jalan)

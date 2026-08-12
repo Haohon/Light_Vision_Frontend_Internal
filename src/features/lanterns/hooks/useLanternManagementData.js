@@ -12,6 +12,7 @@ export default function useLanternManagementData(buildRows) {
     placeholderData: keepPreviousData,
     refetchInterval: 30_000,
     refetchIntervalInBackground: false,
+    structuralSharing: false,
     queryFn: async () => {
       const [
         devicesResult,

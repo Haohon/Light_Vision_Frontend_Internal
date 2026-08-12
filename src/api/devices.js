@@ -6,7 +6,7 @@ export const createDevice = (data) => apiPost('/devices', data);
 export const updateDevice = (id, data) => apiPatch(`/devices/${encodeURIComponent(id)}`, data);
 export const deleteDevice = (id) => apiDelete(`/devices/${encodeURIComponent(id)}`);
 
-export const getNodeLocations = () => apiGet('/devices/nodes_locations');
+export const getNodeLocations = (options) => apiGet('/devices/nodes_locations', options);
 export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats', { timeout: 30000 });
 export const getHeartbeatHistory = (params = {}) => {
   const query = new URLSearchParams(params).toString();

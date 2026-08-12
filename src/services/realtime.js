@@ -6,12 +6,20 @@
 import { connectSocket, disconnectSocket as closeSocket, getSocket as readSocket } from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
+import { LIVE_MAP_OVERVIEW_PARAMS } from '../features/map/liveMapOverviewQuery';
 
 const OVERVIEW_INVALIDATION_DELAY_MS = 500;
 const OVERVIEW_MIN_REFRESH_INTERVAL_MS = 25_000;
+const HEARTBEAT_BATCH_DELAY_MS = 500;
 let overviewInvalidationTimer = null;
 let overviewRefreshPending = false;
 let visibilityListenerBound = false;
+let heartbeatBatchTimer = null;
+const pendingHeartbeatUpdates = new Map();
+const pendingHeartbeatKeysByIdentity = new Map();
+const heartbeatRowIndexCache = new WeakMap();
+const deviceRowIndexCache = new WeakMap();
+const liveMapOverviewQueryKey = queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS);
 
 const normalizeIdentity = (value) => String(value ?? '').trim().toUpperCase();
 
@@ -39,56 +47,110 @@ const normalizeRealtimeHeartbeat = (heartbeat = {}) => {
   };
 };
 
-const updateLatestHeartbeatCache = (current, incoming) => {
-  const update = normalizeRealtimeHeartbeat(incoming);
-  const updateKeys = new Set(heartbeatIdentityKeys(update));
-  if (!updateKeys.size) return current;
+const updateHeartbeatRowsBatch = (rows = [], updates = []) => {
+  if (!updates.length) return rows;
+
+  let rowIndexByIdentity = heartbeatRowIndexCache.get(rows);
+  if (!rowIndexByIdentity) {
+    rowIndexByIdentity = new Map();
+    rows.forEach((row, index) => {
+      heartbeatIdentityKeys(row).forEach((identity) => {
+        if (!rowIndexByIdentity.has(identity)) rowIndexByIdentity.set(identity, index);
+      });
+    });
+    heartbeatRowIndexCache.set(rows, rowIndexByIdentity);
+  }
+
+  // Preserve the immutable query-cache contract, but patch only rows that
+  // changed. The identity index is reused by the next realtime batch, avoiding
+  // a full 38k-row identity scan every few hundred milliseconds.
+  const nextRows = rows.slice();
+  updates.forEach((update) => {
+    const identities = heartbeatIdentityKeys(update);
+    const rowIndex = identities
+      .map((identity) => rowIndexByIdentity.get(identity))
+      .find((index) => index !== undefined);
+    if (rowIndex === undefined) {
+      const nextIndex = nextRows.length;
+      nextRows.push(update);
+      identities.forEach((identity) => rowIndexByIdentity.set(identity, nextIndex));
+      return;
+    }
+
+    const mergedRow = { ...nextRows[rowIndex], ...update };
+    nextRows[rowIndex] = mergedRow;
+    heartbeatIdentityKeys(mergedRow).forEach((identity) => {
+      rowIndexByIdentity.set(identity, rowIndex);
+    });
+  });
+  heartbeatRowIndexCache.set(nextRows, rowIndexByIdentity);
+  return nextRows;
+};
+
+const updateLatestHeartbeatCacheBatch = (current, incomingUpdates = []) => {
+  const updates = incomingUpdates
+    .map(normalizeRealtimeHeartbeat)
+    .filter((update) => heartbeatIdentityKeys(update).length > 0);
+  if (!updates.length) return current;
 
   if (Array.isArray(current)) {
-    let matched = false;
-    const rows = current.map((row) => {
-      const isMatch = heartbeatIdentityKeys(row).some((key) => updateKeys.has(key));
-      if (!isMatch) return row;
-      matched = true;
-      return { ...row, ...update };
-    });
-    return matched ? rows : [...rows, update];
+    return updateHeartbeatRowsBatch(current, updates);
   }
 
   const source = current && typeof current === 'object' ? current : {};
-  const entries = Object.entries(source);
-  const existingEntry = entries.find(([key, row]) => (
-    updateKeys.has(normalizeIdentity(key))
-    || heartbeatIdentityKeys(row).some((identity) => updateKeys.has(identity))
-  ));
-  const cacheKey = existingEntry?.[0]
-    || normalizeIdentity(update.eui64 || update.node_id || update.lantern_id || update.id);
-  if (!cacheKey) return current;
+  const arrayContainerKey = ['items', 'data', 'devices', 'rows', 'heartbeats']
+    .find((key) => Array.isArray(source[key]));
+  if (arrayContainerKey) {
+    return {
+      ...source,
+      [arrayContainerKey]: updateHeartbeatRowsBatch(source[arrayContainerKey], updates),
+    };
+  }
 
-  return {
-    ...source,
-    [cacheKey]: {
-      ...(existingEntry?.[1] || {}),
+  const entries = Object.entries(source);
+  const cacheKeyByIdentity = new Map();
+  entries.forEach(([cacheKey, row]) => {
+    cacheKeyByIdentity.set(normalizeIdentity(cacheKey), cacheKey);
+    heartbeatIdentityKeys(row).forEach((identity) => {
+      if (!cacheKeyByIdentity.has(identity)) cacheKeyByIdentity.set(identity, cacheKey);
+    });
+  });
+  const nextSource = { ...source };
+  updates.forEach((update) => {
+    const cacheKey = heartbeatIdentityKeys(update)
+      .map((identity) => cacheKeyByIdentity.get(identity))
+      .find(Boolean)
+      || normalizeIdentity(update.eui64 || update.node_id || update.lantern_id || update.id);
+    if (!cacheKey) return;
+    nextSource[cacheKey] = {
+      ...(source[cacheKey] || {}),
       ...update,
-    },
-  };
+    };
+  });
+  return nextSource;
 };
 
-const updateRows = (value, update) => {
-  if (Array.isArray(value)) {
-    return value.map((row) => row.id === update.id ? { ...row, ...update } : row);
+const patchDeviceRowsById = (rows, updatesById) => {
+  let rowIndexById = deviceRowIndexCache.get(rows);
+  if (!rowIndexById) {
+    rowIndexById = new Map();
+    rows.forEach((row, index) => {
+      if (row?.id !== null && row?.id !== undefined && !rowIndexById.has(row.id)) {
+        rowIndexById.set(row.id, index);
+      }
+    });
+    deviceRowIndexCache.set(rows, rowIndexById);
   }
-  if (!value || typeof value !== 'object') return value;
 
-  for (const key of ['items', 'data', 'devices', 'rows']) {
-    if (Array.isArray(value[key])) {
-      return {
-        ...value,
-        [key]: value[key].map((row) => row.id === update.id ? { ...row, ...update } : row),
-      };
-    }
-  }
-  return value;
+  let nextRows = rows;
+  updatesById.forEach((update, id) => {
+    const rowIndex = rowIndexById.get(id);
+    if (rowIndex === undefined) return;
+    if (nextRows === rows) nextRows = rows.slice();
+    nextRows[rowIndex] = { ...nextRows[rowIndex], ...update };
+  });
+  if (nextRows !== rows) deviceRowIndexCache.set(nextRows, rowIndexById);
+  return nextRows;
 };
 
 const updateRowsBatch = (value, updates = []) => {
@@ -99,31 +161,37 @@ const updateRowsBatch = (value, updates = []) => {
   );
   if (!updatesById.size) return value;
   if (Array.isArray(value)) {
-    return value.map((row) => {
-      const update = updatesById.get(row.id);
-      return update ? { ...row, ...update } : row;
-    });
+    return patchDeviceRowsById(value, updatesById);
   }
   if (!value || typeof value !== 'object') return value;
 
   for (const key of ['items', 'data', 'devices', 'rows']) {
     if (Array.isArray(value[key])) {
+      const nextRows = patchDeviceRowsById(value[key], updatesById);
+      if (nextRows === value[key]) return value;
       return {
         ...value,
-        [key]: value[key].map((row) => {
-          const update = updatesById.get(row.id);
-          return update ? { ...row, ...update } : row;
-        }),
+        [key]: nextRows,
       };
     }
   }
   return value;
 };
 
+const updateRows = (value, update) => updateRowsBatch(value, [update]);
+
+const activeDeviceCollectionFilter = {
+  queryKey: queryKeys.devices.all,
+  predicate: (query) => (
+    query.queryKey?.[1] !== queryKeys.devices.latestHeartbeats[1]
+    && query.getObserversCount() > 0
+  ),
+};
+
 const flushOverviewInvalidation = () => {
   overviewInvalidationTimer = null;
   if (document.hidden) return;
-  const overviewQueryState = queryClient.getQueryState(queryKeys.analytics.overview());
+  const overviewQueryState = queryClient.getQueryState(liveMapOverviewQueryKey);
   const updatedAt = Number(overviewQueryState?.dataUpdatedAt || 0);
   const remainingCooldown = OVERVIEW_MIN_REFRESH_INTERVAL_MS - (Date.now() - updatedAt);
   if (updatedAt && remainingCooldown > 0) {
@@ -135,7 +203,8 @@ const flushOverviewInvalidation = () => {
   }
   overviewRefreshPending = false;
   queryClient.invalidateQueries({
-    queryKey: queryKeys.analytics.overviews,
+    queryKey: liveMapOverviewQueryKey,
+    exact: true,
     refetchType: 'active',
   });
 };
@@ -162,23 +231,52 @@ const bindVisibilityRefresh = () => {
 
 const updateDeviceCaches = (update) => {
   queryClient.setQueriesData(
-    { queryKey: queryKeys.devices.all },
+    activeDeviceCollectionFilter,
     (current) => updateRows(current, update)
   );
   scheduleOverviewInvalidation();
 };
 
-const updateHeartbeatCaches = (heartbeat) => {
+const updateHeartbeatCachesBatch = (heartbeats) => {
   queryClient.setQueryData(
     queryKeys.devices.latestHeartbeats,
-    (current) => updateLatestHeartbeatCache(current, heartbeat)
+    (current) => updateLatestHeartbeatCacheBatch(current, heartbeats)
   );
-  updateDeviceCaches(normalizeRealtimeHeartbeat(heartbeat));
+  updateDeviceCachesBatch(heartbeats.map(normalizeRealtimeHeartbeat));
+};
+
+const flushHeartbeatBatch = () => {
+  heartbeatBatchTimer = null;
+  const updates = [...pendingHeartbeatUpdates.values()];
+  pendingHeartbeatUpdates.clear();
+  pendingHeartbeatKeysByIdentity.clear();
+  if (updates.length) updateHeartbeatCachesBatch(updates);
+};
+
+const queueHeartbeatUpdate = (heartbeat) => {
+  const normalized = normalizeRealtimeHeartbeat(heartbeat);
+  const identityKeys = heartbeatIdentityKeys(normalized);
+  const cacheKey = identityKeys
+    .map((identity) => pendingHeartbeatKeysByIdentity.get(identity))
+    .find(Boolean)
+    || identityKeys[0];
+  if (!cacheKey) return;
+  const mergedHeartbeat = {
+    ...(pendingHeartbeatUpdates.get(cacheKey) || {}),
+    ...normalized,
+  };
+  pendingHeartbeatUpdates.set(cacheKey, mergedHeartbeat);
+  heartbeatIdentityKeys(mergedHeartbeat).forEach((identity) => {
+    pendingHeartbeatKeysByIdentity.set(identity, cacheKey);
+  });
+  if (!heartbeatBatchTimer) {
+    heartbeatBatchTimer = window.setTimeout(flushHeartbeatBatch, HEARTBEAT_BATCH_DELAY_MS);
+  }
 };
 
 const updateDeviceCachesBatch = (updates = []) => {
   queryClient.setQueriesData(
-    { queryKey: queryKeys.devices.all },
+    activeDeviceCollectionFilter,
     (current) => updateRowsBatch(current, updates)
   );
   scheduleOverviewInvalidation();
@@ -202,6 +300,10 @@ export const initializeSocket = async () => {
     });
 
     socket.on('disconnect', () => {
+      if (heartbeatBatchTimer) {
+        window.clearTimeout(heartbeatBatchTimer);
+        flushHeartbeatBatch();
+      }
       console.log('✗ Disconnected from real-time updates');
     });
 
@@ -221,9 +323,10 @@ export const initializeSocket = async () => {
 
     // MQTT and Kafka persist latest/history first, then emit this event.
     // Patch the map heartbeat snapshot immediately instead of waiting for the
-    // polling interval; authoritative overview/statistics still refetch.
+    // polling interval. Bursts are coalesced so one batch causes one cache
+    // pass instead of scanning the full heartbeat collection per message.
     socket.on('heartbeat', (data) => {
-      updateHeartbeatCaches(data);
+      queueHeartbeatUpdate(data);
     });
 
     // Listen for analytics updates

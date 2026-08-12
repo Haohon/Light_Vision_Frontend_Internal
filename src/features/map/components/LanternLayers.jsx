@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
-import { Layer, Source } from 'react-map-gl/mapbox';
+import { memo, useEffect, useRef } from 'react';
+import { Layer, Source, useMap } from 'react-map-gl/mapbox';
 import { LIVE_3D_LANTERN_MIN_ZOOM } from '../mapConstants';
 
 // Selection rings identify the pole base; they should not grow with the
@@ -106,6 +106,217 @@ const INNER_GLOW_OPACITY_REDUCED = [
   18, 0.38,
 ];
 
+// Dense parliament views can contain 2k-5k lanterns. At overview zoom, large
+// blurred circles spend most GPU time painting the same pixels repeatedly.
+// Keep every lantern visible as a compact colored point, then progressively
+// restore its broad light pool as street-level detail becomes useful.
+const DENSE_POINT_RADIUS = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.7,
+  12, 1.1,
+  14, 2,
+  15.6, 4.5,
+  18, 25,
+];
+const DENSE_POINT_BLUR = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0,
+  14, 0.05,
+  15.6, 0.12,
+  18, 0.7,
+];
+const DENSE_POINT_OPACITY = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.72,
+  14, 0.68,
+  16, 0.52,
+  18, 0.38,
+];
+
+// Preserve a visible glow in dense overview views without bringing back the
+// very large blurred circles that caused most of the zoom-time fill-rate cost.
+// This is one compact halo pass for every state. It cross-fades into the richer
+// close-up pool below, so zooming never makes the lantern effect disappear.
+const DENSE_OVERVIEW_GLOW_MAX_ZOOM = 16.7;
+const DENSE_OVERVIEW_GLOW_RADIUS = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 4,
+  12, 6,
+  14, 9,
+  15.6, 13,
+  DENSE_OVERVIEW_GLOW_MAX_ZOOM, 9,
+];
+const DENSE_OVERVIEW_GLOW_BLUR = [
+  'interpolate', ['linear'], ['zoom'],
+  10, 0.85,
+  14, 0.75,
+  DENSE_OVERVIEW_GLOW_MAX_ZOOM, 0.65,
+];
+const DENSE_OVERVIEW_GLOW_STATE_FACTOR = [
+  'match', ['get', 'state'],
+  'ON', 1,
+  'DIM', 1,
+  'CRITICAL', 0.95,
+  'LANTERN_FAULT', 0.95,
+  'SUPPLY_FAULT', 0.95,
+  'DAY_BURNER', 0.95,
+  'NODE_FAULT', 0.95,
+  'SENSOR_FAULT', 0.95,
+  'BLACKOUT', 0.9,
+  'OFF', 0.78,
+  'OFFLINE', 0.62,
+  'UNKNOWN', 0.5,
+  0.65,
+];
+const denseOverviewGlowStrength = (strength) => (
+  ['*', strength, DENSE_OVERVIEW_GLOW_STATE_FACTOR]
+);
+const DENSE_OVERVIEW_GLOW_OPACITY = [
+  'interpolate', ['linear'], ['zoom'],
+  10, denseOverviewGlowStrength(0.52),
+  12, denseOverviewGlowStrength(0.48),
+  14, denseOverviewGlowStrength(0.42),
+  15.6, denseOverviewGlowStrength(0.34),
+  DENSE_OVERVIEW_GLOW_MAX_ZOOM, 0,
+];
+const DENSE_EXPENSIVE_EFFECT_MIN_ZOOM = 15.6;
+const DENSE_LIGHT_POOL_OPACITY = [
+  'interpolate', ['linear'], ['zoom'],
+  DENSE_EXPENSIVE_EFFECT_MIN_ZOOM, 0,
+  16.2, 0.07,
+  16.6, 0.105,
+  18, 0.09,
+  20, 0.06,
+];
+const DENSE_OUTER_GLOW_OPACITY = [
+  'interpolate', ['linear'], ['zoom'],
+  DENSE_EXPENSIVE_EFFECT_MIN_ZOOM, 0,
+  16.2, 0.1,
+  16.6, 0.18,
+  18, 0.14,
+];
+const EMPTY_SELECTION_DATA = { type: 'FeatureCollection', features: [] };
+
+const indexFeaturesById = (data) => {
+  const featuresById = new Map();
+  let hasDuplicateIds = false;
+  (data?.features || []).forEach((feature) => {
+    const id = feature?.id;
+    if (id === null || id === undefined || featuresById.has(id)) {
+      hasDuplicateIds = true;
+      return;
+    }
+    featuresById.set(id, feature);
+  });
+  return { featuresById, hasDuplicateIds };
+};
+
+const pointFeaturesEqual = (left, right) => {
+  if (left === right) return true;
+  if (!left || !right || left.id !== right.id) return false;
+  const leftCoordinates = left.geometry?.coordinates || [];
+  const rightCoordinates = right.geometry?.coordinates || [];
+  if (
+    leftCoordinates[0] !== rightCoordinates[0]
+    || leftCoordinates[1] !== rightCoordinates[1]
+  ) return false;
+
+  const leftProperties = left.properties || {};
+  const rightProperties = right.properties || {};
+  const leftKeys = Object.keys(leftProperties);
+  const rightKeys = Object.keys(rightProperties);
+  return leftKeys.length === rightKeys.length
+    && leftKeys.every((key) => leftProperties[key] === rightProperties[key]);
+};
+
+function DynamicLanternPointSource({ data, children }) {
+  const { current } = useMap();
+  const initialDataRef = useRef(data);
+  const appliedDataRef = useRef(data);
+  const previousIndexRef = useRef(indexFeaturesById(data));
+
+  useEffect(() => {
+    if (data === appliedDataRef.current) return undefined;
+    let animationFrame = 0;
+    let cancelled = false;
+
+    const applyUpdate = () => {
+      if (cancelled) return;
+      const source = current?.getMap?.()?.getSource('lantern-dots-source');
+      if (!source) {
+        animationFrame = window.requestAnimationFrame(applyUpdate);
+        return;
+      }
+
+      const previousIndex = previousIndexRef.current;
+      const nextIndex = indexFeaturesById(data);
+      previousIndexRef.current = nextIndex;
+      appliedDataRef.current = data;
+      if (
+        previousIndex.hasDuplicateIds
+        || nextIndex.hasDuplicateIds
+        || typeof source.updateData !== 'function'
+      ) {
+        source.setData(data);
+        return;
+      }
+
+      const changedFeatures = [];
+      nextIndex.featuresById.forEach((feature, id) => {
+        if (!pointFeaturesEqual(previousIndex.featuresById.get(id), feature)) {
+          changedFeatures.push(feature);
+        }
+      });
+      previousIndex.featuresById.forEach((feature, id) => {
+        if (nextIndex.featuresById.has(id)) return;
+        changedFeatures.push({
+          id: feature.id,
+          type: 'Feature',
+          geometry: null,
+          properties: {},
+        });
+      });
+      if (!changedFeatures.length) return;
+
+      // updateData is ideal for heartbeat-sized changes, but switching map
+      // scope can add/remove thousands of features. One full replacement is
+      // both faster for that case and guarantees a clean source after reset.
+      const fullReplacementThreshold = Math.max(
+        100,
+        Math.ceil(nextIndex.featuresById.size * 0.25)
+      );
+      if (changedFeatures.length > fullReplacementThreshold) {
+        source.setData(data);
+        return;
+      }
+
+      try {
+        source.updateData({ type: 'FeatureCollection', features: changedFeatures });
+      } catch (_) {
+        source.setData(data);
+      }
+    };
+
+    applyUpdate();
+    return () => {
+      cancelled = true;
+      if (animationFrame) window.cancelAnimationFrame(animationFrame);
+    };
+  }, [current, data]);
+
+  return (
+    <Source
+      id="lantern-dots-source"
+      type="geojson"
+      data={initialDataRef.current}
+      buffer={0}
+      dynamic
+    >
+      {children}
+    </Source>
+  );
+}
+
 function LanternLayers({
   isDarkMode,
   lantern3dPartsGeoJson,
@@ -114,25 +325,32 @@ function LanternLayers({
   showGlowEffects = true,
   showDetailedLanterns,
   showOfflineCircles = true,
+  suppressLanternsDuringParliamentTransition = false,
 }) {
   // A second large blurred pass is visually redundant when thousands of
   // lanterns overlap at parliament scale, and is one of the most expensive
   // WebGL layers to turn on after a camera transition.
-  // Parliament selections must all use the same full glow treatment. Keep the
-  // reduced pass only for the true city-wide point view, where pointMinZoom is
-  // supplied and the larger source can benefit from the optimization.
-  const useReducedGlow = Number.isFinite(pointMinZoom)
-    && lanternsGeoJson.features.length > 2500
+  const hasPointZoomTransition = Number.isFinite(pointMinZoom);
+  const hasDensePointSet = lanternsGeoJson.features.length > 1000;
+  const useReducedGlow = hasDensePointSet
     && lanternsGeoJson.features.some((feature) => (
       feature.properties?.state === 'ON' || feature.properties?.state === 'DIM'
     ));
-  const hasPointZoomTransition = Number.isFinite(pointMinZoom);
   const pointLayerMinZoom = hasPointZoomTransition
     ? Math.max(0, pointMinZoom - 0.3)
     : 0;
   const pointZoomFade = hasPointZoomTransition
     ? pointMinZoom - 0.3
     : 0;
+  const expensiveEffectMinZoom = hasDensePointSet
+    ? Math.max(pointLayerMinZoom, DENSE_EXPENSIVE_EFFECT_MIN_ZOOM)
+    : pointLayerMinZoom;
+  const expensiveEffectMaxZoom = showDetailedLanterns
+    ? LIVE_3D_LANTERN_MIN_ZOOM + 0.35
+    : 24;
+  const lanternLayerVisibility = (visible = true) => (
+    visible && !suppressLanternsDuringParliamentTransition ? 'visible' : 'none'
+  );
   const fadePointOpacity = (opacity, opacityAtThreshold = opacity, laterStops = []) => (
     hasPointZoomTransition
       ? [
@@ -143,55 +361,90 @@ function LanternLayers({
       ]
       : opacity
   );
-
+  const denseOverviewGlowOpacity = hasPointZoomTransition
+    ? [
+      'interpolate', ['linear'], ['zoom'],
+      pointZoomFade, 0,
+      pointMinZoom, denseOverviewGlowStrength(0.38),
+      DENSE_OVERVIEW_GLOW_MAX_ZOOM, 0,
+    ]
+    : DENSE_OVERVIEW_GLOW_OPACITY;
   return (
     <>
-      <Source id="lantern-dots-source" type="geojson" data={lanternsGeoJson} buffer={0}>
+      <DynamicLanternPointSource data={lanternsGeoJson}>
+        <Layer
+          id="lantern-dense-overview-glow"
+          type="circle"
+          minzoom={pointLayerMinZoom}
+          maxzoom={DENSE_OVERVIEW_GLOW_MAX_ZOOM}
+          layout={{ visibility: lanternLayerVisibility(showGlowEffects && hasDensePointSet) }}
+          paint={{
+            'circle-color': [
+              'match', ['get', 'state'],
+              'ON', '#fff4a8',
+              'DIM', '#eab308',
+              'CRITICAL', '#ef4444',
+              'LANTERN_FAULT', '#ff3030',
+              'SUPPLY_FAULT', '#60a5fa',
+              'DAY_BURNER', '#fb923c',
+              'NODE_FAULT', '#fb923c',
+              'SENSOR_FAULT', '#fbbf24',
+              'BLACKOUT', '#a78bfa',
+              'OFF', '#7c8188',
+              'OFFLINE', '#d1d7e0',
+              'UNKNOWN', '#a7b0bd',
+              '#7c8188',
+            ],
+            'circle-radius': DENSE_OVERVIEW_GLOW_RADIUS,
+            'circle-blur': DENSE_OVERVIEW_GLOW_BLUR,
+            'circle-opacity': denseOverviewGlowOpacity,
+            'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
+          }}
+        />
+
         <Layer
           id="lantern-light-pool"
           type="circle"
-          minzoom={pointLayerMinZoom}
+          minzoom={expensiveEffectMinZoom}
+          maxzoom={expensiveEffectMaxZoom}
           filter={['in', ['get', 'state'], ['literal', ['ON', 'DIM']] ]}
-          layout={{ visibility: showGlowEffects ? 'visible' : 'none' }}
+          layout={{ visibility: lanternLayerVisibility(showGlowEffects) }}
           paint={{
             ...LIGHT_POOL_PAINT,
-            'circle-opacity': fadePointOpacity(
-              LIGHT_POOL_PAINT['circle-opacity'],
-              0.11,
-              [18, 0.09]
-            ),
+            'circle-opacity': hasDensePointSet
+              ? DENSE_LIGHT_POOL_OPACITY
+              : fadePointOpacity(LIGHT_POOL_PAINT['circle-opacity'], 0.11, [18, 0.09]),
           }}
         />
 
         <Layer
           id="lantern-glow-outer"
           type="circle"
-          minzoom={pointLayerMinZoom}
+          minzoom={expensiveEffectMinZoom}
+          maxzoom={expensiveEffectMaxZoom}
           filter={VISIBLE_GLOW_FILTER}
-          layout={{ visibility: showGlowEffects && !useReducedGlow ? 'visible' : 'none' }}
+          layout={{ visibility: lanternLayerVisibility(showGlowEffects && !useReducedGlow) }}
           paint={{
             ...OUTER_GLOW_PAINT,
-            'circle-opacity': fadePointOpacity(
-              OUTER_GLOW_OPACITY,
-              0.213,
-              [18, 0.14]
-            ),
+            'circle-opacity': hasDensePointSet
+              ? DENSE_OUTER_GLOW_OPACITY
+              : fadePointOpacity(OUTER_GLOW_OPACITY, 0.213, [18, 0.14]),
           }}
         />
 
         <Layer
           id="lantern-active-glow-outer"
           type="circle"
-          minzoom={pointLayerMinZoom}
+          minzoom={expensiveEffectMinZoom}
+          maxzoom={expensiveEffectMaxZoom}
           filter={['in', ['get', 'state'], ['literal', ['ON', 'DIM']]]}
-          layout={{ visibility: showGlowEffects && useReducedGlow ? 'visible' : 'none' }}
+          layout={{ visibility: lanternLayerVisibility(showGlowEffects && useReducedGlow) }}
           paint={{
             ...OUTER_GLOW_PAINT,
-            'circle-opacity': fadePointOpacity(
-              OUTER_GLOW_OPACITY,
-              0.213,
-              [18, 0.14]
-            ),
+            'circle-opacity': hasDensePointSet
+              ? DENSE_OUTER_GLOW_OPACITY
+              : fadePointOpacity(OUTER_GLOW_OPACITY, 0.213, [18, 0.14]),
           }}
         />
 
@@ -200,6 +453,7 @@ function LanternLayers({
           type="circle"
           minzoom={pointLayerMinZoom}
           filter={VISIBLE_GLOW_FILTER}
+          layout={{ visibility: lanternLayerVisibility() }}
           paint={{
             'circle-color': [
               'match', ['get', 'state'],
@@ -217,9 +471,19 @@ function LanternLayers({
               'UNKNOWN', 'transparent',
               'transparent',
             ],
-            'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 3.5, 15, 10, 18, 25],
-            'circle-blur': useReducedGlow ? 0 : ['interpolate', ['linear'], ['zoom'], 10, 0.1, 14, 0.4, 18, 0.7],
-            'circle-opacity': fadePointOpacity(useReducedGlow ? INNER_GLOW_OPACITY_REDUCED : INNER_GLOW_OPACITY, 0.407, [18, 0.38]),
+            'circle-radius': hasDensePointSet
+              ? DENSE_POINT_RADIUS
+              : ['interpolate', ['linear'], ['zoom'], 10, 0.5, 13, 3.5, 15, 10, 18, 25],
+            'circle-blur': hasDensePointSet
+              ? DENSE_POINT_BLUR
+              : (useReducedGlow ? 0 : ['interpolate', ['linear'], ['zoom'], 10, 0.1, 14, 0.4, 18, 0.7]),
+            'circle-opacity': fadePointOpacity(
+              hasDensePointSet
+                ? DENSE_POINT_OPACITY
+                : (useReducedGlow ? INNER_GLOW_OPACITY_REDUCED : INNER_GLOW_OPACITY),
+              0.407,
+              [18, 0.38]
+            ),
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
           }}
@@ -235,6 +499,7 @@ function LanternLayers({
             minzoom={pointLayerMinZoom}
             maxzoom={17.5}
             filter={['==', ['get', 'state'], 'OFFLINE']}
+            layout={{ visibility: lanternLayerVisibility(showOfflineCircles) }}
             paint={{
               'circle-color': '#64748b',
               'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.25, 17.5, 3],
@@ -250,6 +515,7 @@ function LanternLayers({
             type="circle"
             minzoom={Math.max(17.5, pointLayerMinZoom || 0)}
             filter={['==', ['get', 'state'], 'OFFLINE']}
+            layout={{ visibility: lanternLayerVisibility(showOfflineCircles) }}
             paint={{
               'circle-color': 'transparent',
               'circle-radius': SELECTION_RING_RADIUS,
@@ -261,14 +527,21 @@ function LanternLayers({
           />
         )}
 
-        {/* Selection layers must follow the offline layer. Most assets in a
-            selected group can be offline, and the equal-radius gray ring used
-            to paint over their green selected ring. */}
+      </DynamicLanternPointSource>
+
+      {/* Selection sources stay tiny and independent from the main lantern
+          source. Changing a group highlight no longer re-uploads every point. */}
+      <Source
+        id="lantern-selection-source"
+        type="geojson"
+        data={EMPTY_SELECTION_DATA}
+        buffer={0}
+      >
         <Layer
           id="lantern-selection-highlight"
           type="circle"
           minzoom={pointLayerMinZoom}
-          filter={['==', ['get', 'selected'], true]}
+          layout={{ visibility: lanternLayerVisibility() }}
           paint={{
             'circle-color': 'transparent',
             'circle-radius': SELECTION_RING_RADIUS,
@@ -278,12 +551,19 @@ function LanternLayers({
             'circle-pitch-alignment': 'map',
           }}
         />
+      </Source>
 
+      <Source
+        id="affected-selection-source"
+        type="geojson"
+        data={EMPTY_SELECTION_DATA}
+        buffer={0}
+      >
         <Layer
           id="affected-selection-highlight"
           type="circle"
           minzoom={pointLayerMinZoom}
-          filter={['==', ['get', 'affectedSelected'], true]}
+          layout={{ visibility: lanternLayerVisibility() }}
           paint={{
             'circle-color': 'transparent',
             'circle-radius': AFFECTED_RING_RADIUS,
@@ -307,7 +587,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'base']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#a3a3a3' : '#737373',
               'fill-extrusion-height': ['get', 'height'],
@@ -320,7 +600,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'pole']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],
@@ -339,7 +619,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'top-collar']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#94a3b8' : '#64748b',
               'fill-extrusion-height': ['get', 'height'],
@@ -352,7 +632,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'arm']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': isDarkMode ? '#94a3b8' : '#64748b',
               'fill-extrusion-height': ['get', 'height'],
@@ -365,7 +645,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'lamp-head']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],
@@ -393,7 +673,7 @@ function LanternLayers({
             type="fill-extrusion"
             minzoom={LIVE_3D_LANTERN_MIN_ZOOM}
             filter={['==', ['get', 'part'], 'lamp-glass']}
-            layout={{ visibility: showDetailedLanterns ? 'visible' : 'none' }}
+            layout={{ visibility: lanternLayerVisibility(showDetailedLanterns) }}
             paint={{
               'fill-extrusion-color': [
                 'match', ['get', 'state'],

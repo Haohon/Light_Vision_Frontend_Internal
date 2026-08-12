@@ -24,9 +24,9 @@ export const listSelmosParliamentNodes = (parliamentId) =>
 export const listSelmosParliamentStatuses = (parliamentId) =>
   apiGet(`/selmos/parliaments/${encodeURIComponent(parliamentId)}/nodes/status`, { timeout: 30000 });
 
-export const getSelmosOverviewPoints = (params = {}) => {
+export const getSelmosOverviewPoints = (params = {}, options = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGet(`/selmos/overview-points${query ? `?${query}` : ''}`, { timeout: 60000 });
+  return apiGet(`/selmos/overview-points${query ? `?${query}` : ''}`, { timeout: 60000, ...options });
 };
 
 export const getStoredSelmosOverviewPoints = (params = {}) => {

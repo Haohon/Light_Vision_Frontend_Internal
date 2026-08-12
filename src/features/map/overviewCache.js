@@ -1,10 +1,9 @@
 const DATABASE_NAME = 's5-live-map-cache';
 const DATABASE_VERSION = 1;
 const STORE_NAME = 'snapshots';
-// v3 invalidates snapshots written before SELMOS operational and raw-detail
-// telemetry were separated. Those snapshots could briefly render a provider
-// FAKE placeholder as a live DAY BURNER until the first network refresh.
-const OVERVIEW_KEY = 'lantern-overview-bootstrap-v3';
+// v4 replaces the old 38k-point IndexedDB clone with the lightweight live-map
+// bootstrap (issues, aggregates, and packed density bins).
+const OVERVIEW_KEY = 'lantern-overview-bootstrap-v4';
 // This is a rendering bootstrap, not an operational source. Keep it recent
 // enough to remove the blank hard-refresh state while the live request runs.
 const MAX_CACHE_AGE_MS = 10 * 60 * 1000;
@@ -13,10 +12,13 @@ let databasePromise = null;
 let lastSavedSnapshot = '';
 let lastSavedAt = 0;
 
-const isCompleteOverview = (payload = {}) => {
+const isBootstrapOverview = (payload = {}) => {
   const total = Number(payload.summary?.total_lanterns || 0);
   const points = Array.isArray(payload.points) ? payload.points.length : 0;
-  return total > 0 && points >= total;
+  const densityBins = Array.isArray(payload.density?.bins)
+    ? payload.density.bins.length
+    : 0;
+  return total > 0 && (points > 0 || densityBins > 0);
 };
 
 const openDatabase = () => {
@@ -48,7 +50,7 @@ export async function readCachedOverview() {
       const record = request.result;
       const freshEnough = record?.savedAt
         && Date.now() - record.savedAt <= MAX_CACHE_AGE_MS
-        && isCompleteOverview(record.payload);
+        && isBootstrapOverview(record.payload);
       if (freshEnough && record.payload) {
         lastSavedAt = Number(record.savedAt);
         lastSavedSnapshot = String(
@@ -64,8 +66,7 @@ export async function readCachedOverview() {
 }
 
 export async function writeCachedOverview(payload = {}) {
-  // Never persist an issue-only bootstrap as a trusted complete snapshot.
-  if (!isCompleteOverview(payload)) return;
+  if (!isBootstrapOverview(payload)) return;
   const snapshot = String(payload.summary?.evaluated_at || payload.summary?.last_updated || '');
   if (snapshot && snapshot === lastSavedSnapshot) return;
   if (lastSavedAt && Date.now() - lastSavedAt < MIN_CACHE_WRITE_INTERVAL_MS) return;
