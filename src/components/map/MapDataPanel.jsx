@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
 import { FAULT_ISSUE_STATES } from '../../features/map/mapConstants';
@@ -20,6 +20,46 @@ function AccordionButton({ accentClass, colorClass, isOpen, label, onClick }) {
     </button>
   );
 }
+
+const INITIAL_LANTERN_ROWS = 24;
+const LANTERN_ROW_BATCH_SIZE = 48;
+
+const LanternListRow = memo(function LanternListRow({
+  device,
+  getGroupName,
+  getIncidentAge,
+  getLanternDisplayId,
+  getLanternStateInfo,
+  getStateBadgeClass,
+  getStateDotClass,
+  onHoverLantern,
+  onOpenLanternDetails,
+}) {
+  const stateInfo = getLanternStateInfo(device);
+  const key = getLanternDisplayId(device);
+  return (
+    <button
+      onClick={() => onOpenLanternDetails(device)}
+      onMouseEnter={() => onHoverLantern(device)}
+      onMouseLeave={() => onHoverLantern(null)}
+      className="map-list-row relative w-full rounded-lg border border-slate-300 bg-white p-3 text-left shadow-sm transition-all hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98] dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70 dark:hover:bg-[#2b384d]"
+    >
+      <div className="mb-2 flex items-start justify-between gap-3">
+        <span className="min-w-0 flex-1 break-words text-[14px] font-black leading-snug text-slate-900 dark:text-white">{key}</span>
+        <GlowingBadge status={stateInfo.state} className={`shrink-0 ${getStateBadgeClass(stateInfo.state)}`}>
+          {stateInfo.displayLabel}
+        </GlowingBadge>
+      </div>
+      <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+        <span className="inline-flex items-center gap-1.5 rounded bg-slate-100/50 px-2 py-1 dark:bg-[#111a2b]">
+          <span className={`h-1.5 w-1.5 rounded-full ${getStateDotClass(stateInfo.state)}`} />
+          {getIncidentAge(device)}
+        </span>
+        <span className="break-words rounded bg-slate-100/50 px-2 py-1 text-right leading-4 [overflow-wrap:anywhere] dark:bg-[#111a2b]">{getGroupName(device)}</span>
+      </div>
+    </button>
+  );
+});
 
 function MapDataPanel({
   blackoutGroups,
@@ -59,6 +99,60 @@ function MapDataPanel({
   stats,
   visibleLanterns,
 }) {
+  const [lanternRowsRenderState, setLanternRowsRenderState] = useState({ source: null, count: 0 });
+  const lanternRowsIdleRef = useRef(null);
+  const lanternSectionOpen = Boolean(openDataSections.lanterns);
+  const renderedLanternListRows = useMemo(() => {
+    const committedCount = lanternRowsRenderState.source === lanternListRows
+      ? lanternRowsRenderState.count
+      : INITIAL_LANTERN_ROWS;
+    return lanternListRows.slice(0, Math.min(lanternListRows.length, committedCount));
+  }, [lanternListRows, lanternRowsRenderState]);
+
+  useEffect(() => {
+    const cancelPendingBatch = () => {
+      const pending = lanternRowsIdleRef.current;
+      if (!pending) return;
+      if (pending.type === 'idle') window.cancelIdleCallback(pending.id);
+      else window.clearTimeout(pending.id);
+      lanternRowsIdleRef.current = null;
+    };
+    cancelPendingBatch();
+    if (!lanternSectionOpen || lanternListRows.length <= INITIAL_LANTERN_ROWS) {
+      setLanternRowsRenderState({ source: lanternListRows, count: lanternListRows.length });
+      return undefined;
+    }
+
+    let cancelled = false;
+    let count = INITIAL_LANTERN_ROWS;
+    setLanternRowsRenderState({ source: lanternListRows, count });
+    const scheduleNextBatch = () => {
+      const commitBatch = () => {
+        lanternRowsIdleRef.current = null;
+        if (cancelled) return;
+        count = Math.min(lanternListRows.length, count + LANTERN_ROW_BATCH_SIZE);
+        setLanternRowsRenderState({ source: lanternListRows, count });
+        if (count < lanternListRows.length) scheduleNextBatch();
+      };
+      if ('requestIdleCallback' in window) {
+        lanternRowsIdleRef.current = {
+          type: 'idle',
+          id: window.requestIdleCallback(commitBatch, { timeout: 400 }),
+        };
+      } else {
+        lanternRowsIdleRef.current = {
+          type: 'timer',
+          id: window.setTimeout(commitBatch, 32),
+        };
+      }
+    };
+    scheduleNextBatch();
+    return () => {
+      cancelled = true;
+      cancelPendingBatch();
+    };
+  }, [lanternListRows, lanternSectionOpen]);
+
   const toggleSection = (section) => {
     setOpenDataSections((current) => {
       const willOpen = !current[section];
@@ -377,33 +471,20 @@ function MapDataPanel({
               <div className="space-y-2 bg-slate-50 p-3 dark:bg-black">
                 {!selectedParliamentData ? (
                   <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">Select a parliament to view lanterns.</div>
-                ) : lanternListRows.length ? lanternListRows.map((device) => {
-                  const stateInfo = getLanternStateInfo(device);
-                  const key = getLanternDisplayId(device);
-                  return (
-                    <button
-                      key={key}
-                      onClick={() => onOpenLanternDetails(device)}
-                      onMouseEnter={() => onHoverLantern(device)}
-                      onMouseLeave={() => onHoverLantern(null)}
-                      className="map-list-row relative w-full rounded-lg border border-slate-300 bg-white p-3 text-left shadow-sm transition-all hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98] dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70 dark:hover:bg-[#2b384d]"
-                    >
-                      <div className="mb-2 flex items-start justify-between gap-3">
-                        <span className="min-w-0 flex-1 break-words text-[14px] font-black leading-snug text-slate-900 dark:text-white">{key}</span>
-                        <GlowingBadge status={stateInfo.state} className={`shrink-0 ${getStateBadgeClass(stateInfo.state)}`}>
-                          {stateInfo.displayLabel}
-                        </GlowingBadge>
-                      </div>
-                      <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-400">
-                        <span className="inline-flex items-center gap-1.5 rounded bg-slate-100/50 px-2 py-1 dark:bg-[#111a2b]">
-                          <span className={`h-1.5 w-1.5 rounded-full ${getStateDotClass(stateInfo.state)}`} />
-                          {getIncidentAge(device)}
-                        </span>
-                        <span className="break-words rounded bg-slate-100/50 px-2 py-1 text-right leading-4 [overflow-wrap:anywhere] dark:bg-[#111a2b]">{getGroupName(device)}</span>
-                      </div>
-                    </button>
-                  );
-                }) : (
+                ) : lanternListRows.length ? renderedLanternListRows.map((device) => (
+                  <LanternListRow
+                    key={getLanternDisplayId(device)}
+                    device={device}
+                    getGroupName={getGroupName}
+                    getIncidentAge={getIncidentAge}
+                    getLanternDisplayId={getLanternDisplayId}
+                    getLanternStateInfo={getLanternStateInfo}
+                    getStateBadgeClass={getStateBadgeClass}
+                    getStateDotClass={getStateDotClass}
+                    onHoverLantern={onHoverLantern}
+                    onOpenLanternDetails={onOpenLanternDetails}
+                  />
+                )) : (
                   <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No lanterns found for selected parliament.</div>
                 )}
               </div>

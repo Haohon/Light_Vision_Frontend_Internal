@@ -17,6 +17,7 @@ import { prefetchMapDetailOverview } from '../features/map/liveMapOverviewQuery'
 import BoundaryLayers from '../features/map/components/BoundaryLayers';
 import IssueAreaLayers from '../features/map/components/IssueAreaLayers';
 import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
+import IncidentMapTooltip from '../features/map/components/IncidentMapTooltip';
 import LanternLayers from '../features/map/components/LanternLayers';
 import {
   ISSUE_AREA_TYPE_FILTERS,
@@ -53,6 +54,10 @@ import { getHeartbeatTimeMs, getLastKnownLanternDisplayState, isHeartbeatRecent 
 import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
 import {
   buildDailyIncidentMapSnapshot,
+  buildRecurringIncidentMapSnapshot,
+  consolidateIncidentGroups,
+  incidentAssetMapGeoJson,
+  incidentGroupAreaGeoJson,
   incidentMapGeoJson,
   lastCompletedNightDate,
 } from '../features/incidents/incidentMap';
@@ -1752,12 +1757,37 @@ const IncidentDayControls = ({
   isPending,
   isFetching,
   incidents,
+  lens,
   mappedGroups,
 }) => {
-  const affected = new Set(incidents.flatMap((incident) => incident.assetIds || [])).size;
-  const recovered = new Set(incidents.flatMap((incident) => (
+  const isRecurring = lens === 'recurring';
+  const affectedAssetIds = new Set(incidents.flatMap((incident) => (
+    (incident.assets || []).filter((asset) => !asset.recovered).map((asset) => asset.id)
+  )));
+  const recoveredAssetIds = new Set(incidents.flatMap((incident) => (
     (incident.assets || []).filter((asset) => asset.recovered).map((asset) => asset.id)
-  ))).size;
+  )));
+  const remaining = Math.max(
+    affectedAssetIds.size,
+    incidents.reduce(
+      (total, incident) => total + Number(incident.remainingCount ?? incident.affectedCount ?? 0),
+      0
+    )
+  );
+  const recovered = Math.max(
+    recoveredAssetIds.size,
+    incidents.reduce(
+      (total, incident) => total + Number(incident.recoveredCount || 0),
+      0
+    )
+  );
+  const activeRecurringGroups = incidents.filter((incident) => (
+    incident.state !== 'recovered'
+  )).length;
+  const recoveredRecurringGroups = Math.max(0, incidents.length - activeRecurringGroups);
+  const recurringCycles = incidents.reduce((total, incident) => (
+    total + Number(incident.recurrenceCount || incident.episodeCount || 0)
+  ), 0);
 
   return (
     <div className="grid min-w-0 flex-1 items-center gap-2 md:grid-cols-[160px_minmax(260px,1fr)]">
@@ -1775,28 +1805,32 @@ const IncidentDayControls = ({
       <div className="relative flex h-12 min-w-0 items-center justify-between gap-4 overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-4 shadow-lg shadow-black/20">
         <div className="min-w-0">
           <div className="text-[9px] font-black uppercase tracking-[0.18em] text-sky-200/80">
-            Whole night incident summary{isFetching && !isPending ? ' · Updating' : ''}
+            {isRecurring ? 'Recurring hotspot summary · 7-day window' : 'Whole night incident summary'}{isFetching && !isPending ? ' · Updating' : ''}
           </div>
           <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[9px] font-bold text-slate-300">
-            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />Still affected</span>
+            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />{isRecurring ? 'Active again' : 'Still affected'}</span>
             <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />Recovered</span>
-            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-amber-500" />Partial / other</span>
+            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full border-2 border-violet-400" />Repeated fault cycles</span>
           </div>
         </div>
         <div className="flex shrink-0 items-center gap-4 text-right">
           <div>
-            <strong className="block text-sm text-rose-300">{isPending ? '—' : affected.toLocaleString()}</strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">Affected</span>
+            <strong className="block text-sm text-rose-300">{isPending ? '—' : (isRecurring ? activeRecurringGroups : remaining).toLocaleString()}</strong>
+            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Active groups' : 'Still affected'}</span>
           </div>
           <div>
-            <strong className="block text-sm text-emerald-300">{isPending ? '—' : recovered.toLocaleString()}</strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">Recovered</span>
+            <strong className="block text-sm text-emerald-300">{isPending ? '—' : (isRecurring ? recoveredRecurringGroups : recovered).toLocaleString()}</strong>
+            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Healthy now' : 'Recovered'}</span>
           </div>
           <div>
             <strong className="block text-sm text-white">
-              {isPending ? 'Loading' : `${Number(mappedGroups || 0).toLocaleString()}/${incidents.length.toLocaleString()}`}
+              {isPending
+                ? 'Loading'
+                : isRecurring
+                  ? recurringCycles.toLocaleString()
+                  : `${Number(mappedGroups || 0).toLocaleString()}/${incidents.length.toLocaleString()}`}
             </strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">Mapped / groups</span>
+            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Fault cycles' : 'Mapped groups'}</span>
           </div>
         </div>
       </div>
@@ -1819,10 +1853,47 @@ const HISTORICAL_CACHE_GC_MS = 2 * 60 * 60_000;
 const MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS = 1_500;
 const MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS = 10_000;
 const INCIDENT_LOCATION_QUERY_KEY = ['analytics', 'incident-map-location-index', 3];
-const INCIDENT_MAP_STATUS_LAYERS = [
-  { key: 'affected', color: '#ef4444', offset: [-5, -1], prefix: '' },
-  { key: 'recovered', color: '#10b981', offset: [5, -1], prefix: '✓ ' },
-  { key: 'other', color: '#f59e0b', offset: [0, 6], prefix: '• ' },
+const INCIDENT_RECURRING_WINDOW_DAYS = 7;
+const INCIDENT_ASSET_MIN_ZOOM = 15;
+const INCIDENT_ASSET_ICON_MIN_ZOOM = 16.15;
+const INCIDENT_GROUP_MAX_ZOOM = 16.35;
+const INCIDENT_SCOPE_OPACITY = [
+  'case',
+  [
+    'all',
+    ['boolean', ['get', 'scope_active'], false],
+    ['!', ['boolean', ['get', 'scope_match'], false]],
+  ],
+  // Keep out-of-scope markers subdued without making green recovered markers
+  // disappear into the dark basemap.
+  0.42,
+  1,
+];
+const INCIDENT_CLUSTER_SCOPE_OPACITY = [
+  'case',
+  [
+    'all',
+    ['>', ['coalesce', ['get', 'scope_active_total'], 0], 0],
+    ['==', ['coalesce', ['get', 'scope_match_total'], 0], 0],
+  ],
+  0.42,
+  1,
+];
+const INCIDENT_STATUS_COLOR = [
+  'match', ['get', 'map_status'],
+  'affected', '#ff304f',
+  'recovered', '#00e887',
+  '#f59e0b',
+];
+const INCIDENT_AFFECTED_OPACITY = [
+  'max',
+  0.72,
+  INCIDENT_SCOPE_OPACITY,
+];
+const INCIDENT_RECOVERED_OPACITY = [
+  'max',
+  0.72,
+  INCIDENT_SCOPE_OPACITY,
 ];
 // Let Mapbox finish the visible basemap tile/layout pass before React swaps
 // large GeoJSON sources back in. The fallback keeps slow networks responsive.
@@ -1858,6 +1929,51 @@ const FULL_MAP_CAMERA_OPTIONS = {
   pitch: KL_CENTER.pitch,
   bearing: KL_CENTER.bearing,
 };
+
+const shiftIsoDate = (value, days) => {
+  const [year, month, day] = String(value || '').split('-').map(Number);
+  if (!year || !month || !day) return value;
+  const date = new Date(Date.UTC(year, month - 1, day + days));
+  return date.toISOString().slice(0, 10);
+};
+
+// A tiny, code-native streetlight silhouette keeps close-up incident assets in
+// one GPU symbol layer. It avoids a React Marker per lantern and the six
+// extrusion polygons used by the full live-map 3D model.
+const registerIncidentLanternIcon = (map) => {
+  if (!map || map.hasImage?.('incident-lantern')) return;
+  const canvas = document.createElement('canvas');
+  canvas.width = 64;
+  canvas.height = 64;
+  const context = canvas.getContext('2d');
+  if (!context) return;
+  context.clearRect(0, 0, 64, 64);
+  context.strokeStyle = '#ffffff';
+  context.fillStyle = '#ffffff';
+  context.lineCap = 'round';
+  context.lineJoin = 'round';
+  context.lineWidth = 5;
+  context.beginPath();
+  context.moveTo(24, 55);
+  context.lineTo(24, 17);
+  context.quadraticCurveTo(24, 10, 32, 10);
+  context.lineTo(47, 10);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(17, 56);
+  context.lineTo(31, 56);
+  context.stroke();
+  context.beginPath();
+  context.moveTo(43, 9);
+  context.lineTo(55, 14);
+  context.lineTo(51, 22);
+  context.lineTo(39, 17);
+  context.closePath();
+  context.fill();
+  map.addImage('incident-lantern', context.getImageData(0, 0, 64, 64), {
+    pixelRatio: 2,
+  });
+};
 // Keep TanStack Query notifications in a tiny child. Live heartbeat messages
 // can arrive many times per second; they should not reconcile the 5k-line map
 // tree until the parent explicitly accepts a coalesced snapshot.
@@ -1889,9 +2005,12 @@ function MapView() {
   const initialCameraAppliedRef = useRef(false);
   const parliamentSelectionFrameRef = useRef(0);
   const resetCommitFrameRef = useRef(0);
+  const resetSourceCleanupRef = useRef(null);
   const pendingParliamentSelectionRef = useRef(null);
   const cameraSettleTimerRef = useRef(null);
   const cameraIdleListenerRef = useRef(null);
+  const groupSelectionCommitFrameRef = useRef(0);
+  const groupSelectionCommitSequenceRef = useRef(0);
   const pendingLanternNavigationRef = useRef(null);
   const lanternNavigationTimerRef = useRef(null);
   const lanternNavigationSequenceRef = useRef(0);
@@ -1908,6 +2027,7 @@ function MapView() {
   const mapVisibleLanternCacheRef = useRef({ entries: new globalThis.Map(), devices: [] });
   const hoverFrameRef = useRef(0);
   const hoveredIssueAreaKeyRef = useRef('');
+  const hoveredIncidentFeatureKeyRef = useRef('');
   const lastHoverQueryTimeRef = useRef(0);
   const rightClickGestureRef = useRef(null);
   const rightClickMoveCleanupRef = useRef(null);
@@ -1919,6 +2039,7 @@ function MapView() {
   const [isLive3dLanternZoom, setIsLive3dLanternZoom] = useState(
     KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM
   );
+  const [isResetSourceHold, setIsResetSourceHold] = useState(false);
   const queryClient = useQueryClient();
   const clearMapFocus = useUiStore((state) => state.clearMapFocus);
   const mapFocus = useUiStore((state) => state.mapFocus);
@@ -2001,8 +2122,11 @@ function MapView() {
       return locationPoints;
     },
     enabled: mapTimelineMode === 'incidents',
-    staleTime: 10 * 60_000,
-    gcTime: 60_000,
+    // Device coordinates change rarely and this is the largest incident-mode
+    // bootstrap request. Retain it while operators switch modes/dates so the
+    // map can return immediately instead of rebuilding the city index.
+    staleTime: 6 * 60 * 60_000,
+    gcTime: 6 * 60 * 60_000,
     refetchOnWindowFocus: false,
     structuralSharing: false,
   });
@@ -2035,12 +2159,20 @@ function MapView() {
   const selectedNodeHistoryKeyRef = useRef('');
   const [hoveredNode, setHoveredNode] = useState(null);
   const issueAreaTooltipRef = useRef(null);
+  const incidentMapTooltipRef = useRef(null);
   const [focusedIssueArea, setFocusedIssueArea] = useState(null);
   const [mapType, setMapType] = useState('3d');
   const [historicalDate, setHistoricalDate] = useState(formatMalaysiaDateInput());
   const [historicalHour, setHistoricalHour] = useState(getMalaysiaHour());
   const [incidentDate, setIncidentDate] = useState(lastCompletedNightDate());
+  const [incidentMapLens, setIncidentMapLens] = useState('night');
+  const [incidentMapFilters, setIncidentMapFilters] = useState({
+    query: '',
+    state: 'all',
+    type: 'all',
+  });
   const [selectedMapIncidentId, setSelectedMapIncidentId] = useState(null);
+  const [selectedMapAssetId, setSelectedMapAssetId] = useState(null);
   const [incidentMapScope, setIncidentMapScope] = useState(null);
   const [historicalViewport, setHistoricalViewport] = useState(null);
   const [detailedViewportBounds, setDetailedViewportBounds] = useState(null);
@@ -2080,6 +2212,12 @@ function MapView() {
     }
   }, []);
 
+  const clearIncidentMapHover = useCallback(() => {
+    if (!hoveredIncidentFeatureKeyRef.current) return;
+    hoveredIncidentFeatureKeyRef.current = '';
+    incidentMapTooltipRef.current?.update(null, null);
+  }, []);
+
   const cancelCameraSettle = useCallback(() => {
     if (cameraSettleTimerRef.current) {
       window.clearTimeout(cameraSettleTimerRef.current);
@@ -2108,6 +2246,13 @@ function MapView() {
       window.clearTimeout(lanternNavigationTimerRef.current);
       lanternNavigationTimerRef.current = null;
     }
+  }, []);
+
+  const cancelPendingGroupSelectionCommit = useCallback(() => {
+    groupSelectionCommitSequenceRef.current += 1;
+    if (!groupSelectionCommitFrameRef.current) return;
+    window.cancelAnimationFrame(groupSelectionCommitFrameRef.current);
+    groupSelectionCommitFrameRef.current = 0;
   }, []);
 
   const isSatelliteBasemap = mapType === 'sat';
@@ -2309,8 +2454,15 @@ function MapView() {
             severity: fault.severity || 'high',
             status: fault.is_faulty ? 'active' : 'resolved',
             source: fault.source || 'device_fault_history',
+            identity_key: fault.identity_key,
+            total_episodes: fault.total_episodes,
             recovery_seconds: fault.total_fault_seconds,
             recovered_episodes: fault.recovered_episodes,
+            current_fault_started_at: fault.current_fault_started_at,
+            last_fault_started_at: fault.last_fault_started_at,
+            last_recovered_at: fault.last_recovered_at,
+            fault_types: fault.fault_types,
+            location_precision: 'asset',
           })),
           ...blackouts.map((blackout) => ({
             time: blackout.current_started_at
@@ -2323,8 +2475,14 @@ function MapView() {
             severity: 'critical',
             status: blackout.current_status || (blackout.is_active ? 'active' : 'resolved'),
             source: blackout.source || 'blackout_incident',
+            scope_key: blackout.scope_key,
             affected_count: blackout.affected_count,
-            recovered_episodes: blackout.total_episodes,
+            denominator_count: blackout.denominator_count,
+            total_episodes: blackout.total_episodes,
+            episodes_7d: blackout.episodes_7d,
+            last_recovered_at: blackout.last_resolved_at,
+            current_fault_started_at: blackout.current_started_at,
+            location_precision: 'group_centroid',
           })),
         ],
         sources: {
@@ -2334,9 +2492,49 @@ function MapView() {
         },
       };
     },
-    enabled: isIncidentMode && Boolean(incidentDate),
+    enabled: isIncidentMode && incidentMapLens === 'night' && Boolean(incidentDate),
     staleTime: 5 * 60_000,
     gcTime: 15 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const recurringIncidentQuery = useQuery({
+    queryKey: [
+      'alerts',
+      'incident-map-recurring',
+      incidentDate,
+      INCIDENT_RECURRING_WINDOW_DAYS,
+    ],
+    queryFn: async ({ signal }) => {
+      const items = [];
+      const params = {
+        date_from: shiftIsoDate(incidentDate, -(INCIDENT_RECURRING_WINDOW_DAYS - 1)),
+        date_to: incidentDate,
+        view: 'all',
+      };
+      let page = 1;
+      let total = 0;
+      do {
+        const response = await listBlackoutIncidentGroups(
+          { ...params, page, limit: 100 },
+          { signal }
+        );
+        const pageItems = asArray(response?.items || response);
+        items.push(...pageItems);
+        total = Number(response?.total || items.length);
+        page += 1;
+      } while (items.length < total && page <= 50);
+
+      return items
+        .map((item) => ({
+          ...item,
+          recurrence_window_days: INCIDENT_RECURRING_WINDOW_DAYS,
+          window_episode_count: Number(item.total_episodes || 0),
+        }))
+        .filter((item) => item.window_episode_count >= 2);
+    },
+    enabled: isIncidentMode && incidentMapLens === 'recurring' && Boolean(incidentDate),
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
     refetchOnWindowFocus: false,
   });
   const incidentMaintenanceQuery = useQuery({
@@ -2417,22 +2615,25 @@ function MapView() {
     TIMETABLE_KEYS,
   }), []);
 
+  const applyOverviewSnapshot = useCallback((nextOverview) => {
+    if (!nextOverview) return;
+    const nextPoints = asArray(nextOverview.points);
+    if (appliedOverviewPointsRef.current !== nextPoints) {
+      appliedOverviewPointsRef.current = nextPoints;
+      setLanterns(withDisplayPositions(nextPoints));
+    }
+    const nextIncidents = asArray(nextOverview.incidents);
+    const nextZones = asArray(nextOverview.zones);
+    const nextSummary = nextOverview.summary || {};
+    setOverviewIncidents((current) => current === nextIncidents ? current : nextIncidents);
+    setOverviewZones((current) => current === nextZones ? current : nextZones);
+    setOverviewSummary((current) => current === nextSummary ? current : nextSummary);
+  }, []);
+
   const commitOverviewSnapshot = useCallback((nextOverview) => {
     if (!nextOverview) return;
-    startTransition(() => {
-      const nextPoints = asArray(nextOverview.points);
-      if (appliedOverviewPointsRef.current !== nextPoints) {
-        appliedOverviewPointsRef.current = nextPoints;
-        setLanterns(withDisplayPositions(nextPoints));
-      }
-      const nextIncidents = asArray(nextOverview.incidents);
-      const nextZones = asArray(nextOverview.zones);
-      const nextSummary = nextOverview.summary || {};
-      setOverviewIncidents((current) => current === nextIncidents ? current : nextIncidents);
-      setOverviewZones((current) => current === nextZones ? current : nextZones);
-      setOverviewSummary((current) => current === nextSummary ? current : nextSummary);
-    });
-  }, []);
+    startTransition(() => applyOverviewSnapshot(nextOverview));
+  }, [applyOverviewSnapshot]);
 
   useEffect(() => {
     if (!overview) return;
@@ -2504,6 +2705,12 @@ function MapView() {
   }, [isHistoricalMode]);
 
   useEffect(() => {
+    if (isIncidentMode) return;
+    hoveredIncidentFeatureKeyRef.current = '';
+    incidentMapTooltipRef.current?.update(null, null);
+  }, [isIncidentMode]);
+
+  useEffect(() => {
     const onKeyDown = (event) => {
       if (event.key !== 'Escape') return;
       setIsSettingsOpen(false);
@@ -2513,11 +2720,17 @@ function MapView() {
         setSelectedNode(null);
         setIsLanternDetailExpanded(false);
       }
+      if (isIncidentMode) {
+        setSelectedMapIncidentId(null);
+        setSelectedMapAssetId(null);
+        setIncidentMapScope(null);
+        clearIncidentMapHover();
+      }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [clearIssueAreaHover, selectedNode]);
+  }, [clearIncidentMapHover, clearIssueAreaHover, isIncidentMode, selectedNode]);
 
   useEffect(() => {
     const syncBearings = (event) => {
@@ -2743,8 +2956,12 @@ function MapView() {
   const panelLanterns = useMemo(() => selectedParliamentData?.nodes || lanterns, [lanterns, selectedParliamentData]);
   const selectedGroupLanterns = useMemo(() => {
     if (!selectedGroup) return panelLanterns;
+    const selectedGroupData = selectedParliamentData?.groups?.find((group) => (
+      group.name === selectedGroup
+    ));
+    if (selectedGroupData?.devices) return selectedGroupData.devices;
     return panelLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
-  }, [panelLanterns, selectedGroup]);
+  }, [panelLanterns, selectedGroup, selectedParliamentData]);
   const visibleLanterns = useMemo(
     () => selectedParliamentData?.nodes || lanterns,
     [lanterns, selectedParliamentData]
@@ -3026,12 +3243,19 @@ function MapView() {
     selectedMapStatuses,
   ]);
 
-  const displayedMapLanternByFeatureId = useMemo(() => new globalThis.Map(
-    displayedMapLanterns.map((device, index) => [
-      getLanternPointFeatureId(device, index),
-      device,
-    ])
-  ), [displayedMapLanterns]);
+  const displayedMapLanternIndex = useMemo(() => {
+    const byFeatureId = new globalThis.Map();
+    const featureIdByDevice = new WeakMap();
+    displayedMapLanterns.forEach((device, index) => {
+      const featureId = getLanternPointFeatureId(device, index);
+      byFeatureId.set(featureId, device);
+      if (device && typeof device === 'object') {
+        featureIdByDevice.set(device, featureId);
+      }
+    });
+    return { byFeatureId, featureIdByDevice };
+  }, [displayedMapLanterns]);
+  const displayedMapLanternByFeatureId = displayedMapLanternIndex.byFeatureId;
 
   const lanternSelectionFeatureIds = useMemo(() => {
     const selected = new Set();
@@ -3040,29 +3264,55 @@ function MapView() {
       return { selected, affected };
     }
 
-    displayedMapLanterns.forEach((device, index) => {
-      const featureId = getLanternPointFeatureId(device, index);
-      if (
-        selectedNode
-          ? isSameLantern(device, selectedNode)
-          : selectedGroup && isDeviceInGroup(device, selectedGroup)
-      ) {
-        selected.add(featureId);
+    if (selectedNode) {
+      const directFeatureId = displayedMapLanternIndex.featureIdByDevice.get(selectedNode);
+      if (directFeatureId) selected.add(directFeatureId);
+      else {
+        displayedMapLanterns.some((device, index) => {
+          if (!isSameLantern(device, selectedNode)) return false;
+          selected.add(getLanternPointFeatureId(device, index));
+          return true;
+        });
       }
+    } else if (selectedGroup) {
+      let needsGroupFallbackScan = false;
+      selectedGroupLanterns.forEach((device) => {
+        const directFeatureId = displayedMapLanternIndex.featureIdByDevice.get(device);
+        const stableFeatureId = directFeatureId || getLanternPointFeatureId(device, -1);
+        if (displayedMapLanternIndex.byFeatureId.has(stableFeatureId)) {
+          selected.add(stableFeatureId);
+        } else {
+          needsGroupFallbackScan = true;
+        }
+      });
+      // Identity-less legacy records are rare, but retain their historical
+      // group highlight behavior without penalizing normal indexed devices.
+      if (needsGroupFallbackScan) {
+        displayedMapLanterns.forEach((device, index) => {
+          if (isDeviceInGroup(device, selectedGroup)) {
+            selected.add(getLanternPointFeatureId(device, index));
+          }
+        });
+      }
+    }
+
+    if (selectedAffectedRoad) displayedMapLanterns.forEach((device, index) => {
       if (!selectedAffectedRoad || !isDeviceInGroup(device, selectedAffectedRoad)) return;
       const state = getVisibleMapLanternState(device);
       if (matchesAffectedStatus(device, state, selectedAffectedStatus)) {
-        affected.add(featureId);
+        affected.add(getLanternPointFeatureId(device, index));
       }
     });
 
     return { selected, affected };
   }, [
     displayedMapLanterns,
+    displayedMapLanternIndex,
     getVisibleMapLanternState,
     selectedAffectedRoad,
     selectedAffectedStatus,
     selectedGroup,
+    selectedGroupLanterns,
     selectedNode,
   ]);
 
@@ -3520,15 +3770,20 @@ function MapView() {
     // At the city overview zoom the lantern layer is not rendered. Avoid
     // serializing all 38k points into GeoJSON until the user zooms in or
     // selects a parliament.
-    if (!selectedParliamentData && !showFullMapLanterns) return emptyFeatureCollection;
+    if (!selectedParliamentData && !showFullMapLanterns && !isResetSourceHold) {
+      return emptyFeatureCollection;
+    }
     return buildLanternPointsGeoJson({
       devices: displayedMapLanterns,
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [displayedMapLanterns, getVisibleMapLanternState, selectedParliamentData, showFullMapLanterns]);
+  }, [displayedMapLanterns, getVisibleMapLanternState, isResetSourceHold, selectedParliamentData, showFullMapLanterns]);
 
   const issueAreaLanternsGeoJson = useMemo(() => {
+    // Do not briefly publish parliament-only issue bars after the full-map UI
+    // has reset but before the cached city snapshot is installed at idle.
+    if (isResetSourceHold) return emptyFeatureCollection;
     if (!isHistoricalMode) {
       if (selectedParliamentData) return emptyFeatureCollection;
       const liveIssueLanterns = mapVisibleLanterns.filter((device) => (
@@ -3546,24 +3801,31 @@ function MapView() {
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [getVisibleMapLanternState, isHistoricalMode, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, selectedParliamentData]);
+  }, [getVisibleMapLanternState, isHistoricalMode, isResetSourceHold, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, selectedParliamentData]);
 
   const liveLanternsGeoJson = lanternsGeoJson.features.length
     ? lanternsGeoJson
     : issueAreaLanternsGeoJson;
 
+  const liveLanternFeatureById = useMemo(() => new globalThis.Map(
+    liveLanternsGeoJson.features.map((feature) => [feature.id, feature])
+  ), [liveLanternsGeoJson]);
+
   const lanternSelectionGeoJson = useMemo(() => {
-    const selectedFeatures = [];
-    const affectedFeatures = [];
-    liveLanternsGeoJson.features.forEach((feature) => {
-      if (lanternSelectionFeatureIds.selected.has(feature.id)) selectedFeatures.push(feature);
-      if (lanternSelectionFeatureIds.affected.has(feature.id)) affectedFeatures.push(feature);
-    });
+    const getFeatures = (featureIds) => Array.from(featureIds, (featureId) => (
+      liveLanternFeatureById.get(featureId)
+    )).filter(Boolean);
     return {
-      selected: { type: 'FeatureCollection', features: selectedFeatures },
-      affected: { type: 'FeatureCollection', features: affectedFeatures },
+      selected: {
+        type: 'FeatureCollection',
+        features: getFeatures(lanternSelectionFeatureIds.selected),
+      },
+      affected: {
+        type: 'FeatureCollection',
+        features: getFeatures(lanternSelectionFeatureIds.affected),
+      },
     };
-  }, [lanternSelectionFeatureIds, liveLanternsGeoJson]);
+  }, [lanternSelectionFeatureIds, liveLanternFeatureById]);
 
   useEffect(() => {
     if (!isMapReady || usesHistoricalSnapshot) return undefined;
@@ -3770,9 +4032,15 @@ function MapView() {
       return [...sharedParts, ...armParts];
     }) : [],
   }), [displayedMapLanterns, getVisibleMapLanternState, lanternStructures, shouldRenderDetailedLanterns]);
+  const retainedLantern3dPartsGeoJsonRef = useRef(emptyFeatureCollection);
+  if (builtLantern3dPartsGeoJson.features.length) {
+    retainedLantern3dPartsGeoJsonRef.current = builtLantern3dPartsGeoJson;
+  }
   const lantern3dPartsGeoJson = shouldRenderDetailedLanterns
     ? builtLantern3dPartsGeoJson
-    : emptyFeatureCollection;
+    : (isResetSourceHold
+      ? retainedLantern3dPartsGeoJsonRef.current
+      : emptyFeatureCollection);
 
   const historicalIssueLantern3dGeoJson = useMemo(() => {
     // These polygons feed layers with minzoom 15.5. Avoid generating several
@@ -3899,76 +4167,213 @@ function MapView() {
   // coordinates happen to be in the overview, then adds the rest when the
   // dedicated location index arrives. Waiting for both queries makes the
   // first visible incident frame the complete one.
+  const activeIncidentLensQuery = incidentMapLens === 'recurring'
+    ? recurringIncidentQuery
+    : incidentDayQuery;
   const isIncidentMapReady = Boolean(
-    incidentDayQuery.data !== undefined
+    activeIncidentLensQuery.data !== undefined
     && incidentLocationQuery.data !== undefined
   );
   const incidentMapRecords = useMemo(() => {
     if (!isIncidentMode || !isIncidentMapReady) return [];
-    return buildDailyIncidentMapSnapshot(
-      incidentDayQuery.data,
-      (warning) => {
+    const resolveIncidentPosition = (record) => {
         const device = [
-          warning.lantern_id,
-          warning.node_id,
-          warning.eui64,
-          warning.otbr_id,
+          record.lantern_id,
+          record.node_id,
+          record.eui64,
+          record.otbr_id,
+          record.identity_key,
         ]
           .map((value) => navigationLanternIndex.byIdentity.get(normalizeMatchName(value)))
           .find(Boolean);
         const devicePosition = getLanternPosition(device);
-        if (devicePosition) return devicePosition;
+        if (devicePosition) {
+          return { coordinates: devicePosition, positionPrecision: 'asset' };
+        }
         const groupDevices = navigationLanternIndex.byGroup.get(
-          normalizeMatchName(warning.group_id || warning.jalan_id)
+          normalizeMatchName(
+            record.group_id
+            || record.jalan_id
+            || record.blackout_group
+            || record.groupId
+          )
         ) || [];
         const groupPositions = groupDevices.map(getLanternPosition).filter(Boolean);
         if (!groupPositions.length) return null;
-        return [
-          groupPositions.reduce((sum, position) => sum + position[0], 0) / groupPositions.length,
-          groupPositions.reduce((sum, position) => sum + position[1], 0) / groupPositions.length,
-        ];
-      },
+        return {
+          coordinates: [
+            groupPositions.reduce((sum, position) => sum + position[0], 0) / groupPositions.length,
+            groupPositions.reduce((sum, position) => sum + position[1], 0) / groupPositions.length,
+          ],
+          positionPrecision: 'group_centroid',
+        };
+    };
+    if (incidentMapLens === 'recurring') {
+      return buildRecurringIncidentMapSnapshot(
+        recurringIncidentQuery.data,
+        resolveIncidentPosition,
+        incidentMaintenanceQuery.data || []
+      );
+    }
+    return consolidateIncidentGroups(buildDailyIncidentMapSnapshot(
+      incidentDayQuery.data,
+      resolveIncidentPosition,
       incidentMaintenanceQuery.data || []
-    );
+    ));
   }, [
     incidentDayQuery.data,
+    incidentMapLens,
     incidentMaintenanceQuery.data,
     isIncidentMapReady,
     isIncidentMode,
     navigationLanternIndex,
+    recurringIncidentQuery.data,
   ]);
+  const filteredIncidentMapRecords = useMemo(() => {
+    const search = String(incidentMapFilters.query || '').trim().toLowerCase();
+    return incidentMapRecords.filter((incident) => {
+      const incidentTypes = new Set([
+        incident.type,
+        ...asArray(incident.types),
+      ].map((value) => String(value || '').toLowerCase()).filter(Boolean));
+      const matchesType = incidentMapFilters.type === 'all'
+        || incidentTypes.has(incidentMapFilters.type);
+      const matchesState = incidentMapFilters.state === 'all'
+        || incident.state === incidentMapFilters.state
+        || (
+          incidentMapFilters.state === 'continuing'
+          && ['new', 'active', 'acknowledged', 'fault'].includes(incident.state)
+        )
+        || (
+          incidentMapFilters.state === 'recovered'
+          && ['resolved', 'closed'].includes(incident.state)
+        );
+      if (!matchesType || !matchesState) return false;
+      if (!search) return true;
+      const searchable = [
+        incident.parliament,
+        incident.groupId,
+        incident.typeLabel,
+        ...asArray(incident.typeLabels),
+        ...asArray(incident.warningTypes),
+        ...asArray(incident.assets).flatMap((asset) => [asset.id, asset.warningType]),
+      ].join(' ').toLowerCase();
+      return searchable.includes(search);
+    });
+  }, [incidentMapFilters, incidentMapRecords]);
   const selectedMapIncident = useMemo(
     () => incidentMapRecords.find((incident) => incident.id === selectedMapIncidentId) || null,
     [incidentMapRecords, selectedMapIncidentId]
   );
   const incidentMapData = useMemo(
-    () => incidentMapGeoJson(incidentMapRecords, selectedMapIncidentId, incidentMapScope),
-    [incidentMapRecords, incidentMapScope, selectedMapIncidentId]
+    () => incidentMapGeoJson(filteredIncidentMapRecords, selectedMapIncidentId, incidentMapScope),
+    [filteredIncidentMapRecords, incidentMapScope, selectedMapIncidentId]
   );
-  const incidentMapDataByStatus = useMemo(() => Object.fromEntries(
-    INCIDENT_MAP_STATUS_LAYERS.map(({ key }) => [key, {
-      type: 'FeatureCollection',
-      features: incidentMapData.features.filter((feature) => feature.properties?.map_status === key),
-    }])
-  ), [incidentMapData]);
+  const incidentMapAssetData = useMemo(
+    () => incidentAssetMapGeoJson(
+      filteredIncidentMapRecords,
+      selectedMapAssetId,
+      incidentMapScope
+    ),
+    [filteredIncidentMapRecords, incidentMapScope, selectedMapAssetId]
+  );
+  const incidentMapGroupAreaData = useMemo(
+    () => incidentGroupAreaGeoJson(
+      filteredIncidentMapRecords,
+      selectedMapIncidentId,
+      incidentMapScope
+    ),
+    [filteredIncidentMapRecords, incidentMapScope, selectedMapIncidentId]
+  );
 
   useEffect(() => {
     if (!isIncidentMode || !selectedMapIncidentId || selectedMapIncident) return;
     setSelectedMapIncidentId(null);
+    setSelectedMapAssetId(null);
   }, [isIncidentMode, selectedMapIncident, selectedMapIncidentId]);
 
+  useEffect(() => {
+    if (!selectedMapAssetId || selectedMapIncident?.assets?.some((asset) => (
+      normalizeMatchName(asset.id) === normalizeMatchName(selectedMapAssetId)
+    ))) return;
+    setSelectedMapAssetId(null);
+  }, [selectedMapAssetId, selectedMapIncident]);
+
   const focusMapIncident = useCallback((incident) => {
-    const longitude = Number(incident?.longitude);
-    const latitude = Number(incident?.latitude);
-    if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return;
-    mapRef.current?.flyTo({
-      center: [longitude, latitude],
-      zoom: Math.max(14.5, Number(mapRef.current?.getZoom?.()) || 0),
+    const map = mapRef.current;
+    if (!map || !incident) return;
+    const assetPositions = asArray(incident.assets)
+      .map((asset) => getLanternPosition(asset))
+      .filter(Boolean);
+    const incidentPosition = getLanternPosition(incident)
+      || (Number.isFinite(Number(incident.longitude)) && Number.isFinite(Number(incident.latitude))
+        ? [Number(incident.longitude), Number(incident.latitude)]
+        : null);
+    const positions = assetPositions.length
+      ? assetPositions
+      : (incidentPosition ? [incidentPosition] : []);
+    if (!positions.length) return;
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    if (positions.length === 1) {
+      const targetZoom = assetPositions.length ? 16.2 : 15.1;
+      map.flyTo({
+        center: positions[0],
+        zoom: assetPositions.length
+          ? Math.max(targetZoom, Number(map.getZoom?.()) || 0)
+          : targetZoom,
+        pitch: 48,
+        duration: reduceMotion ? 0 : 620,
+        essential: true,
+      });
+      return;
+    }
+    const bounds = positions.reduce((result, [longitude, latitude]) => ([
+      [Math.min(result[0][0], longitude), Math.min(result[0][1], latitude)],
+      [Math.max(result[1][0], longitude), Math.max(result[1][1], latitude)],
+    ]), [[180, 90], [-180, -90]]);
+    map.fitBounds(bounds, {
+      padding: { top: 118, bottom: 96, left: 380, right: 400 },
+      maxZoom: 16.7,
       pitch: 48,
-      duration: 900,
+      bearing: -12,
+      duration: reduceMotion ? 0 : 680,
       essential: true,
     });
   }, []);
+
+  const focusIncidentScope = useCallback((scopeIncidents = []) => {
+    const located = asArray(scopeIncidents).flatMap((incident) => {
+      const assetPositions = asArray(incident.assets)
+        .map((asset) => getLanternPosition(asset))
+        .filter(Boolean);
+      if (assetPositions.length) return assetPositions;
+      const position = getLanternPosition(incident);
+      return position ? [position] : [];
+    });
+    if (!located.length) return;
+    if (located.length === 1) {
+      focusMapIncident({
+        longitude: located[0][0],
+        latitude: located[0][1],
+      });
+      return;
+    }
+    const map = mapRef.current;
+    if (!map) return;
+    const bounds = located.reduce((result, [longitude, latitude]) => ([
+      [Math.min(result[0][0], longitude), Math.min(result[0][1], latitude)],
+      [Math.max(result[1][0], longitude), Math.max(result[1][1], latitude)],
+    ]), [[180, 90], [-180, -90]]);
+    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
+    map.fitBounds(bounds, {
+      padding: { top: 118, bottom: 96, left: 370, right: 390 },
+      maxZoom: 16.2,
+      pitch: 48,
+      bearing: -12,
+      duration: reduceMotion ? 0 : 650,
+      essential: true,
+    });
+  }, [focusMapIncident]);
 
   const roadImpacts = useMemo(() => {
     const selectedParlimenName = selectedParliamentData?.name || null;
@@ -4266,6 +4671,7 @@ function MapView() {
     // Keep the camera animation lightweight. Selection state is committed by
     // the post-camera settle path, after detailed basemap tiles are ready.
     cancelCameraSettle();
+    cancelPendingGroupSelectionCommit();
     const isDeselecting = selectedParliament === parliament.key;
     if (!isDeselecting) {
       // Switch the lightweight visual scope before moving the camera. The
@@ -4348,7 +4754,7 @@ function MapView() {
       fitParliamentBounds(parliament, duration);
       scheduleSelectionFallback(applySelection, duration);
     }
-  }, [cancelCameraSettle, fitParliamentBounds, lanterns, queryClient, selectedParliament]);
+  }, [cancelCameraSettle, cancelPendingGroupSelectionCommit, fitParliamentBounds, lanterns, queryClient, selectedParliament]);
 
   const selectIssueArea = useCallback((issueArea) => {
     const lng = Number(issueArea?.centerLng ?? issueArea?.lon ?? issueArea?.lng);
@@ -4356,6 +4762,7 @@ function MapView() {
     if (!Number.isFinite(lng) || !Number.isFinite(lat)) return;
 
     cancelPendingLanternNavigation();
+    cancelPendingGroupSelectionCommit();
     const parliament = parliaments.find((item) => isPointInsideFeature([lng, lat], item.feature));
     clearIssueAreaHover();
     mapRef.current?.flyTo({
@@ -4377,13 +4784,13 @@ function MapView() {
       setFocusedIssueArea(issueArea);
       setIsLanternDetailExpanded(false);
     });
-  }, [cancelPendingLanternNavigation, clearIssueAreaHover, isHistoricalMode, parliaments]);
+  }, [cancelPendingGroupSelectionCommit, cancelPendingLanternNavigation, clearIssueAreaHover, isHistoricalMode, parliaments]);
 
   const selectGroup = useCallback((group) => {
     const parliamentKey = normalizeName(group.parliamentName || group.devices?.[0]?.parlimen || group.devices?.[0]?.parliament || '');
     const isSelected = selectedGroup === group.name && (!parliamentKey || selectedParliament === parliamentKey);
     const groupDevices = asArray(group.devices).length
-      ? asArray(group.devices).filter((device) => isDeviceInGroup(device, group.name))
+      ? asArray(group.devices)
       : panelLanterns.filter((device) => isDeviceInGroup(device, group.name));
 
     cancelPendingLanternNavigation();
@@ -4393,13 +4800,25 @@ function MapView() {
       window.clearTimeout(parliamentSelectionFrameRef.current);
       parliamentSelectionFrameRef.current = 0;
     }
+    cancelPendingGroupSelectionCommit();
     pendingParliamentSelectionRef.current = null;
     setParliamentVisualTarget(null);
     if (map?.isMoving?.()) map.stop();
 
     const runGroupCameraTransition = (commit, navigate, duration) => {
+      const commitSequence = groupSelectionCommitSequenceRef.current;
       const apply = () => {
-        startTransition(commit);
+        // Allow Mapbox's final camera frame to reach the screen before React
+        // updates the selected card, stats, highlight source, and lantern list.
+        // Two presentation frames remove the small settle hitch without
+        // changing the final state or any interaction semantics.
+        groupSelectionCommitFrameRef.current = window.requestAnimationFrame(() => {
+          groupSelectionCommitFrameRef.current = window.requestAnimationFrame(() => {
+            groupSelectionCommitFrameRef.current = 0;
+            if (groupSelectionCommitSequenceRef.current !== commitSequence) return;
+            startTransition(commit);
+          });
+        });
       };
       if (!map) {
         apply();
@@ -4500,6 +4919,7 @@ function MapView() {
     }, duration);
   }, [
     cancelCameraSettle,
+    cancelPendingGroupSelectionCommit,
     cancelPendingLanternNavigation,
     panelLanterns,
     parliaments,
@@ -4623,19 +5043,25 @@ function MapView() {
 
   const resetSelection = () => {
     cancelPendingLanternNavigation();
+    cancelPendingGroupSelectionCommit();
     setHoveredNode(null);
     cancelCameraSettle();
+    if (resetSourceCleanupRef.current) {
+      const pendingCleanup = resetSourceCleanupRef.current;
+      if (pendingCleanup.type === 'idle') window.cancelIdleCallback(pendingCleanup.id);
+      else window.clearTimeout(pendingCleanup.id);
+      resetSourceCleanupRef.current = null;
+    }
     const map = mapRef.current;
 
     const commitResetState = () => {
       resetCommitFrameRef.current = 0;
-      if (!usesHistoricalSnapshot && bootstrapOverview) {
-        // Swap directly to the cached city snapshot. Without this, React first
-        // renders the old parliament points in full-map state, then renders a
-        // second time when useMapData publishes the overview snapshot.
-        commitOverviewSnapshot(bootstrapOverview);
-      }
       startTransition(() => {
+        // At the full-map camera these detailed sources are already outside
+        // their visible zoom range. Retain their current data for this UI
+        // commit so Mapbox does not remove/re-tile thousands of features on
+        // the same frame that resets both panels.
+        setIsResetSourceHold(true);
         setParliamentVisualTarget(null);
         setIsFullMapLanternZoom(false);
         setIsLive3dLanternZoom(false);
@@ -4657,6 +5083,27 @@ function MapView() {
         }));
         if (isHistoricalMode) setHistoricalViewport(KL_DEFAULT_BOUNDS);
       });
+
+      const releaseResetSources = () => {
+        resetSourceCleanupRef.current = null;
+        startTransition(() => {
+          if (!usesHistoricalSnapshot && bootstrapOverview) {
+            applyOverviewSnapshot(bootstrapOverview);
+          }
+          setIsResetSourceHold(false);
+        });
+      };
+      if ('requestIdleCallback' in window) {
+        resetSourceCleanupRef.current = {
+          type: 'idle',
+          id: window.requestIdleCallback(releaseResetSources, { timeout: 700 }),
+        };
+      } else {
+        resetSourceCleanupRef.current = {
+          type: 'timer',
+          id: window.setTimeout(releaseResetSources, 80),
+        };
+      }
     };
 
     const applyReset = () => {
@@ -4837,14 +5284,15 @@ function MapView() {
       }
     }
     if (isIncidentMode) {
-      INCIDENT_MAP_STATUS_LAYERS.forEach(({ key }) => {
-        layers.push(
-          `incident-map-${key}-hit-area`,
-          `incident-map-${key}-point`,
-          `incident-map-${key}-cluster-halo`,
-          `incident-map-${key}-cluster-badge`
-        );
-      });
+      layers.push(
+        'incident-map-asset-hit-area',
+        'incident-map-asset-point',
+        'incident-map-asset-icon',
+        'incident-map-group-hit-area',
+        'incident-map-group-point',
+        'incident-map-cluster-halo',
+        'incident-map-cluster-badge'
+      );
     }
     if (focusedIssueAreaGeoJson.features.length > 0) {
       layers.push('focused-issue-area-fill');
@@ -4866,13 +5314,13 @@ function MapView() {
 
     const availableLayers = layersToQuery.filter((layerId) => map.getLayer(layerId));
     if (!availableLayers.length) return [];
-    const radius = isHistoricalMode ? 8 : 3;
+    const radius = isHistoricalMode || isIncidentMode ? 8 : 3;
     const box = [
       [event.point.x - radius, event.point.y - radius],
       [event.point.x + radius, event.point.y + radius],
     ];
     return map.queryRenderedFeatures(box, { layers: availableLayers });
-  }, [interactiveLayerIds, isHistoricalMode]);
+  }, [interactiveLayerIds, isHistoricalMode, isIncidentMode]);
 
   const onMouseMove = useCallback((e) => {
     if (mapMovingRef.current || e.target?.isMoving?.()) return;
@@ -4883,8 +5331,12 @@ function MapView() {
     hoverFrameRef.current = requestAnimationFrame(() => {
       hoverFrameRef.current = 0;
 
-      // 1. Instantly update position if tooltip is already active (60fps)
-      if (hoveredIssueAreaKeyRef.current && pointerPoint) {
+      // Instantly move an already-visible tooltip without reconciling React on
+      // every pointer frame. Feature hit-testing remains throttled below.
+      if (
+        (hoveredIssueAreaKeyRef.current || hoveredIncidentFeatureKeyRef.current)
+        && pointerPoint
+      ) {
         mapShellRef.current?.style.setProperty('--map-tooltip-x', `${pointerPoint.x + 18}px`);
         mapShellRef.current?.style.setProperty('--map-tooltip-y', `${pointerPoint.y + 18}px`);
       }
@@ -4899,35 +5351,71 @@ function MapView() {
       const features = queryInteractiveFeatures(e, true);
       const nextCursor = features.length ? 'pointer' : '';
       if (canvas.style.cursor !== nextCursor) canvas.style.cursor = nextCursor;
-      const issueAreaFeature = features.find((feature) => (
+      const incidentFeature = isIncidentMode ? features.find((feature) => (
+        feature.properties?.cluster
+        || feature.properties?.marker_kind === 'incident_group'
+        || feature.properties?.marker_kind === 'incident_lantern'
+        || feature.properties?.kind === 'incident_group'
+        || feature.properties?.kind === 'incident_lantern'
+        || feature.properties?.asset_id
+      )) : null;
+      const issueAreaFeature = !incidentFeature && features.find((feature) => (
         feature.layer.id === 'issue-area-column'
         || feature.layer.id === 'historical-issue-area-column'
         || feature.layer.id === 'focused-issue-area-fill'
       ));
 
-      // 3. Ensure position is updated if tooltip just appeared
-      if (!hoveredIssueAreaKeyRef.current && issueAreaFeature && pointerPoint) {
+      if (
+        pointerPoint
+        && (
+          (!hoveredIssueAreaKeyRef.current && issueAreaFeature)
+          || (!hoveredIncidentFeatureKeyRef.current && incidentFeature)
+        )
+      ) {
         mapShellRef.current?.style.setProperty('--map-tooltip-x', `${pointerPoint.x + 18}px`);
         mapShellRef.current?.style.setProperty('--map-tooltip-y', `${pointerPoint.y + 18}px`);
       }
 
+      const incidentProperties = incidentFeature?.properties || {};
+      const nextIncidentHoverKey = incidentFeature ? [
+        incidentProperties.cluster ? 'cluster' : (incidentProperties.marker_kind || incidentProperties.kind),
+        incidentProperties.cluster_id ?? incidentProperties.incident_id ?? '',
+        incidentProperties.asset_id ?? '',
+      ].join(':') : '';
+      if (hoveredIncidentFeatureKeyRef.current !== nextIncidentHoverKey) {
+        hoveredIncidentFeatureKeyRef.current = nextIncidentHoverKey;
+        incidentMapTooltipRef.current?.update(
+          incidentFeature ? {
+            type: 'Feature',
+            geometry: incidentFeature.geometry,
+            properties: {
+              ...incidentProperties,
+              kind: incidentProperties.cluster
+                ? 'cluster'
+                : (incidentProperties.marker_kind || incidentProperties.kind),
+            },
+          } : null,
+          incidentFeature && pointerPoint ? pointerPoint : null
+        );
+      }
+
       const nextHoverKey = getIssueAreaFeatureKey(issueAreaFeature);
-      if (hoveredIssueAreaKeyRef.current === nextHoverKey) return;
-      hoveredIssueAreaKeyRef.current = nextHoverKey;
+      if (hoveredIssueAreaKeyRef.current !== nextHoverKey) {
+        hoveredIssueAreaKeyRef.current = nextHoverKey;
+        const feature = issueAreaFeature ? {
+          type: 'Feature',
+          geometry: issueAreaFeature.geometry,
+          properties: issueAreaFeature.properties,
+        } : null;
 
-      const feature = issueAreaFeature ? {
-        type: 'Feature',
-        geometry: issueAreaFeature.geometry,
-        properties: issueAreaFeature.properties,
-      } : null;
-
-      issueAreaTooltipRef.current?.update(feature, issueAreaFeature && pointerPoint ? pointerPoint : null);
-      if (mapRef.current) {
-        const source = mapRef.current.getSource('issue-area-hover-source');
-        if (source) source.setData(feature ? { type: 'FeatureCollection', features: [feature] } : emptyFeatureCollection);
+        issueAreaTooltipRef.current?.update(feature, issueAreaFeature && pointerPoint ? pointerPoint : null);
+        if (mapRef.current) {
+          const source = mapRef.current.getSource('issue-area-hover-source');
+          if (source) source.setData(feature ? { type: 'FeatureCollection', features: [feature] } : emptyFeatureCollection);
+        }
       }
     });
-  }, [queryInteractiveFeatures]);
+  }, [isIncidentMode, queryInteractiveFeatures]);
 
   const syncFullMapZoomMode = useCallback((map) => {
     const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
@@ -4965,9 +5453,10 @@ function MapView() {
       pendingHeartbeatsRef.current = latestHeartbeatSnapshotRef.current;
     }
     clearIssueAreaHover();
+    clearIncidentMapHover();
     cancelCameraSettle();
     mapShellRef.current?.classList.add('map-camera-moving');
-  }, [cancelCameraSettle, clearIssueAreaHover]);
+  }, [cancelCameraSettle, clearIncidentMapHover, clearIssueAreaHover]);
 
   const handleMoveEnd = useCallback((event) => {
     cancelCameraSettle();
@@ -5045,14 +5534,20 @@ function MapView() {
     if (hoverFrameRef.current) cancelAnimationFrame(hoverFrameRef.current);
     if (parliamentSelectionFrameRef.current) window.clearTimeout(parliamentSelectionFrameRef.current);
     if (resetCommitFrameRef.current) window.cancelAnimationFrame(resetCommitFrameRef.current);
+    if (resetSourceCleanupRef.current) {
+      const pendingCleanup = resetSourceCleanupRef.current;
+      if (pendingCleanup.type === 'idle') window.cancelIdleCallback(pendingCleanup.id);
+      else window.clearTimeout(pendingCleanup.id);
+    }
     if (lanternNavigationTimerRef.current) window.clearTimeout(lanternNavigationTimerRef.current);
     if (heartbeatCommitTimerRef.current) window.clearTimeout(heartbeatCommitTimerRef.current);
+    cancelPendingGroupSelectionCommit();
     rightClickMoveCleanupRef.current?.();
     cancelCameraSettle();
     pendingParliamentSelectionRef.current = null;
     pendingLanternNavigationRef.current = null;
     pendingHeartbeatsRef.current = null;
-  }, [cancelCameraSettle]);
+  }, [cancelCameraSettle, cancelPendingGroupSelectionCommit]);
 
   return (
     <div
@@ -5086,6 +5581,7 @@ function MapView() {
             const canvas = event.target?.getCanvas?.();
             if (canvas) canvas.style.cursor = '';
             clearIssueAreaHover();
+            clearIncidentMapHover();
           }}
           onMoveStart={handleMoveStart}
           onMoveEnd={handleMoveEnd}
@@ -5102,6 +5598,7 @@ function MapView() {
           // ==============================================================
           onLoad={(e) => {
             const map = e.target;
+            registerIncidentLanternIcon(map);
             if (!initialCameraAppliedRef.current) {
               initialCameraAppliedRef.current = true;
               const center = map.getCenter();
@@ -5192,6 +5689,57 @@ function MapView() {
           onClick={(e) => {
             const features = queryInteractiveFeatures(e);
             if (!features.length) {
+              if (isIncidentMode) {
+                setSelectedMapIncidentId(null);
+                setSelectedMapAssetId(null);
+                setIncidentMapScope(null);
+                clearIncidentMapHover();
+              }
+              return;
+            }
+
+            const incidentAssetFeature = features.find((feature) => (
+              feature.properties?.asset_id
+              || feature.properties?.marker_kind === 'incident_lantern'
+            ));
+            if (incidentAssetFeature) {
+              const properties = incidentAssetFeature.properties || {};
+              const incident = incidentMapRecords.find((item) => item.id === properties.incident_id)
+                || incidentMapRecords.find((item) => asArray(item.assets).some((candidate) => (
+                  normalizeMatchName(candidate.id) === normalizeMatchName(properties.asset_id)
+                )));
+              const asset = incident?.assets?.find((item) => (
+                normalizeMatchName(item.id) === normalizeMatchName(properties.asset_id)
+              ));
+              if (incident && asset) {
+                setSelectedMapIncidentId(incident.id);
+                setSelectedMapAssetId(asset.id);
+                setIncidentMapScope({
+                  parliament: incident.parliament,
+                  groupId: incident.groupId,
+                  assetId: asset.id,
+                });
+                focusMapIncident({ ...incident, ...asset, assets: [asset] });
+              }
+              return;
+            }
+
+            const incidentFeature = features.find((feature) => (
+              feature.properties?.incident_id
+              && feature.properties?.marker_kind !== 'incident_lantern'
+            ));
+            if (incidentFeature) {
+              const incidentId = incidentFeature.properties?.incident_id;
+              const incident = incidentMapRecords.find((item) => item.id === incidentId);
+              if (incident) {
+                setSelectedMapIncidentId(incident.id);
+                setSelectedMapAssetId(null);
+                setIncidentMapScope({
+                  parliament: incident.parliament,
+                  groupId: incident.groupId,
+                });
+                focusMapIncident(incident);
+              }
               return;
             }
 
@@ -5216,17 +5764,11 @@ function MapView() {
               return;
             }
 
-            const incidentFeature = features.find((feature) => feature.properties?.incident_id);
-            if (incidentFeature) {
-              const incidentId = incidentFeature.properties?.incident_id;
-              const incident = incidentMapRecords.find((item) => item.id === incidentId);
-              if (incident) {
-                setSelectedMapIncidentId(incident.id);
-                setIncidentMapScope({
-                  parliament: incident.parliament,
-                  groupId: incident.groupId,
-                });
-              }
+            if (isIncidentMode) {
+              setSelectedMapIncidentId(null);
+              setSelectedMapAssetId(null);
+              setIncidentMapScope(null);
+              clearIncidentMapHover();
               return;
             }
 
@@ -5393,122 +5935,469 @@ function MapView() {
             />
           )}
 
-          {isIncidentMode && INCIDENT_MAP_STATUS_LAYERS.map(({ key, color, offset, prefix }) => {
-            const statusData = incidentMapDataByStatus[key];
-            if (!statusData?.features.length) return null;
-            const statusTotal = ['coalesce', ['get', 'status_total'], ['get', 'status_count'], 1];
-            const markerLabel = prefix
-              ? ['concat', prefix, ['to-string', statusTotal]]
-              : ['to-string', statusTotal];
-            return (
-              /* Tight clusters preserve city-wide density while remaining expandable. */
-              <Source
-                key={key}
-                id={`incident-map-${key}-source`}
-                type="geojson"
-                data={statusData}
-                cluster={true}
-                clusterMaxZoom={15}
-                clusterRadius={6}
-                clusterProperties={{
-                  status_total: ['+', ['coalesce', ['get', 'status_count'], 1]],
+          {isIncidentMode && incidentMapGroupAreaData.features.length > 0 && (
+            <Source
+              id="incident-map-group-area-source"
+              type="geojson"
+              data={incidentMapGroupAreaData}
+              buffer={32}
+            >
+              <Layer
+                id="incident-map-group-area-fill"
+                type="fill"
+                minzoom={13.25}
+                paint={{
+                  'fill-color': '#facc15',
+                  'fill-opacity': [
+                    'interpolate', ['linear'], ['zoom'],
+                    13.25, 0.1,
+                    15, 0.17,
+                    18, 0.12,
+                  ],
                 }}
-              >
-                <Layer
-                  id={`incident-map-${key}-cluster-halo`}
-                  type="circle"
-                  filter={['has', 'point_count']}
-                  paint={{
-                    'circle-radius': ['interpolate', ['linear'], statusTotal, 1, 14, 25, 18, 100, 24],
-                    'circle-color': color,
-                    'circle-opacity': 0.24,
-                    'circle-translate': offset,
-                  }}
-                />
-                <Layer
-                  id={`incident-map-${key}-cluster-badge`}
-                  type="circle"
-                  filter={['has', 'point_count']}
-                  paint={{
-                    'circle-radius': ['interpolate', ['linear'], statusTotal, 1, 8, 25, 11, 100, 16],
-                    'circle-color': color,
-                    'circle-opacity': 0.96,
-                    'circle-stroke-color': '#ffffff',
-                    'circle-stroke-width': 2,
-                    'circle-stroke-opacity': 0.92,
-                    'circle-translate': offset,
-                  }}
-                />
-                <Layer
-                  id={`incident-map-${key}-cluster-count`}
-                  type="symbol"
-                  filter={['has', 'point_count']}
-                  layout={{
-                    'text-field': markerLabel,
-                    'text-size': 9,
-                    'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
-                    'text-allow-overlap': true,
-                  }}
-                  paint={{
-                    'text-color': '#ffffff',
-                    'text-halo-color': color,
-                    'text-halo-width': 1,
-                    'text-translate': offset,
-                  }}
-                />
-                <Layer
-                  id={`incident-map-${key}-hit-area`}
-                  type="circle"
-                  filter={['!', ['has', 'point_count']]}
-                  paint={{
-                    'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 18, 13],
-                    'circle-color': color,
-                    'circle-opacity': ['case', ['boolean', ['get', 'selected'], false], 0.3, 0.16],
-                    'circle-translate': offset,
-                  }}
-                />
-                <Layer
-                  id={`incident-map-${key}-point`}
-                  type="circle"
-                  filter={['!', ['has', 'point_count']]}
-                  paint={{
-                    'circle-radius': [
-                      'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
-                      1, ['case', ['boolean', ['get', 'selected'], false], 9, 6],
-                      20, ['case', ['boolean', ['get', 'selected'], false], 14, 10],
+              />
+              <Layer
+                id="incident-map-group-area-glow"
+                type="line"
+                minzoom={13.25}
+                paint={{
+                  'line-color': '#fbbf24',
+                  'line-width': [
+                    'interpolate', ['linear'], ['zoom'],
+                    13.25, 6,
+                    17, 10,
+                  ],
+                  'line-opacity': 0.24,
+                  'line-blur': 3,
+                }}
+              />
+              <Layer
+                id="incident-map-group-area-outline"
+                type="line"
+                minzoom={13.25}
+                paint={{
+                  'line-color': '#fde047',
+                  'line-width': [
+                    'interpolate', ['linear'], ['zoom'],
+                    13.25, 2.25,
+                    17, 3.5,
+                  ],
+                  'line-opacity': 0.98,
+                }}
+              />
+            </Source>
+          )}
+
+          {isIncidentMode && (
+            <Source
+              id="incident-map-groups-source"
+              type="geojson"
+              data={incidentMapData}
+              cluster
+              clusterMaxZoom={14}
+              clusterRadius={42}
+              clusterProperties={{
+                affected_total: ['+', ['coalesce', ['get', 'remaining_count'], 0]],
+                recovered_total: ['+', ['coalesce', ['get', 'recovered_count'], 0]],
+                open_group_total: ['+', ['coalesce', ['get', 'open_group'], 0]],
+                group_total: ['+', 1],
+                recurrence_total: ['+', ['coalesce', ['get', 'recurrence_count'], 0]],
+                scope_active_total: [
+                  '+',
+                  ['case', ['boolean', ['get', 'scope_active'], false], 1, 0],
+                ],
+                scope_match_total: [
+                  '+',
+                  ['case', ['boolean', ['get', 'scope_match'], false], 1, 0],
+                ],
+              }}
+            >
+              <Layer
+                id="incident-map-cluster-halo"
+                type="circle"
+                filter={['has', 'point_count']}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'group_total'], ['get', 'point_count']],
+                    1, 19,
+                    10, 27,
+                    50, 36,
+                  ],
+                  'circle-color': [
+                    'case',
+                    ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
+                    '#ff304f',
+                    '#00e887',
+                  ],
+                  'circle-opacity': ['*', 0.2, INCIDENT_CLUSTER_SCOPE_OPACITY],
+                }}
+              />
+              <Layer
+                id="incident-map-cluster-badge"
+                type="circle"
+                filter={['has', 'point_count']}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'group_total'], ['get', 'point_count']],
+                    1, 12,
+                    10, 17,
+                    50, 23,
+                  ],
+                  'circle-color': [
+                    'case',
+                    ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
+                    '#ff304f',
+                    '#00e887',
+                  ],
+                  'circle-opacity': ['*', 0.96, INCIDENT_CLUSTER_SCOPE_OPACITY],
+                  'circle-stroke-color': '#ffffff',
+                  'circle-stroke-width': 2.5,
+                  'circle-stroke-opacity': 0.92,
+                }}
+              />
+              <Layer
+                id="incident-map-cluster-count"
+                type="symbol"
+                filter={['has', 'point_count']}
+                layout={{
+                  'text-field': incidentMapLens === 'recurring'
+                    ? ['concat', ['to-string', ['coalesce', ['get', 'recurrence_total'], 0]], '×']
+                    : [
+                      'case',
+                      ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
+                      ['to-string', ['get', 'open_group_total']],
+                      ['concat', '✓ ', ['to-string', ['get', 'group_total']]],
                     ],
-                    'circle-color': color,
-                    'circle-opacity': 0.96,
-                    'circle-stroke-color': '#ffffff',
-                    'circle-stroke-width': ['case',
-                      ['boolean', ['get', 'selected'], false], 4,
-                      ['all', ['boolean', ['get', 'scope_active'], false], ['boolean', ['get', 'scope_match'], false]], 3,
-                      2,
+                  'text-size': 10,
+                  'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
+                  'text-allow-overlap': true,
+                }}
+                paint={{
+                  'text-color': '#ffffff',
+                  'text-opacity': INCIDENT_CLUSTER_SCOPE_OPACITY,
+                  'text-halo-color': 'rgba(15,23,42,0.35)',
+                  'text-halo-width': 1,
+                }}
+              />
+              <Layer
+                id="incident-map-group-hit-area"
+                type="circle"
+                minzoom={14}
+                filter={['!', ['has', 'point_count']]}
+                paint={{
+                  'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 20, 15],
+                  'circle-color': INCIDENT_STATUS_COLOR,
+                  'circle-opacity': 0.02,
+                }}
+              />
+              <Layer
+                id="incident-map-group-recurring-ring"
+                type="circle"
+                minzoom={14}
+                filter={[
+                  'all',
+                  ['!', ['has', 'point_count']],
+                  ['boolean', ['get', 'recurrent'], false],
+                ]}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
+                    1, 11,
+                    20, 16,
+                    100, 21,
+                  ],
+                  'circle-color': 'transparent',
+                  'circle-stroke-color': '#a78bfa',
+                  'circle-stroke-width': 3,
+                  'circle-stroke-opacity': [
+                    '*', INCIDENT_SCOPE_OPACITY,
+                    ['max',
+                      ['interpolate', ['linear'], ['zoom'], 14, 0.95, 15.8, 0.55, INCIDENT_GROUP_MAX_ZOOM, 0],
+                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
+                    ]
+                  ],
+                }}
+              />
+              <Layer
+                id="incident-map-group-affected-halo"
+                type="circle"
+                minzoom={14}
+                filter={[
+                  'all',
+                  ['!', ['has', 'point_count']],
+                  ['==', ['get', 'map_status'], 'affected'],
+                ]}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
+                    1, 15,
+                    20, 20,
+                    100, 25,
+                  ],
+                  'circle-color': '#ff3b58',
+                  'circle-opacity': ['*', 0.3, INCIDENT_AFFECTED_OPACITY],
+                  'circle-blur': 0.35,
+                }}
+              />
+              <Layer
+                id="incident-map-group-recovered-halo"
+                type="circle"
+                minzoom={14}
+                filter={[
+                  'all',
+                  ['!', ['has', 'point_count']],
+                  ['==', ['get', 'map_status'], 'recovered'],
+                ]}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
+                    1, 15,
+                    20, 20,
+                    100, 25,
+                  ],
+                  'circle-color': '#00ff99',
+                  'circle-opacity': ['*', 0.28, INCIDENT_RECOVERED_OPACITY],
+                  'circle-blur': 0.35,
+                }}
+              />
+              <Layer
+                id="incident-map-group-point"
+                type="circle"
+                minzoom={14}
+                filter={['!', ['has', 'point_count']]}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
+                    1, ['case', ['boolean', ['get', 'selected'], false], 10, 8],
+                    20, ['case', ['boolean', ['get', 'selected'], false], 15, 12],
+                    100, ['case', ['boolean', ['get', 'selected'], false], 19, 16],
+                  ],
+                  'circle-color': INCIDENT_STATUS_COLOR,
+                  'circle-opacity': [
+                    '*',
+                    ['case',
+                      ['==', ['get', 'map_status'], 'affected'],
+                      INCIDENT_AFFECTED_OPACITY,
+                      ['==', ['get', 'map_status'], 'recovered'],
+                      INCIDENT_RECOVERED_OPACITY,
+                      INCIDENT_SCOPE_OPACITY
                     ],
-                    'circle-stroke-opacity': 0.92,
-                    'circle-translate': offset,
-                  }}
-                />
-                <Layer
-                  id={`incident-map-${key}-count`}
-                  type="symbol"
-                  filter={['!', ['has', 'point_count']]}
-                  layout={{
-                    'text-field': markerLabel,
-                    'text-size': 9,
-                    'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
-                    'text-allow-overlap': true,
-                  }}
-                  paint={{
-                    'text-color': '#ffffff',
-                    'text-halo-color': color,
-                    'text-halo-width': 1,
-                    'text-translate': offset,
-                  }}
-                />
-              </Source>
-            );
-          })}
+                    ['max',
+                      ['interpolate', ['linear'], ['zoom'], 14, 0.97, 15.75, 0.58, INCIDENT_GROUP_MAX_ZOOM, 0],
+                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
+                    ]
+                  ],
+                  'circle-stroke-color': [
+                    'case',
+                    ['boolean', ['get', 'selected'], false], '#67e8f9',
+                    ['==', ['get', 'map_status'], 'affected'], '#ffe4e8',
+                    ['==', ['get', 'map_status'], 'recovered'], '#d1fae5',
+                    '#ffffff',
+                  ],
+                  'circle-stroke-width': [
+                    'case',
+                    ['boolean', ['get', 'selected'], false], 4,
+                    ['==', ['get', 'map_status'], 'affected'], 3,
+                    ['==', ['get', 'map_status'], 'recovered'], 3,
+                    2,
+                  ],
+                  'circle-stroke-opacity': [
+                    'case',
+                    ['==', ['get', 'map_status'], 'affected'], INCIDENT_AFFECTED_OPACITY,
+                    ['==', ['get', 'map_status'], 'recovered'], INCIDENT_RECOVERED_OPACITY,
+                    INCIDENT_SCOPE_OPACITY,
+                  ],
+                }}
+              />
+              <Layer
+                id="incident-map-group-count"
+                type="symbol"
+                minzoom={14}
+                filter={['!', ['has', 'point_count']]}
+                layout={{
+                  'text-field': incidentMapLens === 'recurring'
+                    ? ['coalesce', ['get', 'marker_label'], ['to-string', ['get', 'recurrence_count']]]
+                    : [
+                      'case',
+                      ['==', ['get', 'map_status'], 'recovered'],
+                      ['case',
+                        ['>', ['get', 'status_count'], 0],
+                        ['concat', '✓ ', ['to-string', ['get', 'status_count']]],
+                        '✓'
+                      ],
+                      ['to-string', ['get', 'status_count']],
+                    ],
+                  'text-size': 10,
+                  'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
+                  'text-allow-overlap': true,
+                }}
+                paint={{
+                  'text-color': '#ffffff',
+                  'text-opacity': [
+                    '*', INCIDENT_SCOPE_OPACITY,
+                    ['max',
+                      ['interpolate', ['linear'], ['zoom'], 14, 1, 15.75, 0.55, INCIDENT_GROUP_MAX_ZOOM, 0],
+                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
+                    ]
+                  ],
+                  'text-halo-color': 'rgba(15,23,42,0.35)',
+                  'text-halo-width': 1,
+                }}
+              />
+            </Source>
+          )}
+
+          {isIncidentMode && (
+            <Source
+              id="incident-map-assets-source"
+              type="geojson"
+              data={incidentMapAssetData}
+              buffer={24}
+            >
+              <Layer
+                id="incident-map-asset-hit-area"
+                type="circle"
+                minzoom={INCIDENT_ASSET_MIN_ZOOM}
+                paint={{
+                  'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 18, 13],
+                  'circle-color': INCIDENT_STATUS_COLOR,
+                  'circle-opacity': 0.02,
+                }}
+              />
+              <Layer
+                id="incident-map-asset-recurring-ring"
+                type="circle"
+                minzoom={INCIDENT_ASSET_MIN_ZOOM}
+                filter={['boolean', ['get', 'recurrent'], false]}
+                paint={{
+                  'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 8, 17, 13],
+                  'circle-color': 'transparent',
+                  'circle-stroke-color': '#a78bfa',
+                  'circle-stroke-width': 2.5,
+                  'circle-stroke-opacity': INCIDENT_SCOPE_OPACITY,
+                }}
+              />
+              <Layer
+                id="incident-map-asset-affected-halo"
+                type="circle"
+                minzoom={INCIDENT_ASSET_MIN_ZOOM}
+                filter={['==', ['get', 'map_status'], 'affected']}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['zoom'],
+                    INCIDENT_ASSET_MIN_ZOOM, 8,
+                    INCIDENT_ASSET_ICON_MIN_ZOOM, 13,
+                    18, 15,
+                  ],
+                  'circle-color': '#ff3b58',
+                  'circle-opacity': [
+                    '*', 0.28, INCIDENT_AFFECTED_OPACITY,
+                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0.35, 15.35, 1],
+                  ],
+                  'circle-blur': 0.35,
+                }}
+              />
+              <Layer
+                id="incident-map-asset-recovered-halo"
+                type="circle"
+                minzoom={INCIDENT_ASSET_MIN_ZOOM}
+                filter={['==', ['get', 'map_status'], 'recovered']}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['zoom'],
+                    INCIDENT_ASSET_MIN_ZOOM, 8,
+                    INCIDENT_ASSET_ICON_MIN_ZOOM, 13,
+                    18, 15,
+                  ],
+                  'circle-color': '#00ff99',
+                  'circle-opacity': [
+                    '*', 0.26, INCIDENT_RECOVERED_OPACITY,
+                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0.35, 15.35, 1],
+                  ],
+                  'circle-blur': 0.35,
+                }}
+              />
+              <Layer
+                id="incident-map-asset-point"
+                type="circle"
+                minzoom={INCIDENT_ASSET_MIN_ZOOM}
+                paint={{
+                  'circle-radius': [
+                    'interpolate', ['linear'], ['zoom'],
+                    INCIDENT_ASSET_MIN_ZOOM, 4,
+                    INCIDENT_ASSET_ICON_MIN_ZOOM, 9,
+                    18, 11,
+                  ],
+                  'circle-color': INCIDENT_STATUS_COLOR,
+                  'circle-opacity': [
+                    '*',
+                    ['case',
+                      ['==', ['get', 'map_status'], 'affected'],
+                      INCIDENT_AFFECTED_OPACITY,
+                      ['==', ['get', 'map_status'], 'recovered'],
+                      INCIDENT_RECOVERED_OPACITY,
+                      INCIDENT_SCOPE_OPACITY
+                    ],
+                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0, 15.35, 0.96],
+                  ],
+                  'circle-stroke-color': [
+                    'case',
+                    ['boolean', ['get', 'selected'], false], '#67e8f9',
+                    ['==', ['get', 'map_status'], 'affected'], '#ffe4e8',
+                    ['==', ['get', 'map_status'], 'recovered'], '#d1fae5',
+                    '#ffffff',
+                  ],
+                  'circle-stroke-width': [
+                    'case',
+                    ['boolean', ['get', 'selected'], false], 4,
+                    ['==', ['get', 'map_status'], 'affected'], 2.5,
+                    ['==', ['get', 'map_status'], 'recovered'], 2.5,
+                    1.75,
+                  ],
+                  'circle-stroke-opacity': [
+                    'case',
+                    ['==', ['get', 'map_status'], 'affected'], INCIDENT_AFFECTED_OPACITY,
+                    ['==', ['get', 'map_status'], 'recovered'], INCIDENT_RECOVERED_OPACITY,
+                    INCIDENT_SCOPE_OPACITY,
+                  ],
+                }}
+              />
+              <Layer
+                id="incident-map-asset-icon"
+                type="symbol"
+                minzoom={INCIDENT_ASSET_ICON_MIN_ZOOM}
+                layout={{
+                  'icon-image': 'incident-lantern',
+                  'icon-size': ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_ICON_MIN_ZOOM, 0.58, 19, 0.82],
+                  'icon-allow-overlap': true,
+                  'icon-ignore-placement': true,
+                }}
+                paint={{
+                  'icon-opacity': INCIDENT_SCOPE_OPACITY,
+                }}
+              />
+              <Layer
+                id="incident-map-asset-label"
+                type="symbol"
+                minzoom={17.2}
+                layout={{
+                  'text-field': ['get', 'asset_id'],
+                  'text-size': 9,
+                  'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Regular'],
+                  'text-offset': [0, 2.1],
+                  'text-anchor': 'top',
+                  'text-optional': true,
+                  'text-padding': 8,
+                }}
+                paint={{
+                  'text-color': '#e2e8f0',
+                  'text-opacity': INCIDENT_SCOPE_OPACITY,
+                  'text-halo-color': '#0f172a',
+                  'text-halo-width': 1.5,
+                }}
+              />
+            </Source>
+          )}
 
           {isHistoricalMode && (
             <Source id="historical-issue-area-source" type="geojson" data={historicalIssueAreaGeoJson}>
@@ -5628,6 +6517,8 @@ function MapView() {
           variant={focusedIssueArea ? 'focus' : 'bar'}
         />
       )}
+
+      {isIncidentMode && <IncidentMapTooltip ref={incidentMapTooltipRef} />}
 
       <MapContextMenu
         activeIssueFilter={activeIssueFilter}
@@ -5750,13 +6641,41 @@ function MapView() {
           <IncidentMapNavigator
             incidents={incidentMapRecords}
             selectedIncident={selectedMapIncident}
+            selectedAssetId={selectedMapAssetId}
             onSelectIncident={(incident) => {
-              setSelectedMapIncidentId(incident.id);
+              setSelectedMapIncidentId(incident?.id || null);
+              if (!incident) setSelectedMapAssetId(null);
+            }}
+            onSelectAsset={(asset, incident) => {
+              setSelectedMapAssetId(asset?.id || null);
+              if (asset && incident) setSelectedMapIncidentId(incident.id);
             }}
             onFocusIncident={focusMapIncident}
+            onFocusScope={focusIncidentScope}
             onScopeChange={setIncidentMapScope}
-            isLoading={incidentDayQuery.isPending || incidentLocationQuery.isPending}
+            lens={incidentMapLens}
+            onLensChange={(nextLens) => {
+              if (nextLens === incidentMapLens) return;
+              startTransition(() => {
+                setIncidentMapLens(nextLens);
+                setIncidentMapFilters({ query: '', type: 'all', state: 'all' });
+                setSelectedMapIncidentId(null);
+                setSelectedMapAssetId(null);
+                setIncidentMapScope(null);
+              });
+              clearIncidentMapHover();
+              fitToAllLanterns(650);
+            }}
+            filters={incidentMapFilters}
+            onFilterChange={(nextFilters) => {
+              setIncidentMapFilters(nextFilters);
+              setSelectedMapIncidentId(null);
+              setSelectedMapAssetId(null);
+              setIncidentMapScope(null);
+            }}
+            isLoading={activeIncidentLensQuery.isPending || incidentLocationQuery.isPending}
             historicalDate={incidentDate}
+            recurringWindowDays={INCIDENT_RECURRING_WINDOW_DAYS}
           />
         </Suspense>
       )}
@@ -5782,6 +6701,7 @@ function MapView() {
                   if (mapTimelineMode !== key) {
                     if (key === 'incidents') {
                       setSelectedMapIncidentId(null);
+                      setSelectedMapAssetId(null);
                       setIncidentMapScope(null);
                     }
                     setMapTimelineMode(key);
@@ -5825,11 +6745,13 @@ function MapView() {
               setDate={(date) => {
                 setIncidentDate(date);
                 setSelectedMapIncidentId(null);
+                setSelectedMapAssetId(null);
                 setIncidentMapScope(null);
               }}
-              isPending={incidentDayQuery.isPending || incidentLocationQuery.isPending}
-              isFetching={incidentDayQuery.isFetching}
-              incidents={incidentMapRecords}
+              isPending={activeIncidentLensQuery.isPending || incidentLocationQuery.isPending}
+              isFetching={activeIncidentLensQuery.isFetching}
+              incidents={filteredIncidentMapRecords}
+              lens={incidentMapLens}
               mappedGroups={incidentMapData.features.length}
             />
           )}
