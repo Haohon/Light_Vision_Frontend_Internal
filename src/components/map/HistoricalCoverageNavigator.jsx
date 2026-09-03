@@ -1,16 +1,14 @@
-import { useEffect, useRef, useState } from 'react';
+/* eslint-disable react/prop-types */
+import { useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
-  ArrowLeft,
   ArrowUp,
-  Check,
   Minus,
-  PanelLeftClose,
-  PanelLeftOpen,
-  PanelRightClose,
-  PanelRightOpen,
+  Layers,
 } from 'lucide-react';
+import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
+import ParliamentListRow from './ParliamentListRow';
 import {
   LineChart,
   Line,
@@ -21,7 +19,20 @@ import {
   ResponsiveContainer,
   ReferenceDot,
 } from 'recharts';
-import { useHistoricalTrend } from '../../features/map/hooks/useHistoricalTrend';
+import { useHistoricalTrend, getPointFaultCount } from '../../features/map/hooks/useHistoricalTrend';
+import { getHistoricalTrendPoint } from '../../features/map/historicalNight';
+
+const HISTORICAL_FAULT_OPTIONS = [
+  { key: 'ALL_FAULTS', label: 'All Faults', color: '#06b6d4', badge: 'bg-cyan-500/15 text-cyan-300 border-cyan-500/40', activeBg: 'bg-cyan-500 text-white shadow-[0_0_12px_rgba(6,182,212,0.7)]', dot: 'bg-cyan-400' },
+  { key: 'CRITICAL', label: 'Critical Fault', color: '#ef4444', badge: 'bg-rose-500/15 text-rose-300 border-rose-500/40', activeBg: 'bg-rose-500 text-white shadow-[0_0_12px_rgba(239,68,68,0.7)]', dot: 'bg-rose-500' },
+  { key: 'BLACKOUT', label: 'Blackout', color: '#8b5cf6', badge: 'bg-violet-500/15 text-violet-300 border-violet-500/40', activeBg: 'bg-violet-500 text-white shadow-[0_0_12px_rgba(139,92,246,0.7)]', dot: 'bg-violet-400' },
+  { key: 'SUPPLY_FAULT', label: 'Supply Fault', color: '#3b82f6', badge: 'bg-blue-500/15 text-blue-300 border-blue-500/40', activeBg: 'bg-blue-500 text-white shadow-[0_0_12px_rgba(59,130,246,0.7)]', dot: 'bg-blue-500' },
+  { key: 'LANTERN_FAULT', label: 'Lantern Fault', color: '#f43f5e', badge: 'bg-pink-500/15 text-pink-300 border-pink-500/40', activeBg: 'bg-pink-500 text-white shadow-[0_0_12px_rgba(244,63,94,0.7)]', dot: 'bg-pink-500' },
+  { key: 'DAY_BURNER', label: 'Day Burner', color: '#f97316', badge: 'bg-orange-500/15 text-orange-300 border-orange-500/40', activeBg: 'bg-orange-500 text-white shadow-[0_0_12px_rgba(249,115,22,0.7)]', dot: 'bg-orange-500' },
+  { key: 'SENSOR_FAULT', label: 'Sensor Fault', color: '#facc15', badge: 'bg-amber-500/15 text-amber-300 border-amber-500/40', activeBg: 'bg-amber-400 text-slate-950 shadow-[0_0_12px_rgba(250,204,21,0.7)]', dot: 'bg-amber-400' },
+  { key: 'NODE_FAULT', label: 'Node Fault', color: '#c084fc', badge: 'bg-purple-500/15 text-purple-300 border-purple-500/40', activeBg: 'bg-purple-500 text-white shadow-[0_0_12px_rgba(192,132,252,0.7)]', dot: 'bg-purple-400' },
+  { key: 'ASSET_FAULT', label: 'Asset Event', color: '#ec4899', badge: 'bg-pink-500/15 text-pink-300 border-pink-500/40', activeBg: 'bg-pink-500 text-white shadow-[0_0_12px_rgba(236,72,153,0.7)]', dot: 'bg-pink-400' },
+];
 
 export default function HistoricalCoverageNavigator({
   historicalDate,
@@ -33,20 +44,34 @@ export default function HistoricalCoverageNavigator({
   selectParliament,
   showZonesPanel,
   setShowZonesPanel,
+  showTrendPanel,
+  setShowTrendPanel,
+  selectedFaultType,
+  setSelectedFaultType,
 }) {
   const listScrollRef = useRef(null);
-  const [showTrendPanel, setShowTrendPanel] = useState(true);
+  const [searchQuery, setSearchQuery] = useState('');
   const selectedParliamentData = parliaments.find(p => p.key === selectedParliament);
+
+  const filteredParliaments = useMemo(() => {
+    const q = searchQuery.toLowerCase().trim();
+    if (!q) return parliaments;
+    return parliaments.filter(p => p.name.toLowerCase().includes(q));
+  }, [parliaments, searchQuery]);
 
   const {
     trendData,
     previousTrendData,
     isFetching,
-    maxCriticalHour,
+    maxFaultHour,
+    summary,
+    previousSummary,
+    authority,
   } = useHistoricalTrend(
     historicalDate,
     historicalMapBaseParams,
-    selectedParliamentData?.name
+    selectedParliamentData?.name,
+    selectedFaultType
   );
 
   useEffect(() => {
@@ -58,7 +83,9 @@ export default function HistoricalCoverageNavigator({
   const handleChartClick = (state) => {
     if (state && state.activePayload && state.activePayload.length > 0) {
       const payload = state.activePayload[0].payload;
-      commitHistoricalHour(payload.hour);
+      if (payload && payload.hour !== undefined && payload.all_faults !== null) {
+        commitHistoricalHour(payload.hour);
+      }
     }
   };
 
@@ -71,27 +98,42 @@ export default function HistoricalCoverageNavigator({
     }).format(new Date(historicalDate))
     : 'Unknown Date';
 
-  const totalCriticalObservations = trendData.reduce((total, point) => {
-    const critical = Number(point?.critical);
-    return total + (Number.isFinite(critical) ? Math.max(0, critical) : 0);
-  }, 0);
-  const previousCriticalObservations = previousTrendData?.reduce((total, point) => {
-    const critical = Number(point?.critical);
-    return total + (Number.isFinite(critical) ? Math.max(0, critical) : 0);
-  }, 0);
+  const activeOption = HISTORICAL_FAULT_OPTIONS.find(o => o.key === selectedFaultType) || null;
+  const activeFaultLabel = activeOption?.label || 'Fault';
+  const activeColor = activeOption?.color || '#06b6d4';
+
+  const latestNonFuturePoint = useMemo(() => {
+    if (!trendData || trendData.length === 0) return null;
+    for (let i = trendData.length - 1; i >= 0; i -= 1) {
+      if (trendData[i]?.all_faults !== null && trendData[i]?.all_faults !== undefined) {
+        return trendData[i];
+      }
+    }
+    return null;
+  }, [trendData]);
+
+  const totalSelectedObservations = Math.max(
+    0,
+    Number(getPointFaultCount(summary || latestNonFuturePoint, selectedFaultType) || 0)
+  );
+
+  const previousSelectedObservations = previousSummary || previousTrendData?.at(-1)
+    ? Math.max(0, Number(getPointFaultCount(previousSummary || previousTrendData.at(-1), selectedFaultType) || 0))
+    : null;
+
   const dailyChange = (() => {
-    if (!Number.isFinite(previousCriticalObservations)) {
+    if (!Number.isFinite(previousSelectedObservations)) {
       return { direction: 'pending', label: '—', detail: 'Loading previous day' };
     }
-    if (previousCriticalObservations === 0) {
-      if (totalCriticalObservations === 0) {
+    if (previousSelectedObservations === 0) {
+      if (totalSelectedObservations === 0) {
         return { direction: 'flat', label: '0%', detail: 'vs previous day' };
       }
       return { direction: 'up', label: 'New', detail: 'previous day was zero' };
     }
     const percentage = (
-      (totalCriticalObservations - previousCriticalObservations)
-      / previousCriticalObservations
+      (totalSelectedObservations - previousSelectedObservations)
+      / previousSelectedObservations
     ) * 100;
     if (Math.abs(percentage) < 0.05) {
       return { direction: 'flat', label: '0%', detail: 'vs previous day' };
@@ -117,135 +159,131 @@ export default function HistoricalCoverageNavigator({
     selectParliament(null);
   };
 
+  const chartDataKey = selectedFaultType
+    ? (selectedFaultType === 'ALL_FAULTS' ? 'all_faults' : selectedFaultType.toLowerCase())
+    : 'total';
+
+  const currentHourPoint = historicalHour !== undefined && historicalHour !== null
+    ? getHistoricalTrendPoint(trendData, historicalHour)
+    : null;
+  const currentHourCount = currentHourPoint ? getPointFaultCount(currentHourPoint, selectedFaultType) : null;
+
+  const maxHourValue = maxFaultHour ? Math.max(0, Number(getPointFaultCount(maxFaultHour, selectedFaultType) || 0)) : 0;
+
   return (
     <>
-      {/* Left Sidebar: Area Selector */}
-      <div className="absolute left-3 top-3 bottom-[56px] z-20 hidden w-[320px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
-        <button
-          onClick={() => setShowZonesPanel(true)}
-          className={`absolute left-0 top-0 pointer-events-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300/50 bg-white/90 text-slate-800 shadow-xl backdrop-blur-md transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-slate-500/40 dark:bg-[#1e293b] dark:text-slate-200 dark:hover:bg-[#243044]
-            ${showZonesPanel ? '-translate-x-5 scale-75 opacity-0 pointer-events-none' : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
-          title="Show Areas"
-        >
-          <PanelLeftOpen className="h-5 w-5 text-slate-500 dark:text-slate-300" />
-        </button>
-
-        <section
-          className={`absolute inset-0 pointer-events-auto flex origin-left flex-col overflow-hidden rounded-xl border border-slate-300 bg-slate-50 text-slate-950 shadow-2xl shadow-slate-950/35 transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-slate-500/50 dark:bg-[#080b10] dark:text-slate-100 dark:shadow-[12px_0_32px_rgba(2,6,23,0.52)] dark:ring-1 dark:ring-white/[0.06]
-            ${showZonesPanel ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : '-translate-x-[105%] scale-x-95 opacity-0 blur-[2px] pointer-events-none'}`}
-        >
-          <div className="flex shrink-0 items-center justify-between border-b border-slate-300 bg-white px-3 py-2 dark:border-slate-500/40 dark:bg-[#080b10]">
-            <div className="text-[12px] font-semibold uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-              Select Area
-            </div>
+      {/* Floating Vertical Fault Perspective Menu / Legend */}
+      <div
+        className={`absolute top-3 z-20 flex w-44 flex-col gap-1 rounded-xl border border-slate-700/80 bg-[#080b10]/95 p-2 shadow-2xl backdrop-blur-md dark:border-slate-600/50 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
+          showZonesPanel ? 'left-[340px]' : 'left-[68px]'
+        }`}
+      >
+        <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 pt-0.5">
+          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-slate-400">
+            <Layers className="h-3.5 w-3.5 text-cyan-400" />
+            <span>Perspective</span>
+          </div>
+          {selectedFaultType && (
             <button
-              onClick={() => setShowZonesPanel(false)}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/50 bg-slate-100/60 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-slate-500/35 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d] dark:hover:text-white"
-              title="Hide Areas"
+              onClick={() => setSelectedFaultType?.(null)}
+              className="rounded px-1.5 py-0.5 text-[9px] font-bold text-slate-400 transition hover:bg-slate-800 hover:text-white"
+              title="Clear 3D Hexagon Bars (Default clean view)"
             >
-              <PanelLeftClose className="h-4.5 w-4.5" />
+              Clear
             </button>
-          </div>
+          )}
+        </div>
 
-          <div ref={listScrollRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-100 p-2 dark:bg-black">
-            {parliaments.map((parliament) => {
-              const isActive = selectedParliament === parliament.key;
-              return (
-                <button
-                  key={parliament.key}
-                  onClick={() => selectParliament(parliament)}
-                  className={`map-list-row relative mb-1.5 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left shadow-sm transition-all duration-200 active:scale-[0.98]
-                  ${isActive
-                      ? 'border-cyan-400 bg-cyan-100/90 shadow-lg shadow-cyan-500/20 ring-2 ring-inset ring-cyan-400/70 dark:border-cyan-300 dark:bg-cyan-950/70 dark:shadow-cyan-950/70 dark:ring-cyan-400/80'
-                      : 'border-slate-300 bg-white hover:-translate-y-[1px] hover:border-slate-400 hover:bg-slate-50 dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70 dark:hover:bg-[#2b384d]'}`}
-                >
-                  {isActive && (
-                    <span
-                      aria-hidden="true"
-                      className="absolute inset-y-2 left-0 w-1 rounded-r-full bg-cyan-500 shadow-[0_0_12px_rgba(6,182,212,0.9)] dark:bg-cyan-300"
-                    />
-                  )}
-                  <span className="min-w-0 flex-1">
-                    <span className="flex flex-wrap items-center justify-between gap-1.5">
-                      <span className={`block break-words text-[14px] font-semibold leading-5 [overflow-wrap:anywhere] ${isActive ? 'text-cyan-950 dark:text-cyan-50' : 'text-slate-900 dark:text-white'
-                        }`}>
-                        {parliament.name}
-                      </span>
-                      {isActive && (
-                        <span className="inline-flex items-center gap-1 rounded-full border border-cyan-500/50 bg-cyan-500 px-2 py-1 text-[8px] font-black uppercase leading-none tracking-wide text-white shadow-sm dark:border-cyan-200/60 dark:bg-cyan-300 dark:text-cyan-950">
-                          <Check className="h-2.5 w-2.5 stroke-[3]" />
-                          Selected
-                        </span>
-                      )}
-                    </span>
-                    <span className={`mt-1 flex items-center gap-2 text-xs font-medium ${isActive ? 'text-cyan-800 dark:text-cyan-200' : 'text-slate-500 dark:text-slate-400'
-                      }`}>
-                      <span>{parliament.nodeCount} lanterns total</span>
-                    </span>
-                  </span>
-                </button>
-              );
-            })}
-          </div>
-        </section>
+        <div className="flex flex-col gap-1 pt-1">
+          {HISTORICAL_FAULT_OPTIONS.map((opt) => {
+            const isSelected = selectedFaultType === opt.key;
+            return (
+              <button
+                key={opt.key}
+                onClick={() => setSelectedFaultType?.(isSelected ? null : opt.key)}
+                className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-left text-xs font-bold transition-all duration-200 active:scale-95 ${
+                  isSelected
+                    ? `${opt.activeBg} border-transparent font-black ring-1 ring-white/40`
+                    : `${opt.badge} hover:bg-white/10 hover:text-white`
+                }`}
+                title={`Toggle 3D Hexagon Bars for ${opt.label}`}
+              >
+                <span className={`h-2 w-2 shrink-0 rounded-full ${isSelected ? 'bg-white' : opt.dot}`} />
+                <span className="truncate">{opt.label}</span>
+              </button>
+            );
+          })}
+        </div>
       </div>
 
-      {/* Right Sidebar: Historical Trend */}
-      <div className="absolute right-3 top-3 bottom-[56px] z-20 hidden w-[320px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
-        <button
-          onClick={() => setShowTrendPanel(true)}
-          className={`absolute right-0 top-0 pointer-events-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300/50 bg-white/90 text-slate-800 shadow-xl backdrop-blur-md transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-slate-500/40 dark:bg-[#1e293b] dark:text-slate-200 dark:hover:bg-[#243044]
-            ${showTrendPanel ? 'translate-x-5 scale-75 opacity-0 pointer-events-none' : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
-          title="Show Trend"
-        >
-          <PanelRightOpen className="h-5 w-5 text-slate-500 dark:text-slate-300" />
-        </button>
-
-        <section
-          className={`absolute inset-0 pointer-events-auto flex origin-right flex-col overflow-hidden rounded-xl border border-slate-300 bg-slate-50 text-slate-950 shadow-2xl shadow-slate-950/35 transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-slate-500/50 dark:bg-[#080b10] dark:text-slate-100 dark:shadow-[-12px_0_32px_rgba(2,6,23,0.52)] dark:ring-1 dark:ring-white/[0.06]
-            ${showTrendPanel ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : 'translate-x-[105%] scale-x-95 opacity-0 blur-[2px] pointer-events-none'}`}
-        >
-          <div className="flex shrink-0 items-center gap-2.5 border-b border-slate-300 bg-white px-3 py-3 dark:border-slate-500/40 dark:bg-[#080b10]">
-            <button
-              onClick={() => setShowTrendPanel(false)}
-              className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/50 bg-slate-100/60 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-slate-500/35 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d] dark:hover:text-white"
-              title="Hide Trend"
-            >
-              <PanelRightClose className="h-4.5 w-4.5" />
-            </button>
-            <div className="flex min-w-0 items-center gap-2.5">
-              {selectedParliamentData && (
-                <button
-                  onClick={onBackToAreas}
-                  className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100/70 text-slate-600 transition-all duration-200 hover:-translate-x-0.5 hover:bg-slate-200 active:scale-90 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d]"
-                  title="Back to all areas"
-                >
-                  <ArrowLeft className="h-4 w-4" />
-                </button>
-              )}
-              <div className="min-w-0">
-                <h2 className="break-words text-[15px] font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
-                  {selectedParliamentData ? selectedParliamentData.name : 'Historical Overview'}
-                </h2>
-                <div className="break-words text-[9px] font-medium uppercase tracking-[0.16em] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
-                  {formattedDate}
-                </div>
-              </div>
-            </div>
+      {/* Left Sidebar: Area Selector */}
+      <MapSidePanel
+        side="left"
+        width={320}
+        isOpen={showZonesPanel}
+        onOpen={() => setShowZonesPanel(true)}
+        onClose={() => setShowZonesPanel(false)}
+        onBack={selectedParliamentData ? onBackToAreas : null}
+        title={selectedParliamentData ? selectedParliamentData.name : 'Select Area'}
+        subtitle={selectedParliamentData
+          ? `${(selectedParliamentData.nodeCount || selectedParliamentData.operationalStats?.total || 0).toLocaleString()} lanterns`
+          : `${parliaments.length} areas · Historical`}
+        openLabel="Show Areas"
+        closeLabel="Hide Areas"
+        surfaceClassName="dark:bg-[#080b10]"
+      >
+        {!selectedParliamentData && (
+          <div className="shrink-0 border-b border-slate-300 bg-slate-100 p-2 dark:border-slate-500/40 dark:bg-black">
+            <SidebarSearchInput
+              value={searchQuery}
+              onChange={setSearchQuery}
+              placeholder="Search area..."
+            />
           </div>
+        )}
 
+        <div ref={listScrollRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-100 p-2 dark:bg-black">
+          {filteredParliaments.map((parliament) => {
+            const isSelected = selectedParliament === parliament.key;
+            return (
+              <ParliamentListRow
+                key={parliament.key}
+                parliament={parliament}
+                isActive={isSelected}
+                onSelect={() => selectParliament(isSelected ? null : parliament)}
+              />
+            );
+          })}
+        </div>
+      </MapSidePanel>
+
+      {/* Right Sidebar: Historical Trend & Overview */}
+      <MapSidePanel
+        side="right"
+        width={340}
+        isOpen={showTrendPanel}
+        onOpen={() => setShowTrendPanel(true)}
+        onClose={() => setShowTrendPanel(false)}
+        onBack={selectedParliamentData ? onBackToAreas : null}
+        title={selectedParliamentData ? selectedParliamentData.name : 'Historical Overview'}
+        subtitle={formattedDate}
+        openLabel="Show Trend"
+        closeLabel="Hide Trend"
+        surfaceClassName="dark:bg-[#080b10]"
+      >
           <div className="shrink-0 border-b border-slate-300 bg-white p-3 dark:border-slate-500/40 dark:bg-[#111a2b]">
             <div className="relative mb-3 overflow-hidden rounded-xl border border-slate-700/80 bg-[#0b1426] px-3.5 py-3 shadow-lg shadow-slate-950/20">
               <span
                 aria-hidden="true"
-                className="absolute bottom-3 left-0 top-3 w-0.5 rounded-r-full bg-cyan-400"
+                className="absolute bottom-3 left-0 top-3 w-0.5 rounded-r-full"
+                style={{ backgroundColor: activeColor }}
               />
               <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
-                Total critical observations
+                {selectedFaultType ? `Confirmed ${activeFaultLabel} Outcomes` : 'Confirmed V2 Fault Outcomes'}
               </div>
               <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
                 <strong className="text-[25px] font-black leading-none tracking-tight text-white">
-                  {totalCriticalObservations.toLocaleString('en-MY')}
+                  {totalSelectedObservations.toLocaleString('en-MY')}
                 </strong>
                 <span className={`inline-flex items-center gap-0.5 text-[10px] font-black ${dailyChangeClass}`}>
                   <DailyChangeIcon className="h-3 w-3 stroke-[2.5]" />
@@ -256,14 +294,15 @@ export default function HistoricalCoverageNavigator({
                 </span>
               </div>
               <div className="mt-1.5 text-[9px] font-medium text-slate-500">
-                Sum of critical counts across all 24 hourly snapshots
+                Unique lanterns confirmed during the 24-hour period
+                {authority === 'streetlight_rule_engine_v2' ? ' · Rule Engine V2' : ''}
               </div>
             </div>
 
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
                 <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  Trend of inbound data
+                  {selectedFaultType ? `${activeFaultLabel} Confirmation Trend` : 'V2 Confirmation Trend'}
                 </span>
                 {isFetching && (
                   <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
@@ -272,8 +311,11 @@ export default function HistoricalCoverageNavigator({
                   </span>
                 )}
               </div>
-              <div className="flex gap-3 text-[10px] font-medium text-slate-500 dark:text-slate-400">
-                <span className="flex items-center gap-1"><div className="h-2 w-2 rounded-full bg-rose-500"></div> Critical Fault</span>
+              <div className="flex gap-2 text-[10px] font-bold">
+                <span className="flex items-center gap-1">
+                  <div className="h-2 w-2 rounded-full" style={{ backgroundColor: activeColor }} />
+                  <span style={{ color: activeColor }}>{activeFaultLabel}</span>
+                </span>
               </div>
             </div>
 
@@ -284,10 +326,11 @@ export default function HistoricalCoverageNavigator({
                     <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
                     <XAxis
                       dataKey="hour"
-                      tickFormatter={(hour) => `${hour}`}
+                      ticks={[7, 12, 18, 0, 6]}
+                      tickFormatter={(hour) => `${String(hour).padStart(2, '0')}:00`}
                       axisLine={false}
                       tickLine={false}
-                      tick={{ fontSize: 10, fill: '#64748b' }}
+                      tick={{ fontSize: 9, fill: '#64748b' }}
                     />
                     <YAxis
                       axisLine={false}
@@ -302,28 +345,28 @@ export default function HistoricalCoverageNavigator({
                     />
                     <Line
                       type="monotone"
-                      dataKey="critical"
-                      name="Critical Fault"
-                      stroke="#f43f5e"
+                      dataKey={chartDataKey}
+                      name={activeFaultLabel}
+                      stroke={activeColor}
                       strokeWidth={2}
                       dot={false}
                       activeDot={{ r: 4, strokeWidth: 0 }}
                       connectNulls={false}
                     />
-                    {maxCriticalHour && maxCriticalHour.critical > 0 && (
+                    {maxFaultHour && maxHourValue > 0 && (
                       <ReferenceDot
-                        x={maxCriticalHour.hour}
-                        y={maxCriticalHour.critical}
+                        x={maxFaultHour.hour}
+                        y={maxHourValue}
                         r={4}
-                        fill="#f43f5e"
-                        stroke="rgba(244, 63, 94, 0.5)"
+                        fill={activeColor}
+                        stroke="rgba(255, 255, 255, 0.5)"
                         strokeWidth={4}
                       />
                     )}
-                    {historicalHour !== undefined && historicalHour !== null && trendData[historicalHour]?.critical !== null && (
+                    {historicalHour !== undefined && historicalHour !== null && currentHourCount !== null && (
                       <ReferenceDot
                         x={historicalHour}
-                        y={trendData[historicalHour]?.critical || 0}
+                        y={Number(currentHourCount || 0)}
                         r={4}
                         fill="#06b6d4"
                         stroke="rgba(6, 182, 212, 0.3)"
@@ -338,15 +381,19 @@ export default function HistoricalCoverageNavigator({
                 </div>
               )}
             </div>
-            {maxCriticalHour && maxCriticalHour.critical > 0 && (
-              <div className="mt-2 flex items-center gap-2 rounded-lg bg-rose-500/10 px-2 py-1.5 text-xs text-rose-600 dark:text-rose-300">
-                <AlertTriangle className="h-3.5 w-3.5" />
-                <span>Highest critical fault at {maxCriticalHour.time} ({maxCriticalHour.critical})</span>
+            {maxFaultHour && maxHourValue > 0 && (
+              <div className="mt-2 flex items-center gap-2 rounded-lg bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-200 border border-slate-700">
+                <AlertTriangle className="h-3.5 w-3.5" style={{ color: activeColor }} />
+                <span>Peak confirmed at {maxFaultHour.time}: {maxHourValue} {activeFaultLabel.toLowerCase()}</span>
               </div>
             )}
-          </div>
-        </section>
-      </div>
+            {!selectedFaultType && (
+              <div className="mt-2 flex items-center gap-2 rounded-lg bg-cyan-950/30 border border-cyan-500/20 px-2.5 py-1.5 text-[11px] text-cyan-300">
+                <span>💡 Click any fault type in the top-left menu to display 3D hexagon bars.</span>
+              </div>
+            )}
+        </div>
+      </MapSidePanel>
     </>
   );
 }

@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 // src/components/MapView.jsx
 import { lazy, memo, startTransition, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { keepPreviousData, useQuery, useQueryClient } from '@tanstack/react-query';
@@ -5,15 +6,26 @@ import { MapPin } from 'lucide-react';
 import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { asArray } from '../api/client';
-import { getHistoricalIssueMap, getNightOperationWarnings } from '../api/analytics';
-import { listBlackoutIncidentGroups, listDeviceFaultHistory } from '../api/alerts';
-import { getHeartbeatHistory, getLatestHeartbeats, getNodeLocations } from '../api/devices';
-import { listMaintenanceIssues } from '../api/maintenance';
-import { getSelmosNodeStatusHistory, getSelmosOverviewPoints } from '../api/selmos';
+import { getHistoricalIssueMap, getHistoricalLanternSnapshot } from '../api/analytics';
+import { getHeartbeatHistory, getLatestHeartbeats } from '../api/devices';
+import { getSelmosNodeStatusHistory, getStoredSelmosRawTelemetryBulk } from '../api/selmos';
 import { getPopupSummary, resolveActiveProfile } from '../api/timeProfiles';
+import { getStreetlightHealthState } from '../api/streetlightHealth';
 import { queryKeys } from '../query/queryKeys';
 import useMapData from '../features/map/hooks/useMapData';
-import { prefetchMapDetailOverview } from '../features/map/liveMapOverviewQuery';
+import {
+  buildMapDetailOverviewQueryKey,
+  fetchMapDetailOverview,
+  prefetchMapDetailOverview,
+  MAP_DETAIL_OVERVIEW_GC_MS,
+  MAP_SCOPED_DETAIL_STALE_MS,
+} from '../features/map/liveMapOverviewQuery';
+import { normalizeLanternOverview } from '../features/map/mapData';
+import { LANTERN_3D_POLE_COLOR } from '../features/map/lanternPaint';
+import {
+  projectStreetlightRuleState,
+  resolveStreetlightIdentity,
+} from '../features/map/streetlightRuleState';
 import BoundaryLayers from '../features/map/components/BoundaryLayers';
 import IssueAreaLayers from '../features/map/components/IssueAreaLayers';
 import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
@@ -25,6 +37,7 @@ import {
   KL_CENTER,
   LANTERN_INTERACTION_LAYER_IDS,
   LIVE_3D_LANTERN_MIN_ZOOM,
+  LIVE_HEX_COLUMN_STATES,
   MAPBOX_TOKEN,
   MAP_STYLES,
   VALID_PARLIAMENTS,
@@ -36,9 +49,16 @@ import {
   buildIssueAreaGeoJson,
   buildIssueFocusGeoJson,
   buildLanternPointsGeoJson,
+  getHexBin,
   getLanternPointFeatureId,
   unpackIssueAreaBaselineBins,
 } from '../features/map/mapGeoJson';
+import {
+  HISTORICAL_HOURS,
+  HISTORICAL_ISSUE_CACHE_VERSION,
+  getHistoricalHourAtIndex,
+  getHistoricalHourIndex,
+} from '../features/map/historicalNight';
 import { useUiStore } from '../store';
 import CoverageNavigator from './map/CoverageNavigator';
 import LanternDetailsDrawer from './map/LanternDetailsDrawer';
@@ -50,27 +70,40 @@ import {
   LANTERN_ORIENTATION_EVENT,
   loadLanternBearings,
 } from '../utils/lanternOrientation';
-import { getHeartbeatTimeMs, getLastKnownLanternDisplayState, isHeartbeatRecent } from '../utils/lanternStatus';
-import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
 import {
-  buildDailyIncidentMapSnapshot,
-  buildRecurringIncidentMapSnapshot,
-  consolidateIncidentGroups,
-  incidentAssetMapGeoJson,
-  incidentGroupAreaGeoJson,
-  incidentMapGeoJson,
-  lastCompletedNightDate,
-} from '../features/incidents/incidentMap';
-import { normalizeIssueList } from '../features/maintenance/maintenanceUtils';
+  getHeartbeatTimeMs,
+  getLanternDisplayState,
+  getLastKnownLanternDisplayState,
+  isRecordFreshForDisplay,
+  LIGHT_VISION_OFFLINE_THRESHOLD_MS,
+  selectNewerHeartbeatSnapshot,
+} from '../utils/lanternStatus';
+import { deriveFreshBlackoutGroups } from '../features/notifications/notificationHierarchy';
+import { lastCompletedNightDate } from '../features/incidents/incidentMap';
+import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
+import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
+import IncidentNightLegend from './map/IncidentNightLegend';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
-const IncidentMapNavigator = lazy(() => import('./map/IncidentMapNavigator'));
+const IncidentNightNavigator = lazy(() => import('./map/IncidentNightNavigator'));
+const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsPanel'));
 
 // -------------------------------------------------------------
 // HELPER FUNCTIONS
 // -------------------------------------------------------------
 const getParliamentName = (feature) => feature?.properties?.Parliament || feature?.properties?.PARLIMEN || feature?.properties?.parlimen || 'Unknown Zone';
 const normalizeName = canonicalizeParliamentName;
+const normalizeGroupName = (value = '') => String(value || '')
+  .trim()
+  .toUpperCase()
+  .replace(/\s*\/\s*/g, '/')
+  .replace(/\s+/g, ' ');
+const shiftIsoDate = (value, days) => {
+  const [year, month, day] = String(value || '').split('-').map(Number);
+  if (!year || !month || !day) return null;
+  const shifted = new Date(Date.UTC(year, month - 1, day + days));
+  return shifted.toISOString().slice(0, 10);
+};
 const formatMalaysiaDateInput = (date = new Date()) => {
   const parts = new Intl.DateTimeFormat('en-CA', {
     timeZone: 'Asia/Kuala_Lumpur',
@@ -88,20 +121,48 @@ const getMalaysiaHour = (date = new Date()) => Number(new Intl.DateTimeFormat('e
   hour: '2-digit',
   hour12: false,
 }).format(date));
+const getInitialHistoricalNightSelection = (date = new Date()) => {
+  const hour = getMalaysiaHour(date);
+  return {
+    operationDate: formatMalaysiaDateInput(date),
+    hour: HISTORICAL_HOURS.includes(hour) ? hour : 7,
+  };
+};
 const emptyFeatureCollection = { type: 'FeatureCollection', features: [] };
+const EMPTY_ARRAY = [];
 const HISTORICAL_ISSUE_COLORS = {
   CRITICAL: '#7f1d1d',
   POWER_CUT: '#7f1d1d',
+  BLACKOUT: '#8b5cf6',
   LANTERN_FAULT: '#ef4444',
   SUPPLY_FAULT: '#3b82f6',
+  DAY_BURNER: '#f97316',
+  SENSOR_FAULT: '#facc15',
+  NODE_FAULT: '#c084fc',
+  ASSET_FAULT: '#ec4899',
   OFFLINE: '#64748b',
 };
+const HISTORICAL_FAULT_STATES = [
+  'CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT',
+  'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT',
+  'INCOMPLETE_TELEMETRY',
+];
 const HISTORICAL_ISSUE_LABELS = {
   CRITICAL: 'Critical',
   POWER_CUT: 'Critical',
+  BLACKOUT: 'Blackout',
   LANTERN_FAULT: 'Lantern fault',
   SUPPLY_FAULT: 'Supply fault',
+  DAY_BURNER: 'Day burner',
+  SENSOR_FAULT: 'Sensor fault',
+  NODE_FAULT: 'Node fault',
+  ASSET_FAULT: 'Asset event',
   OFFLINE: 'Offline',
+  INCOMPLETE_TELEMETRY: 'Incomplete telemetry',
+  ON: 'On',
+  DIM: 'Dimmed',
+  OFF: 'Off',
+  UNKNOWN: 'No reading',
 };
 const HISTORICAL_DETAIL_ZOOM = 14;
 const HISTORICAL_LANTERN_MIN_ZOOM = 15.5;
@@ -116,27 +177,35 @@ const KL_DEFAULT_BOUNDS = {
 };
 const historicalStatusToLanternState = (status) => {
   const token = String(status || '').toUpperCase();
-  if (token === 'CRITICAL' || token === 'POWER_CUT') return 'CRITICAL';
+  if (token === 'CRITICAL' || token === 'POWER_CUT' || token === 'POWER_LOSS' || token === 'E2' || token === 'AC_LOSS' || token === 'AC_MISSING') return 'CRITICAL';
+  if (token === 'BLACKOUT') return 'BLACKOUT';
   if (token === 'LANTERN_FAULT' || token === 'FAULT') return 'LANTERN_FAULT';
   if (token === 'SUPPLY_FAULT') return 'SUPPLY_FAULT';
   if (token === 'DAY_BURNER' || token === 'DAY_BURNING') return 'DAY_BURNER';
   if (token === 'NODE_FAULT') return 'NODE_FAULT';
   if (token === 'SENSOR_FAULT') return 'SENSOR_FAULT';
+  if (token === 'ASSET_FAULT') return 'ASSET_FAULT';
   if (token === 'OFFLINE') return 'OFFLINE';
   if (token === 'ON' || token === 'DIM') return 'ON';
   if (token === 'OFF') return 'OFF';
   return token || 'UNKNOWN';
 };
-const keepOnlyHistoricalCriticalFaults = (snapshot) => {
+const normalizeHistoricalSnapshot = (snapshot) => {
   if (!snapshot?.data || !Array.isArray(snapshot.data.features)) return snapshot;
 
-  // Server aggregates can contain several issue classes in one bar. Rebuild
-  // overview bars from device-level CRITICAL records below instead of allowing
-  // DAY_BURNER, LANTERN_FAULT, or SUPPLY_FAULT counts to leak into History.
-  const features = snapshot.data.features.filter((feature) => (
-    feature?.properties?.kind !== 'aggregate'
-    && String(feature?.properties?.status || '').trim().toUpperCase() === 'CRITICAL'
-  ));
+  const features = snapshot.data.features
+    .filter((feature) => feature?.properties?.kind !== 'aggregate')
+    .map((feature) => {
+      const rawStatus = String(feature?.properties?.status || '').trim().toUpperCase();
+      const state = historicalStatusToLanternState(rawStatus);
+      return {
+        ...feature,
+        properties: {
+          ...feature.properties,
+          state,
+        },
+      };
+    });
 
   return {
     ...snapshot,
@@ -147,6 +216,23 @@ const keepOnlyHistoricalCriticalFaults = (snapshot) => {
     },
   };
 };
+const HISTORICAL_WINDOW_TIME = new Intl.DateTimeFormat('en-GB', {
+  timeZone: 'Asia/Kuala_Lumpur',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+});
+
+const formatHistoricalWindowLabel = (window, date, hour) => {
+  const from = window?.from ? new Date(window.from) : null;
+  const to = window?.to ? new Date(window.to) : null;
+  if (from && to && !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime())) {
+    return `${date} · ${HISTORICAL_WINDOW_TIME.format(from)}-${HISTORICAL_WINDOW_TIME.format(to)} MYT`;
+  }
+  const padded = String(Number(hour) || 0).padStart(2, '0');
+  return `${date} · ${padded}:00-${padded}:59 MYT`;
+};
+
 const quantizeHistoricalViewport = (viewport) => {
   if (!viewport) return null;
   const queryZoom = HISTORICAL_DETAIL_ZOOM;
@@ -374,19 +460,6 @@ const getRoadLineStrings = (geoJson = {}) => {
   return lines;
 };
 
-const coordinateTouchesBounds = ([lng, lat] = [], bounds = null, padding = 0.01) => {
-  if (!bounds) return true;
-  const lon = Number(lng);
-  const latitude = Number(lat);
-  if (!Number.isFinite(lon) || !Number.isFinite(latitude)) return false;
-  return (
-    lon >= bounds[0][0] - padding &&
-    lon <= bounds[1][0] + padding &&
-    latitude >= bounds[0][1] - padding &&
-    latitude <= bounds[1][1] + padding
-  );
-};
-
 const MAX_ROAD_SEGMENTS = 6000;
 
 const getRoadBoundsCacheKey = (bounds) => (
@@ -420,7 +493,35 @@ const indexRoadSegments = (segments) => {
   roadSegmentSpatialIndexCache.set(segments, { cells, overflow });
 };
 
+const globalRoadSpatialIndexCache = new WeakMap();
+
+const getGlobalRoadSegments = (geoJson = {}) => {
+  if (!geoJson || typeof geoJson !== 'object') return [];
+  if (globalRoadSpatialIndexCache.has(geoJson)) {
+    return globalRoadSpatialIndexCache.get(geoJson);
+  }
+  const lines = getRoadLineStrings(geoJson);
+  const segments = [];
+  for (const line of lines) {
+    for (let index = 0; index < line.length - 1; index += 1) {
+      const start = line[index];
+      const end = line[index + 1];
+      const minLng = Math.min(start[0], end[0]);
+      const maxLng = Math.max(start[0], end[0]);
+      const minLat = Math.min(start[1], end[1]);
+      const maxLat = Math.max(start[1], end[1]);
+      segments.push({ start, end, bbox: [minLng, minLat, maxLng, maxLat] });
+    }
+  }
+  indexRoadSegments(segments);
+  globalRoadSpatialIndexCache.set(geoJson, segments);
+  return segments;
+};
+
 const buildRoadSegments = (geoJson = {}, bounds = null) => {
+  if (!geoJson || typeof geoJson !== 'object') return [];
+  if (!bounds) return getGlobalRoadSegments(geoJson);
+
   let boundsCache = roadSegmentsByBoundsCache.get(geoJson);
   if (!boundsCache) {
     boundsCache = new Map();
@@ -430,29 +531,40 @@ const buildRoadSegments = (geoJson = {}, bounds = null) => {
   const cachedSegments = boundsCache.get(boundsKey);
   if (cachedSegments) return cachedSegments;
 
-  const segments = [];
-  const finish = () => {
-    indexRoadSegments(segments);
-    boundsCache.set(boundsKey, segments);
-    if (boundsCache.size > MAX_ROAD_BOUNDS_CACHE_ENTRIES) {
-      boundsCache.delete(boundsCache.keys().next().value);
-    }
-    return segments;
-  };
-  for (const line of getRoadLineStrings(geoJson)) {
-    for (let index = 0; index < line.length - 1; index += 1) {
-      const start = line[index];
-      const end = line[index + 1];
-      if (!coordinateTouchesBounds(start, bounds) && !coordinateTouchesBounds(end, bounds)) continue;
-      const minLng = Math.min(start[0], end[0]);
-      const maxLng = Math.max(start[0], end[0]);
-      const minLat = Math.min(start[1], end[1]);
-      const maxLat = Math.max(start[1], end[1]);
-      segments.push({ start, end, bbox: [minLng, minLat, maxLng, maxLat] });
-      if (segments.length >= MAX_ROAD_SEGMENTS) return finish();
+  const allSegments = getGlobalRoadSegments(geoJson);
+  const spatial = roadSegmentSpatialIndexCache.get(allSegments);
+  if (!spatial) return allSegments;
+
+  const [minLng, minLat, maxLng, maxLat] = [bounds[0][0], bounds[0][1], bounds[1][0], bounds[1][1]];
+  const minX = Math.floor((minLng - ROAD_SEGMENT_SEARCH_PADDING) / ROAD_INDEX_CELL_SIZE);
+  const maxX = Math.floor((maxLng + ROAD_SEGMENT_SEARCH_PADDING) / ROAD_INDEX_CELL_SIZE);
+  const minY = Math.floor((minLat - ROAD_SEGMENT_SEARCH_PADDING) / ROAD_INDEX_CELL_SIZE);
+  const maxY = Math.floor((maxLat + ROAD_SEGMENT_SEARCH_PADDING) / ROAD_INDEX_CELL_SIZE);
+
+  const matchedIndices = new Set(spatial.overflow);
+  for (let x = minX; x <= maxX; x += 1) {
+    for (let y = minY; y <= maxY; y += 1) {
+      const list = spatial.cells.get(`${x}:${y}`);
+      if (list) {
+        for (let i = 0; i < list.length; i += 1) {
+          matchedIndices.add(list[i]);
+        }
+      }
     }
   }
-  return finish();
+
+  const segments = [];
+  for (const idx of matchedIndices) {
+    segments.push(allSegments[idx]);
+    if (segments.length >= MAX_ROAD_SEGMENTS) break;
+  }
+
+  indexRoadSegments(segments);
+  boundsCache.set(boundsKey, segments);
+  if (boundsCache.size > MAX_ROAD_BOUNDS_CACHE_ENTRIES) {
+    boundsCache.delete(boundsCache.keys().next().value);
+  }
+  return segments;
 };
 
 const getRoadFacingBearing = (position, roadSegments = [], fallback = 90) => {
@@ -562,6 +674,14 @@ const getLanternLiveStatusSignature = (device = {}) => [
   device.lamp_state,
   device.health_status,
   device.fault_code,
+  device.fault_domain,
+  device.classification_authority,
+  device.rule_id,
+  device.active_rule_id,
+  device.candidate_rule_id,
+  device.lifecycle_status,
+  device.rule_version,
+  device.priority,
   device.lantern_fault_code,
   device.lantern_fault_status,
   device.brightness,
@@ -634,6 +754,16 @@ const isSelmosDevice = (device = {}) => {
   if (canCache) selmosDeviceCache.set(device, result);
   return result;
 };
+const groupBearingContextCache = new WeakMap();
+
+const getGroupBearingContext = (devices = []) => {
+  if (!Array.isArray(devices) || !devices.length) return new globalThis.Map();
+  if (groupBearingContextCache.has(devices)) return groupBearingContextCache.get(devices);
+  const context = buildGroupBearingContext(devices);
+  groupBearingContextCache.set(devices, context);
+  return context;
+};
+
 const buildGroupBearingContext = (devices = []) => {
   const positionsByGroup = new globalThis.Map();
   const positionKeysByGroup = new globalThis.Map();
@@ -891,6 +1021,12 @@ const getHeartbeatActiveProfile = (heartbeat = {}) => {
 };
 
 const formatMaybeNumber = (value, digits = 2, unit = '') => {
+  // Number(null) and Number('') are both 0, a finite number, so a genuinely
+  // MISSING reading (no field on the payload at all) rendered as a confirmed
+  // "0.00V" indistinguishable from a real zero measurement -- misleading on a
+  // system where operators need to trust every displayed number. Reject the
+  // "nothing here" values explicitly before the numeric coercion.
+  if (value === null || value === undefined || value === '') return '--';
   const number = Number(value);
   if (!Number.isFinite(number)) return '--';
   return `${number.toFixed(digits)}${unit}`;
@@ -1135,7 +1271,7 @@ const getLanternLastSeenRaw = (summary = {}, device = {}) => {
   );
 };
 
-const STALE_HEARTBEAT_SECONDS = 60 * 60;
+const STALE_HEARTBEAT_SECONDS = LIGHT_VISION_OFFLINE_THRESHOLD_MS / 1000;
 
 const parseTimestampMs = (value) => {
   if (value === null || value === undefined || value === '') return NaN;
@@ -1205,55 +1341,57 @@ const formatLanternLastSeen = (value) => {
 const FAULT_ISSUE_STATE_SET = new Set(FAULT_ISSUE_STATES);
 const isFaultIssueState = (state) => FAULT_ISSUE_STATE_SET.has(state);
 
-const BACKEND_STATE_MAP = {
-  on: { state: 'ON', displayLabel: 'ON' },
-  dim: { state: 'DIM', displayLabel: 'DIM' },
-  off: { state: 'OFF', displayLabel: 'OFF' },
-  critical: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
-  faulty: { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' },
-  fault: { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' },
-  blackout: { state: 'OFFLINE', displayLabel: 'OFFLINE' },
-  power_loss: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
-  power_cut: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
-  supply_fault: { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' },
-  offline: { state: 'OFFLINE', displayLabel: 'OFFLINE' },
-  no_heartbeat: { state: 'OFFLINE', displayLabel: 'NO HEARTBEAT' },
-  unknown: { state: 'OFFLINE', displayLabel: 'OFFLINE' },
-};
-
+const STALE_SELMOS_DISPLAY_STATE = { state: 'OFFLINE', displayLabel: 'OFFLINE' };
 const MAP_LAST_STATUS_RETENTION_MS = 48 * 60 * 60 * 1000;
-const STALE_SELMOS_DISPLAY_STATE = { state: 'OFF', displayLabel: 'OFF' };
-
-// The map keeps the last visual state during the stale window, but after 48
-// hours without a heartbeat it becomes fully offline. This does not alter the
-// <1h freshness policy used by KPIs and sidebars.
 const getMapLastKnownLanternDisplayState = (device) => (
   getLastKnownLanternDisplayState(device, { maxAgeMs: MAP_LAST_STATUS_RETENTION_MS })
 );
 
 const getMapLanternStateInfo = (device) => {
   if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
-  // Map-only override retained before the latest-heartbeat overlay is merged.
-  // The overview/sidebar may classify a >1h device as offline, while the map
-  // still needs to render its last reported lamp state.
-  if (device.__mapLastKnownState?.state) return device.__mapLastKnownState;
-  const lastKnownState = device.__mapStale
-    ? getMapLastKnownLanternDisplayState({
-      ...device,
-      controller_status: undefined,
-      availability_status: undefined,
-    })
-    : getMapLastKnownLanternDisplayState(device);
-  if (lastKnownState) return lastKnownState;
-  const rawState = String(device?.current_state || device?.status || 'unknown').trim().toLowerCase();
-  return BACKEND_STATE_MAP[rawState] || { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  // Stale telemetry is connectivity evidence, not a current fault. Never keep
+  // a two-day-old red fault marker on the live operational map. Freshness is
+  // judged against the snapshot's own clock for backend-classified records, so
+  // these counts stay identical to the backend's (see isRecordFreshForDisplay).
+  if (device.__mapStale || !isRecordFreshForDisplay(device)) {
+    return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  }
+  return getLanternDisplayState(device);
 };
 
-const getLanternStateInfo = (device) => (
-  device && isHeartbeatRecent(device)
-    ? getMapLanternStateInfo(device)
-    : { state: 'OFFLINE', displayLabel: 'OFFLINE' }
+const OFFLINE_STATE_INFO = { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+
+// The same device objects are classified by several independent memos
+// (parliament rollups, group snapshots, search, issue points, map states), so a
+// city-wide commit used to run five separate 38k-lantern classification passes.
+// Classification is pure apart from two time thresholds, so the result is
+// cached per device object until the earlier of those thresholds is crossed.
+const lanternStateInfoCache = new WeakMap();
+const computeLanternStateInfo = (device) => (
+  device && isRecordFreshForDisplay(device) ? getMapLanternStateInfo(device) : OFFLINE_STATE_INFO
 );
+
+const getLanternStateInfo = (device) => {
+  if (!device || typeof device !== 'object') return computeLanternStateInfo(device);
+
+  const now = Date.now();
+  const cached = lanternStateInfoCache.get(device);
+  if (cached && now < cached.expiresAt) return cached.info;
+
+  const info = computeLanternStateInfo(device);
+  const heartbeatTime = getHeartbeatTimeMs(device);
+  const deadlines = Number.isFinite(heartbeatTime)
+    ? [
+      heartbeatTime + LIGHT_VISION_OFFLINE_THRESHOLD_MS,
+      heartbeatTime + MAP_LAST_STATUS_RETENTION_MS,
+    ].filter((deadline) => deadline > now)
+    : [];
+  lanternStateInfoCache.set(device, {
+    info,
+    expiresAt: deadlines.length ? Math.min(...deadlines) + 50 : Number.POSITIVE_INFINITY,
+  });
+  return info;
+};
 
 const matchesAffectedStatus = (device, state, selectedStatus) => {
   if (!selectedStatus) return isFaultIssueState(state);
@@ -1263,10 +1401,15 @@ const matchesAffectedStatus = (device, state, selectedStatus) => {
 const getStateDotClass = (state) => {
   if (['ON', 'DIM'].includes(state)) return 'bg-emerald-500 shadow-[0_0_8px_rgba(16,185,129,0.8)]';
   if (state === 'BLACKOUT') return 'bg-violet-500 shadow-[0_0_8px_rgba(139,92,246,0.8)]';
-  if (state === 'CRITICAL') return 'bg-red-950 shadow-[0_0_9px_rgba(127,29,29,0.9)]';
+  if (state === 'CRITICAL') return 'bg-[#ff334e] shadow-[0_0_10px_rgba(255,51,78,0.95)]';
   if (state === 'LANTERN_FAULT') return 'bg-rose-500 shadow-[0_0_8px_rgba(244,63,94,0.8)]';
   if (state === 'SUPPLY_FAULT') return 'bg-blue-500 shadow-[0_0_8px_rgba(59,130,246,0.8)]';
   if (state === 'DAY_BURNER') return 'bg-orange-500 shadow-[0_0_8px_rgba(249,115,22,0.8)]';
+  if (state === 'NODE_FAULT') return 'bg-purple-400 shadow-[0_0_8px_rgba(192,132,252,0.9)]';
+  if (state === 'SENSOR_FAULT') return 'bg-yellow-300 shadow-[0_0_8px_rgba(253,224,71,0.9)]';
+  if (state === 'ASSET_FAULT') return 'bg-pink-400 shadow-[0_0_8px_rgba(244,114,182,0.9)]';
+  if (state === 'PENDING_CONFIRMATION') return 'bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]';
+  if (state === 'INCOMPLETE_TELEMETRY') return 'bg-slate-400 shadow-[0_0_8px_rgba(148,163,184,0.75)]';
 
   // Neutral silver for OFFLINE
   if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-300 shadow-[0_0_8px_rgba(209,213,219,0.8)]';
@@ -1278,12 +1421,15 @@ const getStateDotClass = (state) => {
 const getStateTextClass = (state) => {
   if (['ON', 'DIM'].includes(state)) return 'text-emerald-500';
   if (state === 'BLACKOUT') return 'text-violet-500';
-  if (state === 'CRITICAL') return 'text-red-900 dark:text-red-300';
+  if (state === 'CRITICAL') return 'text-rose-500 dark:text-rose-300';
   if (state === 'LANTERN_FAULT') return 'text-rose-500';
   if (state === 'SUPPLY_FAULT') return 'text-blue-500';
   if (state === 'DAY_BURNER') return 'text-orange-500';
-  if (state === 'NODE_FAULT') return 'text-orange-500';
-  if (state === 'SENSOR_FAULT') return 'text-amber-500';
+  if (state === 'NODE_FAULT') return 'text-purple-500';
+  if (state === 'SENSOR_FAULT') return 'text-yellow-500';
+  if (state === 'ASSET_FAULT') return 'text-pink-500';
+  if (state === 'PENDING_CONFIRMATION') return 'text-amber-500';
+  if (state === 'INCOMPLETE_TELEMETRY') return 'text-slate-400';
   if (state === 'OFFLINE' || state === 'UNKNOWN') return 'text-gray-300';
   return 'text-gray-400';
 };
@@ -1291,12 +1437,15 @@ const getStateTextClass = (state) => {
 const getStateBadgeClass = (state) => {
   if (['ON', 'DIM'].includes(state)) return 'bg-emerald-600 text-white';
   if (state === 'BLACKOUT') return 'bg-violet-600 text-white dark:bg-violet-500';
-  if (state === 'CRITICAL') return 'bg-red-950 text-white dark:bg-red-900';
+  if (state === 'CRITICAL') return 'bg-rose-600 text-white dark:bg-rose-500';
   if (state === 'LANTERN_FAULT') return 'bg-red-600 text-white dark:bg-red-500';
   if (state === 'SUPPLY_FAULT') return 'bg-blue-600 text-white dark:bg-blue-500';
   if (state === 'DAY_BURNER') return 'bg-orange-500 text-slate-950';
-  if (state === 'NODE_FAULT') return 'bg-orange-500 text-slate-950';
-  if (state === 'SENSOR_FAULT') return 'bg-amber-500 text-slate-950';
+  if (state === 'NODE_FAULT') return 'bg-purple-500 text-white';
+  if (state === 'SENSOR_FAULT') return 'bg-yellow-400 text-slate-950';
+  if (state === 'ASSET_FAULT') return 'bg-pink-500 text-white';
+  if (state === 'PENDING_CONFIRMATION') return 'bg-amber-400 text-slate-950';
+  if (state === 'INCOMPLETE_TELEMETRY') return 'bg-slate-500 text-white';
   if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
   return 'bg-gray-400 text-white dark:bg-gray-800 dark:text-gray-400';
 };
@@ -1368,8 +1517,16 @@ const getDeviceBounds = (devices) => {
 };
 
 const withDisplayPositions = (devices) => {
+  // Fast path first: the overwhelmingly common case is that every point has
+  // coordinates, and this runs on every snapshot commit. Probing with a plain
+  // loop avoids allocating a parallel positions array (one per lantern) just
+  // to discover there is nothing to patch.
+  let missingIndex = -1;
+  for (let index = 0; index < devices.length; index += 1) {
+    if (!getLanternPosition(devices[index])) { missingIndex = index; break; }
+  }
+  if (missingIndex === -1) return devices;
   const positions = devices.map(getLanternPosition);
-  if (positions.every(Boolean)) return devices;
   const fallbackBounds = positions.filter(Boolean).reduce(
     (bounds, [lon, lat]) => [
       [Math.min(bounds[0][0], lon), Math.min(bounds[0][1], lat)],
@@ -1433,9 +1590,10 @@ const resolveFixedLanternBearing = (device, calculatedBearing, explicitBearing) 
 };
 
 const buildLanternStructures = (devices = [], roadSegments = [], bearingOverrides = {}) => {
+  if (!devices || !devices.length) return [];
   const structures = [];
   const consumedIndexes = new Set();
-  const groupBearingContext = buildGroupBearingContext(devices);
+  const groupBearingContext = getGroupBearingContext(devices);
 
   // Step 1: Group devices by pole ID or location proximity
   const allGroups = [];
@@ -1552,6 +1710,60 @@ const buildLanternStructures = (devices = [], roadSegments = [], bearingOverride
   return structures;
 };
 
+// The physical pole model. Shared by the live map and the historical timeline
+// so a lantern looks identical whichever view it is inspected from; only the
+// feature properties (and therefore the paint expressions) differ.
+const buildLanternStructureParts = (structure, poleProperties, resolveArmProperties) => {
+  const pos = structure.position;
+  const parts = [
+    {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 1.2, 6) },
+      properties: { ...poleProperties, part: 'base', base: 0, height: 0.22 },
+    },
+    {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 0.45, 6) },
+      properties: { ...poleProperties, part: 'pole', base: 0.18, height: 10.1 },
+    },
+    {
+      type: 'Feature',
+      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 0.55, 6) },
+      properties: { ...poleProperties, part: 'top-collar', base: 9.85, height: 10.4 },
+    },
+  ];
+
+  structure.devices.forEach((entry) => {
+    const { bearing, side } = entry;
+    const armProperties = resolveArmProperties(entry);
+    const armCenter = metersToLngLatByBearing(pos, 0.85, bearing);
+    const headCenter = metersToLngLatByBearing(pos, 1.75, bearing);
+    const glassCenter = structure.type === 'double-arm'
+      ? metersToLngLatByBearing(headCenter, 0.08 * side, bearing + 90)
+      : headCenter;
+
+    parts.push(
+      {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(armCenter, 1.8, 0.5, bearing) },
+        properties: { ...armProperties, part: 'arm', base: 10.05, height: 10.25 },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing) },
+        properties: { ...armProperties, part: 'lamp-head', base: 9.85, height: 10.18 },
+      },
+      {
+        type: 'Feature',
+        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(glassCenter, 0.9, 0.6, bearing) },
+        properties: { ...armProperties, part: 'lamp-glass', base: 10.18, height: 10.24 },
+      }
+    );
+  });
+
+  return parts;
+};
+
 const calculateBBox = (feature) => {
   let minLng = 180, maxLng = -180, minLat = 90, maxLat = -90;
   const coords = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
@@ -1582,6 +1794,8 @@ const isPointInsideFeature = (point, feature) => {
   return false;
 };
 
+const lanternParliamentResolutionCache = new WeakMap();
+
 const isLanternInsideFeature = (lantern, feature, precalculatedBBox = null) => {
   const targetParliament = normalizeName(getParliamentName(feature));
   const rawDbLabel = lantern.parliament || lantern.parlimen || lantern.region || lantern.zone;
@@ -1604,6 +1818,29 @@ const isLanternInsideFeature = (lantern, feature, precalculatedBBox = null) => {
   return false;
 };
 
+const getLanternResolvedParliamentKey = (lantern, parliamentFeatures = []) => {
+  if (!lantern || typeof lantern !== 'object') return null;
+  if (lanternParliamentResolutionCache.has(lantern)) {
+    return lanternParliamentResolutionCache.get(lantern);
+  }
+  const rawDbLabel = lantern.parliament || lantern.parlimen || lantern.region || lantern.zone;
+  const dbLabel = rawDbLabel ? normalizeName(rawDbLabel) : null;
+  if (dbLabel && VALID_PARLIAMENTS.includes(dbLabel)) {
+    lanternParliamentResolutionCache.set(lantern, dbLabel);
+    return dbLabel;
+  }
+  for (let i = 0; i < parliamentFeatures.length; i += 1) {
+    const feature = parliamentFeatures[i];
+    if (isLanternInsideFeature(lantern, feature)) {
+      const key = normalizeName(getParliamentName(feature));
+      lanternParliamentResolutionCache.set(lantern, key);
+      return key;
+    }
+  }
+  lanternParliamentResolutionCache.set(lantern, 'UNKNOWN');
+  return 'UNKNOWN';
+};
+
 // -------------------------------------------------------------
 // HISTORICAL TIMELINE CONTROLS SUB-COMPONENT (HIGH-PERFORMANCE)
 // -------------------------------------------------------------
@@ -1618,8 +1855,31 @@ const HistoricalTimelineControls = ({
   affectedLanterns,
   areaBars,
   mode,
+  selectedFaultType,
 }) => {
-  const [draftHour, setDraftHour] = useState(historicalHour);
+  const todayDateStr = formatMalaysiaDateInput(new Date());
+  const isToday = historicalDate === todayDateStr;
+
+  const maxSelectableIndex = useMemo(() => {
+    if (!isToday) return HISTORICAL_HOURS.length - 1;
+    const now = new Date();
+    let maxIdx = 0;
+    for (let i = 0; i < HISTORICAL_HOURS.length; i += 1) {
+      const h = HISTORICAL_HOURS[i];
+      const hDate = h >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+      const hStart = new Date(`${hDate}T${String(h).padStart(2, '0')}:00:00.000+08:00`);
+      if (hStart <= now) {
+        maxIdx = i;
+      } else {
+        break;
+      }
+    }
+    return maxIdx;
+  }, [isToday, historicalDate]);
+
+  const maxSelectableHour = HISTORICAL_HOURS[maxSelectableIndex];
+  const currentHourIndex = getHistoricalHourIndex(historicalHour);
+  const [draftIndex, setDraftIndex] = useState(() => Math.min(currentHourIndex, maxSelectableIndex));
   const isDraggingRef = useRef(false);
   const commitTimerRef = useRef(null);
 
@@ -1629,24 +1889,36 @@ const HistoricalTimelineControls = ({
     commitTimerRef.current = null;
   };
 
-  const commitImmediately = (hour) => {
+  const commitImmediatelyByIndex = (idx) => {
     clearScheduledCommit();
-    commitHistoricalHour(hour);
+    const clampedIndex = Math.max(0, Math.min(maxSelectableIndex, Number(idx) || 0));
+    const targetHour = getHistoricalHourAtIndex(clampedIndex);
+    commitHistoricalHour(targetHour);
   };
 
-  const scheduleCommit = (hour) => {
+  const scheduleCommitByIndex = (idx) => {
     clearScheduledCommit();
+    const clampedIndex = Math.max(0, Math.min(maxSelectableIndex, Number(idx) || 0));
+    const targetHour = getHistoricalHourAtIndex(clampedIndex);
     commitTimerRef.current = window.setTimeout(() => {
       commitTimerRef.current = null;
-      commitHistoricalHour(hour);
+      commitHistoricalHour(targetHour);
     }, HISTORICAL_HOUR_COMMIT_DELAY_MS);
   };
 
   useEffect(() => {
     if (!isDraggingRef.current) {
-      setDraftHour(historicalHour);
+      const currentIdx = getHistoricalHourIndex(historicalHour);
+      setDraftIndex(Math.min(currentIdx, maxSelectableIndex));
     }
-  }, [historicalHour]);
+  }, [historicalHour, maxSelectableIndex]);
+
+  useEffect(() => {
+    const currentIdx = getHistoricalHourIndex(historicalHour);
+    if (currentIdx > maxSelectableIndex) {
+      commitHistoricalHour(maxSelectableHour);
+    }
+  }, [historicalHour, maxSelectableIndex, maxSelectableHour, commitHistoricalHour]);
 
   useEffect(() => () => {
     if (commitTimerRef.current) {
@@ -1654,9 +1926,31 @@ const HistoricalTimelineControls = ({
     }
   }, []);
 
-  const sliderProgressValue = (Number(draftHour || 0) / 23) * 100;
+  const clampedDraftIndex = Math.max(0, Math.min(maxSelectableIndex, draftIndex));
+  const displayedHour = getHistoricalHourAtIndex(clampedDraftIndex);
+
+  const sliderProgressValue = maxSelectableIndex > 0
+    ? (clampedDraftIndex / maxSelectableIndex) * 100
+    : 0;
   const sliderProgress = `${sliderProgressValue}%`;
   const sliderLabelPosition = `${Math.max(4, Math.min(96, sliderProgressValue))}%`;
+
+  const sliderTicks = useMemo(() => {
+    if (!isToday || maxSelectableIndex === HISTORICAL_HOURS.length - 1) {
+      return [7, 12, 18, 0, 6];
+    }
+    const visibleHours = HISTORICAL_HOURS.slice(0, maxSelectableIndex + 1);
+    if (visibleHours.length <= 4) {
+      return [visibleHours[0], visibleHours[visibleHours.length - 1]].filter((v, i, a) => a.indexOf(v) === i);
+    }
+    const ticks = [7];
+    if (visibleHours.includes(12)) ticks.push(12);
+    if (visibleHours.includes(18)) ticks.push(18);
+    if (visibleHours.includes(0)) ticks.push(0);
+    const lastHour = visibleHours[visibleHours.length - 1];
+    if (!ticks.includes(lastHour)) ticks.push(lastHour);
+    return ticks;
+  }, [isToday, maxSelectableIndex]);
 
   return (
     <div className="grid min-w-0 flex-1 items-center gap-2 md:grid-cols-[142px_minmax(280px,1fr)_178px]">
@@ -1667,8 +1961,12 @@ const HistoricalTimelineControls = ({
         <input
           type="date"
           value={historicalDate}
+          max={todayDateStr}
           onChange={(event) => {
-            setHistoricalDate(event.target.value);
+            const nextDate = event.target.value;
+            if (nextDate && nextDate <= todayDateStr) {
+              setHistoricalDate(nextDate);
+            }
           }}
           className="mt-3 h-7 w-full bg-transparent text-[11px] font-black text-white [color-scheme:dark] outline-none"
         />
@@ -1680,49 +1978,48 @@ const HistoricalTimelineControls = ({
             className="pointer-events-none absolute top-0 z-10 -translate-x-1/2 rounded-md border border-sky-300/25 bg-slate-800/95 px-2 py-0.5 text-[9px] font-black text-sky-100 shadow-lg shadow-black/25"
             style={{ left: sliderLabelPosition }}
           >
-            {String(draftHour).padStart(2, '0')}:00
+            {String(displayedHour).padStart(2, '0')}:00
           </span>
           <input
             type="range"
             min="0"
-            max="23"
-            value={draftHour}
+            max={maxSelectableIndex}
+            value={clampedDraftIndex}
             style={{ '--historical-progress': sliderProgress }}
             onPointerDown={() => {
               isDraggingRef.current = true;
-              prefetchHistoricalHours(historicalHour);
+              prefetchHistoricalHours(displayedHour);
             }}
             onPointerUp={(event) => {
               isDraggingRef.current = false;
-              const value = Number(event.currentTarget.value);
-              commitImmediately(value);
-              prefetchHistoricalHours(value);
+              const idx = Math.min(maxSelectableIndex, Number(event.currentTarget.value) || 0);
+              commitImmediatelyByIndex(idx);
+              prefetchHistoricalHours(getHistoricalHourAtIndex(idx));
             }}
             onKeyUp={(event) => {
               isDraggingRef.current = false;
-              const value = Number(event.currentTarget.value);
-              commitImmediately(value);
-              prefetchHistoricalHours(value);
+              const idx = Math.min(maxSelectableIndex, Number(event.currentTarget.value) || 0);
+              commitImmediatelyByIndex(idx);
+              prefetchHistoricalHours(getHistoricalHourAtIndex(idx));
             }}
             onBlur={(event) => {
               isDraggingRef.current = false;
-              commitImmediately(Number(event.currentTarget.value));
+              const idx = Math.min(maxSelectableIndex, Number(event.currentTarget.value) || 0);
+              commitImmediatelyByIndex(idx);
             }}
             onChange={(event) => {
-              const nextHour = Number(event.target.value);
-              setDraftHour(nextHour);
-              // Keep the thumb and hour label instant, but collapse rapid
-              // intermediate changes into one data request.
-              scheduleCommit(nextHour);
+              const nextIdx = Math.min(maxSelectableIndex, Number(event.target.value) || 0);
+              setDraftIndex(nextIdx);
+              scheduleCommitByIndex(nextIdx);
             }}
             className="historical-hour-slider w-full"
             aria-label="Historical hour"
           />
           <div className="mt-2 flex justify-between px-px text-[8px] font-semibold text-slate-400">
-            {[0, 6, 12, 18, 23].map((hour) => (
+            {sliderTicks.map((hour) => (
               <span
                 key={hour}
-                className={Number(draftHour) === hour ? 'font-black text-sky-300' : ''}
+                className={Number(displayedHour) === hour ? 'font-black text-sky-300' : ''}
               >
                 {String(hour).padStart(2, '0')}:00
               </span>
@@ -1731,19 +2028,24 @@ const HistoricalTimelineControls = ({
         </div>
       </div>
 
-      <div className="relative min-w-[170px] overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-3 py-2.5 text-right shadow-lg shadow-black/20">
-        <span className="absolute inset-y-3 right-0 w-0.5 rounded-l-full bg-sky-400" aria-hidden="true" />
-        <div className="text-[9px] font-black uppercase tracking-[0.18em] text-sky-200/80">
-          {mode || 'History'}{isFetching && !isPending ? ' · Updating' : ''}
+      <div className="relative min-w-[180px] overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-3 py-2.5 text-right shadow-lg shadow-black/20">
+        <span className="absolute inset-y-3 right-0 w-0.5 rounded-l-full bg-cyan-400" aria-hidden="true" />
+        <div className="text-[9px] font-black uppercase tracking-[0.18em] text-cyan-200/90">
+          Rule Engine V2 · {selectedFaultType ? `${selectedFaultType.replace(/_/g, ' ')}` : (mode || 'History')}
+          {isFetching && !isPending ? ' · Updating' : ''}
         </div>
         <div className="mt-0.5 text-[14px] font-black leading-tight text-white">
           {isPending
             ? 'Loading...'
-            : `${Number(affectedLanterns || 0).toLocaleString()} critical lanterns`}
+            : selectedFaultType
+              ? `${Number(affectedLanterns || 0).toLocaleString()} lanterns`
+              : 'Base View (No Filter)'}
         </div>
         {!isPending && (
           <div className="mt-1 text-[9px] font-medium leading-tight text-slate-400">
-            {Number(areaBars || 0).toLocaleString()} critical area bars · critical faults only
+            {selectedFaultType
+              ? `${Number(areaBars || 0).toLocaleString()} areas · faults active at this hour`
+              : 'Select a fault type on top-left to show 3D bars'}
           </div>
         )}
       </div>
@@ -1751,100 +2053,77 @@ const HistoricalTimelineControls = ({
   );
 };
 
-const IncidentDayControls = ({
+const IncidentNightControls = memo(({
   date,
   setDate,
   isPending,
   isFetching,
-  incidents,
+  summary,
   lens,
-  mappedGroups,
-}) => {
-  const isRecurring = lens === 'recurring';
-  const affectedAssetIds = new Set(incidents.flatMap((incident) => (
-    (incident.assets || []).filter((asset) => !asset.recovered).map((asset) => asset.id)
-  )));
-  const recoveredAssetIds = new Set(incidents.flatMap((incident) => (
-    (incident.assets || []).filter((asset) => asset.recovered).map((asset) => asset.id)
-  )));
-  const remaining = Math.max(
-    affectedAssetIds.size,
-    incidents.reduce(
-      (total, incident) => total + Number(incident.remainingCount ?? incident.affectedCount ?? 0),
-      0
-    )
-  );
-  const recovered = Math.max(
-    recoveredAssetIds.size,
-    incidents.reduce(
-      (total, incident) => total + Number(incident.recoveredCount || 0),
-      0
-    )
-  );
-  const activeRecurringGroups = incidents.filter((incident) => (
-    incident.state !== 'recovered'
-  )).length;
-  const recoveredRecurringGroups = Math.max(0, incidents.length - activeRecurringGroups);
-  const recurringCycles = incidents.reduce((total, incident) => (
-    total + Number(incident.recurrenceCount || incident.episodeCount || 0)
-  ), 0);
-
-  return (
-    <div className="grid min-w-0 flex-1 items-center gap-2 md:grid-cols-[160px_minmax(260px,1fr)]">
-      <label className="group relative flex h-12 items-center rounded-xl border border-slate-400/20 bg-slate-950/25 px-3 transition hover:border-sky-300/35 hover:bg-slate-950/35">
-        <span className="pointer-events-none absolute left-3 top-1.5 text-[8px] font-bold uppercase tracking-[0.16em] text-slate-400">
-          Operation date
-        </span>
-        <input
-          type="date"
-          value={date}
-          onChange={(event) => setDate(event.target.value)}
-          className="mt-3 h-7 w-full bg-transparent text-[11px] font-black text-white [color-scheme:dark] outline-none"
-        />
-      </label>
-      <div className="relative flex h-12 min-w-0 items-center justify-between gap-4 overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-4 shadow-lg shadow-black/20">
-        <div className="min-w-0">
-          <div className="text-[9px] font-black uppercase tracking-[0.18em] text-sky-200/80">
-            {isRecurring ? 'Recurring hotspot summary · 7-day window' : 'Whole night incident summary'}{isFetching && !isPending ? ' · Updating' : ''}
-          </div>
-          <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[9px] font-bold text-slate-300">
-            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />{isRecurring ? 'Active again' : 'Still affected'}</span>
-            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />Recovered</span>
-            <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full border-2 border-violet-400" />Repeated fault cycles</span>
-          </div>
+  impactedGroups,
+}) => (
+  <div className="grid min-w-0 flex-1 items-center gap-2 md:grid-cols-[160px_minmax(0,1fr)]">
+    <label className="group relative flex h-12 shrink-0 items-center rounded-xl border border-slate-400/20 bg-slate-950/25 px-3 transition hover:border-sky-300/35 hover:bg-slate-950/35">
+      <span className="pointer-events-none absolute left-3 top-1.5 text-[8px] font-bold uppercase tracking-[0.16em] text-slate-400">
+        Operation date
+      </span>
+      <input
+        type="date"
+        value={date}
+        max={formatMalaysiaDateInput(new Date())}
+        onChange={(event) => {
+          const nextDate = event.target.value;
+          const todayStr = formatMalaysiaDateInput(new Date());
+          if (nextDate && nextDate <= todayStr) setDate(nextDate);
+        }}
+        className="mt-3 h-7 w-full bg-transparent text-[11px] font-black text-white [color-scheme:dark] outline-none"
+      />
+    </label>
+    <div className="relative flex min-h-[3rem] min-w-0 flex-wrap items-center justify-between gap-x-4 gap-y-2 overflow-hidden rounded-xl border border-slate-300/25 bg-gradient-to-br from-slate-700/80 to-slate-900/85 px-4 py-2 shadow-lg shadow-black/20">
+      <div className="min-w-0">
+        <div className="truncate text-[9px] font-black uppercase tracking-[0.18em] text-sky-200/80">
+          {lens === 'recurring' ? 'Repeated lanterns · 7-day window' : 'Whole operation night'}
+          {isFetching && !isPending ? ' · Updating' : ''}
         </div>
-        <div className="flex shrink-0 items-center gap-4 text-right">
-          <div>
-            <strong className="block text-sm text-rose-300">{isPending ? '—' : (isRecurring ? activeRecurringGroups : remaining).toLocaleString()}</strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Active groups' : 'Still affected'}</span>
-          </div>
-          <div>
-            <strong className="block text-sm text-emerald-300">{isPending ? '—' : (isRecurring ? recoveredRecurringGroups : recovered).toLocaleString()}</strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Healthy now' : 'Recovered'}</span>
-          </div>
-          <div>
-            <strong className="block text-sm text-white">
-              {isPending
-                ? 'Loading'
-                : isRecurring
-                  ? recurringCycles.toLocaleString()
-                  : `${Number(mappedGroups || 0).toLocaleString()}/${incidents.length.toLocaleString()}`}
-            </strong>
-            <span className="block text-[8px] font-black uppercase text-slate-500">{isRecurring ? 'Fault cycles' : 'Mapped groups'}</span>
-          </div>
+        <div className="mt-1 flex flex-wrap items-center gap-x-3 gap-y-0.5 text-[9px] font-bold text-slate-300">
+          <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-red-500" />Still affected</span>
+          <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-emerald-500" />Recovered</span>
+          <span className="inline-flex items-center gap-1"><span aria-hidden="true" className="h-2 w-2 rounded-full bg-violet-500" />Repeated (3x+)</span>
+        </div>
+      </div>
+      <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-right">
+        <div>
+          <strong className="block text-sm text-rose-300">{isPending ? '—' : summary.still_affected.toLocaleString()}</strong>
+          <span className="block text-[8px] font-black uppercase text-slate-500">Still affected</span>
+        </div>
+        <div>
+          <strong className="block text-sm text-emerald-300">{isPending ? '—' : summary.recovered.toLocaleString()}</strong>
+          <span className="block text-[8px] font-black uppercase text-slate-500">Recovered</span>
+        </div>
+        <div>
+          <strong className="block text-sm text-violet-300">{isPending ? '—' : summary.repeated.toLocaleString()}</strong>
+          <span className="block text-[8px] font-black uppercase text-slate-500">Repeated (3x+)</span>
+        </div>
+        <div>
+          <strong className="block text-sm text-white">
+            {isPending ? 'Loading' : `${summary.mapped_groups.toLocaleString()}/${Number(impactedGroups || summary.mapped_groups).toLocaleString()}`}
+          </strong>
+          <span className="block text-[8px] font-black uppercase text-slate-500">Mapped groups</span>
         </div>
       </div>
     </div>
-  );
-};
+  </div>
+));
+IncidentNightControls.displayName = 'IncidentNightControls';
 
 // -------------------------------------------------------------
 // MAIN COMPONENT
 // -------------------------------------------------------------
 const FULL_MAP_LANTERN_ZOOM = 15.35;
-// Keep enough off-screen 3D geometry for smooth short pans without retaining
-// several viewports of invisible extrusion polygons in the WebGL source.
-const DETAILED_VIEWPORT_CACHE_PADDING_RATIO = 0.4;
+// Keep a modest buffer around the viewport for short pans. The former 40%
+// padding retained over three times the visible area of 3D extrusions, which
+// made drag and zoom frames expensive on dense parliament views.
+const DETAILED_VIEWPORT_CACHE_PADDING_RATIO = 0.2;
 const DETAILED_VIEWPORT_CACHE_EDGE_RATIO = 0.12;
 const LANTERN_SPATIAL_INDEX_CELL_DEGREES = 0.01;
 const HISTORICAL_HOUR_COMMIT_DELAY_MS = 100;
@@ -1852,56 +2131,31 @@ const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;
 const HISTORICAL_CACHE_GC_MS = 2 * 60 * 60_000;
 const MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS = 1_500;
 const MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS = 10_000;
-const INCIDENT_LOCATION_QUERY_KEY = ['analytics', 'incident-map-location-index', 3];
-const INCIDENT_RECURRING_WINDOW_DAYS = 7;
-const INCIDENT_ASSET_MIN_ZOOM = 15;
-const INCIDENT_ASSET_ICON_MIN_ZOOM = 16.15;
-const INCIDENT_GROUP_MAX_ZOOM = 16.35;
-const INCIDENT_SCOPE_OPACITY = [
-  'case',
-  [
-    'all',
-    ['boolean', ['get', 'scope_active'], false],
-    ['!', ['boolean', ['get', 'scope_match'], false]],
-  ],
-  // Keep out-of-scope markers subdued without making green recovered markers
-  // disappear into the dark basemap.
-  0.42,
-  1,
-];
-const INCIDENT_CLUSTER_SCOPE_OPACITY = [
-  'case',
-  [
-    'all',
-    ['>', ['coalesce', ['get', 'scope_active_total'], 0], 0],
-    ['==', ['coalesce', ['get', 'scope_match_total'], 0], 0],
-  ],
-  0.42,
-  1,
-];
-const INCIDENT_STATUS_COLOR = [
-  'match', ['get', 'map_status'],
-  'affected', '#ff304f',
-  'recovered', '#00e887',
-  '#f59e0b',
-];
-const INCIDENT_AFFECTED_OPACITY = [
-  'max',
-  0.72,
-  INCIDENT_SCOPE_OPACITY,
-];
-const INCIDENT_RECOVERED_OPACITY = [
-  'max',
-  0.72,
-  INCIDENT_SCOPE_OPACITY,
-];
 // Let Mapbox finish the visible basemap tile/layout pass before React swaps
 // large GeoJSON sources back in. The fallback keeps slow networks responsive.
-const CAMERA_IDLE_FALLBACK_MS = 180;
-const PARLIAMENT_CAMERA_DURATION_MS = 500;
-const GROUP_CAMERA_DURATION_MS = 520;
-const LANTERN_CAMERA_DURATION_MS = 480;
-const RESET_CAMERA_DURATION_MS = 650;
+// Lantern points used to be withheld for the whole parliament camera flight
+// so a multi-thousand-point commit could not land mid-animation. On the
+// common path the snapshot is already cached when the press happens, so that
+// only ever bought dead time: the map sat on the previous scope for
+// ~870ms before the effect appeared. Flip this to true to restore the old
+// defer-until-settle behaviour.
+const MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES = false;
+// Upper bound on how long the camera waits for its lantern commit to paint.
+const PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS = 200;
+const CAMERA_IDLE_FALLBACK_MS = 120;
+const PARLIAMENT_CAMERA_DURATION_MS = 750;
+// How long before the camera finishes the lantern layers are revealed. Tying
+// the reveal to camera-settle always showed them a beat late: that path runs
+// at duration + CAMERA_IDLE_FALLBACK_MS and then re-polls isMoving() every
+// CAMERA_IDLE_FALLBACK_MS, so the points landed 120-300ms after the map had
+// visibly stopped. Revealing slightly early instead means they are already on
+// screen as the motion settles -- and by this point the easing has the camera
+// nearly at its final zoom, so the glow overdraw is at its resting density
+// rather than the city-wide one that made the whole flight stutter.
+const PARLIAMENT_LANTERN_REVEAL_LEAD_MS = 160;
+const GROUP_CAMERA_DURATION_MS = 600;
+const LANTERN_CAMERA_DURATION_MS = 500;
+const RESET_CAMERA_DURATION_MS = 700;
 const PARLIAMENT_CAMERA_PADDING = { top: 104, bottom: 132, left: 340, right: 300 };
 const smoothCameraEasing = (progress) => (
   progress * progress * (3 - (2 * progress))
@@ -1920,9 +2174,13 @@ const getIssueAreaFeatureKey = (feature) => {
     properties.dominantState ?? properties.status ?? '',
   ].join(':');
 };
-const MAP_DRAG_PAN = { linearity: 0.18, maxSpeed: 1100, deceleration: 2600 };
-const MAP_SCROLL_ZOOM = { smooth: true };
+const MAP_DRAG_PAN = true;
+const MAP_SCROLL_ZOOM = true;
 const MAP_STYLE = { width: '100%', height: '100%' };
+// Lantern shadows and 3D geometry remain visible throughout camera gestures.
+// Performance is controlled by limiting the geometry viewport, rather than
+// hiding the layers that communicate the lantern's live state.
+const isCameraHeavyLayer = () => false;
 const FULL_MAP_CAMERA_OPTIONS = {
   center: [KL_CENTER.longitude, KL_CENTER.latitude],
   zoom: KL_CENTER.zoom,
@@ -1930,54 +2188,234 @@ const FULL_MAP_CAMERA_OPTIONS = {
   bearing: KL_CENTER.bearing,
 };
 
-const shiftIsoDate = (value, days) => {
-  const [year, month, day] = String(value || '').split('-').map(Number);
-  if (!year || !month || !day) return value;
-  const date = new Date(Date.UTC(year, month - 1, day + days));
-  return date.toISOString().slice(0, 10);
-};
+
 
 // A tiny, code-native streetlight silhouette keeps close-up incident assets in
 // one GPU symbol layer. It avoids a React Marker per lantern and the six
-// extrusion polygons used by the full live-map 3D model.
-const registerIncidentLanternIcon = (map) => {
-  if (!map || map.hasImage?.('incident-lantern')) return;
+// A code-native streetlight silhouette system with specialized V2 fault glyphs.
+// Each fault category receives a distinct icon glyph and color accent.
+// A code-native vector symbol system for street-level incident markers.
+// Each fault category directly displays its prominent, centered vector glyph.
+const createIncidentIconCanvas = (kind) => {
   const canvas = document.createElement('canvas');
   canvas.width = 64;
   canvas.height = 64;
-  const context = canvas.getContext('2d');
-  if (!context) return;
-  context.clearRect(0, 0, 64, 64);
-  context.strokeStyle = '#ffffff';
-  context.fillStyle = '#ffffff';
-  context.lineCap = 'round';
-  context.lineJoin = 'round';
-  context.lineWidth = 5;
-  context.beginPath();
-  context.moveTo(24, 55);
-  context.lineTo(24, 17);
-  context.quadraticCurveTo(24, 10, 32, 10);
-  context.lineTo(47, 10);
-  context.stroke();
-  context.beginPath();
-  context.moveTo(17, 56);
-  context.lineTo(31, 56);
-  context.stroke();
-  context.beginPath();
-  context.moveTo(43, 9);
-  context.lineTo(55, 14);
-  context.lineTo(51, 22);
-  context.lineTo(39, 17);
-  context.closePath();
-  context.fill();
-  map.addImage('incident-lantern', context.getImageData(0, 0, 64, 64), {
-    pixelRatio: 2,
+  const ctx = canvas.getContext('2d');
+  if (!ctx) return canvas;
+  ctx.clearRect(0, 0, 64, 64);
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+
+  const cx = 32;
+  const cy = 32;
+
+  if (kind === 'day-burner') {
+    // ☀️ Direct radiant Sunburst symbol for Day Burners
+    ctx.strokeStyle = '#fb923c';
+    ctx.lineWidth = 4;
+    for (let i = 0; i < 8; i++) {
+      const angle = (i * Math.PI) / 4;
+      const r1 = 16;
+      const r2 = 25;
+      ctx.beginPath();
+      ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
+      ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
+      ctx.stroke();
+    }
+    // Outer sun circle
+    ctx.fillStyle = '#fb923c';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Inner bright sun core
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
+    ctx.fill();
+  } else if (kind === 'lantern-fault') {
+    // 💡✕ Direct bold Light Bulb with "X" Cross for Lantern Faults
+    const bulbY = 28;
+    // Bulb body
+    ctx.fillStyle = '#ff4d61';
+    ctx.beginPath();
+    ctx.arc(cx, bulbY - 2, 16, Math.PI * 0.78, Math.PI * 0.22, false);
+    ctx.lineTo(cx + 8, bulbY + 18);
+    ctx.lineTo(cx - 8, bulbY + 18);
+    ctx.closePath();
+    ctx.fill();
+
+    // Screw base
+    ctx.fillStyle = '#e2e8f0';
+    ctx.fillRect(cx - 6, bulbY + 19, 12, 4);
+    ctx.fillRect(cx - 4, bulbY + 24, 8, 3);
+
+    // Bold "X" cross mark in the bulb center
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.moveTo(cx - 8, bulbY - 8);
+    ctx.lineTo(cx + 8, bulbY + 7);
+    ctx.moveTo(cx + 8, bulbY - 8);
+    ctx.lineTo(cx - 8, bulbY + 7);
+    ctx.stroke();
+  } else if (kind === 'supply-fault') {
+    // ⚡ Direct bold Electric Lightning Bolt for Supply Faults / Power Loss
+    ctx.fillStyle = '#facc15';
+    ctx.strokeStyle = '#2563eb';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.moveTo(36, 6);
+    ctx.lineTo(18, 29);
+    ctx.lineTo(31, 29);
+    ctx.lineTo(24, 58);
+    ctx.lineTo(47, 25);
+    ctx.lineTo(34, 25);
+    ctx.closePath();
+    ctx.fill();
+    ctx.stroke();
+  } else if (kind === 'node-fault') {
+    // 📡 Direct Wireless Antenna & Broadcast Waves for Node / Controller Faults
+    const nodeY = 36;
+    // Center antenna mast & base
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.moveTo(cx, nodeY);
+    ctx.lineTo(cx, nodeY + 18);
+    ctx.moveTo(cx - 8, nodeY + 18);
+    ctx.lineTo(cx + 8, nodeY + 18);
+    ctx.stroke();
+
+    // Emitter node dot
+    ctx.fillStyle = '#c084fc';
+    ctx.beginPath();
+    ctx.arc(cx, nodeY - 3, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // Top broadcast wave arcs
+    ctx.strokeStyle = '#c084fc';
+    ctx.lineWidth = 3.5;
+    ctx.beginPath();
+    ctx.arc(cx, nodeY - 3, 11, -Math.PI * 0.8, -Math.PI * 0.2);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, nodeY - 3, 19, -Math.PI * 0.8, -Math.PI * 0.2);
+    ctx.stroke();
+
+    // Left/Right side waves
+    ctx.beginPath();
+    ctx.arc(cx, nodeY - 3, 12, Math.PI * 0.65, Math.PI * 1.35);
+    ctx.stroke();
+    ctx.beginPath();
+    ctx.arc(cx, nodeY - 3, 12, -Math.PI * 0.35, Math.PI * 0.35);
+    ctx.stroke();
+  } else if (kind === 'sensor-fault') {
+    // ⏱️ Direct Sensor Pulse Dial / Target Ring for Sensor Faults
+    // Outer sensor ring
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 4;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Inner concentric ring
+    ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
+    ctx.lineWidth = 2.5;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
+    ctx.stroke();
+
+    // Center pulse dot
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
+    ctx.fill();
+
+    // 4 crosshair sensor ticks
+    ctx.strokeStyle = '#fde047';
+    ctx.lineWidth = 3;
+    const ticks = [
+      [cx, cy - 24, cx, cy - 18],
+      [cx, cy + 18, cx, cy + 24],
+      [cx - 24, cy, cx - 18, cy],
+      [cx + 18, cy, cx + 24, cy],
+    ];
+    ticks.forEach(([x1, y1, x2, y2]) => {
+      ctx.beginPath();
+      ctx.moveTo(x1, y1);
+      ctx.lineTo(x2, y2);
+      ctx.stroke();
+    });
+  } else if (kind === 'recovered') {
+    // ✓ Direct Emerald Badge with Checkmark for Recovered Lanterns
+    ctx.fillStyle = '#00e887';
+    ctx.beginPath();
+    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
+    ctx.fill();
+
+    // White checkmark
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 4.5;
+    ctx.beginPath();
+    ctx.moveTo(cx - 10, cy);
+    ctx.lineTo(cx - 3, cy + 7);
+    ctx.lineTo(cx + 10, cy - 7);
+    ctx.stroke();
+  } else {
+    // Default clean white streetlight silhouette for healthy inventory
+    ctx.strokeStyle = '#ffffff';
+    ctx.lineWidth = 5;
+    ctx.beginPath();
+    ctx.moveTo(24, 55);
+    ctx.lineTo(24, 17);
+    ctx.quadraticCurveTo(24, 10, 32, 10);
+    ctx.lineTo(47, 10);
+    ctx.stroke();
+
+    ctx.beginPath();
+    ctx.moveTo(17, 56);
+    ctx.lineTo(31, 56);
+    ctx.stroke();
+
+    ctx.fillStyle = '#ffffff';
+    ctx.beginPath();
+    ctx.moveTo(43, 9);
+    ctx.lineTo(55, 14);
+    ctx.lineTo(51, 22);
+    ctx.lineTo(39, 17);
+    ctx.closePath();
+    ctx.fill();
+  }
+
+  return canvas;
+};
+
+const registerIncidentLanternIcon = (map) => {
+  if (!map) return;
+  const icons = [
+    ['incident-lantern', 'default'],
+    ['incident-lantern-default', 'default'],
+    ['incident-lantern-day-burner', 'day-burner'],
+    ['incident-lantern-lantern-fault', 'lantern-fault'],
+    ['incident-lantern-supply-fault', 'supply-fault'],
+    ['incident-lantern-node-fault', 'node-fault'],
+    ['incident-lantern-sensor-fault', 'sensor-fault'],
+    ['incident-lantern-recovered', 'recovered'],
+  ];
+  icons.forEach(([name, kind]) => {
+    if (map.hasImage?.(name)) {
+      map.removeImage(name);
+    }
+    const canvas = createIncidentIconCanvas(kind);
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    map.addImage(name, ctx.getImageData(0, 0, 64, 64), { pixelRatio: 2 });
   });
 };
 // Keep TanStack Query notifications in a tiny child. Live heartbeat messages
 // can arrive many times per second; they should not reconcile the 5k-line map
 // tree until the parent explicitly accepts a coalesced snapshot.
-// eslint-disable-next-line react/prop-types
 const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ onSnapshot }) {
   const { data } = useQuery({
     queryKey: queryKeys.devices.latestHeartbeats,
@@ -1998,6 +2436,28 @@ const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ onSnapshot }
   return null;
 });
 
+// Keeps every SELMOS node's 22-field raw telemetry fresh in the background by
+// polling the backend's continuously-synced table (no live SELMOS upstream
+// call per request), so opening any lantern's drawer already has real data
+// on screen instead of waiting on that lantern's own live fetch.
+const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({ onSnapshot }) {
+  const { data } = useQuery({
+    queryKey: queryKeys.selmos.rawTelemetryBulk,
+    queryFn: () => getStoredSelmosRawTelemetryBulk(),
+    refetchInterval: 60_000,
+    refetchIntervalInBackground: false,
+    staleTime: 55_000,
+    placeholderData: keepPreviousData,
+    structuralSharing: false,
+  });
+
+  useEffect(() => {
+    if (data) onSnapshot(data);
+  }, [data, onSnapshot]);
+
+  return null;
+});
+
 function MapView() {
   const mapRef = useRef();
   const mapShellRef = useRef();
@@ -2007,6 +2467,13 @@ function MapView() {
   const resetCommitFrameRef = useRef(0);
   const resetSourceCleanupRef = useRef(null);
   const pendingParliamentSelectionRef = useRef(null);
+  // Holds a parliament camera flight that must not begin until the lantern
+  // commit it belongs to has actually painted. Committing thousands of points
+  // and flying the camera in the same frame makes the two fight for the main
+  // thread, which is what turns the zoom into a stutter.
+  const pendingParliamentCameraRef = useRef(null);
+  const pendingParliamentCameraFallbackRef = useRef(0);
+  const parliamentLanternRevealTimerRef = useRef(0);
   const cameraSettleTimerRef = useRef(null);
   const cameraIdleListenerRef = useRef(null);
   const groupSelectionCommitFrameRef = useRef(0);
@@ -2016,9 +2483,11 @@ function MapView() {
   const lanternNavigationSequenceRef = useRef(0);
   const zoomModeRef = useRef(KL_CENTER.zoom >= FULL_MAP_LANTERN_ZOOM);
   const live3dZoomModeRef = useRef(KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM);
+  const historicalLanternZoomModeRef = useRef(KL_CENTER.zoom >= HISTORICAL_LANTERN_MIN_ZOOM);
   const pendingOverviewRef = useRef(null);
   const appliedOverviewPointsRef = useRef(null);
   const parliamentTransitionLanternsRef = useRef(null);
+  const hasBackgroundPrefetchedParliamentsRef = useRef(false);
   const pendingHeartbeatsRef = useRef(null);
   const latestHeartbeatSnapshotRef = useRef(null);
   const heartbeatCommitTimerRef = useRef(null);
@@ -2026,6 +2495,8 @@ function MapView() {
   const mapHeartbeatIndexCacheRef = useRef({ rows: [], byIdentity: new globalThis.Map() });
   const mapVisibleLanternCacheRef = useRef({ entries: new globalThis.Map(), devices: [] });
   const hoverFrameRef = useRef(0);
+  const cameraLayerVisibilityRef = useRef(new globalThis.Map());
+  const cameraLayerRestoreTimerRef = useRef(null);
   const hoveredIssueAreaKeyRef = useRef('');
   const hoveredIncidentFeatureKeyRef = useRef('');
   const lastHoverQueryTimeRef = useRef(0);
@@ -2039,17 +2510,34 @@ function MapView() {
   const [isLive3dLanternZoom, setIsLive3dLanternZoom] = useState(
     KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM
   );
+  // The historical timeline draws the same physical lantern models as the live
+  // map. It needs its own zoom gate because `isFullMapLanternZoom` is only
+  // maintained for the live camera.
+  const [isHistoricalLanternZoom, setIsHistoricalLanternZoom] = useState(
+    KL_CENTER.zoom >= HISTORICAL_LANTERN_MIN_ZOOM
+  );
   const [isResetSourceHold, setIsResetSourceHold] = useState(false);
   const queryClient = useQueryClient();
   const clearMapFocus = useUiStore((state) => state.clearMapFocus);
   const mapFocus = useUiStore((state) => state.mapFocus);
   const theme = useUiStore((state) => state.theme);
   const toggleTheme = useUiStore((state) => state.toggleTheme);
+  const accountUser = useUiStore((state) => state.accountUser);
   const isDarkMode = theme === 'dark';
+  // Non-admin roles see stale offline lanterns as OFF markers on the live map
+  const isAdminRole = accountUser?.role === 'admin';
   const [searchQuery, setSearchQuery] = useState('');
   const [selectedParliament, setSelectedParliament] = useState(null);
   const [mapTimelineMode, setMapTimelineMode] = useState('live');
   const [parliamentVisualTarget, setParliamentVisualTarget] = useState(null);
+  // True only while a parliament camera flight is in the air. The lantern point
+  // layers stack four large-radius glow circles per lantern; drawing a whole
+  // parliament's worth of them from the city-wide starting zoom -- where they
+  // are packed into a few hundred pixels -- is heavy overdraw on every frame of
+  // the flight, and they are unreadable specks at that distance anyway. The
+  // snapshot is already committed before the flight starts, so revealing them
+  // at settle is a pure layer-visibility flip with no work behind it.
+  const [parliamentFlightActive, setParliamentFlightActive] = useState(false);
   const [fullMapLanternDisplayMode, setFullMapLanternDisplayMode] = useState('issues');
   const [openDataSections, setOpenDataSections] = useState({
     summary: true,
@@ -2060,6 +2548,7 @@ function MapView() {
   });
   const shouldLoadDetailPoints = mapTimelineMode !== 'incidents' && Boolean(
     selectedParliament
+    || parliamentVisualTarget
     || searchQuery.trim()
     || mapFocus
     || openDataSections.lanterns
@@ -2075,61 +2564,22 @@ function MapView() {
     overview,
     roadsGeoJson,
   } = useMapData({
-    detailParliament: selectedParliament,
+    // Observe the destination query as soon as navigation begins. The
+    // response is held while Mapbox is moving and committed at camera settle,
+    // so the first stationary parliament frame already has its lanterns.
+    detailParliament: selectedParliament || parliamentVisualTarget,
     loadDetailPoints: shouldLoadDetailPoints,
     loadOverview: true,
-    loadRoads: isFullMapLanternZoom,
+    loadRoads: (mapTimelineMode === 'live' && isFullMapLanternZoom)
+      || (mapTimelineMode === 'history' && isHistoricalLanternZoom),
   });
-  const incidentLocationQuery = useQuery({
-    queryKey: INCIDENT_LOCATION_QUERY_KEY,
-    queryFn: async ({ signal }) => {
-      const [s5Result, selmosResult] = await Promise.allSettled([
-        getNodeLocations({ signal }),
-        getSelmosOverviewPoints({ compact: 'packed' }, { signal }),
-      ]);
-      const s5Points = s5Result.status === 'fulfilled'
-        ? asArray(s5Result.value).map((point) => ({
-            ...point,
-            group_id: point.group_id || point.group,
-            lng: point.lng ?? point.lon ?? point.longitude,
-          }))
-        : [];
-      if (selmosResult.status === 'rejected') throw selmosResult.reason;
-      const selmosPayload = selmosResult.status === 'fulfilled' ? selmosResult.value : {};
-      const selmosFields = asArray(selmosPayload?.point_fields);
-      const selmosFieldIndex = new globalThis.Map(
-        selmosFields.map((field, index) => [field, index])
-      );
-      const packedValue = (row, field) => row[selmosFieldIndex.get(field)];
-      const selmosPoints = asArray(selmosPayload?.points).map((row) => {
-        if (!Array.isArray(row)) return row;
-        return {
-          lantern_id: packedValue(row, 'lantern_id'),
-          eui64: packedValue(row, 'eui64'),
-          node_id: packedValue(row, 'node_id'),
-          group_id: packedValue(row, 'group_id'),
-          lat: packedValue(row, 'lat'),
-          lng: packedValue(row, 'lng'),
-          parlimen: packedValue(row, 'parlimen'),
-          jalan: packedValue(row, 'jalan'),
-        };
-      });
-      const locationPoints = [...s5Points, ...selmosPoints].filter((point) => (
-        getLanternIdentityKeys(point).length > 0
-        && Boolean(getLanternPosition(point))
-      ));
-      if (!locationPoints.length) throw new Error('Incident location index returned no usable points');
-      return locationPoints;
-    },
-    enabled: mapTimelineMode === 'incidents',
-    // Device coordinates change rarely and this is the largest incident-mode
-    // bootstrap request. Retain it while operators switch modes/dates so the
-    // map can return immediately instead of rebuilding the city index.
-    staleTime: 6 * 60 * 60_000,
-    gcTime: 6 * 60 * 60_000,
-    refetchOnWindowFocus: false,
-    structuralSharing: false,
-  });
+
+  // Parliament and full-map detail snapshots are prefetched on hover/pointer
+  // intent (sidebar rows, map hover, selectParliament) instead of eagerly for
+  // all 11 parliaments here on every mount. Each of those detail queries is an
+  // uncached full-scope backend rebuild (~4.5s cold on this dataset), so firing
+  // all 12 at once on login competed with the fast bootstrap query for the same
+  // 8-slot backend snapshot cache and delayed first paint on every login.
 
   const [lanterns, setLanterns] = useState([]);
   const [overviewIncidents, setOverviewIncidents] = useState([]);
@@ -2157,28 +2607,75 @@ function MapView() {
   const [selectedNodeHistoryLoading, setSelectedNodeHistoryLoading] = useState(false);
   const [selectedNodeHistoryError, setSelectedNodeHistoryError] = useState(null);
   const selectedNodeHistoryKeyRef = useRef('');
+  // Background-synced 22-field SELMOS telemetry for every node, keyed by
+  // uppercased node_id. Populated by SelmosRawTelemetryBridge every 60s; read
+  // (not subscribed to) when a lantern is selected so updates never trigger a
+  // re-render of the whole map tree on their own.
+  // A plain object, not `new Map()`: this file's default `Map` import is the
+  // react-map-gl component, which shadows the global Map constructor here.
+  const selmosRawTelemetryMapRef = useRef(Object.create(null));
+  const queueSelmosRawTelemetrySnapshot = useCallback((rows) => {
+    const next = Object.create(null);
+    for (const row of Array.isArray(rows?.telemetry) ? rows.telemetry : []) {
+      const key = String(row?.node_id || '').trim().toUpperCase();
+      if (key) next[key] = row;
+    }
+    selmosRawTelemetryMapRef.current = next;
+  }, []);
   const [hoveredNode, setHoveredNode] = useState(null);
   const issueAreaTooltipRef = useRef(null);
   const incidentMapTooltipRef = useRef(null);
   const [focusedIssueArea, setFocusedIssueArea] = useState(null);
   const [mapType, setMapType] = useState('3d');
-  const [historicalDate, setHistoricalDate] = useState(formatMalaysiaDateInput());
-  const [historicalHour, setHistoricalHour] = useState(getMalaysiaHour());
+  const [initialHistoricalSelection] = useState(() => getInitialHistoricalNightSelection());
+  const [historicalDate, setHistoricalDate] = useState(initialHistoricalSelection.operationDate);
+  const [historicalHour, setHistoricalHour] = useState(initialHistoricalSelection.hour);
+  const [selectedHistoricalFaultType, setSelectedHistoricalFaultType] = useState('ALL_FAULTS');
   const [incidentDate, setIncidentDate] = useState(lastCompletedNightDate());
-  const [incidentMapLens, setIncidentMapLens] = useState('night');
-  const [incidentMapFilters, setIncidentMapFilters] = useState({
-    query: '',
-    state: 'all',
-    type: 'all',
+  const [selectedHistoricalLantern, setSelectedHistoricalLantern] = useState(null);
+  const [showTrendPanel, setShowTrendPanel] = useState(true);
+  const [showIncidentNightLegend, setShowIncidentNightLegend] = useState(true);
+  const [isIncidentNavCollapsed, setIsIncidentNavCollapsed] = useState(false);
+  const [isIncidentDetailsCollapsed, setIsIncidentDetailsCollapsed] = useState(false);
+  // Historical per-lantern incident view: one unclustered marker per lantern.
+  const incidentNight = useIncidentNightMap({
+    enabled: mapTimelineMode === 'incidents',
+    date: incidentDate,
   });
-  const [selectedMapIncidentId, setSelectedMapIncidentId] = useState(null);
-  const [selectedMapAssetId, setSelectedMapAssetId] = useState(null);
-  const [incidentMapScope, setIncidentMapScope] = useState(null);
   const [historicalViewport, setHistoricalViewport] = useState(null);
   const [detailedViewportBounds, setDetailedViewportBounds] = useState(null);
   const [manualLanternBearings, setManualLanternBearings] = useState(loadLanternBearings);
   const selectedNodeIsSelmos = isSelmosDevice(selectedNode);
+  const selectedNodeIdentity = normalizeIdentifier(resolveStreetlightIdentity(selectedNode));
+  const selectedRuleStateQuery = useQuery({
+    queryKey: ['streetlight-health-state', selectedNodeIdentity],
+    queryFn: ({ signal }) => getStreetlightHealthState(selectedNodeIdentity, { signal }),
+    enabled: mapTimelineMode === 'live'
+      && Boolean(selectedNodeIdentity)
+      && Boolean(selectedNodeIsSelmos || selectedNode?.classification_authority === 'streetlight_rule_engine_v2'),
+    staleTime: 15_000,
+    retry: false,
+    refetchInterval: 30_000,
+    refetchOnMount: 'always',
+    refetchOnWindowFocus: false,
+  });
+  const selectedNodeWithRuleState = useMemo(
+    () => projectStreetlightRuleState(selectedNode, selectedRuleStateQuery.data),
+    [selectedNode, selectedRuleStateQuery.data]
+  );
   const [mapHeartbeats, setMapHeartbeats] = useState([]);
+  const wheelActiveRef = useRef(false);
+  const wheelTimeoutRef = useRef(0);
+
+  const handleWheel = useCallback(() => {
+    wheelActiveRef.current = true;
+    mapMovingRef.current = true;
+    if (wheelTimeoutRef.current) window.clearTimeout(wheelTimeoutRef.current);
+    wheelTimeoutRef.current = window.setTimeout(() => {
+      wheelActiveRef.current = false;
+      mapMovingRef.current = false;
+    }, 220);
+  }, []);
 
   const queueHeartbeatSnapshot = useCallback((snapshot) => {
     latestHeartbeatSnapshotRef.current = snapshot;
@@ -2330,7 +2827,6 @@ function MapView() {
   }, []);
 
   const visualSelectedParliament = parliamentVisualTarget || selectedParliament;
-  const isParliamentVisualTransition = Boolean(parliamentVisualTarget);
   const showFullMapLanterns = Boolean(!visualSelectedParliament && isFullMapLanternZoom);
   const showFullMapIssueBars = Boolean(
     !visualSelectedParliament
@@ -2359,7 +2855,14 @@ function MapView() {
 
   const showLiveOverviewZoomTransition = Boolean(
     !usesHistoricalSnapshot
-    && !visualSelectedParliament
+  );
+  // 3D issue columns are a city-overview aggregation. Once a parliament is
+  // selected the map shows its individual lanterns, and the columns would be
+  // rebuilt from a different point scope (full parliament snapshot instead of
+  // the issue-only bootstrap), which reported different counts for the same
+  // hexagons. Keep them exclusive to the full-map view.
+  const showLiveIssueColumns = Boolean(
+    showLiveOverviewZoomTransition && !visualSelectedParliament
   );
   const historicalMapBaseParams = useMemo(() => {
     const queryViewport = quantizeHistoricalViewport(historicalViewport);
@@ -2371,11 +2874,18 @@ function MapView() {
       east: queryViewport.east,
       west: queryViewport.west,
       zoom: queryViewport.zoom,
-      // Historical bars are rebuilt locally from critical devices so mixed
-      // server aggregates can never include day burners or other fault types.
+      // Omitting `snapshot` (rather than forcing 'telemetry') routes this
+      // through the backend's V2 replay authority -- the same
+      // night_operation_lantern_daily/streetlight_rule_events source Last
+      // Night Operation Review uses. The old 'telemetry' snapshot was a raw,
+      // single-reading heuristic that inflated scheduled switch-off readings
+      // into thousands of false "faults" and never applied V2 confirmation/
+      // lifecycle rules, which is why the historical map and the statistics
+      // page reported wildly different fault counts for the same night.
+      // V2 night outcomes are returned as unique confirmed lantern records;
+      // bars are rebuilt locally so every perspective uses the same records.
       aggregate: false,
       issues_only: true,
-      critical_only: true,
     };
   }, [historicalDate, historicalViewport]);
   const historicalMapParams = useMemo(() => {
@@ -2383,12 +2893,30 @@ function MapView() {
     return { ...historicalMapBaseParams, hour: historicalHour };
   }, [historicalHour, historicalMapBaseParams]);
 
+  // Per-lantern state + last heartbeat for the reviewed hour. Only worth
+  // fetching once the camera is close enough to draw the 3D lanterns.
+  const historicalLanternParams = useMemo(() => {
+    if (!isHistoricalMode || !isHistoricalLanternZoom || !historicalMapBaseParams) return null;
+    const { north, south, east, west } = historicalMapBaseParams;
+    return { date: historicalDate, hour: historicalHour, north, south, east, west };
+  }, [historicalDate, historicalHour, historicalMapBaseParams, isHistoricalLanternZoom, isHistoricalMode]);
+
+  const historicalLanternQuery = useQuery({
+    queryKey: ['analytics', 'historical-lantern-snapshot', historicalLanternParams],
+    enabled: Boolean(historicalLanternParams),
+    queryFn: ({ signal }) => getHistoricalLanternSnapshot({ ...historicalLanternParams, signal }),
+    staleTime: HISTORICAL_CACHE_STALE_MS,
+    gcTime: HISTORICAL_CACHE_GC_MS,
+    placeholderData: keepPreviousData,
+    refetchOnWindowFocus: false,
+    structuralSharing: false,
+  });
+
   const historicalMapQuery = useQuery({
-    queryKey: ['analytics', 'historical-issue-map', historicalMapParams],
+    queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, historicalMapParams],
     enabled: isHistoricalMode && Boolean(historicalMapParams),
     queryFn: ({ signal }) => getHistoricalIssueMap({ ...historicalMapParams, signal }),
-    select: keepOnlyHistoricalCriticalFaults,
-    placeholderData: (previousData) => previousData,
+    select: normalizeHistoricalSnapshot,
     staleTime: HISTORICAL_CACHE_STALE_MS,
     gcTime: HISTORICAL_CACHE_GC_MS,
     refetchOnWindowFocus: false,
@@ -2396,181 +2924,72 @@ function MapView() {
     // Deep structural comparison costs more than replacing the response.
     structuralSharing: false,
   });
-  const incidentDayQuery = useQuery({
-    queryKey: ['analytics', 'incident-day-map', incidentDate],
-    queryFn: async ({ signal }) => {
-      const loadAllPages = async (request, params) => {
-        const items = [];
-        let page = 1;
-        let total = 0;
-        do {
-          const response = await request({ ...params, page, limit: 100 }, { signal });
-          const pageItems = asArray(response?.items || response);
-          items.push(...pageItems);
-          total = Number(response?.total || items.length);
-          page += 1;
-        } while (items.length < total && page <= 50);
-        return items;
-      };
-      const [warningsResult, faultHistoryResult, blackoutResult] = await Promise.allSettled([
-        getNightOperationWarnings({
-          operation_date: incidentDate,
-          limit: 5000,
-          signal,
-        }),
-        loadAllPages(listDeviceFaultHistory, {
-          date_from: incidentDate,
-          date_to: incidentDate,
-          status: 'all',
-        }),
-        loadAllPages(listBlackoutIncidentGroups, {
-          date_from: incidentDate,
-          date_to: incidentDate,
-          view: 'all',
-        }),
-      ]);
-      const warnings = warningsResult.status === 'fulfilled'
-        ? asArray(warningsResult.value?.items || warningsResult.value)
-        : [];
-      const faultHistory = faultHistoryResult.status === 'fulfilled' ? faultHistoryResult.value : [];
-      const blackouts = blackoutResult.status === 'fulfilled' ? blackoutResult.value : [];
-
-      return {
-        items: [
-          ...warnings,
-          ...faultHistory.map((fault) => ({
-            time: fault.current_fault_started_at
-              || fault.last_recovered_at
-              || fault.last_fault_started_at,
-            lantern_id: String(fault.source || '').toLowerCase().includes('selmos')
-              ? (fault.node_id || fault.identity_key || fault.lantern_id)
-              : (fault.lantern_id || fault.node_id || fault.eui64 || fault.identity_key),
-            eui64: fault.eui64,
-            node_id: fault.node_id,
-            group_id: fault.group_id,
-            zone: fault.parliament,
-            warning_type: fault.latest_fault_code || fault.latest_fault_label || 'DEVICE_FAULT',
-            warning_label: fault.latest_fault_label,
-            severity: fault.severity || 'high',
-            status: fault.is_faulty ? 'active' : 'resolved',
-            source: fault.source || 'device_fault_history',
-            identity_key: fault.identity_key,
-            total_episodes: fault.total_episodes,
-            recovery_seconds: fault.total_fault_seconds,
-            recovered_episodes: fault.recovered_episodes,
-            current_fault_started_at: fault.current_fault_started_at,
-            last_fault_started_at: fault.last_fault_started_at,
-            last_recovered_at: fault.last_recovered_at,
-            fault_types: fault.fault_types,
-            location_precision: 'asset',
-          })),
-          ...blackouts.map((blackout) => ({
-            time: blackout.current_started_at
-              || blackout.last_resolved_at
-              || blackout.last_activity_at,
-            lantern_id: `Blackout group ${blackout.blackout_group}`,
-            group_id: blackout.blackout_group,
-            zone: blackout.parliament,
-            warning_type: 'BLACKOUT',
-            severity: 'critical',
-            status: blackout.current_status || (blackout.is_active ? 'active' : 'resolved'),
-            source: blackout.source || 'blackout_incident',
-            scope_key: blackout.scope_key,
-            affected_count: blackout.affected_count,
-            denominator_count: blackout.denominator_count,
-            total_episodes: blackout.total_episodes,
-            episodes_7d: blackout.episodes_7d,
-            last_recovered_at: blackout.last_resolved_at,
-            current_fault_started_at: blackout.current_started_at,
-            location_precision: 'group_centroid',
-          })),
-        ],
-        sources: {
-          warnings: warnings.length,
-          fault_history: faultHistory.length,
-          blackouts: blackouts.length,
-        },
-      };
-    },
-    enabled: isIncidentMode && incidentMapLens === 'night' && Boolean(incidentDate),
-    staleTime: 5 * 60_000,
-    gcTime: 15 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-  const recurringIncidentQuery = useQuery({
-    queryKey: [
-      'alerts',
-      'incident-map-recurring',
-      incidentDate,
-      INCIDENT_RECURRING_WINDOW_DAYS,
-    ],
-    queryFn: async ({ signal }) => {
-      const items = [];
-      const params = {
-        date_from: shiftIsoDate(incidentDate, -(INCIDENT_RECURRING_WINDOW_DAYS - 1)),
-        date_to: incidentDate,
-        view: 'all',
-      };
-      let page = 1;
-      let total = 0;
-      do {
-        const response = await listBlackoutIncidentGroups(
-          { ...params, page, limit: 100 },
-          { signal }
-        );
-        const pageItems = asArray(response?.items || response);
-        items.push(...pageItems);
-        total = Number(response?.total || items.length);
-        page += 1;
-      } while (items.length < total && page <= 50);
-
-      return items
-        .map((item) => ({
-          ...item,
-          recurrence_window_days: INCIDENT_RECURRING_WINDOW_DAYS,
-          window_episode_count: Number(item.total_episodes || 0),
-        }))
-        .filter((item) => item.window_episode_count >= 2);
-    },
-    enabled: isIncidentMode && incidentMapLens === 'recurring' && Boolean(incidentDate),
-    staleTime: 5 * 60_000,
-    gcTime: 30 * 60_000,
-    refetchOnWindowFocus: false,
-  });
-  const incidentMaintenanceQuery = useQuery({
-    queryKey: queryKeys.maintenance.issues({ context: 'incident-map' }),
-    queryFn: listMaintenanceIssues,
-    select: normalizeIssueList,
-    enabled: isIncidentMode,
-    staleTime: 30_000,
-  });
 
   const commitHistoricalHour = useCallback((hour) => {
-    const nextHour = Math.max(0, Math.min(23, Number(hour)));
-    if (!Number.isFinite(nextHour)) return;
+    const nextHour = Number(hour);
+    if (!HISTORICAL_HOURS.includes(nextHour)) return;
+
+    const todayDateStr = formatMalaysiaDateInput(new Date());
+    const isToday = historicalDate === todayDateStr;
+    if (isToday) {
+      const now = new Date();
+      const hDate = nextHour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+      const hStart = new Date(`${hDate}T${String(nextHour).padStart(2, '0')}:00:00.000+08:00`);
+      if (hStart > now) return;
+    }
+
     startTransition(() => {
       setHistoricalHour(nextHour);
     });
-  }, []);
+  }, [historicalDate]);
 
   const prefetchHistoricalHours = useCallback((centerHour = historicalHour) => {
     if (!isHistoricalMode || !historicalMapBaseParams) return;
+    const now = new Date();
 
-    const hours = Array.from({ length: 24 }, (_, hour) => hour)
-      .filter((hour) => Math.abs(hour - centerHour) <= 1)
-      .sort((hourA, hourB) => Math.abs(hourA - centerHour) - Math.abs(hourB - centerHour));
+    const centerIndex = getHistoricalHourIndex(centerHour);
+    const hours = HISTORICAL_HOURS
+      .filter((hour, index) => {
+        const hDate = hour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+        const hStart = new Date(`${hDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`);
+        return hStart <= now && Math.abs(index - centerIndex) <= 1;
+      })
+      .sort((hourA, hourB) => (
+        Math.abs(getHistoricalHourIndex(hourA) - centerIndex)
+        - Math.abs(getHistoricalHourIndex(hourB) - centerIndex)
+      ));
 
     hours.forEach((hour) => {
       const params = { ...historicalMapBaseParams, hour };
       queryClient.prefetchQuery({
-        queryKey: ['analytics', 'historical-issue-map', params],
+        queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
         queryFn: ({ signal }) => getHistoricalIssueMap({ ...params, signal }),
         staleTime: HISTORICAL_CACHE_STALE_MS,
         gcTime: HISTORICAL_CACHE_GC_MS,
         structuralSharing: false,
       });
     });
-  }, [historicalHour, historicalMapBaseParams, isHistoricalMode, queryClient]);
+  }, [historicalDate, historicalHour, historicalMapBaseParams, isHistoricalMode, queryClient]);
+
+  useEffect(() => {
+    const todayDateStr = formatMalaysiaDateInput(new Date());
+    if (historicalDate === todayDateStr) {
+      const now = new Date();
+      const hDate = historicalHour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+      const hStart = new Date(`${hDate}T${String(historicalHour).padStart(2, '0')}:00:00.000+08:00`);
+      if (hStart > now) {
+        let maxIdx = 0;
+        for (let i = 0; i < HISTORICAL_HOURS.length; i += 1) {
+          const h = HISTORICAL_HOURS[i];
+          const d = h >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+          const start = new Date(`${d}T${String(h).padStart(2, '0')}:00:00.000+08:00`);
+          if (start <= now) maxIdx = i;
+          else break;
+        }
+        setHistoricalHour(HISTORICAL_HOURS[maxIdx]);
+      }
+    }
+  }, [historicalDate, historicalHour]);
 
   useEffect(() => {
     if (!isHistoricalMode || historicalMapQuery.isFetching || !historicalMapQuery.data) return undefined;
@@ -2637,7 +3056,17 @@ function MapView() {
 
   useEffect(() => {
     if (!overview) return;
-    if (mapMovingRef.current) {
+    // `overview` already falls back to the city-wide issue-only bootstrap
+    // (see useMapData) while the selected parliament's detail request is in
+    // flight, so committing it immediately shows the correctly-scoped subset
+    // of THAT parliament's lanterns right away instead of leaving the
+    // previous parliament's full lantern set (and its glow) on screen for the
+    // ~4.5s detail fetch. The detail response then seamlessly upgrades this
+    // to the full lantern set once it lands, via the same effect re-running.
+    // Hold the snapshot while Mapbox is animating. Re-rendering thousands of
+    // lantern points mid-flight is what makes a parliament zoom stutter; the
+    // camera-settle path commits whatever is pending here.
+    if (MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES && mapMovingRef.current) {
       pendingOverviewRef.current = overview;
       return;
     }
@@ -2705,6 +3134,32 @@ function MapView() {
   }, [isHistoricalMode]);
 
   useEffect(() => {
+    // Live and historical selections drive the same drawer, so leaving a mode
+    // has to drop that mode's selection instead of leaving a stale record open.
+    if (mapTimelineMode !== 'live') setSelectedNode(null);
+    if (mapTimelineMode !== 'history') setSelectedHistoricalLantern(null);
+    setIsLanternDetailExpanded(false);
+  }, [mapTimelineMode]);
+
+  // A historical selection describes one hour, so it cannot outlive a change
+  // of hour, date, or map mode.
+  useEffect(() => {
+    setSelectedHistoricalLantern(null);
+  }, [historicalDate, historicalHour, isHistoricalMode]);
+
+  const clearIncidentNightSelection = incidentNight.setSelectedId;
+
+  // Mapbox drops style images whenever the basemap changes, which would leave
+  // the incident markers without sprites after a theme switch.
+  useEffect(() => {
+    const map = mapRef.current?.getMap?.() || mapRef.current;
+    if (!map?.on) return undefined;
+    const handleStyleData = () => registerIncidentNightIcons(map);
+    map.on('styledata', handleStyleData);
+    return () => map.off('styledata', handleStyleData);
+  }, [isMapReady]);
+
+  useEffect(() => {
     if (isIncidentMode) return;
     hoveredIncidentFeatureKeyRef.current = '';
     incidentMapTooltipRef.current?.update(null, null);
@@ -2721,16 +3176,20 @@ function MapView() {
         setIsLanternDetailExpanded(false);
       }
       if (isIncidentMode) {
-        setSelectedMapIncidentId(null);
-        setSelectedMapAssetId(null);
-        setIncidentMapScope(null);
+        clearIncidentNightSelection(null);
         clearIncidentMapHover();
       }
     };
 
     window.addEventListener('keydown', onKeyDown);
     return () => window.removeEventListener('keydown', onKeyDown);
-  }, [clearIncidentMapHover, clearIssueAreaHover, isIncidentMode, selectedNode]);
+  }, [
+    clearIncidentMapHover,
+    clearIncidentNightSelection,
+    clearIssueAreaHover,
+    isIncidentMode,
+    selectedNode,
+  ]);
 
   useEffect(() => {
     const syncBearings = (event) => {
@@ -2748,38 +3207,80 @@ function MapView() {
     };
   }, []);
 
-  const parliamentSummaryByKey = useMemo(() => new globalThis.Map(
-    asArray(overviewSummary?.parliament_breakdown)
-      .map((row) => [normalizeName(row.parlimen || row.parliament || ''), row])
-      .filter(([key]) => Boolean(key))
-  ), [overviewSummary?.parliament_breakdown]);
+  // A scoped parliament snapshot describes only its own parliament, so once one
+  // is applied the city-wide aggregates are gone. Keep the bootstrap breakdown
+  // underneath it: selecting another parliament then renders its real counters
+  // immediately from data already in memory, instead of an empty panel while
+  // that parliament's own snapshot loads.
+  const bootstrapParliamentBreakdown = bootstrapOverview?.summary?.parliament_breakdown;
+  const parliamentSummaryByKey = useMemo(() => {
+    const byKey = new globalThis.Map();
+    const addRows = (rows) => {
+      asArray(rows).forEach((row) => {
+        const key = normalizeName(row?.parlimen || row?.parliament || '');
+        if (key) byKey.set(key, row);
+      });
+    };
+    addRows(bootstrapParliamentBreakdown);
+    addRows(overviewSummary?.parliament_breakdown);
+    return byKey;
+  }, [bootstrapParliamentBreakdown, overviewSummary?.parliament_breakdown]);
+
+  // The same fallback for group cards. Per parliament this is one source or the
+  // other and never a mix, so a scoped snapshot can never leave stale groups
+  // behind for the parliament it does cover.
+  const bootstrapZones = bootstrapOverview?.zones;
+  const effectiveOverviewZones = useMemo(() => {
+    const zoneParliamentKey = (zone) => normalizeName(
+      zone?.parlimen || zone?.parliament || zone?.region || ''
+    );
+    const scopedKeys = new Set();
+    overviewZones.forEach((zone) => {
+      const key = zoneParliamentKey(zone);
+      if (key) scopedKeys.add(key);
+    });
+    const fallbackZones = asArray(bootstrapZones).filter((zone) => {
+      const key = zoneParliamentKey(zone);
+      return key && !scopedKeys.has(key);
+    });
+    if (!fallbackZones.length) return overviewZones;
+    return [...overviewZones, ...fallbackZones];
+  }, [bootstrapZones, overviewZones]);
 
   const parliaments = useMemo(() => {
     if (!geoJsonData?.features) return [];
+    const parliamentFeatures = geoJsonData.features;
     const parliamentKeys = new Set(
-      geoJsonData.features.map((feature) => normalizeName(getParliamentName(feature)))
+      parliamentFeatures.map((feature) => normalizeName(getParliamentName(feature)))
     );
     const nodesByParliament = new globalThis.Map();
-    const nodesWithoutParliament = [];
     lanterns.forEach((lantern) => {
-      const parliamentKey = normalizeName(lantern.parlimen || lantern.parliament || lantern.region || '');
+      let parliamentKey = normalizeName(lantern.parlimen || lantern.parliament || lantern.region || '');
       if (!parliamentKey || parliamentKey === 'UNKNOWN' || !parliamentKeys.has(parliamentKey)) {
-        nodesWithoutParliament.push(lantern);
-        return;
+        parliamentKey = getLanternResolvedParliamentKey(lantern, parliamentFeatures);
       }
-      const nodes = nodesByParliament.get(parliamentKey) || [];
-      nodes.push(lantern);
-      nodesByParliament.set(parliamentKey, nodes);
+      if (parliamentKey && parliamentKey !== 'UNKNOWN') {
+        const nodes = nodesByParliament.get(parliamentKey) || [];
+        nodes.push(lantern);
+        nodesByParliament.set(parliamentKey, nodes);
+      }
     });
 
-    return geoJsonData.features.map((feature) => {
+    const zonesByParliament = new globalThis.Map();
+    effectiveOverviewZones.forEach((zone) => {
+      const zoneKey = normalizeName(zone.parlimen || zone.parliament || zone.region || '');
+      if (!zoneKey) return;
+      const existing = zonesByParliament.get(zoneKey);
+      if (existing) existing.push(zone);
+      else zonesByParliament.set(zoneKey, [zone]);
+    });
+
+    return parliamentFeatures.map((feature) => {
       const name = getParliamentName(feature);
       const key = normalizeName(name);
-      const bbox = calculateBBox(feature);
-      const nodes = [
-        ...(nodesByParliament.get(key) || []),
-        ...nodesWithoutParliament.filter((lantern) => isLanternInsideFeature(lantern, feature, bbox)),
-      ];
+      const bbox = feature._bbox || calculateBBox(feature);
+      feature._bbox = bbox;
+      const nodes = nodesByParliament.get(key) || [];
       const groupsByName = new globalThis.Map();
       const operationalStats = {
         total: nodes.length,
@@ -2791,6 +3292,9 @@ function MapView() {
         dayBurner: 0,
         nodeFault: 0,
         sensorFault: 0,
+        assetFault: 0,
+        pendingConfirmation: 0,
+        unclassified: 0,
         freshTelemetry: 0,
         noRecentHeartbeat: 0,
         offline: 0,
@@ -2812,13 +3316,17 @@ function MapView() {
         else if (state === 'DAY_BURNER') operationalStats.dayBurner += 1;
         else if (state === 'NODE_FAULT') operationalStats.nodeFault += 1;
         else if (state === 'SENSOR_FAULT') operationalStats.sensorFault += 1;
+        else if (state === 'ASSET_FAULT') operationalStats.assetFault += 1;
+        else if (state === 'PENDING_CONFIRMATION') operationalStats.pendingConfirmation += 1;
+        else if (state === 'INCOMPLETE_TELEMETRY') operationalStats.unclassified += 1;
         if (state === 'OFFLINE') operationalStats.offline += 1;
         if (state === 'UNKNOWN') operationalStats.unknown += 1;
         if (isFaultIssueState(state)) operationalStats.issues += 1;
-        if (isHeartbeatRecent(node)) operationalStats.freshTelemetry += 1;
+        if (isRecordFreshForDisplay(node)) operationalStats.freshTelemetry += 1;
 
         const groupName = getGroupName(node);
-        const group = groupsByName.get(groupName) || {
+        const groupKey = normalizeGroupName(groupName);
+        const group = groupsByName.get(groupKey) || {
           name: groupName,
           parliamentName: name,
           devices: [],
@@ -2834,18 +3342,30 @@ function MapView() {
         else if (state === 'OFF') group.off += 1;
         else if (isFaultIssueState(state)) group.issues += 1;
         else group.offline += 1;
-        groupsByName.set(groupName, group);
+        groupsByName.set(groupKey, group);
       });
       let offline = nodes.length - online;
       operationalStats.noRecentHeartbeat = nodes.length - operationalStats.freshTelemetry;
 
-      const matchingZones = overviewZones.filter(
-        (zone) => normalizeName(zone.parlimen || zone.parliament || zone.region || '') === key
-      );
+      const matchingZones = zonesByParliament.get(key) || [];
+      const canonical = parliamentSummaryByKey.get(key);
+      const canonicalTotal = Number(canonical?.total_lanterns || 0);
+      // The city overview only transfers issue-scoped points, so `nodes` is a
+      // handful of fault markers here -- not the parliament. Any counter
+      // derived from that sample undercounts every lantern the payload does
+      // not carry, which is how the area badge came to report fewer issues
+      // than the same area's drill-in (the drill-in counts the full scoped
+      // snapshot). Treat these rows as authoritative only once they actually
+      // cover the parliament, using the same 50% coverage test the header
+      // applies in `stats`, so the badge and the header can never end up
+      // reading from different sources for the same area.
+      const hasScopedDeviceRows = nodes.length > 0
+        && (canonicalTotal === 0 || nodes.length >= canonicalTotal * 0.5);
 
       if (matchingZones.length > 0) {
         matchingZones.forEach((zone) => {
           const groupName = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
+          const groupKey = normalizeGroupName(groupName);
           const groupTotal = Number(zone.total || zone.total_lanterns || 0);
           const groupOn = Number(zone.on || zone.on_count || 0) + Number(zone.dim || 0);
           const groupOff = Number(zone.off || zone.off_count || 0);
@@ -2854,25 +3374,31 @@ function MapView() {
             + Number(zone.faulty || zone.lantern_fault || 0)
             + Number(zone.day_burner || 0)
             + Number(zone.node_fault || 0)
-            + Number(zone.sensor_fault || 0);
+            + Number(zone.sensor_fault || 0)
+            + Number(zone.asset_fault || 0);
           const groupOffline = Number(zone.offline || zone.offline_count || 0);
 
-          const existing = groupsByName.get(groupName);
-          groupsByName.set(groupName, {
+          const existing = groupsByName.get(groupKey);
+          const hasLoadedDevices = hasScopedDeviceRows
+            && Boolean(existing?.devices && existing.devices.length > 0);
+          // Once the scoped telemetry-22 rows are loaded, every visible count
+          // must be derived from that exact V2-classified snapshot. Zone
+          // counters are a lightweight bootstrap only; they intentionally do
+          // not contain every normal OFF row.
+          groupsByName.set(groupKey, {
             name: groupName,
             parliamentName: name,
             devices: existing?.devices || [],
-            total: groupTotal,
-            on: groupOn,
-            off: groupOff,
-            issues: groupIssues,
-            offline: groupOffline,
+            total: hasLoadedDevices ? existing.total : groupTotal,
+            on: hasLoadedDevices ? existing.on : groupOn,
+            off: hasLoadedDevices ? existing.off : groupOff,
+            issues: hasLoadedDevices ? existing.issues : groupIssues,
+            offline: hasLoadedDevices ? existing.offline : groupOffline,
           });
         });
       }
 
-      const canonical = parliamentSummaryByKey.get(key);
-      if (canonical) {
+      if (canonical && !hasScopedDeviceRows) {
         const counts = canonical.status_counts || {};
         operationalStats.total = Number(canonical.total_lanterns || 0);
         operationalStats.on = Number(counts.on || 0) + Number(counts.dim || 0);
@@ -2883,6 +3409,9 @@ function MapView() {
         operationalStats.dayBurner = Number(counts.day_burner || 0);
         operationalStats.nodeFault = Number(counts.node_fault || 0);
         operationalStats.sensorFault = Number(counts.sensor_fault || 0);
+        operationalStats.assetFault = Number(counts.asset_fault || 0);
+        operationalStats.pendingConfirmation = Number(counts.pending_confirmation || 0);
+        operationalStats.unclassified = Number(counts.unclassified || 0);
         operationalStats.offline = Number(counts.offline || 0);
         operationalStats.freshTelemetry = Math.max(0, operationalStats.total - operationalStats.offline);
         operationalStats.noRecentHeartbeat = operationalStats.offline;
@@ -2893,11 +3422,21 @@ function MapView() {
           + operationalStats.dayBurner
           + operationalStats.nodeFault
           + operationalStats.sensorFault
+          + operationalStats.assetFault
         ));
         online = operationalStats.on;
         offline = operationalStats.offline;
         issues = operationalStats.issues;
-      } else if (nodes.length === 0 && matchingZones.length > 0) {
+      } else if (canonical) {
+        const counts = canonical.status_counts || {};
+        operationalStats.total = Number(canonical.total_lanterns || nodes.length);
+        operationalStats.off = Number(counts.off !== undefined ? counts.off : operationalStats.off);
+        operationalStats.offline = Number(counts.offline !== undefined ? counts.offline : (operationalStats.total - operationalStats.off - operationalStats.on));
+        operationalStats.on = Number(counts.on || 0) + Number(counts.dim || 0);
+        offline = operationalStats.offline;
+        issues = operationalStats.issues;
+        online = operationalStats.on;
+      } else if (!hasScopedDeviceRows && matchingZones.length > 0) {
         operationalStats.total = matchingZones.reduce((sum, zone) => sum + Number(zone.total || 0), 0);
         operationalStats.on = matchingZones.reduce((sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0), 0);
         operationalStats.off = matchingZones.reduce((sum, zone) => sum + Number(zone.off || 0), 0);
@@ -2932,9 +3471,46 @@ function MapView() {
         issues,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [geoJsonData, lanterns, overviewZones, parliamentSummaryByKey]);
+  }, [effectiveOverviewZones, geoJsonData, lanterns, parliamentSummaryByKey]);
 
   const selectedParliamentData = useMemo(() => parliaments.find((p) => p.key === selectedParliament) || null, [parliaments, selectedParliament]);
+
+  // Warm every area's full detail snapshot once per session, in the
+  // background, well after the click that would need it. Without this, a
+  // parliament that hasn't been hovered/clicked yet has nothing cached, so
+  // selecting it blanks the lantern glow layer for the backend detail fetch
+  // (see selectParliament / suppressLanternsDuringParliamentTransition
+  // below). This used to stagger one request every 600ms so an 11-way burst
+  // wouldn't hit the slow endpoint at once -- but that assumption was wrong:
+  // measured directly, firing all ~11 requests at once finishes the whole
+  // sweep in ~3.7s (bounded by the single slowest response, since the
+  // backend's per-parliament reads don't meaningfully contend with each
+  // other), versus the staggered version's 600ms * 11 of pure gap time
+  // before even the LAST request starts, on top of its own fetch. Firing
+  // together gets every parliament warm sooner, which is what actually
+  // matters for a click landing on cached data instead of a cold fetch.
+  useEffect(() => {
+    if (hasBackgroundPrefetchedParliamentsRef.current) return undefined;
+    if (usesHistoricalSnapshot || !parliaments.length) return undefined;
+    hasBackgroundPrefetchedParliamentsRef.current = true;
+    let cancelled = false;
+    const keys = parliaments.map((parliament) => parliament.key);
+    const runAll = () => {
+      if (cancelled) return;
+      keys.forEach((key) => void prefetchMapDetailOverview(queryClient, key));
+    };
+    const idleId = ('requestIdleCallback' in window)
+      ? window.requestIdleCallback(runAll, { timeout: 4000 })
+      : window.setTimeout(runAll, 1500);
+    return () => {
+      cancelled = true;
+      if ('requestIdleCallback' in window && 'cancelIdleCallback' in window) {
+        window.cancelIdleCallback(idleId);
+      } else {
+        window.clearTimeout(idleId);
+      }
+    };
+  }, [parliaments, queryClient, usesHistoricalSnapshot]);
 
   const filteredParliaments = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
@@ -2962,10 +3538,40 @@ function MapView() {
     if (selectedGroupData?.devices) return selectedGroupData.devices;
     return panelLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
   }, [panelLanterns, selectedGroup, selectedParliamentData]);
-  const visibleLanterns = useMemo(
-    () => selectedParliamentData?.nodes || lanterns,
-    [lanterns, selectedParliamentData]
-  );
+  const visibleLanterns = useMemo(() => {
+    if (selectedParliamentData?.nodes?.length) {
+      return selectedParliamentData.nodes;
+    }
+    // Start using the destination scope as soon as a parliament is pressed,
+    // rather than waiting for the camera flight to commit `selectedParliament`.
+    // The bootstrap issue points are enough to keep a visible glowing preview
+    // on screen while the complete scoped snapshot is loading.
+    if (visualSelectedParliament) {
+      const targetName = normalizeName(visualSelectedParliament);
+      const parliamentFeatures = geoJsonData?.features || [];
+      const belongsToSelection = (device) => {
+        let key = normalizeName(device.parlimen || device.parliament || device.region || '');
+        if (!key || key === 'UNKNOWN') {
+          key = getLanternResolvedParliamentKey(device, parliamentFeatures);
+        }
+        return key === targetName;
+      };
+      const scopedLanterns = lanterns.filter(belongsToSelection);
+      if (scopedLanterns.length) return scopedLanterns;
+      // The applied snapshot can be another parliament's scoped one, which
+      // contains no rows for this selection at all. Fall back to the city
+      // bootstrap's issue points so the map shows this parliament's live
+      // problems immediately instead of nothing.
+      return asArray(bootstrapOverview?.points).filter(belongsToSelection);
+    }
+    return lanterns;
+  }, [
+    bootstrapOverview?.points,
+    geoJsonData?.features,
+    lanterns,
+    selectedParliamentData,
+    visualSelectedParliament,
+  ]);
 
   // Group aggregates come from the server's complete canonical snapshot.
   // The fast bootstrap intentionally contains issue-only points, so deriving
@@ -2991,6 +3597,7 @@ function MapView() {
       const dayBurner = Number(zone.day_burner || 0);
       const nodeFault = Number(zone.node_fault || 0);
       const sensorFault = Number(zone.sensor_fault || 0);
+      const assetFault = Number(zone.asset_fault || 0);
       const total = Number(zone.total || zone.total_lanterns || 0);
       const name = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
       const parlimen = zone.parlimen || zone.parliament || 'Unknown';
@@ -3015,7 +3622,8 @@ function MapView() {
         dayBurner,
         nodeFault,
         sensorFault,
-        affected: critical + faulty + supplyFault + dayBurner + nodeFault + sensorFault,
+        assetFault,
+        affected: critical + faulty + supplyFault + dayBurner + nodeFault + sensorFault + assetFault,
         blackout,
         blackoutAffected,
         blackoutRequired: total,
@@ -3070,9 +3678,10 @@ function MapView() {
     const nextDevices = visibleLanterns.map((device, index) => {
       const identityKeys = getLanternIdentityKeys(device);
       const cacheKey = identityKeys[0] || `map-index:${index}`;
-      const heartbeat = isSelmosDevice(device)
+      const indexedHeartbeat = isSelmosDevice(device)
         ? null
         : identityKeys.map((key) => heartbeatByIdentity.get(key)).find(Boolean) || null;
+      const heartbeat = selectNewerHeartbeatSnapshot(device, indexedHeartbeat);
       const previousEntry = previousCache.entries.get(cacheKey);
       if (
         previousEntry?.baseDevice === device
@@ -3085,7 +3694,7 @@ function MapView() {
 
       let nextDevice;
       if (isSelmosDevice(device)) {
-        const mapStale = isLanternHeartbeatStale(device) || !isHeartbeatRecent(device);
+        const mapStale = isLanternHeartbeatStale(device) || !isRecordFreshForDisplay(device);
         nextDevice = {
           ...device,
           __mapStale: mapStale,
@@ -3094,7 +3703,7 @@ function MapView() {
             : getMapLastKnownLanternDisplayState(device),
         };
       } else if (!heartbeat) {
-        const mapStale = isLanternHeartbeatStale(device) || !isHeartbeatRecent(device);
+        const mapStale = isLanternHeartbeatStale(device) || !isRecordFreshForDisplay(device);
         nextDevice = {
           ...device,
           __mapStale: mapStale,
@@ -3124,8 +3733,17 @@ function MapView() {
             || (telemetry.online === true || String(telemetry.availability_status || '').toUpperCase() === 'ONLINE'
               ? 'online'
               : device.controller_status),
+          // The overview snapshot is the classification authority. Realtime
+          // telemetry refreshes the measurements shown next to a lantern, but
+          // it must never replace the resolved status with a raw vendor token:
+          // that feed keeps reporting states the rule engine has already
+          // cleared, and letting it through here is what made the map contradict
+          // the backend's own counters.
+          status: device.status ?? telemetry.status,
+          status_source: device.status_source,
+          status_evaluated_at: device.status_evaluated_at,
         };
-        const mapStale = isLanternHeartbeatStale(mergedDevice) || !isHeartbeatRecent(mergedDevice);
+        const mapStale = isLanternHeartbeatStale(mergedDevice) || !isRecordFreshForDisplay(mergedDevice);
         const baseLastKnownState = mapStale
           ? getMapLastKnownLanternDisplayState({
             ...device,
@@ -3185,16 +3803,39 @@ function MapView() {
     return stableDevices;
   }, [mapHeartbeats, visibleLanterns]);
 
+  // Classifying a lantern is not free and the whole visible set is classified
+  // on every heartbeat commit, so both projections are produced in a single
+  // pass and cached per device. `raw` is the backend state; `visible` applies
+  // the non-admin presentation override.
   const mapLanternStates = useMemo(() => {
-    const states = new WeakMap();
+    const visible = new WeakMap();
+    const raw = new WeakMap();
     mapVisibleLanterns.forEach((device) => {
-      states.set(device, getMapLanternStateInfo(device).state);
+      const rawState = getLanternStateInfo(device).state;
+      raw.set(device, rawState);
+      // Non-admin roles: stale offline lanterns render as OFF on the live map
+      const shouldSoftenOffline = !isAdminRole && rawState === 'OFFLINE' && device?.__mapStale;
+      visible.set(device, shouldSoftenOffline ? 'OFF' : rawState);
     });
-    return states;
-  }, [mapVisibleLanterns]);
+    return { visible, raw };
+  }, [isAdminRole, mapVisibleLanterns]);
 
   const getVisibleMapLanternState = useCallback(
-    (device) => mapLanternStates.get(device) || getMapLanternStateInfo(device).state,
+    (device) => {
+      const cached = mapLanternStates.visible.get(device);
+      if (cached) return cached;
+      const state = getLanternStateInfo(device).state;
+      // Non-admin roles: stale offline lanterns render as OFF on the live map
+      if (!isAdminRole && state === 'OFFLINE' && device?.__mapStale) {
+        return 'OFF';
+      }
+      return state;
+    },
+    [isAdminRole, mapLanternStates]
+  );
+
+  const getRawMapLanternState = useCallback(
+    (device) => mapLanternStates.raw.get(device) || getLanternStateInfo(device).state,
     [mapLanternStates]
   );
 
@@ -3213,18 +3854,33 @@ function MapView() {
     && (!selectedParliamentData || focusedIssueArea)
   );
 
+  // A selected issue column represents one deterministic hex-grid cell. Keep
+  // the detailed map scoped to that same cell so the close-up shows the actual
+  // lanterns behind the bar, instead of trying to construct every pole in its
+  // parent parliament.
+  const focusedIssueAreaBin = useMemo(() => {
+    const lng = Number(focusedIssueArea?.centerLng);
+    const lat = Number(focusedIssueArea?.centerLat);
+    const radius = Number(focusedIssueArea?.radius || 45);
+    if (![lng, lat, radius].every(Number.isFinite) || radius <= 0) return null;
+    return { key: getHexBin(lng, lat, radius).key, radius };
+  }, [focusedIssueArea]);
+
   const displayedMapLanterns = useMemo(() => {
-    const scopedLanterns = (
+    const baseLanterns = mapVisibleLanterns;
+    const statusScopeLanterns = baseLanterns;
+    const stateScopedLanterns = (
       isFullMapLanternDetailScope
-        && fullMapLanternDisplayMode === 'issues'
-        && !selectedMapStatuses.length
-        ? mapVisibleLanterns.filter((device) => (
+      && fullMapLanternDisplayMode === 'issues'
+      && !selectedMapStatuses.length
+        ? statusScopeLanterns.filter((device) => (
           isFaultIssueState(getVisibleMapLanternState(device))
         ))
-        : mapVisibleLanterns
+        : statusScopeLanterns
     );
-    if (!selectedMapStatuses.length) return scopedLanterns;
-    return scopedLanterns.filter((device) => {
+    const statusFilteredLanterns = !selectedMapStatuses.length
+      ? stateScopedLanterns
+      : stateScopedLanterns.filter((device) => {
       // Status filters represent live connectivity, not the map's retained
       // last-known visual state. Every >1h lantern belongs exclusively to the
       // Offline filter; the other filters only contain fresh telemetry.
@@ -3235,7 +3891,15 @@ function MapView() {
       if (['OFFLINE', 'UNKNOWN'].includes(state)) return selectedMapStatuses.includes('OFFLINE');
       return selectedMapStatuses.includes(state);
     });
+    if (!focusedIssueAreaBin) return statusFilteredLanterns;
+    return statusFilteredLanterns.filter((device) => {
+      const position = getLanternPosition(device);
+      if (!position) return false;
+      return getHexBin(position[0], position[1], focusedIssueAreaBin.radius).key
+        === focusedIssueAreaBin.key;
+    });
   }, [
+    focusedIssueAreaBin,
     fullMapLanternDisplayMode,
     getVisibleMapLanternState,
     isFullMapLanternDetailScope,
@@ -3325,6 +3989,9 @@ function MapView() {
   const detailedLanternSpatialIndex = useMemo(() => {
     const cells = new globalThis.Map();
     const allEntries = [];
+    // Building this index for thousands of parliament points is wasted work
+    // below the zoom at which detailed lantern geometry can be rendered.
+    if (!shouldBuildDetailedLanterns) return { allEntries, cells };
     displayedMapLanterns.forEach((device, displayIndex) => {
       const position = getLanternPosition(device);
       if (!position) return;
@@ -3339,7 +4006,7 @@ function MapView() {
       allEntries.push(entry);
     });
     return { allEntries, cells };
-  }, [displayedMapLanterns]);
+  }, [displayedMapLanterns, shouldBuildDetailedLanterns]);
 
   const detailedLanternEntries = useMemo(() => {
     if (!shouldBuildDetailedLanterns) return [];
@@ -3478,6 +4145,41 @@ function MapView() {
   const stats = useMemo(() => {
     const total = selectedGroupLanterns.length;
     const canonical = overviewSummary?.status_counts;
+
+    if (!selectedParliamentData && !selectedGroup && parliaments.length > 0) {
+      const agg = parliaments.reduce((acc, p) => {
+        acc.total += Number(p.nodeCount || p.operationalStats?.total || 0);
+        acc.on += Number(p.online || p.operationalStats?.on || 0);
+        acc.off += Number(p.operationalStats?.off || 0);
+        acc.issues += Number(p.issues || p.operationalStats?.issues || 0);
+        acc.offline += Number(p.offline || p.operationalStats?.offline || 0);
+        acc.critical += Number(p.operationalStats?.critical || 0);
+        acc.lanternFault += Number(p.operationalStats?.lanternFault || 0);
+        acc.supplyFault += Number(p.operationalStats?.supplyFault || 0);
+        acc.dayBurner += Number(p.operationalStats?.dayBurner || 0);
+        acc.nodeFault += Number(p.operationalStats?.nodeFault || 0);
+        acc.sensorFault += Number(p.operationalStats?.sensorFault || 0);
+        acc.assetFault += Number(p.operationalStats?.assetFault || 0);
+        acc.pendingConfirmation += Number(p.operationalStats?.pendingConfirmation || 0);
+        acc.unclassified += Number(p.operationalStats?.unclassified || 0);
+        acc.freshTelemetry += Number(p.operationalStats?.freshTelemetry || 0);
+        return acc;
+      }, {
+        total: 0, on: 0, off: 0, issues: 0, offline: 0,
+        critical: 0, lanternFault: 0, supplyFault: 0, dayBurner: 0,
+        nodeFault: 0, sensorFault: 0, assetFault: 0, pendingConfirmation: 0,
+        unclassified: 0, freshTelemetry: 0,
+      });
+
+      const blackout = liveGroupSnapshots.filter((group) => group.blackout > 0).length;
+      return {
+        ...agg,
+        blackout,
+        noRecentHeartbeat: agg.offline,
+        unknown: 0,
+      };
+    }
+
     if (!selectedParliamentData && !selectedGroup && canonical && typeof canonical === 'object') {
       const offline = Number(canonical.offline || 0);
       return {
@@ -3490,6 +4192,9 @@ function MapView() {
         dayBurner: Number(canonical.day_burner || 0),
         nodeFault: Number(canonical.node_fault || 0),
         sensorFault: Number(canonical.sensor_fault || 0),
+        assetFault: Number(canonical.asset_fault || 0),
+        pendingConfirmation: Number(canonical.pending_confirmation || 0),
+        unclassified: Number(canonical.unclassified || 0),
         blackout: liveGroupSnapshots.filter((group) => group.blackout > 0).length,
         freshTelemetry: Math.max(0, Number(overviewSummary.total_lanterns || total) - offline),
         noRecentHeartbeat: offline,
@@ -3500,7 +4205,8 @@ function MapView() {
           + Number(canonical.supply_fault || 0)
           + Number(canonical.day_burner || 0)
           + Number(canonical.node_fault || 0)
-          + Number(canonical.sensor_fault || 0),
+          + Number(canonical.sensor_fault || 0)
+          + Number(canonical.asset_fault || 0),
       };
     }
     const blackout = liveGroupSnapshots
@@ -3511,13 +4217,24 @@ function MapView() {
       })
       .reduce((sum, group) => sum + Number(group.blackout || 0), 0);
 
-    if (selectedParliamentData && !selectedGroup) {
-      return {
-        ...selectedParliamentData.operationalStats,
-        blackout,
-      };
+    if (
+      selectedParliamentData &&
+      !selectedGroup &&
+      (!selectedGroupLanterns.length || (
+        selectedParliamentData.operationalStats?.total > 0 &&
+        selectedGroupLanterns.length < selectedParliamentData.operationalStats.total * 0.5
+      ))
+    ) {
+      if (selectedParliamentData.operationalStats?.total) {
+        return {
+          ...selectedParliamentData.operationalStats,
+          blackout,
+        };
+      }
     }
 
+    // For a selected parliament, calculate the header from the same scoped
+    // device rows used by its group cards and map.
     const counts = {
       total,
       on: 0,
@@ -3528,6 +4245,9 @@ function MapView() {
       dayBurner: 0,
       nodeFault: 0,
       sensorFault: 0,
+      assetFault: 0,
+      pendingConfirmation: 0,
+      unclassified: 0,
       blackout,
       freshTelemetry: 0,
       noRecentHeartbeat: 0,
@@ -3545,14 +4265,17 @@ function MapView() {
       else if (state === 'DAY_BURNER') counts.dayBurner += 1;
       else if (state === 'NODE_FAULT') counts.nodeFault += 1;
       else if (state === 'SENSOR_FAULT') counts.sensorFault += 1;
+      else if (state === 'ASSET_FAULT') counts.assetFault += 1;
+      else if (state === 'PENDING_CONFIRMATION') counts.pendingConfirmation += 1;
+      else if (state === 'INCOMPLETE_TELEMETRY') counts.unclassified += 1;
       if (state === 'OFFLINE') counts.offline += 1;
       if (state === 'UNKNOWN') counts.unknown += 1;
       if (isFaultIssueState(state)) counts.issues += 1;
-      if (isHeartbeatRecent(lantern)) counts.freshTelemetry += 1;
+      if (isRecordFreshForDisplay(lantern)) counts.freshTelemetry += 1;
     });
     counts.noRecentHeartbeat = total - counts.freshTelemetry;
     return counts;
-  }, [liveGroupSnapshots, overviewSummary, selectedGroup, selectedGroupLanterns, selectedParliamentData]);
+  }, [liveGroupSnapshots, overviewSummary, parliaments, selectedGroup, selectedGroupLanterns, selectedParliamentData]);
 
   const fitToAllLanterns = useCallback((duration = 1200) => {
     cancelPendingLanternNavigation();
@@ -3590,7 +4313,7 @@ function MapView() {
 
   const fitParliamentBounds = useCallback((
     parliament,
-    duration = 1050,
+    duration = PARLIAMENT_CAMERA_DURATION_MS,
     padding = PARLIAMENT_CAMERA_PADDING
   ) => {
     cancelPendingLanternNavigation();
@@ -3619,10 +4342,7 @@ function MapView() {
   }, [cancelPendingLanternNavigation]);
 
   const navigationLanternIndex = useMemo(() => {
-    const incidentLocationPoints = asArray(incidentLocationQuery.data);
-    const devices = mapTimelineMode === 'incidents' && incidentLocationPoints.length
-      ? incidentLocationPoints
-      : lanterns.length ? lanterns : (overview?.points || []);
+    const devices = lanterns.length ? lanterns : (overview?.points || []);
     const byIdentity = new globalThis.Map();
     const byGroup = new globalThis.Map();
     devices.forEach((device) => {
@@ -3639,7 +4359,7 @@ function MapView() {
       else byGroup.set(groupKey, [device]);
     });
     return { byGroup, byIdentity };
-  }, [incidentLocationQuery.data, lanterns, mapTimelineMode, overview]);
+  }, [lanterns, overview]);
 
   const resolvedMapFocus = useMemo(() => {
     if (!mapFocus) return null;
@@ -3769,8 +4489,9 @@ function MapView() {
   const lanternsGeoJson = useMemo(() => {
     // At the city overview zoom the lantern layer is not rendered. Avoid
     // serializing all 38k points into GeoJSON until the user zooms in or
-    // selects a parliament.
-    if (!selectedParliamentData && !showFullMapLanterns && !isResetSourceHold) {
+    // selects a parliament. `visualSelectedParliament` is set at press time,
+    // so a selection paints its available lantern glow before the flight ends.
+    if (!visualSelectedParliament && !showFullMapLanterns && !isResetSourceHold) {
       return emptyFeatureCollection;
     }
     return buildLanternPointsGeoJson({
@@ -3778,43 +4499,67 @@ function MapView() {
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [displayedMapLanterns, getVisibleMapLanternState, isResetSourceHold, selectedParliamentData, showFullMapLanterns]);
+  }, [displayedMapLanterns, getVisibleMapLanternState, isResetSourceHold, showFullMapLanterns, visualSelectedParliament]);
 
   const issueAreaLanternsGeoJson = useMemo(() => {
-    // Do not briefly publish parliament-only issue bars after the full-map UI
-    // has reset but before the cached city snapshot is installed at idle.
-    if (isResetSourceHold) return emptyFeatureCollection;
+    if (isResetSourceHold) {
+      return emptyFeatureCollection;
+    }
+    // Everything downstream of this is scoped to the city overview: the hex
+    // issue columns (showLiveIssueColumns) and the context menu's issue-filter
+    // counts (showFullMapIssueBars) are both switched off the moment a
+    // parliament is selected, and liveLanternsGeoJson only falls back to this
+    // collection when the scoped points are empty. Building a second full
+    // point GeoJSON over every visible lantern on each parliament commit was
+    // pure waste -- and it landed right on the camera animation.
+    if (
+      !isHistoricalMode
+      && !showLiveIssueColumns
+      && !showFullMapIssueBars
+      && lanternsGeoJson.features.length
+    ) {
+      return emptyFeatureCollection;
+    }
     if (!isHistoricalMode) {
-      if (selectedParliamentData) return emptyFeatureCollection;
+      // Reads the cached classification instead of re-deriving it for every
+      // one of the ~38k city-wide lanterns on each commit.
       const liveIssueLanterns = mapVisibleLanterns.filter((device) => (
-        isFaultIssueState(getLanternStateInfo(device).state)
+        isFaultIssueState(getRawMapLanternState(device))
       ));
       return buildLanternPointsGeoJson({
         devices: liveIssueLanterns,
         getLanternPosition,
-        getLanternState: (device) => getLanternStateInfo(device).state,
+        getLanternState: getRawMapLanternState,
       });
     }
-    if (!selectedParliamentData && !selectedMapStatuses.length) return lanternsGeoJson;
+    if (!selectedMapStatuses.length) return lanternsGeoJson;
     return buildLanternPointsGeoJson({
       devices: mapVisibleLanterns,
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [getVisibleMapLanternState, isHistoricalMode, isResetSourceHold, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, selectedParliamentData]);
+  }, [getRawMapLanternState, getVisibleMapLanternState, isHistoricalMode, isResetSourceHold, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, showFullMapIssueBars, showLiveIssueColumns]);
 
   const liveLanternsGeoJson = lanternsGeoJson.features.length
     ? lanternsGeoJson
     : issueAreaLanternsGeoJson;
 
-  const liveLanternFeatureById = useMemo(() => new globalThis.Map(
-    liveLanternsGeoJson.features.map((feature) => [feature.id, feature])
-  ), [liveLanternsGeoJson]);
+  const hasLanternSelection = Boolean(
+    lanternSelectionFeatureIds.selected.size || lanternSelectionFeatureIds.affected.size
+  );
+
+  // Indexing every rendered point is only worth it while something is actually
+  // highlighted; with no selection the rings are empty anyway.
+  const liveLanternFeatureById = useMemo(() => (
+    hasLanternSelection
+      ? new globalThis.Map(liveLanternsGeoJson.features.map((feature) => [feature.id, feature]))
+      : null
+  ), [hasLanternSelection, liveLanternsGeoJson]);
 
   const lanternSelectionGeoJson = useMemo(() => {
-    const getFeatures = (featureIds) => Array.from(featureIds, (featureId) => (
-      liveLanternFeatureById.get(featureId)
-    )).filter(Boolean);
+    const getFeatures = (featureIds) => (liveLanternFeatureById
+      ? Array.from(featureIds, (featureId) => liveLanternFeatureById.get(featureId)).filter(Boolean)
+      : []);
     return {
       selected: {
         type: 'FeatureCollection',
@@ -3891,13 +4636,18 @@ function MapView() {
   ]);
 
   const issueAreaGeoJson = useMemo(() => {
-    if (!showLiveOverviewZoomTransition || !liveIssueAreaBaselineBins) {
+    if (!showLiveIssueColumns || !liveIssueAreaBaselineBins) {
       return emptyFeatureCollection;
     }
+    const selectedColumnState = activeIssueFilterMeta.state;
+    const allowedColumnStates = selectedColumnState
+      ? (LIVE_HEX_COLUMN_STATES.includes(selectedColumnState) ? [selectedColumnState] : [])
+      : LIVE_HEX_COLUMN_STATES;
+    if (!allowedColumnStates.length) return emptyFeatureCollection;
     return buildIssueAreaGeoJson(
       issueAreaLanternsGeoJson,
       45,
-      activeIssueFilterMeta.state ? [activeIssueFilterMeta.state] : null,
+      allowedColumnStates,
       liveIssueAreaBaselineBins,
       activeIssueColorFilter
     );
@@ -3906,7 +4656,7 @@ function MapView() {
     activeIssueFilterMeta.state,
     issueAreaLanternsGeoJson,
     liveIssueAreaBaselineBins,
-    showLiveOverviewZoomTransition,
+    showLiveIssueColumns,
   ]);
 
   const focusedIssueAreaGeoJson = useMemo(
@@ -3916,122 +4666,47 @@ function MapView() {
 
   const shouldRenderDetailedLanterns = shouldBuildDetailedLanterns;
 
-  const builtLantern3dPartsGeoJson = useMemo(() => ({
-    type: 'FeatureCollection',
-    features: shouldRenderDetailedLanterns ? lanternStructures.flatMap((structure) => {
-      const pos = structure.position;
+  const structurePartsCacheRef = useRef(new WeakMap());
+
+  const builtLantern3dPartsGeoJson = useMemo(() => {
+    if (!shouldRenderDetailedLanterns || !lanternStructures.length) {
+      return emptyFeatureCollection;
+    }
+    const cache = structurePartsCacheRef.current;
+    const features = lanternStructures.flatMap((structure) => {
       const primaryLantern = displayedMapLanterns[structure.primaryIndex];
       const primaryState = getVisibleMapLanternState(primaryLantern);
-      const poleCommon = {
-        array_index: structure.primaryIndex,
-        state: primaryState,
-        pole_id: structure.poleId,
-        structure_type: structure.type,
-      };
+      const armStatesKey = structure.devices.map(({ device }) => getVisibleMapLanternState(device)).join('|');
+      const cached = cache.get(structure);
+      if (cached && cached.primaryState === primaryState && cached.armStatesKey === armStatesKey) {
+        return cached.parts;
+      }
 
-      const sharedParts = [
+      const parts = buildLanternStructureParts(
+        structure,
         {
-          type: 'Feature',
-          geometry: {
-            type: 'Polygon',
-            coordinates: circlePolygonMeters(pos, 1.2, 6),
-          },
-          properties: {
-            ...poleCommon,
-            part: 'base',
-            base: 0,
-            height: 0.22,
-          },
+          array_index: structure.primaryIndex,
+          state: primaryState,
+          pole_id: structure.poleId,
+          structure_type: structure.type,
         },
-        {
-          type: 'Feature',
-          geometry: {
-            type: 'Polygon',
-            coordinates: circlePolygonMeters(pos, 0.45, 6),
-          },
-          properties: {
-            ...poleCommon,
-            part: 'pole',
-            base: 0.18,
-            height: 10.1,
-          },
-        },
-        {
-          type: 'Feature',
-          geometry: {
-            type: 'Polygon',
-            coordinates: circlePolygonMeters(pos, 0.55, 6),
-          },
-          properties: {
-            ...poleCommon,
-            part: 'top-collar',
-            base: 9.85,
-            height: 10.4,
-          },
-        },
-      ];
-
-      const armParts = structure.devices.flatMap(({ device, index, bearing, side }) => {
-        const state = getVisibleMapLanternState(device);
-        const common = {
+        ({ device, index }) => ({
           array_index: index,
-          state,
+          state: getVisibleMapLanternState(device),
           pole_id: structure.poleId,
           arm_slot: getArmSlot(device),
           structure_type: structure.type,
-        };
-        const armCenter = metersToLngLatByBearing(pos, 0.85, bearing);
-        const headCenter = metersToLngLatByBearing(pos, 1.75, bearing);
-        const glassCenter = structure.type === 'double-arm'
-          ? metersToLngLatByBearing(headCenter, 0.08 * side, bearing + 90)
-          : headCenter;
+        })
+      );
+      cache.set(structure, { primaryState, armStatesKey, parts });
+      return parts;
+    });
 
-        return [
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'Polygon',
-              coordinates: rectanglePolygonMeters(armCenter, 1.8, 0.5, bearing),
-            },
-            properties: {
-              ...common,
-              part: 'arm',
-              base: 10.05,
-              height: 10.25,
-            },
-          },
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'Polygon',
-              coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing),
-            },
-            properties: {
-              ...common,
-              part: 'lamp-head',
-              base: 9.85,
-              height: 10.18,
-            },
-          },
-          {
-            type: 'Feature',
-            geometry: {
-              type: 'Polygon',
-              coordinates: rectanglePolygonMeters(glassCenter, 0.9, 0.6, bearing),
-            },
-            properties: {
-              ...common,
-              part: 'lamp-glass',
-              base: 10.18,
-              height: 10.24,
-            },
-          },
-        ];
-      });
-
-      return [...sharedParts, ...armParts];
-    }) : [],
-  }), [displayedMapLanterns, getVisibleMapLanternState, lanternStructures, shouldRenderDetailedLanterns]);
+    return {
+      type: 'FeatureCollection',
+      features,
+    };
+  }, [displayedMapLanterns, getVisibleMapLanternState, lanternStructures, shouldRenderDetailedLanterns]);
   const retainedLantern3dPartsGeoJsonRef = useRef(emptyFeatureCollection);
   if (builtLantern3dPartsGeoJson.features.length) {
     retainedLantern3dPartsGeoJsonRef.current = builtLantern3dPartsGeoJson;
@@ -4042,117 +4717,263 @@ function MapView() {
       ? retainedLantern3dPartsGeoJsonRef.current
       : emptyFeatureCollection);
 
-  const historicalIssueLantern3dGeoJson = useMemo(() => {
-    // These polygons feed layers with minzoom 15.5. Avoid generating several
-    // polygons per lantern while the user is browsing hourly overview bars.
-    if (!isHistoricalMode || !isFullMapLanternZoom) return emptyFeatureCollection;
-    const sourceFeatures = asArray(historicalMapQuery.data?.data?.features);
-    const issueFeatures = sourceFeatures.filter((feature) => {
+  // The snapshot endpoint returns one row per lantern but truncates at 4000, so
+  // the fault-only issue map stays the authority for *which* lanterns had an
+  // issue. The snapshot is joined onto it purely to enrich each fault with the
+  // full telemetry of its last heartbeat inside the reviewed hour.
+  const historicalSnapshotByIdentity = useMemo(() => {
+    const snapshot = historicalLanternQuery.data;
+    const index = new globalThis.Map();
+    if (
+      !snapshot
+      || Number(snapshot.hour) !== Number(historicalHour)
+      || snapshot.date !== historicalDate
+    ) return index;
+    asArray(snapshot.data?.features).forEach((feature) => {
       const props = feature.properties || {};
-      const status = String(props.status || '').toUpperCase();
-      return props.kind !== 'aggregate' && historicalStatusToLanternState(status) === 'CRITICAL';
+      [props.id, props.lantern_id, props.node_id, props.eui64].forEach((key) => {
+        const identity = String(key ?? '').trim();
+        if (identity) index.set(identity, props);
+      });
+    });
+    return index;
+  }, [historicalDate, historicalHour, historicalLanternQuery.data]);
+
+  const historicalLanternRecords = useMemo(() => {
+    if (!isHistoricalMode || !isHistoricalLanternZoom) return [];
+    if (
+      historicalMapQuery.data?.hour !== undefined
+      && Number(historicalMapQuery.data.hour) !== Number(historicalHour)
+    ) return [];
+
+    const lanternFeatures = asArray(historicalMapQuery.data?.data?.features);
+    if (!lanternFeatures.length) return [];
+
+    const isTypeFiltered = Boolean(
+      selectedHistoricalFaultType && selectedHistoricalFaultType !== 'ALL_FAULTS'
+    );
+
+    const records = [];
+    lanternFeatures.forEach((feature, index) => {
+      const props = feature.properties || {};
+      if (props.kind === 'aggregate') return;
+      if (selectedParliamentData && !focusedIssueArea) {
+        const parliamentName = props.parliament || props.parlimen || props.PARLIMEN || props.region;
+        if (normalizeName(parliamentName) !== normalizeName(selectedParliamentData.name)) return;
+      }
+
+      const center = feature.geometry?.coordinates;
+      const lon = Number(Array.isArray(center) ? center[0] : props.lon);
+      const lat = Number(Array.isArray(center) ? center[1] : props.lat);
+      if (!Number.isFinite(lon) || !Number.isFinite(lat)) return;
+
+      const status = String(props.status || props.final_status || '').toUpperCase();
+      const state = props.state || historicalStatusToLanternState(status);
+      const isFaultState = HISTORICAL_FAULT_STATES.includes(state);
+
+      // The historical review is a fault investigation surface: only lanterns
+      // that actually had an issue during the hour are placed on the map. This
+      // also keeps the pole geometry to the handful of records that matter
+      // instead of every lantern the snapshot returned.
+      if (!isFaultState) return;
+      if (isTypeFiltered && state !== selectedHistoricalFaultType) return;
+
+      const identity = String(
+        props.id || props.lantern_id || props.node_id || props.eui64 || ''
+      ).trim();
+      const snapshotRow = identity ? historicalSnapshotByIdentity.get(identity) : null;
+
+      records.push({
+        // Telemetry first, fault classification last: the issue map is the
+        // authority on what went wrong, the snapshot on what was measured.
+        ...snapshotRow,
+        ...props,
+        // Keys the shared pole builder reads to group arms onto one pole and
+        // to face each arm along its road.
+        lat,
+        lon,
+        pole_id: props.pole_id && props.pole_id !== 'default' ? props.pole_id : '',
+        group_id: props.group_id || props.parlimen || '',
+        historical_index: index,
+        state,
+        status,
+        is_fault: true,
+        label: props.fault_label
+          || props.label
+          || HISTORICAL_ISSUE_LABELS[state]
+          || HISTORICAL_ISSUE_LABELS[status]
+          || status,
+        color: props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316',
+        lantern_id: props.lantern_id || props.node_id || props.eui64 || 'Historical lantern',
+        power: props.pwr ?? props.power ?? null,
+        voltage: props.vrms ?? props.voltage ?? null,
+        source: props.source || 'historical',
+        sampled_at: props.last_heartbeat_at || props.sampled_at || null,
+      });
+    });
+    return records;
+  }, [
+    focusedIssueArea,
+    historicalHour,
+    historicalMapQuery.data,
+    historicalSnapshotByIdentity,
+    isHistoricalLanternZoom,
+    isHistoricalMode,
+    selectedHistoricalFaultType,
+    selectedParliamentData,
+  ]);
+
+  const historicalRecordByIdentity = useMemo(() => {
+    const index = new globalThis.Map();
+    historicalLanternRecords.forEach((record) => {
+      [record.id, record.lantern_id, record.node_id, record.eui64].forEach((key) => {
+        const identity = String(key ?? '').trim();
+        if (identity && !index.has(identity)) index.set(identity, record);
+      });
+    });
+    return index;
+  }, [historicalLanternRecords]);
+
+  // Everything the shared lantern drawer cannot derive itself when the record
+  // describes a past hour rather than the live present.
+  const historicalDrawerContext = useMemo(() => {
+    if (!selectedHistoricalLantern) return null;
+    const state = String(selectedHistoricalLantern.state || 'UNKNOWN').toUpperCase();
+    return {
+      label: 'Historical Lantern',
+      windowLabel: formatHistoricalWindowLabel(
+        historicalMapQuery.data?.window || historicalLanternQuery.data?.window,
+        historicalDate,
+        historicalHour
+      ),
+      stateInfo: {
+        state,
+        displayLabel: HISTORICAL_ISSUE_LABELS[state] || state.replace(/_/g, ' '),
+      },
+      ruleId: selectedHistoricalLantern.rule_id || null,
+      faultLabel: selectedHistoricalLantern.fault_label
+        || selectedHistoricalLantern.label
+        || null,
+      telemetryLabel: 'Hour snapshot · last heartbeat in the reviewed window',
+    };
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalLanternQuery.data,
+    historicalMapQuery.data,
+    selectedHistoricalLantern,
+  ]);
+
+  // A record describes one hour. When the reviewed hour (or the fault filter)
+  // changes, re-resolve the open drawer against the new record set and close it
+  // if that lantern no longer had an issue.
+  useEffect(() => {
+    // An empty index means the poles are simply not built at this zoom, which
+    // is not a reason to drop a drawer the operator opened deliberately.
+    if (!historicalRecordByIdentity.size) return;
+    setSelectedHistoricalLantern((current) => {
+      if (!current) return current;
+      const identity = String(current.id || current.lantern_id || current.node_id || '');
+      const next = historicalRecordByIdentity.get(identity);
+      if (!next) return null;
+      if (next === current) return current;
+      return { ...next, last_heartbeat_at: next.last_heartbeat_at || next.sampled_at || null };
+    });
+  }, [historicalRecordByIdentity]);
+
+  const openHistoricalLanternDetails = useCallback((record) => {
+    if (!record) return;
+    setSelectedHistoricalLantern({
+      ...record,
+      // The generic drawer helpers resolve "last seen" from these keys.
+      last_heartbeat_at: record.last_heartbeat_at || record.sampled_at || null,
+    });
+    setIsLanternDetailExpanded(true);
+  }, []);
+
+  // Road-facing bearings, exactly as the live 3D lanterns are oriented.
+  const historicalRoadSegments = useMemo(() => {
+    if (!historicalLanternRecords.length || !roadsGeoJson) return [];
+    return buildRoadSegments(roadsGeoJson, getDeviceBounds(historicalLanternRecords));
+  }, [historicalLanternRecords, roadsGeoJson]);
+
+  const historicalIssueLantern3dGeoJson = useMemo(() => {
+    // These polygons feed layers with minzoom HISTORICAL_LANTERN_MIN_ZOOM.
+    // Avoid generating several polygons per lantern while the user is browsing
+    // the hourly overview bars.
+    if (!historicalLanternRecords.length) return emptyFeatureCollection;
+
+    const structures = buildLanternStructures(historicalLanternRecords, historicalRoadSegments);
+
+    const toProperties = (record) => ({
+      id: record.id || record.lantern_id || record.node_id || record.eui64 || `historical-${record.historical_index}`,
+      array_index: record.historical_index,
+      state: record.state,
+      status: record.status,
+      reported_state: record.reported_state || null,
+      is_fault: record.is_fault,
+      label: record.label,
+      color: record.color,
+      lantern_id: record.lantern_id,
+      node_id: record.node_id || null,
+      eui64: record.eui64 || record.node_id || null,
+      group_id: record.group_id || null,
+      parlimen: record.parlimen || record.parliament || null,
+      lat: record.lat,
+      lon: record.lon,
+      power: record.power,
+      voltage: record.voltage,
+      source: record.source,
+      sampled_at: record.sampled_at,
+      has_heartbeat: record.has_heartbeat ?? null,
     });
 
-    return {
-      type: 'FeatureCollection',
-      features: issueFeatures.flatMap((feature, index) => {
-        const props = feature.properties || {};
-        const center = feature.geometry?.coordinates;
-        if (!Array.isArray(center) || center.length < 2) return [];
-        const status = String(props.status || '').toUpperCase();
-        const state = historicalStatusToLanternState(status);
-        const bearing = -18;
-        const armCenter = metersToLngLatByBearing(center, 0.85, bearing);
-        const headCenter = metersToLngLatByBearing(center, 1.75, bearing);
-        const common = {
-          id: props.id || props.lantern_id || props.node_id || props.eui64 || `historical-${index}`,
-          array_index: index,
-          state,
-          status,
-          label: props.label || HISTORICAL_ISSUE_LABELS[status] || status,
-          color: props.color || HISTORICAL_ISSUE_COLORS[status] || '#916b00',
-          lantern_id: props.lantern_id || props.node_id || props.eui64 || 'Historical issue',
-          node_id: props.node_id || null,
-          eui64: props.eui64 || props.node_id || null,
-          lat: Number(center[1]),
-          lon: Number(center[0]),
-          power: props.power ?? null,
-          voltage: props.voltage ?? null,
-          source: props.source || 'historical',
-          sampled_at: props.sampled_at || null,
-        };
+    const features = structures.flatMap((structure) => buildLanternStructureParts(
+      structure,
+      toProperties(structure.devices[0].device),
+      ({ device }) => toProperties(device)
+    ));
 
-        return [
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: circlePolygonMeters(center, 1.25, 8) },
-            properties: { ...common, part: 'base', base: 0, height: 0.24 },
-          },
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: circlePolygonMeters(center, 0.48, 8) },
-            properties: { ...common, part: 'pole', base: 0.18, height: 10.2 },
-          },
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: circlePolygonMeters(center, 0.58, 8) },
-            properties: { ...common, part: 'top-collar', base: 9.86, height: 10.42 },
-          },
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(armCenter, 1.85, 0.52, bearing) },
-            properties: { ...common, part: 'arm', base: 10.05, height: 10.27 },
-          },
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 1.28, 0.86, bearing) },
-            properties: { ...common, part: 'lamp-head', base: 9.84, height: 10.2 },
-          },
-          {
-            type: 'Feature',
-            geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 0.94, 0.64, bearing) },
-            properties: { ...common, part: 'lamp-glass', base: 10.2, height: 10.28 },
-          },
-        ];
-      })
-    };
-  }, [historicalMapQuery.data, isFullMapLanternZoom, isHistoricalMode]);
+    return { type: 'FeatureCollection', features };
+  }, [historicalLanternRecords, historicalRoadSegments]);
 
   const historicalIssueAreaGeoJson = useMemo(() => {
-    if (!isHistoricalMode || !liveIssueAreaBaselineBins) return emptyFeatureCollection;
+    if (!isHistoricalMode || !liveIssueAreaBaselineBins || !selectedHistoricalFaultType) {
+      return emptyFeatureCollection;
+    }
+    if (historicalMapQuery.data?.hour !== undefined && Number(historicalMapQuery.data.hour) !== Number(historicalHour)) {
+      return emptyFeatureCollection;
+    }
     const sourceFeatures = asArray(historicalMapQuery.data?.data?.features);
     const nonAggregateFeatures = sourceFeatures.filter((feature) => {
       if (feature.properties?.kind === 'aggregate') return false;
 
-      if (selectedParliamentData) {
+      if (selectedParliamentData && !focusedIssueArea) {
         const parliamentName = feature.properties?.parliament || feature.properties?.parlimen || feature.properties?.PARLIMEN || feature.properties?.region;
         if (normalizeName(parliamentName) !== normalizeName(selectedParliamentData.name)) {
           return false;
         }
       }
 
-      const status = String(feature.properties?.status || '').toUpperCase();
-      return historicalStatusToLanternState(status) === 'CRITICAL';
+      const state = feature.properties?.state || historicalStatusToLanternState(feature.properties?.status);
+      if (selectedHistoricalFaultType === 'ALL_FAULTS') {
+        return ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT'].includes(state);
+      }
+      return state === selectedHistoricalFaultType;
     });
 
-    const mappedFeatures = nonAggregateFeatures.map(feature => {
-      return {
-        ...feature,
-        properties: {
-          ...feature.properties,
-          state: 'CRITICAL',
-        }
-      };
-    });
+    const allowedStates = selectedHistoricalFaultType === 'ALL_FAULTS'
+      ? ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT']
+      : [selectedHistoricalFaultType];
 
     return buildIssueAreaGeoJson(
-      { type: 'FeatureCollection', features: mappedFeatures },
+      { type: 'FeatureCollection', features: nonAggregateFeatures },
       45,
-      null,
+      allowedStates,
       liveIssueAreaBaselineBins,
       activeIssueColorFilter
     );
-  }, [historicalMapQuery.data, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData]);
+  }, [historicalMapQuery.data, historicalHour, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, focusedIssueArea]);
 
   const historicalAffectedLanterns = useMemo(() => (
     historicalIssueAreaGeoJson.features.reduce(
@@ -4161,219 +4982,39 @@ function MapView() {
     )
   ), [historicalIssueAreaGeoJson]);
 
-  // Do not publish a partially located incident snapshot. On first entering
-  // incident mode, `lanterns` only contains the lightweight live overview.
-  // Building against that fallback briefly draws just the incidents whose
-  // coordinates happen to be in the overview, then adds the rest when the
-  // dedicated location index arrives. Waiting for both queries makes the
-  // first visible incident frame the complete one.
-  const activeIncidentLensQuery = incidentMapLens === 'recurring'
-    ? recurringIncidentQuery
-    : incidentDayQuery;
-  const isIncidentMapReady = Boolean(
-    activeIncidentLensQuery.data !== undefined
-    && incidentLocationQuery.data !== undefined
-  );
-  const incidentMapRecords = useMemo(() => {
-    if (!isIncidentMode || !isIncidentMapReady) return [];
-    const resolveIncidentPosition = (record) => {
-        const device = [
-          record.lantern_id,
-          record.node_id,
-          record.eui64,
-          record.otbr_id,
-          record.identity_key,
-        ]
-          .map((value) => navigationLanternIndex.byIdentity.get(normalizeMatchName(value)))
-          .find(Boolean);
-        const devicePosition = getLanternPosition(device);
-        if (devicePosition) {
-          return { coordinates: devicePosition, positionPrecision: 'asset' };
-        }
-        const groupDevices = navigationLanternIndex.byGroup.get(
-          normalizeMatchName(
-            record.group_id
-            || record.jalan_id
-            || record.blackout_group
-            || record.groupId
-          )
-        ) || [];
-        const groupPositions = groupDevices.map(getLanternPosition).filter(Boolean);
-        if (!groupPositions.length) return null;
-        return {
-          coordinates: [
-            groupPositions.reduce((sum, position) => sum + position[0], 0) / groupPositions.length,
-            groupPositions.reduce((sum, position) => sum + position[1], 0) / groupPositions.length,
-          ],
-          positionPrecision: 'group_centroid',
-        };
-    };
-    if (incidentMapLens === 'recurring') {
-      return buildRecurringIncidentMapSnapshot(
-        recurringIncidentQuery.data,
-        resolveIncidentPosition,
-        incidentMaintenanceQuery.data || []
-      );
-    }
-    return consolidateIncidentGroups(buildDailyIncidentMapSnapshot(
-      incidentDayQuery.data,
-      resolveIncidentPosition,
-      incidentMaintenanceQuery.data || []
-    ));
-  }, [
-    incidentDayQuery.data,
-    incidentMapLens,
-    incidentMaintenanceQuery.data,
-    isIncidentMapReady,
-    isIncidentMode,
-    navigationLanternIndex,
-    recurringIncidentQuery.data,
-  ]);
-  const filteredIncidentMapRecords = useMemo(() => {
-    const search = String(incidentMapFilters.query || '').trim().toLowerCase();
-    return incidentMapRecords.filter((incident) => {
-      const incidentTypes = new Set([
-        incident.type,
-        ...asArray(incident.types),
-      ].map((value) => String(value || '').toLowerCase()).filter(Boolean));
-      const matchesType = incidentMapFilters.type === 'all'
-        || incidentTypes.has(incidentMapFilters.type);
-      const matchesState = incidentMapFilters.state === 'all'
-        || incident.state === incidentMapFilters.state
-        || (
-          incidentMapFilters.state === 'continuing'
-          && ['new', 'active', 'acknowledged', 'fault'].includes(incident.state)
-        )
-        || (
-          incidentMapFilters.state === 'recovered'
-          && ['resolved', 'closed'].includes(incident.state)
-        );
-      if (!matchesType || !matchesState) return false;
-      if (!search) return true;
-      const searchable = [
-        incident.parliament,
-        incident.groupId,
-        incident.typeLabel,
-        ...asArray(incident.typeLabels),
-        ...asArray(incident.warningTypes),
-        ...asArray(incident.assets).flatMap((asset) => [asset.id, asset.warningType]),
-      ].join(' ').toLowerCase();
-      return searchable.includes(search);
-    });
-  }, [incidentMapFilters, incidentMapRecords]);
-  const selectedMapIncident = useMemo(
-    () => incidentMapRecords.find((incident) => incident.id === selectedMapIncidentId) || null,
-    [incidentMapRecords, selectedMapIncidentId]
-  );
-  const incidentMapData = useMemo(
-    () => incidentMapGeoJson(filteredIncidentMapRecords, selectedMapIncidentId, incidentMapScope),
-    [filteredIncidentMapRecords, incidentMapScope, selectedMapIncidentId]
-  );
-  const incidentMapAssetData = useMemo(
-    () => incidentAssetMapGeoJson(
-      filteredIncidentMapRecords,
-      selectedMapAssetId,
-      incidentMapScope
-    ),
-    [filteredIncidentMapRecords, incidentMapScope, selectedMapAssetId]
-  );
-  const incidentMapGroupAreaData = useMemo(
-    () => incidentGroupAreaGeoJson(
-      filteredIncidentMapRecords,
-      selectedMapIncidentId,
-      incidentMapScope
-    ),
-    [filteredIncidentMapRecords, incidentMapScope, selectedMapIncidentId]
-  );
 
-  useEffect(() => {
-    if (!isIncidentMode || !selectedMapIncidentId || selectedMapIncident) return;
-    setSelectedMapIncidentId(null);
-    setSelectedMapAssetId(null);
-  }, [isIncidentMode, selectedMapIncident, selectedMapIncidentId]);
-
-  useEffect(() => {
-    if (!selectedMapAssetId || selectedMapIncident?.assets?.some((asset) => (
-      normalizeMatchName(asset.id) === normalizeMatchName(selectedMapAssetId)
-    ))) return;
-    setSelectedMapAssetId(null);
-  }, [selectedMapAssetId, selectedMapIncident]);
-
-  const focusMapIncident = useCallback((incident) => {
+  // Frame either one incident lantern or a whole selection (parliament,
+  // group, or the filtered set) inside the two side panels.
+  const focusIncidentNight = useCallback((records = []) => {
     const map = mapRef.current;
-    if (!map || !incident) return;
-    const assetPositions = asArray(incident.assets)
-      .map((asset) => getLanternPosition(asset))
-      .filter(Boolean);
-    const incidentPosition = getLanternPosition(incident)
-      || (Number.isFinite(Number(incident.longitude)) && Number.isFinite(Number(incident.latitude))
-        ? [Number(incident.longitude), Number(incident.latitude)]
-        : null);
-    const positions = assetPositions.length
-      ? assetPositions
-      : (incidentPosition ? [incidentPosition] : []);
-    if (!positions.length) return;
+    const points = (Array.isArray(records) ? records : [records])
+      .filter((record) => Number.isFinite(record?.lon) && Number.isFinite(record?.lat));
+    if (!map || !points.length) return;
     const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    if (positions.length === 1) {
-      const targetZoom = assetPositions.length ? 16.2 : 15.1;
+
+    if (points.length === 1) {
       map.flyTo({
-        center: positions[0],
-        zoom: assetPositions.length
-          ? Math.max(targetZoom, Number(map.getZoom?.()) || 0)
-          : targetZoom,
-        pitch: 48,
+        center: [points[0].lon, points[0].lat],
+        zoom: Math.max(16.4, Number(map.getZoom?.()) || 0),
+        pitch: 45,
         duration: reduceMotion ? 0 : 620,
         essential: true,
       });
       return;
     }
-    const bounds = positions.reduce((result, [longitude, latitude]) => ([
-      [Math.min(result[0][0], longitude), Math.min(result[0][1], latitude)],
-      [Math.max(result[1][0], longitude), Math.max(result[1][1], latitude)],
+
+    const bounds = points.reduce((result, record) => ([
+      [Math.min(result[0][0], record.lon), Math.min(result[0][1], record.lat)],
+      [Math.max(result[1][0], record.lon), Math.max(result[1][1], record.lat)],
     ]), [[180, 90], [-180, -90]]);
     map.fitBounds(bounds, {
       padding: { top: 118, bottom: 96, left: 380, right: 400 },
-      maxZoom: 16.7,
-      pitch: 48,
-      bearing: -12,
+      maxZoom: 16.4,
+      pitch: 45,
       duration: reduceMotion ? 0 : 680,
       essential: true,
     });
   }, []);
-
-  const focusIncidentScope = useCallback((scopeIncidents = []) => {
-    const located = asArray(scopeIncidents).flatMap((incident) => {
-      const assetPositions = asArray(incident.assets)
-        .map((asset) => getLanternPosition(asset))
-        .filter(Boolean);
-      if (assetPositions.length) return assetPositions;
-      const position = getLanternPosition(incident);
-      return position ? [position] : [];
-    });
-    if (!located.length) return;
-    if (located.length === 1) {
-      focusMapIncident({
-        longitude: located[0][0],
-        latitude: located[0][1],
-      });
-      return;
-    }
-    const map = mapRef.current;
-    if (!map) return;
-    const bounds = located.reduce((result, [longitude, latitude]) => ([
-      [Math.min(result[0][0], longitude), Math.min(result[0][1], latitude)],
-      [Math.max(result[1][0], longitude), Math.max(result[1][1], latitude)],
-    ]), [[180, 90], [-180, -90]]);
-    const reduceMotion = window.matchMedia?.('(prefers-reduced-motion: reduce)').matches;
-    map.fitBounds(bounds, {
-      padding: { top: 118, bottom: 96, left: 370, right: 390 },
-      maxZoom: 16.2,
-      pitch: 48,
-      bearing: -12,
-      duration: reduceMotion ? 0 : 650,
-      essential: true,
-    });
-  }, [focusMapIncident]);
 
   const roadImpacts = useMemo(() => {
     const selectedParlimenName = selectedParliamentData?.name || null;
@@ -4412,6 +5053,7 @@ function MapView() {
       ['dayBurner', 'Day burner', 'day_burner'],
       ['nodeFault', 'Node fault', 'node_fault'],
       ['sensorFault', 'Sensor fault', 'sensor_fault'],
+      ['assetFault', 'Asset event', 'asset_fault'],
     ];
     const filtered = liveGroupSnapshots.flatMap((group) => statusTypes
       .filter(([field]) => group[field] > 0)
@@ -4430,9 +5072,8 @@ function MapView() {
       })))
       .filter((incident) => !selectedParlimenName || normalizeName(incident.parlimen || '') === normalizeName(selectedParlimenName))
       .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
-    if (!selectedParlimenName) {
-      return filtered.slice(0, 20);
-    }
+    // The list panel scrolls internally (see MapDataPanel), so there is no
+    // need to truncate the full-map view down to a fixed count here.
     return filtered;
   }, [liveGroupSnapshots, selectedParliamentData]);
 
@@ -4574,10 +5215,29 @@ function MapView() {
             ? await getSelmosNodeStatusHistory(nodeId, { signal: requestController.signal })
             : selectedNode;
           if (!cancelled) {
-            setSelectedNodeHistory([buildCanonicalSelmosTelemetryRow(telemetry)]);
+            // The backend's own internal degradation (a lighter live endpoint,
+            // missing most of the 22 fields) still resolves this call
+            // successfully -- it never reaches the catch block below. Prefer
+            // the richer background-synced record when that's all we got, so
+            // the drawer doesn't show a wall of nulls with a "fallback"
+            // warning when a complete recent reading already exists.
+            const backgroundSynced = nodeId
+              ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
+              : null;
+            const preferBackgroundSynced = backgroundSynced
+              && String(telemetry?.telemetry_source || '').trim() === 'live_status_fallback';
+            setSelectedNodeHistory([
+              buildCanonicalSelmosTelemetryRow(preferBackgroundSynced ? backgroundSynced : (telemetry || selectedNode)),
+            ]);
           }
         } catch (error) {
           if (!cancelled) {
+            const backgroundSynced = nodeId
+              ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
+              : null;
+            setSelectedNodeHistory((prev) => (
+              prev.length ? prev : [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
+            ));
             setSelectedNodeHistoryError(error?.message || 'Live SELMOS telemetry is unavailable.');
           }
         } finally {
@@ -4613,7 +5273,18 @@ function MapView() {
       : '';
     if (selectedNodeHistoryKeyRef.current !== historyNodeKey) {
       selectedNodeHistoryKeyRef.current = historyNodeKey;
-      setSelectedNodeHistory([]);
+      const selectedNodeId = selectedNode?.node_id || selectedNode?.id;
+      // Seed from the background-synced bulk map first so the drawer opens
+      // with real telemetry immediately, instead of the sparse selectedNode
+      // summary, while the live per-node fetch below refines it further.
+      const backgroundSynced = selectedNodeIsSelmos && selectedNodeId
+        ? selmosRawTelemetryMapRef.current[String(selectedNodeId).trim().toUpperCase()]
+        : null;
+      setSelectedNodeHistory(
+        selectedNodeIsSelmos && selectedNode
+          ? [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
+          : []
+      );
     }
     loadSelectedHistory();
     return () => {
@@ -4623,69 +5294,35 @@ function MapView() {
     };
   }, [selectedNode, selectedNodeIsSelmos]);
 
-  const styledGeoJsonData = useMemo(() => {
-    if (!geoJsonData) return null;
-    return {
-      ...geoJsonData,
-      features: geoJsonData.features.map(f => {
-        const key = normalizeName(getParliamentName(f));
-        const isSelected = visualSelectedParliament === key;
-        const isDimmed = visualSelectedParliament && !isSelected;
-        return {
-          ...f,
-          properties: {
-            ...f.properties,
-            color: getParliamentColor(key),
-            fillOpacity: 0,
-            isSelected,
-            lineOpacity: isSelected ? 1 : (isDimmed ? 0.15 : 0.8),
-            weight: isSelected ? 4 : 2
-          }
-        }
-      })
-    };
-  }, [geoJsonData, visualSelectedParliament]);
-
   const parliamentLabelsGeoJson = useMemo(() => {
     if (!parliaments.length) return null;
     return {
       type: 'FeatureCollection',
       features: parliaments.map((p) => {
-        const isSelected = visualSelectedParliament === p.key;
-        const isDimmed = visualSelectedParliament && !isSelected;
         const centerLng = (p.bbox[0][0] + p.bbox[1][0]) / 2;
         const centerLat = (p.bbox[0][1] + p.bbox[1][1]) / 2;
         return {
           type: 'Feature',
           geometry: { type: 'Point', coordinates: [centerLng, centerLat] },
           properties: {
+            key: p.key,
             label: p.name,
-            opacity: isDimmed ? 0.3 : 1
           }
         };
       })
     };
-  }, [parliaments, visualSelectedParliament]);
+  }, [parliaments]);
+
+  const prefetchParliament = useCallback((parliamentKey) => {
+    if (!parliamentKey) return;
+    void prefetchMapDetailOverview(queryClient, parliamentKey);
+  }, [queryClient]);
 
   const selectParliament = useCallback((parliament) => {
-    // Keep the camera animation lightweight. Selection state is committed by
-    // the post-camera settle path, after detailed basemap tiles are ready.
     cancelCameraSettle();
     cancelPendingGroupSelectionCommit();
-    const isDeselecting = selectedParliament === parliament.key;
-    if (!isDeselecting) {
-      // Switch the lightweight visual scope before moving the camera. The
-      // existing points stay mounted but use the neutral lantern treatment,
-      // while overview issue columns are removed immediately.
-      parliamentTransitionLanternsRef.current = lanterns;
-      setParliamentVisualTarget(parliament.key);
-      // Warm the scoped snapshot while Mapbox animates. The query has no
-      // observer yet, so parsing it cannot reconcile the map component during
-      // the camera transition.
-      void prefetchMapDetailOverview(queryClient, parliament.key);
-    } else {
-      setParliamentVisualTarget(null);
-    }
+    const isDeselecting = !parliament || !parliament.key || selectedParliament === parliament.key;
+
     zoomModeRef.current = false;
     mapMovingRef.current = true;
     mapShellRef.current?.classList.add('map-camera-moving');
@@ -4693,32 +5330,58 @@ function MapView() {
       window.clearTimeout(parliamentSelectionFrameRef.current);
       parliamentSelectionFrameRef.current = 0;
     }
-    const scheduleSelectionFallback = (applySelection, duration) => {
-      const commitWhenCameraStops = () => {
-        if (pendingParliamentSelectionRef.current?.apply !== applySelection) return;
+    pendingParliamentSelectionRef.current = null;
+    setParliamentFlightActive(false);
+    if (parliamentLanternRevealTimerRef.current) {
+      window.clearTimeout(parliamentLanternRevealTimerRef.current);
+      parliamentLanternRevealTimerRef.current = 0;
+    }
+    if (pendingParliamentCameraFallbackRef.current) {
+      window.clearTimeout(pendingParliamentCameraFallbackRef.current);
+      pendingParliamentCameraFallbackRef.current = 0;
+    }
+    pendingParliamentCameraRef.current = null;
+    setParliamentVisualTarget(null);
+
+    const scheduleCameraMovingCleanup = (duration) => {
+      const finishCamera = () => {
         if (mapRef.current?.isMoving?.()) {
           parliamentSelectionFrameRef.current = window.setTimeout(
-            commitWhenCameraStops,
+            finishCamera,
             CAMERA_IDLE_FALLBACK_MS
           );
           return;
         }
-        pendingParliamentSelectionRef.current = null;
-        applySelection();
         mapMovingRef.current = false;
         mapShellRef.current?.classList.remove('map-camera-moving');
+        setParliamentFlightActive(false);
         parliamentSelectionFrameRef.current = 0;
+        // Fallback path when Mapbox never emits `moveend`/`idle`: the deferred
+        // selection commit must still run or the click would appear ignored.
+        const pendingSelection = pendingParliamentSelectionRef.current;
+        if (pendingSelection) {
+          pendingParliamentSelectionRef.current = null;
+          pendingSelection.apply();
+        }
+        const pendingOverview = pendingOverviewRef.current;
+        if (pendingOverview) {
+          pendingOverviewRef.current = null;
+          commitOverviewSnapshot(pendingOverview);
+        }
       };
       parliamentSelectionFrameRef.current = window.setTimeout(
-        commitWhenCameraStops,
-        duration + CAMERA_IDLE_FALLBACK_MS + 500
+        finishCamera,
+        duration + CAMERA_IDLE_FALLBACK_MS
       );
     };
 
     if (isDeselecting) {
       // Deselecting: Zoom back out to the full map
-      const duration = PARLIAMENT_CAMERA_DURATION_MS;
-      const applySelection = () => {
+      const duration = RESET_CAMERA_DURATION_MS;
+      startTransition(() => {
+        if (!usesHistoricalSnapshot && bootstrapOverview) {
+          applyOverviewSnapshot(bootstrapOverview);
+        }
         setIsFullMapLanternZoom(false);
         setSelectedParliament(null);
         setSelectedGroup(null);
@@ -4728,33 +5391,185 @@ function MapView() {
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
         setOpenDataSections((current) => ({ ...current, lanterns: false }));
-      };
-      pendingParliamentSelectionRef.current = { apply: applySelection };
+      });
       mapRef.current?.easeTo({
         ...FULL_MAP_CAMERA_OPTIONS,
         duration,
         easing: smoothCameraEasing,
         essential: true,
       });
-      scheduleSelectionFallback(applySelection, duration);
+      scheduleCameraMovingCleanup(duration);
     } else {
-      // Selecting: Zoom into the specific parliament bounding box
-      const duration = selectedParliament ? 420 : PARLIAMENT_CAMERA_DURATION_MS;
+      // Selecting: Zoom into the specific parliament bounding box.
+      //
+      // Everything expensive about a selection — parsing the scoped snapshot
+      // and re-rendering thousands of lantern points — is deferred until the
+      // camera has stopped. Doing it here would land a multi-thousand-point
+      // React commit in the middle of the zoom animation, which is exactly
+      // what makes the flight stutter. Only the cheap visual scope switch
+      // happens now, so Mapbox owns the main thread for the whole flight.
+      const duration = PARLIAMENT_CAMERA_DURATION_MS;
+
+      let cachedDetail = null;
+      if (!usesHistoricalSnapshot) {
+        cachedDetail = queryClient.getQueryData(
+          buildMapDetailOverviewQueryKey(parliament.key)
+        );
+        if (!cachedDetail) {
+          const fullDetail = queryClient.getQueryData(buildMapDetailOverviewQueryKey());
+          if (fullDetail) cachedDetail = fullDetail;
+        }
+        // parliamentVisualTarget hides lanterns for as long as it disagrees
+        // with selectedParliament -- it exists purely to mask the deferred
+        // window so the previous parliament's points cannot show under the new
+        // boundary. When the snapshot is cached the selection lands in this
+        // same click, so setting it here would blank the lanterns for a frame
+        // and produce exactly the delay this path is meant to remove. The
+        // committed snapshot and selectedParliament move together inside one
+        // transition, so there is no wrong-parliament frame to mask.
+        if (!cachedDetail || MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES) {
+          setParliamentVisualTarget(parliament.key);
+        }
+        parliamentTransitionLanternsRef.current = lanterns;
+        if (!cachedDetail) {
+          // Join whatever the hover prefetch already started instead of
+          // issuing a second identical request: fetchQuery reuses an in-flight
+          // promise and writes the exact cache entry the detail query mounted
+          // by this selection reads, so the snapshot is downloaded, parsed and
+          // applied to the map once.
+          void queryClient.fetchQuery({
+            queryKey: buildMapDetailOverviewQueryKey(parliament.key),
+            queryFn: ({ signal }) => fetchMapDetailOverview(parliament.key, { signal }),
+            staleTime: MAP_SCOPED_DETAIL_STALE_MS,
+            gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
+          }).then((res) => {
+            if (!res) return;
+            if (MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES && mapMovingRef.current) {
+              // Still flying: hand it to the camera-settle path instead of
+              // committing mid-animation.
+              pendingOverviewRef.current = normalizeLanternOverview(res);
+              return;
+            }
+            // Clicking a parliament on the map itself only starts the prefetch
+            // on pointerdown, so the snapshot usually lands mid-flight rather
+            // than before the press. Releasing the deferred selection here
+            // means the lanterns appear the moment their data exists instead
+            // of waiting out the rest of the camera animation -- and it clears
+            // parliamentVisualTarget, which is what unhides them.
+            const pendingSelection = pendingParliamentSelectionRef.current;
+            if (pendingSelection) {
+              pendingParliamentSelectionRef.current = null;
+              pendingSelection.apply();
+            }
+            commitOverviewSnapshot(normalizeLanternOverview(res));
+          }).catch(() => {
+            // The mounted detail query owns retries and error surfacing.
+          });
+        }
+      }
+
       const applySelection = () => {
-        setIsFullMapLanternZoom(false);
-        setSelectedParliament(parliament.key);
-        setSelectedGroup(null);
-        setSelectedAffectedRoad(null);
-        setSelectedAffectedStatus(null);
-        setSelectedNode(null);
-        setFocusedIssueArea(null);
-        setIsLanternDetailExpanded(false);
+        startTransition(() => {
+          if (cachedDetail) applyOverviewSnapshot(normalizeLanternOverview(cachedDetail));
+          setIsFullMapLanternZoom(false);
+          setSelectedParliament(parliament.key);
+          setSelectedGroup(null);
+          setSelectedAffectedRoad(null);
+          setSelectedAffectedStatus(null);
+          setSelectedNode(null);
+          setFocusedIssueArea(null);
+          setIsLanternDetailExpanded(false);
+        });
       };
-      pendingParliamentSelectionRef.current = { apply: applySelection };
-      fitParliamentBounds(parliament, duration);
-      scheduleSelectionFallback(applySelection, duration);
+      if (cachedDetail) {
+        // The snapshot is already in the cache (the row's pointerenter/focus
+        // prefetch, or a recent visit), so there is nothing to wait for: the
+        // lanterns are painted at press time and the camera flies in over an
+        // already-correct map. Deferring this to camera settle cost a flat
+        // PARLIAMENT_CAMERA_DURATION_MS + CAMERA_IDLE_FALLBACK_MS of dead time
+        // on the common path -- the selection was ready the whole time.
+        //
+        // The commit is not overlapped with the flight either: the camera is
+        // handed to the post-commit effect below, so the points land first and
+        // the animation then runs against a settled tree. Set
+        // MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES to true to restore the old
+        // wait-for-camera-settle behaviour.
+        if (MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES) {
+          pendingParliamentSelectionRef.current = { apply: applySelection };
+        } else {
+          applySelection();
+        }
+      } else {
+        pendingParliamentSelectionRef.current = { apply: applySelection };
+      }
+
+      if (cachedDetail && !MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES) {
+        // Paint first, then fly. The commit above and the camera animation are
+        // both main-thread work; overlapping them drops frames for the whole
+        // flight, which is what makes the zoom feel like it stutters. Handing
+        // the flight to the post-commit effect below costs a frame or two
+        // before the camera starts and leaves the animation itself clean.
+        const startCamera = () => {
+          if (pendingParliamentCameraFallbackRef.current) {
+            window.clearTimeout(pendingParliamentCameraFallbackRef.current);
+            pendingParliamentCameraFallbackRef.current = 0;
+          }
+          pendingParliamentCameraRef.current = null;
+          setParliamentFlightActive(true);
+          if (parliamentLanternRevealTimerRef.current) {
+            window.clearTimeout(parliamentLanternRevealTimerRef.current);
+          }
+          parliamentLanternRevealTimerRef.current = window.setTimeout(() => {
+            parliamentLanternRevealTimerRef.current = 0;
+            setParliamentFlightActive(false);
+          }, Math.max(0, duration - PARLIAMENT_LANTERN_REVEAL_LEAD_MS));
+          fitParliamentBounds(parliament, duration);
+          scheduleCameraMovingCleanup(duration);
+        };
+        pendingParliamentCameraRef.current = { key: parliament.key, start: startCamera };
+        // Safety net: if that commit is interrupted and the effect never sees
+        // this selection, the flight must still happen rather than leaving the
+        // camera parked on the previous parliament.
+        pendingParliamentCameraFallbackRef.current = window.setTimeout(
+          startCamera,
+          PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS
+        );
+      } else {
+        // No cached snapshot to paint before flying (the common case for a
+        // cold click): parliamentFlightActive still needs to be true for the
+        // flight's duration so the lantern layer suppresses for exactly that
+        // window -- see suppressLanternsDuringParliamentTransition below.
+        // scheduleCameraMovingCleanup's finishCamera clears it once the
+        // camera actually settles.
+        setParliamentFlightActive(true);
+        fitParliamentBounds(parliament, duration);
+        scheduleCameraMovingCleanup(duration);
+      }
     }
-  }, [cancelCameraSettle, cancelPendingGroupSelectionCommit, fitParliamentBounds, lanterns, queryClient, selectedParliament]);
+  }, [
+    applyOverviewSnapshot,
+    bootstrapOverview,
+    cancelCameraSettle,
+    cancelPendingGroupSelectionCommit,
+    commitOverviewSnapshot,
+    fitParliamentBounds,
+    lanterns,
+    queryClient,
+    selectedParliament,
+    usesHistoricalSnapshot,
+  ]);
+
+  // Starts the parliament flight only once the lantern commit that triggered
+  // it has been painted. useEffect runs after the browser has had the chance
+  // to paint that commit, and the extra rAF guarantees the camera does not
+  // begin inside the same frame as the paint. Keyed on selectedParliament so
+  // a rapid second selection replaces the first rather than flying twice.
+  useEffect(() => {
+    const pendingCamera = pendingParliamentCameraRef.current;
+    if (!pendingCamera || pendingCamera.key !== selectedParliament) return undefined;
+    const frame = window.requestAnimationFrame(() => pendingCamera.start());
+    return () => window.cancelAnimationFrame(frame);
+  }, [selectedParliament, lanterns]);
 
   const selectIssueArea = useCallback((issueArea) => {
     const lng = Number(issueArea?.centerLng ?? issueArea?.lon ?? issueArea?.lng);
@@ -4765,11 +5580,19 @@ function MapView() {
     cancelPendingGroupSelectionCommit();
     const parliament = parliaments.find((item) => isPointInsideFeature([lng, lat], item.feature));
     clearIssueAreaHover();
+    // The camera always pitches into a 3D angle below, but the detailed
+    // lantern pole geometry only builds when mapType is '3d'/'sat'. Without
+    // this, a hex bar clicked while in 2D mode flies to a tilted camera that
+    // never actually renders the pole model, leaving just the flat highlight.
+    setMapType('3d');
     mapRef.current?.flyTo({
       center: [lng, lat],
-      zoom: isHistoricalMode ? 17.5 : 16.35,
-      pitch: isHistoricalMode ? 62 : 0,
-      bearing: isHistoricalMode ? -18 : 0,
+      // Live hex bars are an overview of individual lanterns. Enter the live
+      // 3D threshold directly so the selected cell resolves to pole models
+      // without requiring a second manual zoom from the operator.
+      zoom: isHistoricalMode ? 17.5 : LIVE_3D_LANTERN_MIN_ZOOM + 0.25,
+      pitch: isHistoricalMode ? 62 : 60,
+      bearing: isHistoricalMode ? -18 : -18,
       duration: 800,
       easing: smoothCameraEasing,
       essential: true,
@@ -4808,17 +5631,8 @@ function MapView() {
     const runGroupCameraTransition = (commit, navigate, duration) => {
       const commitSequence = groupSelectionCommitSequenceRef.current;
       const apply = () => {
-        // Allow Mapbox's final camera frame to reach the screen before React
-        // updates the selected card, stats, highlight source, and lantern list.
-        // Two presentation frames remove the small settle hitch without
-        // changing the final state or any interaction semantics.
-        groupSelectionCommitFrameRef.current = window.requestAnimationFrame(() => {
-          groupSelectionCommitFrameRef.current = window.requestAnimationFrame(() => {
-            groupSelectionCommitFrameRef.current = 0;
-            if (groupSelectionCommitSequenceRef.current !== commitSequence) return;
-            startTransition(commit);
-          });
-        });
+        if (groupSelectionCommitSequenceRef.current !== commitSequence) return;
+        startTransition(commit);
       };
       if (!map) {
         apply();
@@ -4854,11 +5668,12 @@ function MapView() {
         apply();
         mapMovingRef.current = false;
         mapShellRef.current?.classList.remove('map-camera-moving');
+        setParliamentFlightActive(false);
         parliamentSelectionFrameRef.current = 0;
       };
       parliamentSelectionFrameRef.current = window.setTimeout(
         commitWhenCameraStops,
-        duration + CAMERA_IDLE_FALLBACK_MS + 400
+        duration + CAMERA_IDLE_FALLBACK_MS + 100
       );
     };
 
@@ -5171,6 +5986,7 @@ function MapView() {
       applyReset();
       mapMovingRef.current = false;
       mapShellRef.current?.classList.remove('map-camera-moving');
+      setParliamentFlightActive(false);
       parliamentSelectionFrameRef.current = 0;
     };
     parliamentSelectionFrameRef.current = window.setTimeout(
@@ -5266,13 +6082,16 @@ function MapView() {
   }, [closeMapContextMenu, mapContextMenu]);
 
   const interactiveLayerIds = useMemo(() => {
+    if (isIncidentMode) {
+      return ['incident-night-hit-area', 'incident-night-marker'];
+    }
     const layers = ['parliament-fill'];
     if (showFullMapIssueBars) {
       layers.push('issue-area-column');
     }
     if (isHistoricalMode) {
       layers.push('historical-issue-area-column');
-      if (isFullMapLanternZoom) {
+      if (isHistoricalLanternZoom) {
         layers.push(
           'historical-issue-lantern-base',
           'historical-issue-lantern-pole',
@@ -5283,25 +6102,14 @@ function MapView() {
         );
       }
     }
-    if (isIncidentMode) {
-      layers.push(
-        'incident-map-asset-hit-area',
-        'incident-map-asset-point',
-        'incident-map-asset-icon',
-        'incident-map-group-hit-area',
-        'incident-map-group-point',
-        'incident-map-cluster-halo',
-        'incident-map-cluster-badge'
-      );
-    }
     if (focusedIssueAreaGeoJson.features.length > 0) {
       layers.push('focused-issue-area-fill');
     }
-    if (isFullMapLanternZoom) {
+    if (!usesHistoricalSnapshot && isFullMapLanternZoom) {
       layers.push(...LANTERN_INTERACTION_LAYER_IDS);
     }
     return layers;
-  }, [focusedIssueAreaGeoJson, isHistoricalMode, isIncidentMode, isFullMapLanternZoom, showFullMapIssueBars]);
+  }, [focusedIssueAreaGeoJson, isHistoricalLanternZoom, isHistoricalMode, isIncidentMode, isFullMapLanternZoom, showFullMapIssueBars, usesHistoricalSnapshot]);
 
   const queryInteractiveFeatures = useCallback((event, forHover = false) => {
     const map = event.target;
@@ -5322,8 +6130,28 @@ function MapView() {
     return map.queryRenderedFeatures(box, { layers: availableLayers });
   }, [interactiveLayerIds, isHistoricalMode, isIncidentMode]);
 
+  // A pointer press lands before the click, and on touch there is no hover
+  // pass at all. Warming the parliament under the pointer here means the
+  // selection usually finds its snapshot already cached instead of opening on
+  // an empty map.
+  const prefetchParliamentAtPointer = useCallback((event) => {
+    if (isIncidentMode) return;
+    const parliamentFeature = queryInteractiveFeatures(event, true)
+      .find((feature) => feature.layer?.id === 'parliament-fill');
+    if (!parliamentFeature) return;
+    const parliamentKey = normalizeName(getParliamentName(parliamentFeature));
+    if (!parliaments.some((parliament) => parliament.key === parliamentKey)) return;
+    void prefetchMapDetailOverview(queryClient, parliamentKey);
+  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures]);
+
   const onMouseMove = useCallback((e) => {
-    if (mapMovingRef.current || e.target?.isMoving?.()) return;
+    if (
+      wheelActiveRef.current
+      || mapMovingRef.current
+      || e.target?.isMoving?.()
+      || e.target?.isZooming?.()
+      || e.target?.isRotating?.()
+    ) return;
     const canvas = e.target?.getCanvas?.();
     if (!canvas) return;
     if (hoverFrameRef.current) return;
@@ -5351,6 +6179,20 @@ function MapView() {
       const features = queryInteractiveFeatures(e, true);
       const nextCursor = features.length ? 'pointer' : '';
       if (canvas.style.cursor !== nextCursor) canvas.style.cursor = nextCursor;
+
+      // A direct map click does not pass through the sidebar's hover handler.
+      // Start loading a parliament as soon as its boundary is under the
+      // pointer, so the complete node set is commonly ready by the click.
+      if (!isIncidentMode) {
+        const parliamentFeature = features.find((feature) => feature.layer?.id === 'parliament-fill');
+        if (parliamentFeature) {
+          const parliamentKey = normalizeName(getParliamentName(parliamentFeature));
+          if (parliaments.some((parliament) => parliament.key === parliamentKey)) {
+            void prefetchMapDetailOverview(queryClient, parliamentKey);
+          }
+        }
+      }
+
       const incidentFeature = isIncidentMode ? features.find((feature) => (
         feature.properties?.cluster
         || feature.properties?.marker_kind === 'incident_group'
@@ -5415,9 +6257,51 @@ function MapView() {
         }
       }
     });
-  }, [isIncidentMode, queryInteractiveFeatures]);
+  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures]);
+
+  const suspendCameraHeavyLayers = useCallback((map) => {
+    if (!map?.getStyle) return;
+    if (cameraLayerRestoreTimerRef.current) {
+      window.clearTimeout(cameraLayerRestoreTimerRef.current);
+      cameraLayerRestoreTimerRef.current = null;
+    }
+    const savedVisibility = cameraLayerVisibilityRef.current;
+    map.getStyle()?.layers?.forEach((layer) => {
+      if (!isCameraHeavyLayer(layer.id) || savedVisibility.has(layer.id)) return;
+      try {
+        savedVisibility.set(
+          layer.id,
+          map.getLayoutProperty(layer.id, 'visibility') || 'visible'
+        );
+        map.setLayoutProperty(layer.id, 'visibility', 'none');
+      } catch (_) {
+        savedVisibility.delete(layer.id);
+      }
+    });
+  }, []);
+
+  const resumeCameraHeavyLayers = useCallback((map) => {
+    if (cameraLayerRestoreTimerRef.current) {
+      window.clearTimeout(cameraLayerRestoreTimerRef.current);
+    }
+    cameraLayerRestoreTimerRef.current = window.setTimeout(() => {
+      cameraLayerRestoreTimerRef.current = null;
+      if (map?.isMoving?.()) return;
+      cameraLayerVisibilityRef.current.forEach((visibility, layerId) => {
+        try {
+          if (map.getLayer(layerId)) {
+            map.setLayoutProperty(layerId, 'visibility', visibility);
+          }
+        } catch (_) {
+          // A style switch may replace a saved layer before restoration.
+        }
+      });
+      cameraLayerVisibilityRef.current.clear();
+    }, 80);
+  }, []);
 
   const syncFullMapZoomMode = useCallback((map) => {
+    if (usesHistoricalSnapshot) return;
     const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
     const nextIsLanternZoom = zoom >= FULL_MAP_LANTERN_ZOOM - 0.35;
     const shouldEnter = zoom >= FULL_MAP_LANTERN_ZOOM;
@@ -5425,11 +6309,14 @@ function MapView() {
     const next = shouldEnter || shouldStay;
     if (zoomModeRef.current !== next) {
       zoomModeRef.current = next;
-      setIsFullMapLanternZoom(next);
+      startTransition(() => {
+        setIsFullMapLanternZoom(next);
+      });
     }
-  }, []);
+  }, [usesHistoricalSnapshot]);
 
   const syncLive3dZoomMode = useCallback((map) => {
+    if (usesHistoricalSnapshot) return;
     const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
     const shouldEnter = zoom >= LIVE_3D_LANTERN_MIN_ZOOM;
     const shouldStay = (
@@ -5439,12 +6326,41 @@ function MapView() {
     const next = shouldEnter || shouldStay;
     if (live3dZoomModeRef.current !== next) {
       live3dZoomModeRef.current = next;
-      setIsLive3dLanternZoom(next);
+      startTransition(() => {
+        setIsLive3dLanternZoom(next);
+      });
     }
-  }, []);
+  }, [usesHistoricalSnapshot]);
+
+  // Historical mode keeps its own threshold: below it the map shows aggregate
+  // issue columns, above it every lantern is drawn as a 3D pole.
+  const syncHistoricalLanternZoomMode = useCallback((map) => {
+    if (!isHistoricalMode) return;
+    const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
+    const shouldEnter = zoom >= HISTORICAL_LANTERN_MIN_ZOOM;
+    const shouldStay = (
+      historicalLanternZoomModeRef.current
+      && zoom >= HISTORICAL_LANTERN_MIN_ZOOM - 0.35
+    );
+    const next = shouldEnter || shouldStay;
+    if (historicalLanternZoomModeRef.current !== next) {
+      historicalLanternZoomModeRef.current = next;
+      startTransition(() => {
+        setIsHistoricalLanternZoom(next);
+      });
+    }
+  }, [isHistoricalMode]);
+
+  // Entering/leaving the historical timeline does not move the camera, so the
+  // gate has to be evaluated against the zoom the map already sits at.
+  useEffect(() => {
+    if (!isHistoricalMode) return;
+    syncHistoricalLanternZoomMode(mapRef.current);
+  }, [isHistoricalMode, syncHistoricalLanternZoomMode]);
 
   const handleMoveStart = useCallback((event) => {
     mapMovingRef.current = true;
+    suspendCameraHeavyLayers(event?.target);
     const canvas = event?.target?.getCanvas?.();
     if (canvas?.style.cursor) canvas.style.cursor = '';
     if (heartbeatCommitTimerRef.current) {
@@ -5456,7 +6372,12 @@ function MapView() {
     clearIncidentMapHover();
     cancelCameraSettle();
     mapShellRef.current?.classList.add('map-camera-moving');
-  }, [cancelCameraSettle, clearIncidentMapHover, clearIssueAreaHover]);
+  }, [cancelCameraSettle, clearIncidentMapHover, clearIssueAreaHover, suspendCameraHeavyLayers]);
+
+  const handleMove = useCallback(() => {
+    // Keep handleMove completely free of React state updates during active dragging/zooming
+    // All viewport synchronizations run cleanly on camera settle (handleMoveEnd)
+  }, []);
 
   const handleMoveEnd = useCallback((event) => {
     cancelCameraSettle();
@@ -5471,6 +6392,7 @@ function MapView() {
       // released; data/viewport work can still wait for Mapbox idle below.
       mapMovingRef.current = false;
       mapShellRef.current?.classList.remove('map-camera-moving');
+      setParliamentFlightActive(false);
     }
 
     const finishCameraSettle = () => {
@@ -5480,6 +6402,7 @@ function MapView() {
 
       syncFullMapZoomMode(event.target);
       syncLive3dZoomMode(event.target);
+      syncHistoricalLanternZoomMode(event.target);
       if (live3dZoomModeRef.current) {
         syncDetailedViewportBounds(event.target);
       }
@@ -5505,6 +6428,8 @@ function MapView() {
 
       mapMovingRef.current = false;
       mapShellRef.current?.classList.remove('map-camera-moving');
+      setParliamentFlightActive(false);
+      resumeCameraHeavyLayers(map);
       if (pendingHeartbeats) queueHeartbeatSnapshot(pendingHeartbeats);
     };
 
@@ -5524,8 +6449,10 @@ function MapView() {
     commitPendingLanternNavigation,
     isHistoricalMode,
     queueHeartbeatSnapshot,
+    resumeCameraHeavyLayers,
     syncDetailedViewportBounds,
     syncFullMapZoomMode,
+    syncHistoricalLanternZoomMode,
     syncHistoricalViewport,
     syncLive3dZoomMode,
   ]);
@@ -5533,6 +6460,8 @@ function MapView() {
   useEffect(() => () => {
     if (hoverFrameRef.current) cancelAnimationFrame(hoverFrameRef.current);
     if (parliamentSelectionFrameRef.current) window.clearTimeout(parliamentSelectionFrameRef.current);
+    if (pendingParliamentCameraFallbackRef.current) window.clearTimeout(pendingParliamentCameraFallbackRef.current);
+    if (parliamentLanternRevealTimerRef.current) window.clearTimeout(parliamentLanternRevealTimerRef.current);
     if (resetCommitFrameRef.current) window.cancelAnimationFrame(resetCommitFrameRef.current);
     if (resetSourceCleanupRef.current) {
       const pendingCleanup = resetSourceCleanupRef.current;
@@ -5541,12 +6470,15 @@ function MapView() {
     }
     if (lanternNavigationTimerRef.current) window.clearTimeout(lanternNavigationTimerRef.current);
     if (heartbeatCommitTimerRef.current) window.clearTimeout(heartbeatCommitTimerRef.current);
+    if (wheelTimeoutRef.current) window.clearTimeout(wheelTimeoutRef.current);
+    if (cameraLayerRestoreTimerRef.current) window.clearTimeout(cameraLayerRestoreTimerRef.current);
     cancelPendingGroupSelectionCommit();
     rightClickMoveCleanupRef.current?.();
     cancelCameraSettle();
     pendingParliamentSelectionRef.current = null;
     pendingLanternNavigationRef.current = null;
     pendingHeartbeatsRef.current = null;
+    cameraLayerVisibilityRef.current.clear();
   }, [cancelCameraSettle, cancelPendingGroupSelectionCommit]);
 
   return (
@@ -5557,6 +6489,7 @@ function MapView() {
       onContextMenu={openMapContextMenu}
     >
       <LatestHeartbeatBridge onSnapshot={queueHeartbeatSnapshot} />
+      <SelmosRawTelemetryBridge onSnapshot={queueSelmosRawTelemetrySnapshot} />
 
       <div className="absolute inset-0 z-0 bg-[#15191f]">
         <Map
@@ -5567,6 +6500,7 @@ function MapView() {
           mapboxAccessToken={MAPBOX_TOKEN}
           reuseMaps
           precompilePrograms
+          antialias={false}
           performanceMetricsCollection={false}
           refreshExpiredTiles={false}
           fadeDuration={0}
@@ -5577,6 +6511,9 @@ function MapView() {
           maxZoom={22}
 
           onMouseMove={onMouseMove}
+          onMouseDown={prefetchParliamentAtPointer}
+          onTouchStart={prefetchParliamentAtPointer}
+          onWheel={handleWheel}
           onMouseLeave={(event) => {
             const canvas = event.target?.getCanvas?.();
             if (canvas) canvas.style.cursor = '';
@@ -5584,6 +6521,7 @@ function MapView() {
             clearIncidentMapHover();
           }}
           onMoveStart={handleMoveStart}
+          onMove={handleMove}
           onMoveEnd={handleMoveEnd}
           attributionControl
           dragPan={MAP_DRAG_PAN}
@@ -5598,7 +6536,13 @@ function MapView() {
           // ==============================================================
           onLoad={(e) => {
             const map = e.target;
+            if (cameraLayerRestoreTimerRef.current) {
+              window.clearTimeout(cameraLayerRestoreTimerRef.current);
+              cameraLayerRestoreTimerRef.current = null;
+            }
+            cameraLayerVisibilityRef.current.clear();
             registerIncidentLanternIcon(map);
+            registerIncidentNightIcons(map);
             if (!initialCameraAppliedRef.current) {
               initialCameraAppliedRef.current = true;
               const center = map.getCenter();
@@ -5690,55 +6634,22 @@ function MapView() {
             const features = queryInteractiveFeatures(e);
             if (!features.length) {
               if (isIncidentMode) {
-                setSelectedMapIncidentId(null);
-                setSelectedMapAssetId(null);
-                setIncidentMapScope(null);
+                incidentNight.setSelectedId(null);
                 clearIncidentMapHover();
               }
               return;
             }
 
-            const incidentAssetFeature = features.find((feature) => (
-              feature.properties?.asset_id
-              || feature.properties?.marker_kind === 'incident_lantern'
-            ));
-            if (incidentAssetFeature) {
-              const properties = incidentAssetFeature.properties || {};
-              const incident = incidentMapRecords.find((item) => item.id === properties.incident_id)
-                || incidentMapRecords.find((item) => asArray(item.assets).some((candidate) => (
-                  normalizeMatchName(candidate.id) === normalizeMatchName(properties.asset_id)
-                )));
-              const asset = incident?.assets?.find((item) => (
-                normalizeMatchName(item.id) === normalizeMatchName(properties.asset_id)
-              ));
-              if (incident && asset) {
-                setSelectedMapIncidentId(incident.id);
-                setSelectedMapAssetId(asset.id);
-                setIncidentMapScope({
-                  parliament: incident.parliament,
-                  groupId: incident.groupId,
-                  assetId: asset.id,
-                });
-                focusMapIncident({ ...incident, ...asset, assets: [asset] });
-              }
-              return;
-            }
-
-            const incidentFeature = features.find((feature) => (
-              feature.properties?.incident_id
-              && feature.properties?.marker_kind !== 'incident_lantern'
-            ));
-            if (incidentFeature) {
-              const incidentId = incidentFeature.properties?.incident_id;
-              const incident = incidentMapRecords.find((item) => item.id === incidentId);
-              if (incident) {
-                setSelectedMapIncidentId(incident.id);
-                setSelectedMapAssetId(null);
-                setIncidentMapScope({
-                  parliament: incident.parliament,
-                  groupId: incident.groupId,
-                });
-                focusMapIncident(incident);
+            const incidentNightFeature = isIncidentMode ? features.find((feature) => (
+              feature.properties?.marker_kind === 'incident_lantern'
+            )) : null;
+            if (incidentNightFeature) {
+              const incidentId = incidentNightFeature.properties?.incident_id;
+              const record = incidentNight.filteredRecords.find((item) => item.id === incidentId);
+              if (record) {
+                incidentNight.setSelectedId(record.id);
+                setIsIncidentDetailsCollapsed(false);
+                focusIncidentNight(record);
               }
               return;
             }
@@ -5765,9 +6676,7 @@ function MapView() {
             }
 
             if (isIncidentMode) {
-              setSelectedMapIncidentId(null);
-              setSelectedMapAssetId(null);
-              setIncidentMapScope(null);
+              incidentNight.setSelectedId(null);
               clearIncidentMapHover();
               return;
             }
@@ -5775,23 +6684,12 @@ function MapView() {
             const historicalLanternFeature = features.find(f => String(f.layer.id || '').startsWith('historical-issue-lantern-'));
             if (historicalLanternFeature) {
               const props = historicalLanternFeature.properties || {};
-              const coordinates = historicalLanternFeature.geometry?.coordinates?.[0]?.[0]
-                ? historicalLanternFeature.geometry.coordinates[0].reduce((acc, item) => [acc[0] + item[0], acc[1] + item[1]], [0, 0]).map((value) => value / historicalLanternFeature.geometry.coordinates[0].length)
-                : [Number(props.lon), Number(props.lat)];
-              openLanternDetails({
-                id: props.id || props.lantern_id || props.node_id,
-                source: props.source,
-                lantern_id: props.lantern_id,
-                eui64: props.eui64,
-                node_id: props.node_id,
-                current_state: props.state || props.status,
-                derived_status: props.state || props.status,
-                health_status: props.state || props.status,
-                last_seen_at: props.sampled_at,
-                historical_sample_at: props.sampled_at,
-                lat: Number(coordinates[1]),
-                lon: Number(coordinates[0]),
-              });
+              // The clicked polygon only carries the map-facing subset; the
+              // record already merges the hour snapshot's full telemetry.
+              const identity = String(props.id || props.lantern_id || props.node_id || '');
+              openHistoricalLanternDetails(
+                historicalRecordByIdentity.get(identity) || props
+              );
               return;
             }
 
@@ -5863,18 +6761,19 @@ function MapView() {
                 maxzoom={17}
                 paint={{
                   'line-color': '#0ea5e9',
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 5, 15, 1],
-                  'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 8, 15, 2],
-                  'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.8, 14, 0.2]
+                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 15, 1],
+                  'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 0.5],
+                  'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 0.15]
                 }}
               />
             </Source>
           )}
 
           <BoundaryLayers
+            geoJsonData={geoJsonData}
             isDarkMode={isBasemapDark}
             parliamentLabelsGeoJson={parliamentLabelsGeoJson}
-            styledGeoJsonData={styledGeoJsonData}
+            selectedParliament={visualSelectedParliament}
           />
 
           {focusedIssueAreaGeoJson.features.length > 0 && (
@@ -5927,7 +6826,7 @@ function MapView() {
               </Marker>
             )}
 
-          {showLiveOverviewZoomTransition && (
+          {showLiveIssueColumns && (
             <IssueAreaLayers
               data={issueAreaGeoJson}
               isDarkMode={isBasemapDark}
@@ -5935,463 +6834,66 @@ function MapView() {
             />
           )}
 
-          {isIncidentMode && incidentMapGroupAreaData.features.length > 0 && (
+          {isIncidentMode && (
             <Source
-              id="incident-map-group-area-source"
+              id="incident-night-source"
               type="geojson"
-              data={incidentMapGroupAreaData}
+              data={incidentNight.geoJson}
               buffer={32}
             >
+              {/* Invisible hit area keeps small pins easy to click. */}
               <Layer
-                id="incident-map-group-area-fill"
-                type="fill"
-                minzoom={13.25}
-                paint={{
-                  'fill-color': '#facc15',
-                  'fill-opacity': [
-                    'interpolate', ['linear'], ['zoom'],
-                    13.25, 0.1,
-                    15, 0.17,
-                    18, 0.12,
-                  ],
-                }}
-              />
-              <Layer
-                id="incident-map-group-area-glow"
-                type="line"
-                minzoom={13.25}
-                paint={{
-                  'line-color': '#fbbf24',
-                  'line-width': [
-                    'interpolate', ['linear'], ['zoom'],
-                    13.25, 6,
-                    17, 10,
-                  ],
-                  'line-opacity': 0.24,
-                  'line-blur': 3,
-                }}
-              />
-              <Layer
-                id="incident-map-group-area-outline"
-                type="line"
-                minzoom={13.25}
-                paint={{
-                  'line-color': '#fde047',
-                  'line-width': [
-                    'interpolate', ['linear'], ['zoom'],
-                    13.25, 2.25,
-                    17, 3.5,
-                  ],
-                  'line-opacity': 0.98,
-                }}
-              />
-            </Source>
-          )}
-
-          {isIncidentMode && (
-            <Source
-              id="incident-map-groups-source"
-              type="geojson"
-              data={incidentMapData}
-              cluster
-              clusterMaxZoom={14}
-              clusterRadius={42}
-              clusterProperties={{
-                affected_total: ['+', ['coalesce', ['get', 'remaining_count'], 0]],
-                recovered_total: ['+', ['coalesce', ['get', 'recovered_count'], 0]],
-                open_group_total: ['+', ['coalesce', ['get', 'open_group'], 0]],
-                group_total: ['+', 1],
-                recurrence_total: ['+', ['coalesce', ['get', 'recurrence_count'], 0]],
-                scope_active_total: [
-                  '+',
-                  ['case', ['boolean', ['get', 'scope_active'], false], 1, 0],
-                ],
-                scope_match_total: [
-                  '+',
-                  ['case', ['boolean', ['get', 'scope_match'], false], 1, 0],
-                ],
-              }}
-            >
-              <Layer
-                id="incident-map-cluster-halo"
+                id="incident-night-hit-area"
                 type="circle"
-                filter={['has', 'point_count']}
                 paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'group_total'], ['get', 'point_count']],
-                    1, 19,
-                    10, 27,
-                    50, 36,
-                  ],
-                  'circle-color': [
-                    'case',
-                    ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
-                    '#ff304f',
-                    '#00e887',
-                  ],
-                  'circle-opacity': ['*', 0.2, INCIDENT_CLUSTER_SCOPE_OPACITY],
+                  'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 13, 19, 17],
+                  'circle-color': '#000000',
+                  'circle-opacity': 0.01,
                 }}
               />
+              {/* One marker per lantern — never clustered. */}
               <Layer
-                id="incident-map-cluster-badge"
-                type="circle"
-                filter={['has', 'point_count']}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'group_total'], ['get', 'point_count']],
-                    1, 12,
-                    10, 17,
-                    50, 23,
-                  ],
-                  'circle-color': [
-                    'case',
-                    ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
-                    '#ff304f',
-                    '#00e887',
-                  ],
-                  'circle-opacity': ['*', 0.96, INCIDENT_CLUSTER_SCOPE_OPACITY],
-                  'circle-stroke-color': '#ffffff',
-                  'circle-stroke-width': 2.5,
-                  'circle-stroke-opacity': 0.92,
-                }}
-              />
-              <Layer
-                id="incident-map-cluster-count"
+                id="incident-night-marker"
                 type="symbol"
-                filter={['has', 'point_count']}
                 layout={{
-                  'text-field': incidentMapLens === 'recurring'
-                    ? ['concat', ['to-string', ['coalesce', ['get', 'recurrence_total'], 0]], '×']
-                    : [
-                      'case',
-                      ['>', ['coalesce', ['get', 'open_group_total'], 0], 0],
-                      ['to-string', ['get', 'open_group_total']],
-                      ['concat', '✓ ', ['to-string', ['get', 'group_total']]],
-                    ],
-                  'text-size': 10,
-                  'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
-                  'text-allow-overlap': true,
-                }}
-                paint={{
-                  'text-color': '#ffffff',
-                  'text-opacity': INCIDENT_CLUSTER_SCOPE_OPACITY,
-                  'text-halo-color': 'rgba(15,23,42,0.35)',
-                  'text-halo-width': 1,
-                }}
-              />
-              <Layer
-                id="incident-map-group-hit-area"
-                type="circle"
-                minzoom={14}
-                filter={['!', ['has', 'point_count']]}
-                paint={{
-                  'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 20, 15],
-                  'circle-color': INCIDENT_STATUS_COLOR,
-                  'circle-opacity': 0.02,
-                }}
-              />
-              <Layer
-                id="incident-map-group-recurring-ring"
-                type="circle"
-                minzoom={14}
-                filter={[
-                  'all',
-                  ['!', ['has', 'point_count']],
-                  ['boolean', ['get', 'recurrent'], false],
-                ]}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
-                    1, 11,
-                    20, 16,
-                    100, 21,
-                  ],
-                  'circle-color': 'transparent',
-                  'circle-stroke-color': '#a78bfa',
-                  'circle-stroke-width': 3,
-                  'circle-stroke-opacity': [
-                    '*', INCIDENT_SCOPE_OPACITY,
-                    ['max',
-                      ['interpolate', ['linear'], ['zoom'], 14, 0.95, 15.8, 0.55, INCIDENT_GROUP_MAX_ZOOM, 0],
-                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
-                    ]
-                  ],
-                }}
-              />
-              <Layer
-                id="incident-map-group-affected-halo"
-                type="circle"
-                minzoom={14}
-                filter={[
-                  'all',
-                  ['!', ['has', 'point_count']],
-                  ['==', ['get', 'map_status'], 'affected'],
-                ]}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
-                    1, 15,
-                    20, 20,
-                    100, 25,
-                  ],
-                  'circle-color': '#ff3b58',
-                  'circle-opacity': ['*', 0.3, INCIDENT_AFFECTED_OPACITY],
-                  'circle-blur': 0.35,
-                }}
-              />
-              <Layer
-                id="incident-map-group-recovered-halo"
-                type="circle"
-                minzoom={14}
-                filter={[
-                  'all',
-                  ['!', ['has', 'point_count']],
-                  ['==', ['get', 'map_status'], 'recovered'],
-                ]}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
-                    1, 15,
-                    20, 20,
-                    100, 25,
-                  ],
-                  'circle-color': '#00ff99',
-                  'circle-opacity': ['*', 0.28, INCIDENT_RECOVERED_OPACITY],
-                  'circle-blur': 0.35,
-                }}
-              />
-              <Layer
-                id="incident-map-group-point"
-                type="circle"
-                minzoom={14}
-                filter={['!', ['has', 'point_count']]}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['coalesce', ['get', 'status_count'], 1],
-                    1, ['case', ['boolean', ['get', 'selected'], false], 10, 8],
-                    20, ['case', ['boolean', ['get', 'selected'], false], 15, 12],
-                    100, ['case', ['boolean', ['get', 'selected'], false], 19, 16],
-                  ],
-                  'circle-color': INCIDENT_STATUS_COLOR,
-                  'circle-opacity': [
-                    '*',
-                    ['case',
-                      ['==', ['get', 'map_status'], 'affected'],
-                      INCIDENT_AFFECTED_OPACITY,
-                      ['==', ['get', 'map_status'], 'recovered'],
-                      INCIDENT_RECOVERED_OPACITY,
-                      INCIDENT_SCOPE_OPACITY
-                    ],
-                    ['max',
-                      ['interpolate', ['linear'], ['zoom'], 14, 0.97, 15.75, 0.58, INCIDENT_GROUP_MAX_ZOOM, 0],
-                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
-                    ]
-                  ],
-                  'circle-stroke-color': [
-                    'case',
-                    ['boolean', ['get', 'selected'], false], '#67e8f9',
-                    ['==', ['get', 'map_status'], 'affected'], '#ffe4e8',
-                    ['==', ['get', 'map_status'], 'recovered'], '#d1fae5',
-                    '#ffffff',
-                  ],
-                  'circle-stroke-width': [
-                    'case',
-                    ['boolean', ['get', 'selected'], false], 4,
-                    ['==', ['get', 'map_status'], 'affected'], 3,
-                    ['==', ['get', 'map_status'], 'recovered'], 3,
-                    2,
-                  ],
-                  'circle-stroke-opacity': [
-                    'case',
-                    ['==', ['get', 'map_status'], 'affected'], INCIDENT_AFFECTED_OPACITY,
-                    ['==', ['get', 'map_status'], 'recovered'], INCIDENT_RECOVERED_OPACITY,
-                    INCIDENT_SCOPE_OPACITY,
-                  ],
-                }}
-              />
-              <Layer
-                id="incident-map-group-count"
-                type="symbol"
-                minzoom={14}
-                filter={['!', ['has', 'point_count']]}
-                layout={{
-                  'text-field': incidentMapLens === 'recurring'
-                    ? ['coalesce', ['get', 'marker_label'], ['to-string', ['get', 'recurrence_count']]]
-                    : [
-                      'case',
-                      ['==', ['get', 'map_status'], 'recovered'],
-                      ['case',
-                        ['>', ['get', 'status_count'], 0],
-                        ['concat', '✓ ', ['to-string', ['get', 'status_count']]],
-                        '✓'
-                      ],
-                      ['to-string', ['get', 'status_count']],
-                    ],
-                  'text-size': 10,
-                  'text-font': ['DIN Offc Pro Bold', 'Arial Unicode MS Bold'],
-                  'text-allow-overlap': true,
-                }}
-                paint={{
-                  'text-color': '#ffffff',
-                  'text-opacity': [
-                    '*', INCIDENT_SCOPE_OPACITY,
-                    ['max',
-                      ['interpolate', ['linear'], ['zoom'], 14, 1, 15.75, 0.55, INCIDENT_GROUP_MAX_ZOOM, 0],
-                      ['case', ['==', ['get', 'has_mapped_assets'], false], 0.85, 0]
-                    ]
-                  ],
-                  'text-halo-color': 'rgba(15,23,42,0.35)',
-                  'text-halo-width': 1,
-                }}
-              />
-            </Source>
-          )}
-
-          {isIncidentMode && (
-            <Source
-              id="incident-map-assets-source"
-              type="geojson"
-              data={incidentMapAssetData}
-              buffer={24}
-            >
-              <Layer
-                id="incident-map-asset-hit-area"
-                type="circle"
-                minzoom={INCIDENT_ASSET_MIN_ZOOM}
-                paint={{
-                  'circle-radius': ['case', ['boolean', ['get', 'selected'], false], 18, 13],
-                  'circle-color': INCIDENT_STATUS_COLOR,
-                  'circle-opacity': 0.02,
-                }}
-              />
-              <Layer
-                id="incident-map-asset-recurring-ring"
-                type="circle"
-                minzoom={INCIDENT_ASSET_MIN_ZOOM}
-                filter={['boolean', ['get', 'recurrent'], false]}
-                paint={{
-                  'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 8, 17, 13],
-                  'circle-color': 'transparent',
-                  'circle-stroke-color': '#a78bfa',
-                  'circle-stroke-width': 2.5,
-                  'circle-stroke-opacity': INCIDENT_SCOPE_OPACITY,
-                }}
-              />
-              <Layer
-                id="incident-map-asset-affected-halo"
-                type="circle"
-                minzoom={INCIDENT_ASSET_MIN_ZOOM}
-                filter={['==', ['get', 'map_status'], 'affected']}
-                paint={{
-                  'circle-radius': [
+                  'icon-image': ['get', 'pin'],
+                  // The selected marker grows instead of gaining a ring. The
+                  // zoom curve has to stay top-level, so the selection branch
+                  // lives in each interpolate output rather than wrapping it.
+                  'icon-size': [
                     'interpolate', ['linear'], ['zoom'],
-                    INCIDENT_ASSET_MIN_ZOOM, 8,
-                    INCIDENT_ASSET_ICON_MIN_ZOOM, 13,
-                    18, 15,
+                    10, ['case', ['boolean', ['get', 'selected'], false], 0.57, 0.42],
+                    13, ['case', ['boolean', ['get', 'selected'], false], 0.78, 0.58],
+                    15.5, ['case', ['boolean', ['get', 'selected'], false], 1.08, 0.8],
+                    18, ['case', ['boolean', ['get', 'selected'], false], 1.35, 1],
                   ],
-                  'circle-color': '#ff3b58',
-                  'circle-opacity': [
-                    '*', 0.28, INCIDENT_AFFECTED_OPACITY,
-                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0.35, 15.35, 1],
-                  ],
-                  'circle-blur': 0.35,
-                }}
-              />
-              <Layer
-                id="incident-map-asset-recovered-halo"
-                type="circle"
-                minzoom={INCIDENT_ASSET_MIN_ZOOM}
-                filter={['==', ['get', 'map_status'], 'recovered']}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['zoom'],
-                    INCIDENT_ASSET_MIN_ZOOM, 8,
-                    INCIDENT_ASSET_ICON_MIN_ZOOM, 13,
-                    18, 15,
-                  ],
-                  'circle-color': '#00ff99',
-                  'circle-opacity': [
-                    '*', 0.26, INCIDENT_RECOVERED_OPACITY,
-                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0.35, 15.35, 1],
-                  ],
-                  'circle-blur': 0.35,
-                }}
-              />
-              <Layer
-                id="incident-map-asset-point"
-                type="circle"
-                minzoom={INCIDENT_ASSET_MIN_ZOOM}
-                paint={{
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['zoom'],
-                    INCIDENT_ASSET_MIN_ZOOM, 4,
-                    INCIDENT_ASSET_ICON_MIN_ZOOM, 9,
-                    18, 11,
-                  ],
-                  'circle-color': INCIDENT_STATUS_COLOR,
-                  'circle-opacity': [
-                    '*',
-                    ['case',
-                      ['==', ['get', 'map_status'], 'affected'],
-                      INCIDENT_AFFECTED_OPACITY,
-                      ['==', ['get', 'map_status'], 'recovered'],
-                      INCIDENT_RECOVERED_OPACITY,
-                      INCIDENT_SCOPE_OPACITY
-                    ],
-                    ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_MIN_ZOOM, 0, 15.35, 0.96],
-                  ],
-                  'circle-stroke-color': [
-                    'case',
-                    ['boolean', ['get', 'selected'], false], '#67e8f9',
-                    ['==', ['get', 'map_status'], 'affected'], '#ffe4e8',
-                    ['==', ['get', 'map_status'], 'recovered'], '#d1fae5',
-                    '#ffffff',
-                  ],
-                  'circle-stroke-width': [
-                    'case',
-                    ['boolean', ['get', 'selected'], false], 4,
-                    ['==', ['get', 'map_status'], 'affected'], 2.5,
-                    ['==', ['get', 'map_status'], 'recovered'], 2.5,
-                    1.75,
-                  ],
-                  'circle-stroke-opacity': [
-                    'case',
-                    ['==', ['get', 'map_status'], 'affected'], INCIDENT_AFFECTED_OPACITY,
-                    ['==', ['get', 'map_status'], 'recovered'], INCIDENT_RECOVERED_OPACITY,
-                    INCIDENT_SCOPE_OPACITY,
-                  ],
-                }}
-              />
-              <Layer
-                id="incident-map-asset-icon"
-                type="symbol"
-                minzoom={INCIDENT_ASSET_ICON_MIN_ZOOM}
-                layout={{
-                  'icon-image': 'incident-lantern',
-                  'icon-size': ['interpolate', ['linear'], ['zoom'], INCIDENT_ASSET_ICON_MIN_ZOOM, 0.58, 19, 0.82],
+                  'icon-anchor': 'bottom',
                   'icon-allow-overlap': true,
                   'icon-ignore-placement': true,
-                }}
-                paint={{
-                  'icon-opacity': INCIDENT_SCOPE_OPACITY,
+                  'symbol-sort-key': [
+                    'case',
+                    ['boolean', ['get', 'selected'], false], 0,
+                    ['boolean', ['get', 'repeated'], false], 1,
+                    ['==', ['get', 'status'], 'affected'], 2,
+                    3,
+                  ],
                 }}
               />
               <Layer
-                id="incident-map-asset-label"
+                id="incident-night-label"
                 type="symbol"
                 minzoom={17.2}
                 layout={{
-                  'text-field': ['get', 'asset_id'],
+                  'text-field': ['get', 'lantern_id'],
                   'text-size': 9,
                   'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Regular'],
-                  'text-offset': [0, 2.1],
+                  'text-offset': [0, 0.7],
                   'text-anchor': 'top',
                   'text-optional': true,
                   'text-padding': 8,
                 }}
                 paint={{
                   'text-color': '#e2e8f0',
-                  'text-opacity': INCIDENT_SCOPE_OPACITY,
                   'text-halo-color': '#0f172a',
                   'text-halo-width': 1.5,
                 }}
@@ -6437,7 +6939,7 @@ function MapView() {
                 minzoom={HISTORICAL_LANTERN_MIN_ZOOM}
                 filter={['==', ['get', 'part'], 'pole']}
                 paint={{
-                  'fill-extrusion-color': '#94a3b8',
+                  'fill-extrusion-color': LANTERN_3D_POLE_COLOR,
                   'fill-extrusion-height': ['get', 'height'],
                   'fill-extrusion-base': ['get', 'base'],
                   'fill-extrusion-opacity': 1,
@@ -6449,7 +6951,7 @@ function MapView() {
                 minzoom={HISTORICAL_LANTERN_MIN_ZOOM}
                 filter={['==', ['get', 'part'], 'top-collar']}
                 paint={{
-                  'fill-extrusion-color': '#cbd5e1',
+                  'fill-extrusion-color': isBasemapDark ? '#94a3b8' : '#64748b',
                   'fill-extrusion-height': ['get', 'height'],
                   'fill-extrusion-base': ['get', 'base'],
                   'fill-extrusion-opacity': 1,
@@ -6461,7 +6963,7 @@ function MapView() {
                 minzoom={HISTORICAL_LANTERN_MIN_ZOOM}
                 filter={['==', ['get', 'part'], 'arm']}
                 paint={{
-                  'fill-extrusion-color': '#94a3b8',
+                  'fill-extrusion-color': isBasemapDark ? '#94a3b8' : '#64748b',
                   'fill-extrusion-height': ['get', 'height'],
                   'fill-extrusion-base': ['get', 'base'],
                   'fill-extrusion-opacity': 1,
@@ -6473,7 +6975,10 @@ function MapView() {
                 minzoom={HISTORICAL_LANTERN_MIN_ZOOM}
                 filter={['==', ['get', 'part'], 'lamp-head']}
                 paint={{
-                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#916b00'],
+                  // Only faults reach this layer, so the head carries the
+                  // fault category colour; the pole itself stays identical to
+                  // the live model.
+                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#e11d48'],
                   'fill-extrusion-height': ['get', 'height'],
                   'fill-extrusion-base': ['get', 'base'],
                   'fill-extrusion-opacity': 1,
@@ -6485,10 +6990,10 @@ function MapView() {
                 minzoom={HISTORICAL_LANTERN_MIN_ZOOM}
                 filter={['==', ['get', 'part'], 'lamp-glass']}
                 paint={{
-                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#916b00'],
+                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#ff4d61'],
                   'fill-extrusion-height': ['get', 'height'],
                   'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 0.92,
+                  'fill-extrusion-opacity': 0.9,
                 }}
               />
             </Source>
@@ -6497,10 +7002,12 @@ function MapView() {
           {!usesHistoricalSnapshot && (
             <LanternLayers
               isDarkMode={isBasemapDark}
-              suppressLanternsDuringParliamentTransition={isParliamentVisualTransition}
               lantern3dPartsGeoJson={lantern3dPartsGeoJson}
               lanternsGeoJson={liveLanternsGeoJson}
               pointMinZoom={visualSelectedParliament ? undefined : FULL_MAP_LANTERN_ZOOM}
+              // Keep the glow stack visible throughout the camera movement so
+              // the selected area never presents as an empty boundary.
+              showGlowEffects={!parliamentFlightActive || Boolean(visualSelectedParliament)}
               showDetailedLanterns={shouldRenderDetailedLanterns}
               showOfflineCircles={!selectedMapStatuses.length || selectedMapStatuses.includes('OFFLINE')}
             />
@@ -6562,6 +7069,7 @@ function MapView() {
             onBackToAreas={returnToAllAreas}
             onOpenLanternDetails={openLanternDetails}
             parliaments={parliaments}
+            prefetchParliament={prefetchParliament}
             isLiveDataLoading={isLiveOverviewPending}
             isLiveDataRefreshing={isLiveOverviewFetching && !isLiveOverviewPending}
             liveSnapshotAt={overviewSummary.evaluated_at || null}
@@ -6632,55 +7140,105 @@ function MapView() {
             selectParliament={selectParliament}
             showZonesPanel={showZonesPanel}
             setShowZonesPanel={setShowZonesPanel}
+            showTrendPanel={showTrendPanel}
+            setShowTrendPanel={setShowTrendPanel}
+            selectedFaultType={selectedHistoricalFaultType}
+            setSelectedFaultType={setSelectedHistoricalFaultType}
           />
         </Suspense>
+      )}
+
+      {isHistoricalMode && selectedHistoricalLantern && (
+        <LanternDetailsDrawer
+          selectedNode={selectedHistoricalLantern}
+          selectedNodeProfile={null}
+          selectedNodeProfileError={null}
+          selectedNodeHistory={EMPTY_ARRAY}
+          historyContext={historicalDrawerContext}
+          isExpanded={isLanternDetailExpanded}
+          showZonesPanel={showZonesPanel}
+          showIncidentsPanel={showTrendPanel}
+          helpers={lanternDetailsHelpers}
+          onClose={() => {
+            setSelectedHistoricalLantern(null);
+            setIsLanternDetailExpanded(false);
+          }}
+        />
       )}
 
       {isIncidentMode && (
         <Suspense fallback={null}>
-          <IncidentMapNavigator
-            incidents={incidentMapRecords}
-            selectedIncident={selectedMapIncident}
-            selectedAssetId={selectedMapAssetId}
-            onSelectIncident={(incident) => {
-              setSelectedMapIncidentId(incident?.id || null);
-              if (!incident) setSelectedMapAssetId(null);
-            }}
-            onSelectAsset={(asset, incident) => {
-              setSelectedMapAssetId(asset?.id || null);
-              if (asset && incident) setSelectedMapIncidentId(incident.id);
-            }}
-            onFocusIncident={focusMapIncident}
-            onFocusScope={focusIncidentScope}
-            onScopeChange={setIncidentMapScope}
-            lens={incidentMapLens}
-            onLensChange={(nextLens) => {
-              if (nextLens === incidentMapLens) return;
-              startTransition(() => {
-                setIncidentMapLens(nextLens);
-                setIncidentMapFilters({ query: '', type: 'all', state: 'all' });
-                setSelectedMapIncidentId(null);
-                setSelectedMapAssetId(null);
-                setIncidentMapScope(null);
-              });
-              clearIncidentMapHover();
-              fitToAllLanterns(650);
-            }}
-            filters={incidentMapFilters}
+          <IncidentNightNavigator
+            date={incidentDate}
+            summary={incidentNight.summary}
+            hierarchy={incidentNight.hierarchy}
+            filters={incidentNight.filters}
             onFilterChange={(nextFilters) => {
-              setIncidentMapFilters(nextFilters);
-              setSelectedMapIncidentId(null);
-              setSelectedMapAssetId(null);
-              setIncidentMapScope(null);
+              startTransition(() => incidentNight.setFilters(nextFilters));
+              clearIncidentMapHover();
             }}
-            isLoading={activeIncidentLensQuery.isPending || incidentLocationQuery.isPending}
-            historicalDate={incidentDate}
-            recurringWindowDays={INCIDENT_RECURRING_WINDOW_DAYS}
+            selection={incidentNight.selection}
+            onSelectParliament={(parliament) => {
+              startTransition(() => incidentNight.selectParliament(parliament));
+              clearIncidentMapHover();
+              if (!parliament) {
+                fitToAllLanterns(650);
+                return;
+              }
+              focusIncidentNight(incidentNight.night.records.filter(
+                (record) => record.parliament === parliament
+              ));
+            }}
+            onSelectGroup={(groupId) => {
+              startTransition(() => incidentNight.selectGroup(groupId));
+              clearIncidentMapHover();
+              if (!groupId) return;
+              focusIncidentNight(incidentNight.night.records.filter((record) => (
+                record.group_id === groupId
+                && record.parliament === incidentNight.selection.parliament
+              )));
+            }}
+            lens={incidentNight.lens}
+            onLensChange={(nextLens) => {
+              if (nextLens === incidentNight.lens) return;
+              startTransition(() => incidentNight.changeLens(nextLens));
+              clearIncidentMapHover();
+            }}
+            isLoading={incidentNight.isLoading}
+            isFetching={incidentNight.isFetching}
+            showLegend={showIncidentNightLegend}
+            onToggleLegend={() => setShowIncidentNightLegend((current) => !current)}
+            collapsed={isIncidentNavCollapsed}
+            onToggleCollapsed={() => setIsIncidentNavCollapsed((current) => !current)}
+            totalGroups={incidentNight.summary.mapped_groups}
           />
         </Suspense>
       )}
 
-      <div className={`pointer-events-auto absolute left-1/2 top-3 z-20 -translate-x-1/2 text-white ${usesHistoricalSnapshot ? 'w-[min(1120px,calc(100%-24px))]' : 'w-auto'}`}>
+      {isIncidentMode && showIncidentNightLegend && !isIncidentNavCollapsed && (
+        <IncidentNightLegend onHide={() => setShowIncidentNightLegend(false)} />
+      )}
+
+      {isIncidentMode && incidentNight.selectedIncident && (
+        <Suspense fallback={null}>
+          <IncidentNightDetailsPanel
+            incident={incidentNight.selectedIncident}
+            date={incidentDate}
+            onClose={() => incidentNight.setSelectedId(null)}
+            collapsed={isIncidentDetailsCollapsed}
+            onToggleCollapsed={() => setIsIncidentDetailsCollapsed((current) => !current)}
+          />
+        </Suspense>
+      )}
+
+      <div
+        className="pointer-events-none absolute inset-x-0 top-3 z-20 flex justify-center text-white"
+        style={isIncidentMode ? {
+          paddingLeft: isIncidentNavCollapsed ? 12 : 354,
+          paddingRight: (incidentNight.selectedIncident && !isIncidentDetailsCollapsed) ? 364 : 12,
+        } : undefined}
+      >
+        <div className={`pointer-events-auto min-w-0 ${usesHistoricalSnapshot ? 'w-full max-w-[1120px]' : 'w-auto'}`}>
         <div className={`flex flex-col gap-2 lg:flex-row lg:items-center ${usesHistoricalSnapshot
             ? 'rounded-[22px] border border-slate-300/25 bg-gradient-to-r from-[#1c2c3b]/90 via-[#243746]/88 to-[#152536]/92 p-2 shadow-[0_16px_50px_-18px_rgba(0,0,0,0.75),inset_0_1px_0_rgba(255,255,255,0.12)] backdrop-blur-xl'
             : ''
@@ -6699,11 +7257,9 @@ function MapView() {
                 type="button"
                 onClick={() => {
                   if (mapTimelineMode !== key) {
-                    if (key === 'incidents') {
-                      setSelectedMapIncidentId(null);
-                      setSelectedMapAssetId(null);
-                      setIncidentMapScope(null);
-                    }
+                    setSelectedNode(null);
+                    setIsLanternDetailExpanded(false);
+                    if (key === 'incidents') incidentNight.reset();
                     setMapTimelineMode(key);
                     setParliamentVisualTarget(null);
                     setSelectedParliament(null);
@@ -6737,46 +7293,46 @@ function MapView() {
               affectedLanterns={historicalAffectedLanterns}
               areaBars={historicalIssueAreaGeoJson.features.length}
               mode={historicalMapQuery.data?.mode}
+              selectedFaultType={selectedHistoricalFaultType}
             />
           )}
           {isIncidentMode && (
-            <IncidentDayControls
+            <IncidentNightControls
               date={incidentDate}
               setDate={(date) => {
                 setIncidentDate(date);
-                setSelectedMapIncidentId(null);
-                setSelectedMapAssetId(null);
-                setIncidentMapScope(null);
+                incidentNight.reset();
               }}
-              isPending={activeIncidentLensQuery.isPending || incidentLocationQuery.isPending}
-              isFetching={activeIncidentLensQuery.isFetching}
-              incidents={filteredIncidentMapRecords}
-              lens={incidentMapLens}
-              mappedGroups={incidentMapData.features.length}
+              isPending={incidentNight.isLoading}
+              isFetching={incidentNight.isFetching}
+              summary={incidentNight.summary}
+              lens={incidentNight.lens}
+              impactedGroups={incidentNight.night.summary.impacted_groups}
             />
           )}
         </div>
+        </div>
       </div>
 
-
-
-      <LanternDetailsDrawer
-        selectedNode={selectedNode}
-        selectedNodeProfile={selectedNodeProfile}
-        selectedNodeProfileError={selectedNodeProfileError}
-        selectedNodeHistory={selectedNodeHistory}
-        selectedNodeHistoryLoading={selectedNodeHistoryLoading}
-        selectedNodeHistoryError={selectedNodeHistoryError}
-        isSelmosNode={selectedNodeIsSelmos}
-        isExpanded={isLanternDetailExpanded}
-        showZonesPanel={showZonesPanel}
-        showIncidentsPanel={showIncidentsPanel}
-        helpers={lanternDetailsHelpers}
-        onClose={() => {
-          setSelectedNode(null);
-          setIsLanternDetailExpanded(false);
-        }}
-      />
+      {mapTimelineMode === 'live' && selectedNode && (
+        <LanternDetailsDrawer
+          selectedNode={selectedNodeWithRuleState}
+          selectedNodeProfile={selectedNodeProfile}
+          selectedNodeProfileError={selectedNodeProfileError}
+          selectedNodeHistory={selectedNodeHistory}
+          selectedNodeHistoryLoading={selectedNodeHistoryLoading}
+          selectedNodeHistoryError={selectedNodeHistoryError}
+          isSelmosNode={selectedNodeIsSelmos}
+          isExpanded={isLanternDetailExpanded}
+          showZonesPanel={showZonesPanel}
+          showIncidentsPanel={showIncidentsPanel}
+          helpers={lanternDetailsHelpers}
+          onClose={() => {
+            setSelectedNode(null);
+            setIsLanternDetailExpanded(false);
+          }}
+        />
+      )}
 
       {dataError && (
         <div className="absolute left-4 top-[360px] z-30 max-w-[300px] rounded-lg border border-rose-400/50 bg-rose-50/90 backdrop-blur-md p-3 text-xs text-rose-900 shadow-xl dark:border-rose-500/50 dark:bg-rose-950/90 dark:text-rose-200 transition-colors">

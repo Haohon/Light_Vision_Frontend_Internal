@@ -1,3 +1,4 @@
+/* eslint-disable react/prop-types */
 import { useMemo, useState } from 'react';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import {
@@ -105,8 +106,11 @@ const getOutcomeCounts = (summary = {}) => {
     warning: number(summary.warning),
     critical: number(summary.critical),
     supplyFault: number(summary.supply_fault),
-    sensorFault: number(summary.sensor_fault),
     nodeFault: number(summary.node_fault),
+    incompleteTelemetry: number(summary.incomplete_telemetry),
+    sensorFault: number(summary.sensor_fault),
+    dayBurner: number(summary.day_burner),
+    assetFault: number(summary.asset_fault),
     lanternFault,
     noData: number(summary.no_data),
   };
@@ -167,9 +171,11 @@ const buildReportSections = (report, includeEvidence = false) => {
         ['Normal', counts.normal],
         ['Warning', counts.warning],
         ['Critical Fault', counts.critical],
-        ['Supply Fault', counts.supplyFault],
-        ['Sensor Fault', counts.sensorFault],
         ['Node Fault', counts.nodeFault],
+        ['Incomplete Telemetry', counts.incompleteTelemetry],
+        ['Sensor Fault', counts.sensorFault],
+        ['Day Burner', counts.dayBurner],
+        ['Asset Event', counts.assetFault],
         ['Lantern Fault', counts.lanternFault],
         ['No Data', counts.noData],
       ].map(([outcome, count]) => ({
@@ -342,7 +348,7 @@ export default function ReportsPage() {
   });
 
   const report = reportQuery.data || {};
-  const summary = report.summary || {};
+  const summary = useMemo(() => report.summary || {}, [report.summary]);
   const counts = useMemo(() => getOutcomeCounts(summary), [summary]);
   const turnOn = report.turn_on_analysis?.summary || report.turn_on_analysis || {};
   const historyRows = safeRows(historyQuery.data?.rows)
@@ -352,6 +358,8 @@ export default function ReportsPage() {
         row.supply_fault,
         row.sensor_fault,
         row.node_fault,
+        row.day_burner,
+        row.asset_fault,
         row.lantern_fault,
       ].reduce((total, value) => total + number(value), 0);
       return {
@@ -509,8 +517,9 @@ export default function ReportsPage() {
                     ['Warning', counts.warning, 'text-amber-600'],
                     ['Critical Fault', counts.critical, 'text-rose-700'],
                     ['Supply Fault', counts.supplyFault, 'text-blue-600'],
-                    ['Sensor Fault', counts.sensorFault, 'text-amber-700'],
                     ['Node Fault', counts.nodeFault, 'text-orange-600'],
+                    ['Incomplete Telemetry', counts.incompleteTelemetry, 'text-slate-500'],
+                    ['Sensor Fault', counts.sensorFault, 'text-amber-700'],
                     ['Lantern Fault', counts.lanternFault, 'text-red-600'],
                     ['No Data', counts.noData, 'text-slate-500'],
                   ].map(([label, value, color]) => (

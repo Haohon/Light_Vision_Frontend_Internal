@@ -160,8 +160,12 @@ export default function RecurringHotspotsSection({ repeatedFaults, nightTrend, a
     }
     return asArray(nightTrend?.rows).map(row => ({
       name: new Date(row.date).toLocaleDateString('en-US', { weekday: 'short' }),
-      faults: countFrom(row.critical) + countFrom(row.lantern_faults) + countFrom(row.supply_fault) + countFrom(row.node_fault),
-      s5: countFrom(row.critical) + countFrom(row.lantern_faults) + countFrom(row.supply_fault) + countFrom(row.node_fault),
+      faults: row.fault != null
+        ? countFrom(row.fault)
+        : countFrom(row.critical) + countFrom(row.lantern_faults ?? row.lantern_fault) + countFrom(row.supply_fault) + countFrom(row.node_fault) + countFrom(row.sensor_fault) + countFrom(row.day_burner) + countFrom(row.asset_fault),
+      s5: row.fault != null
+        ? countFrom(row.fault)
+        : countFrom(row.critical) + countFrom(row.lantern_faults ?? row.lantern_fault) + countFrom(row.supply_fault) + countFrom(row.node_fault) + countFrom(row.sensor_fault) + countFrom(row.day_burner) + countFrom(row.asset_fault),
       selmos: 0,
     }));
   }, [dailyByParliamentRows, nightTrend]);

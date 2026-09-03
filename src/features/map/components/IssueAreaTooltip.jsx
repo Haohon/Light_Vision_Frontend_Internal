@@ -2,11 +2,13 @@
 import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
 const ISSUE_ROWS = [
-  ['critical', 'Critical fault', 'bg-red-600 dark:bg-red-500'],
+  ['critical', 'Critical / power loss', 'bg-[#ff334e]'],
   ['lanternFault', 'Lantern fault', 'bg-rose-500'],
   ['supplyFault', 'Supply fault', 'bg-blue-500'],
-  ['nodeFault', 'Node fault', 'bg-orange-500'],
-  ['sensorFault', 'Sensor fault', 'bg-amber-500'],
+  ['dayBurner', 'Day burner', 'bg-orange-400'],
+  ['nodeFault', 'Node / timing fault', 'bg-purple-400'],
+  ['sensorFault', 'Sensor fault', 'bg-yellow-300'],
+  ['assetFault', 'Asset event', 'bg-pink-400'],
 ];
 
 const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {

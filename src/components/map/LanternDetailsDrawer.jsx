@@ -7,6 +7,11 @@ import {
 import { getLatestHeartbeats } from '../../api/devices';
 import { asArray } from '../../api/client';
 import GlowingBadge from '../common/GlowingBadge';
+import {
+  getStreetlightRuleLabel,
+  getStreetlightRulePresentation,
+  hasExplicitStreetlightV2Authority,
+} from '../../utils/streetlightRulePresentation';
 
 const clamp = (value, min, max) => Math.min(Math.max(value, min), max);
 
@@ -62,8 +67,20 @@ const getTelemetryValue = (...values) => {
   return Number.isFinite(number) ? number : value;
 };
 
-const getActualBrightnessValue = (node = {}) => {
+const getActualBrightnessValue = (node = {}, stateInfo = null) => {
   if (!node || typeof node !== 'object') return null;
+  const state = String(
+    stateInfo?.state
+    || node.actual_state
+    || node.lantern_actual_state
+    || node.current_state
+    || node.status
+    || ''
+  ).toUpperCase();
+  if (state === 'OFF' || state === 'BLACKOUT' || state === 'CRITICAL' || state === 'POWER_LOSS') {
+    return 0;
+  }
+
   const explicitValue = [
     node.actual_brightness,
     node.actual_pwm,
@@ -80,7 +97,6 @@ const getActualBrightnessValue = (node = {}) => {
   const parsedValue = parsePercentValue(explicitValue);
   if (parsedValue !== null) return parsedValue;
 
-  const state = String(node.actual_state || node.lantern_actual_state || node.current_state || node.status || '').toUpperCase();
   if (state.includes('OFF') || state.includes('BLACKOUT')) return 0;
   if (state.includes('ON')) return 100;
   return null;
@@ -204,7 +220,8 @@ const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt =
   const points = rows
     .map((row, index) => {
       const timestamp = getRowTimestamp(row);
-      const minutes = getTimeOfDayMinutes(timestamp);
+      let minutes = getTimeOfDayMinutes(timestamp);
+      if (minutes !== null && minutes < 720) minutes += 1440;
       const value = getActualBrightnessValue(row);
       if (minutes === null || value === null) return null;
       return {
@@ -218,7 +235,8 @@ const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt =
     .sort((a, b) => a.minutes - b.minutes);
 
   const fallbackValue = getActualBrightnessValue(fallbackNode);
-  const fallbackMinutes = getTimeOfDayMinutes(fallbackAt);
+  let fallbackMinutes = getTimeOfDayMinutes(fallbackAt);
+  if (fallbackMinutes !== null && fallbackMinutes < 720) fallbackMinutes += 1440;
   if (fallbackValue !== null && fallbackMinutes !== null) {
     const duplicateFallback = points.some((point) => (
       Math.abs(point.minutes - fallbackMinutes) < 1 && point.value === fallbackValue
@@ -258,10 +276,14 @@ const buildExpectedDayPoints = (stages = []) => {
   if (!Array.isArray(stages)) return [];
   const enabledStages = stages
     .filter((stage) => stage && stage.enabled && stage.minutes !== null && stage.value !== null)
-    .map((stage) => ({
-      ...stage,
-      minutes: ((stage.minutes % 1440) + 1440) % 1440,
-    }))
+    .map((stage) => {
+      let m = ((stage.minutes % 1440) + 1440) % 1440;
+      if (m < 720) m += 1440;
+      return {
+        ...stage,
+        minutes: m,
+      };
+    })
     .sort((a, b) => a.minutes - b.minutes);
 
   if (enabledStages.length < 2) return [];
@@ -269,12 +291,12 @@ const buildExpectedDayPoints = (stages = []) => {
   const firstValue = enabledStages[enabledStages.length - 1].value;
   const endValue = enabledStages[enabledStages.length - 1].value;
   const points = [
-    { key: 'day-start', label: '00:00', time: '00:00', dim: `${firstValue}%`, minutes: 0, value: firstValue },
+    { key: 'day-start', label: '12:00', time: '12:00', dim: `${firstValue}%`, minutes: 720, value: firstValue },
     ...enabledStages,
   ];
 
-  if (!enabledStages.some((stage) => stage.minutes === 1440)) {
-    points.push({ key: 'day-end', label: '24:00', time: '24:00', dim: `${endValue}%`, minutes: 1440, value: endValue });
+  if (!enabledStages.some((stage) => stage.minutes === 2160)) {
+    points.push({ key: 'day-end', label: '12:00', time: '12:00', dim: `${endValue}%`, minutes: 2160, value: endValue });
   }
 
   return points.filter((point, index, list) => index === 0 || point.minutes !== list[index - 1].minutes);
@@ -292,22 +314,22 @@ function TimetableChart({
 
   const expectedPoints = buildExpectedDayPoints(stages);
   const actualPoints = getActualHistoryPoints(actualHistory, actualNode, actualAt);
-  const viewWidth = 560;
-  const viewHeight = 150;
-  const padding = { top: 8, right: 12, bottom: 18, left: 34 };
+  const viewWidth = 620;
+  const viewHeight = 165;
+  const padding = { top: 10, right: 14, bottom: 22, left: 38 };
   const plotWidth = viewWidth - padding.left - padding.right;
   const plotHeight = viewHeight - padding.top - padding.bottom;
 
   if (expectedPoints.length < 2) {
     return (
-      <div className="rounded-lg border border-slate-200/70 bg-slate-50/60 px-2.5 py-5 text-center text-[11px] font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+      <div className="rounded-lg border border-slate-200/70 bg-slate-50/60 px-2.5 py-5 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
         Not enough timetable points to draw chart.
       </div>
     );
   }
 
-  const start = 0;
-  const end = 1440;
+  const start = 720;
+  const end = 2160;
   const span = Math.max(1, end - start);
   const xFor = (minutes) => padding.left + ((minutes - start) / span) * plotWidth;
   const yFor = (value) => padding.top + ((100 - value) / 100) * plotHeight;
@@ -324,12 +346,12 @@ function TimetableChart({
     return path ? `${path} ${command}` : command;
   }, '');
   const yTicks = [100, 75, 50, 25, 0];
-  const xTicks = Array.from({ length: 9 }, (_, index) => index * 180)
+  const xTicks = Array.from({ length: 9 }, (_, index) => start + index * 180)
     .filter((_, index, array) => !isNarrow || index === 0 || index === array.length - 1 || index % 2 === 0);
   const latestActual = actualPoints[actualPoints.length - 1] || null;
 
   return (
-    <div className="flex h-full min-h-0 flex-col overflow-hidden rounded-lg border border-amber-400/25 bg-slate-50/80 dark:bg-slate-950/45">
+    <div className="flex h-full min-h-[140px] sm:min-h-0 flex-col overflow-hidden rounded-lg border border-amber-400/25 bg-slate-50/80 dark:bg-slate-950/45">
       <svg viewBox={`0 0 ${viewWidth} ${viewHeight}`} className="block min-h-0 flex-1 w-full" role="img" aria-label="24 hour expected profile and SELMOS-reported dim chart">
         <defs>
           <linearGradient id="timetable-area" x1="0" x2="0" y1="0" y2="1">
@@ -341,13 +363,13 @@ function TimetableChart({
         {yTicks.map((tick) => (
           <g key={`y-${tick}`}>
             <line x1={padding.left} x2={viewWidth - padding.right} y1={yFor(tick)} y2={yFor(tick)} stroke="currentColor" className="text-slate-300/70 dark:text-slate-800" strokeWidth="1" />
-            <text x={padding.left - 7} y={yFor(tick) + 3} textAnchor="end" className="fill-slate-500 text-[8px] font-bold dark:fill-slate-400">{tick}%</text>
+            <text x={padding.left - 8} y={yFor(tick) + 3.5} textAnchor="end" className="fill-slate-500 text-[10px] font-extrabold dark:fill-slate-400">{tick}%</text>
           </g>
         ))}
         {xTicks.map((tick) => (
           <g key={`x-${tick}`}>
             <line x1={xFor(tick)} x2={xFor(tick)} y1={padding.top} y2={baselineY} stroke="currentColor" className="text-slate-300/50 dark:text-slate-800/80" strokeWidth="1" />
-            <text x={xFor(tick)} y={viewHeight - 8} textAnchor="middle" className="fill-white text-[8px] font-bold">{formatAxisTime(tick)}</text>
+            <text x={xFor(tick)} y={viewHeight - 6} textAnchor="middle" className="fill-slate-400 dark:fill-slate-200 text-[10px] font-bold">{formatAxisTime(tick)}</text>
           </g>
         ))}
         
@@ -362,10 +384,10 @@ function TimetableChart({
               key={point.key}
               cx={xFor(point.minutes)}
               cy={yFor(point.value)}
-              r={isHovered ? '4.8' : '3.2'}
+              r={isHovered ? '5' : '3.5'}
               fill="#020617"
               stroke="#f59e0b"
-              strokeWidth={isHovered ? '2.4' : '1.8'}
+              strokeWidth={isHovered ? '2.5' : '2'}
               className="transition-all duration-200 ease-out"
             />
           );
@@ -383,8 +405,8 @@ function TimetableChart({
               strokeDasharray="5 5"
               strokeLinecap="round"
             />
-            <circle cx={xFor(latestActual.minutes)} cy={yFor(latestActual.value)} r="5.5" fill="#020617" stroke="#f59e0b" strokeWidth="2.5" />
-            <text x={xFor(latestActual.minutes)} y={Math.max(padding.top + 9, yFor(latestActual.value) - 8)} textAnchor="middle" className="fill-amber-500 text-[8px] font-black">
+            <circle cx={xFor(latestActual.minutes)} cy={yFor(latestActual.value)} r="6" fill="#020617" stroke="#f59e0b" strokeWidth="2.5" />
+            <text x={xFor(latestActual.minutes)} y={Math.max(padding.top + 10, yFor(latestActual.value) - 8)} textAnchor="middle" className="fill-amber-400 text-[10px] font-black">
               Latest
             </text>
           </g>
@@ -501,6 +523,11 @@ export default function LanternDetailsDrawer({
   selectedNodeHistoryLoading = false,
   selectedNodeHistoryError = null,
   isSelmosNode = false,
+  // Set when the drawer is showing a past hour instead of live state. It
+  // carries everything the live path would otherwise derive from "now":
+  // the classification for that hour, the reviewed window, and the telemetry
+  // label. Its presence also suppresses the live latest-heartbeat fetch.
+  historyContext = null,
   isExpanded,
   showZonesPanel,
   showIncidentsPanel,
@@ -520,14 +547,12 @@ export default function LanternDetailsDrawer({
     formatMaybeNumber,
     formatProfileStageBrightness,
     formatProfileStageTime,
-    formatRelativeTime,
     getExpectedNow,
     getGroupName,
     getLanternDossierTitle,
     getLanternLastSeenRaw,
     getLanternStateInfo,
     getNodeZone,
-    getNumber,
     getProfileId,
     getProfilePayload,
     getProfileStage,
@@ -539,13 +564,14 @@ export default function LanternDetailsDrawer({
 
   const isOpen = Boolean(selectedNode && isExpanded);
   const selectedNodeKey = getNodeKey(selectedNode);
-  const selmosRawTelemetry = useMemo(
-    () => getLatestTelemetryRow(selectedNodeHistory),
-    [selectedNodeHistory]
-  );
+  const selmosRawTelemetry = useMemo(() => {
+    const fromHistory = getLatestTelemetryRow(selectedNodeHistory);
+    if (fromHistory) return fromHistory;
+    return isSelmosNode && selectedNode ? selectedNode : null;
+  }, [isSelmosNode, selectedNode, selectedNodeHistory]);
   const rawTelemetry = isSelmosNode
     ? selmosRawTelemetry
-    : latestHeartbeat;
+    : ((historyContext ? null : latestHeartbeat) || selectedNode);
   const rawTelemetryFields = isSelmosNode
     ? selectDocumentedSelmosTelemetry(rawTelemetry)
     : rawTelemetry;
@@ -571,7 +597,9 @@ export default function LanternDetailsDrawer({
         return;
       }
 
-      if (isSelmosNode) {
+      // A SELMOS node carries its telemetry inline, and a historical review is
+      // pinned to a past hour — neither should pull the live heartbeat feed.
+      if (isSelmosNode || historyContext) {
         setLatestHeartbeat(null);
         setLatestHeartbeatLoading(false);
         setLatestHeartbeatError(null);
@@ -609,7 +637,7 @@ export default function LanternDetailsDrawer({
     return () => {
       cancelled = true;
     };
-  }, [isSelmosNode, selectedNode]);
+  }, [historyContext, isSelmosNode, selectedNode]);
 
   useEffect(() => {
     setShowRawTelemetry(false);
@@ -622,23 +650,103 @@ export default function LanternDetailsDrawer({
     observer.observe(drawerRef.current);
     return () => observer.disconnect();
   }, [isOpen]);
-
   const activeDrawerWidth = measuredDrawerWidth;
-  const isNarrowDrawer = activeDrawerWidth > 0 && activeDrawerWidth < 560;
-  const isCompactDrawer = activeDrawerWidth > 0 && activeDrawerWidth < 760;
-  const primaryGridClass = isCompactDrawer ? 'grid-cols-1' : 'lg:grid-cols-[minmax(260px,0.84fr)_minmax(420px,1.16fr)]';
+  const isNarrowDrawer = activeDrawerWidth > 0 && activeDrawerWidth < 620;
+  const isCompactDrawer = activeDrawerWidth > 0 && activeDrawerWidth < 780;
+  const primaryGridClass = isCompactDrawer
+    ? 'grid-cols-1 auto-rows-auto'
+    : 'grid-cols-[minmax(320px,0.92fr)_minmax(380px,1.18fr)]';
+  const drawerHeightClass = isCompactDrawer
+    ? 'h-auto max-h-[min(85vh,520px)] min-h-[220px]'
+    : 'h-auto max-h-[min(85vh,340px)] min-h-[220px]';
 
   if (!selectedNode) {
     return (
       <section
-        className={`pointer-events-none absolute bottom-4 left-3 right-3 z-30 translate-y-[120%] opacity-0 sm:left-4 sm:right-4 ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}`}
+        className={`pointer-events-none absolute bottom-3 left-3 right-3 z-30 mx-auto w-auto max-w-[1480px] translate-y-[120%] opacity-0 sm:left-4 sm:right-4 ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}`}
         role="dialog"
         aria-label="Selected lantern details"
       />
     );
   }
 
-  const stateInfo = getLanternStateInfo(selectedNode);
+  // The overview can be a few minutes behind the direct SELMOS status-history
+  // request. When that request supplies a newer reading, use its electrical
+  // fields for this drawer's status as well as the telemetry inspector. This
+  // prevents an old R02/ON snapshot from contradicting the values on screen.
+  const rawTelemetryTimestamp = getRowTimestamp(selmosRawTelemetry);
+  const selectedNodeTimestamp = getRowTimestamp(selectedNode);
+  const rawTelemetryTime = Date.parse(rawTelemetryTimestamp || '');
+  const selectedNodeTime = Date.parse(selectedNodeTimestamp || '');
+  const hasNewerSelmosTelemetry = isSelmosNode
+    && selmosRawTelemetry
+    && Number.isFinite(rawTelemetryTime)
+    && (!Number.isFinite(selectedNodeTime) || rawTelemetryTime >= selectedNodeTime);
+  const effectiveNode = hasNewerSelmosTelemetry
+    ? { ...selectedNode, ...selmosRawTelemetry }
+    : (selectedNode || {});
+
+  // The live classifier resolves against "now", which would report a past hour
+  // as simply offline. A historical review supplies the state it held then.
+  const stateInfo = historyContext?.stateInfo || getLanternStateInfo(effectiveNode);
+  const rule = getStreetlightRulePresentation(effectiveNode);
+  // When the backend has explicitly classified this lantern under V2, its
+  // verdict is final. A cleared/NORMAL decision must not be re-presented as an
+  // ACTIVE fault merely because the browser-side display state is something
+  // other than ON/OFF/DIM (OFFLINE, UNKNOWN, or a legacy raw fault token).
+  // Without this the card showed "RULE STATE: ACTIVE" with a rule id while the
+  // API projection and streetlight_rule_states both recorded NORMAL.
+  const telemetryDetectedFault = stateInfo?.ruleId === 'R17';
+  const backendClearedFault = hasExplicitStreetlightV2Authority(effectiveNode)
+    && !rule.isActive
+    && !rule.isCandidate
+    && !telemetryDetectedFault;
+  const derivedFaultState = Boolean(
+    stateInfo.state && !['OFF', 'ON', 'DIM'].includes(stateInfo.state)
+  );
+  const hasActiveOrPendingFault = Boolean(
+    (rule.isCandidate && rule.candidateRuleId)
+    || (rule.isActive && !rule.isNormal && rule.activeRuleId)
+    || (derivedFaultState && !backendClearedFault)
+  );
+
+  const actualDimValue = getActualBrightnessValue(effectiveNode, stateInfo);
+  const formattedDim = actualDimValue !== null ? `${Math.round(actualDimValue)}%` : (stateInfo.state === 'OFF' ? '0%' : '—');
+
+  const slot3Label = hasActiveOrPendingFault
+    ? (telemetryDetectedFault ? 'Telemetry Rule' : 'Backend Rule')
+    : 'Dim / Brightness';
+  const resolvedRuleId = telemetryDetectedFault
+    ? stateInfo.ruleId
+    : (historyContext?.ruleId || rule.ruleId || null);
+  const slot3Value = hasActiveOrPendingFault
+    ? (resolvedRuleId
+      ? `${resolvedRuleId} · ${getStreetlightRuleLabel(resolvedRuleId)}`
+      // A reviewed hour may predate rule ids; its own fault label still names
+      // what the backend concluded at the time.
+      : (historyContext?.faultLabel || `— · ${rule.label}`))
+    : formattedDim;
+  const slot3Class = hasActiveOrPendingFault && rule.isCandidate
+    ? 'text-amber-600 dark:text-amber-300'
+    : hasActiveOrPendingFault && rule.isActive
+      ? 'text-rose-600 dark:text-rose-300'
+      : 'text-slate-950 dark:text-white';
+
+  const slot4Label = 'Rule State';
+  const slot4Value = hasActiveOrPendingFault
+    ? (rule.isCandidate ? 'PENDING CONFIRMATION' : 'ACTIVE')
+    : 'NORMAL';
+  const slot4Class = hasActiveOrPendingFault && rule.isCandidate
+    ? 'text-amber-600 dark:text-amber-300'
+    : hasActiveOrPendingFault && rule.isActive
+      ? 'text-rose-600 dark:text-rose-300'
+      : 'text-slate-950 dark:text-white';
+  // An "ACTIVE" badge alone looks identical whether the fault started 2
+  // minutes ago or 3 days ago. The backend already tracks and returns when
+  // the fault first latched (fault_active_since); surface it so operators
+  // aren't misled into treating a long-open fault as a brand-new event.
+  const activeSinceRaw = hasActiveOrPendingFault ? selectedNode?.fault_active_since : null;
+  const activeSinceDisplay = activeSinceRaw ? formatLanternLastSeen(activeSinceRaw) : null;
   const profile = getProfilePayload(selectedNodeProfile) || null;
   const profileId = getProfileId(selectedNodeProfile, profile, selectedNode);
   const expectedNow = getExpectedNow(selectedNodeProfile, selectedNode);
@@ -646,8 +754,8 @@ export default function LanternDetailsDrawer({
   // SELMOS operational cards must match the map's authoritative parliament
   // bulk-status snapshot. Raw status-history (including provider FAKE
   // placeholders) is intentionally confined to the telemetry inspector.
-  const telemetrySource = isSelmosNode
-    ? selectedNode
+  const telemetrySource = (isSelmosNode || historyContext)
+    ? effectiveNode
     : (
         latestHeartbeat
         || selectedNode?.heartbeat
@@ -657,13 +765,6 @@ export default function LanternDetailsDrawer({
       );
   const telemetryTimestamp = getRowTimestamp(telemetrySource);
   const lastSeenRaw = telemetryTimestamp || getLanternLastSeenRaw(selectedNodeProfile, selectedNode);
-  // The operational card and map share the parliament bulk-status `dim`.
-  // Raw `dim_ctrl` remains visible in the 22-field telemetry inspector but
-  // must not replace or reclassify the live map when the drawer is opened.
-  const reportedDimValue = getActualBrightnessValue(selectedNode);
-  const dimLabel = 'Dim / Brightness';
-  const lampOutputState = String(selectedNode?.lamp_state || selectedNode?.current_state || '').toLowerCase();
-  const hasDimConflict = reportedDimValue === 0 && (lampOutputState === 'on' || lampOutputState === 'dim');
   const powerFactorSource = isSelmosNode && (
     selmosRawTelemetry?.power_factor != null
     || selmosRawTelemetry?.pf != null
@@ -681,14 +782,21 @@ export default function LanternDetailsDrawer({
   const lastSeenDisplay = formatLanternLastSeen(lastSeenRaw);
   const selmosTelemetryMeta = selmosRawTelemetry?.__telemetryMeta || {};
   const selmosTelemetrySource = String(selmosTelemetryMeta.source || 'unknown');
+  // The raw panel's own record can be older than the electrical summary above
+  // it (see hasNewerSelmosTelemetry) — surface that gap explicitly so an
+  // operator doesn't assume both blocks describe the same moment.
+  const rawTelemetryStaleNote = (!hasNewerSelmosTelemetry && rawTelemetryTimestamp && Number.isFinite(rawTelemetryTime))
+    ? `Recorded ${formatLanternLastSeen(rawTelemetryTimestamp)}${Number.isFinite(selectedNodeTime) && selectedNodeTime > rawTelemetryTime ? ' — older than the reading shown above' : ''}`
+    : null;
   const rawTelemetrySourceLabel = isSelmosNode
     ? ({
         raw_status_history: 'Live SELMOS status-history · documented 22 fields',
         live_status_fallback: 'Live SELMOS node-status fallback · documented schema',
         stored_raw_fallback: 'Stored SELMOS fallback · documented schema',
         stored_selmos_snapshot: 'Stored SELMOS snapshot · documented schema',
+        stored_bulk_snapshot: 'Background-synced SELMOS telemetry · documented 22 fields',
       }[selmosTelemetrySource] || 'SELMOS telemetry · documented 22 fields')
-    : 'Native latest heartbeat';
+    : (historyContext?.telemetryLabel || 'Native latest heartbeat');
   const isSelmosFallback = isSelmosNode && [
     'live_status_fallback',
     'stored_raw_fallback',
@@ -709,7 +817,7 @@ export default function LanternDetailsDrawer({
   return (
     <section
       ref={drawerRef}
-      className={`pointer-events-auto absolute bottom-3 left-3 right-3 z-30 mx-auto w-full max-w-[1080px] h-[192px] max-h-[192px] min-h-[172px] overflow-hidden rounded-xl border border-cyan-400/20 bg-white/[0.97] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-all duration-300 ease-out dark:border-cyan-400/20 dark:bg-slate-950/[0.97] dark:text-white sm:left-4 sm:right-4 sm:h-[190px] sm:max-h-[190px] lg:h-[190px] lg:max-h-[190px] ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}
+      className={`pointer-events-auto absolute bottom-3 left-3 right-3 z-30 mx-auto w-auto max-w-[1480px] ${drawerHeightClass} overflow-hidden rounded-2xl border border-cyan-400/25 bg-white/[0.98] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-[transform,opacity,left,right,height,max-height] duration-300 ease-out dark:border-cyan-400/25 dark:bg-slate-950/[0.98] dark:text-white sm:left-4 sm:right-4 ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}
         ${isOpen ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0 pointer-events-none'}`}
       role="dialog"
       aria-label="Selected lantern details"
@@ -721,144 +829,176 @@ export default function LanternDetailsDrawer({
           </div>
           <button
             onClick={onClose}
-            className="absolute right-2.5 top-2.5 z-10 grid h-7 w-7 shrink-0 place-items-center rounded-full border border-slate-200/60 bg-white/85 text-slate-600 shadow-lg shadow-slate-950/10 transition-all hover:bg-slate-100 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800"
+            className="absolute right-3 top-3 z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-slate-200/60 bg-white/85 text-slate-600 shadow-lg shadow-slate-950/10 transition-all hover:bg-slate-100 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800"
             aria-label="Close lantern details"
           >
-            <X className="h-3.5 w-3.5" />
+            <X className="h-4 w-4" />
           </button>
 
-          <div className="h-full max-h-full overflow-hidden p-1.5 pr-10 lg:p-1.5 lg:pr-11">
+          <div className="h-full max-h-full overflow-y-auto custom-scrollbar p-2.5 pr-11 sm:p-3 sm:pr-12">
             <DrawerErrorBoundary resetKey={selectedNode?.eui64 || selectedNode?.node_id || selectedNode?.id}>
               <div className="h-full min-w-0">
-                <div className={`grid min-w-0 gap-1.5 ${primaryGridClass}`}>
-                  <div className="relative min-w-0 overflow-hidden rounded-lg border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-1.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
-                    <div className="grid h-full min-h-[154px] grid-rows-[auto_1fr] gap-1.5">
-                      <div className="min-w-0">
-                        <div className="flex flex-wrap items-center gap-1.5">
-                          <span className={`h-2 w-2 shrink-0 rounded-full ${getStateDotClass(stateInfo.state)}`} />
-                          <div className="text-[8px] font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">Lantern Details</div>
-                          <GlowingBadge status={stateInfo.state} className={getStateBadgeClass(stateInfo.state)}>
-                            {stateInfo.displayLabel}
-                          </GlowingBadge>
-                          <button
-                            type="button"
-                            onClick={() => setShowRawTelemetry(true)}
-                            aria-expanded={showRawTelemetry}
-                            className="ml-auto rounded-md border border-violet-400/25 bg-violet-500/10 px-1.5 py-0.5 text-[7px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/20 dark:text-violet-200"
-                            title={`View all fields from ${rawTelemetrySourceLabel}`}
-                          >
-                            {rawTelemetryLoading
-                              ? 'Telemetry…'
-                              : `Telemetry${rawTelemetryEntries.length ? ` ${rawTelemetryEntries.length}` : ''}`}
-                          </button>
+                <div className={`grid ${isCompactDrawer ? '' : 'h-full'} min-w-0 gap-2.5 ${primaryGridClass}`}>
+                  <div className="relative flex flex-col justify-between min-w-0 overflow-hidden rounded-xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-2.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
+                    <div className="min-w-0">
+                      <div className="flex flex-wrap items-center gap-2">
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${getStateDotClass(stateInfo.state)}`} />
+                        <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
+                          {historyContext?.label || 'Lantern Details'}
                         </div>
-                        <div className="mt-1 text-[clamp(0.9rem,1.05vw,1.05rem)] font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{dossierTitle}</div>
-                        <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[8px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          <span className="max-w-full [overflow-wrap:anywhere]">{getNodeZone(selectedNode)}</span>
-                        </div>
-                        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 rounded-md border border-cyan-400/20 bg-cyan-400/10 px-1.5 py-1 shadow-sm shadow-cyan-950/10">
-                          <div className="shrink-0 text-[6.5px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">Last Seen</div>
-                          <div className="min-w-0 text-right text-[9px] font-black leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{lastSeenDisplay}</div>
-                        </div>
+                        <GlowingBadge status={stateInfo.state} className={`${getStateBadgeClass(stateInfo.state)} text-xs px-2.5 py-0.5`}>
+                          {stateInfo.displayLabel}
+                        </GlowingBadge>
+                        <button
+                          type="button"
+                          onClick={() => setShowRawTelemetry(true)}
+                          aria-expanded={showRawTelemetry}
+                          className="ml-auto relative z-10 cursor-pointer rounded-lg border border-violet-400/35 bg-violet-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/25 active:scale-95 dark:text-violet-200"
+                          title={`View all fields from ${rawTelemetrySourceLabel}`}
+                        >
+                          {rawTelemetryLoading
+                            ? 'Telemetry…'
+                            : `Telemetry${rawTelemetryEntries.length ? ` ${rawTelemetryEntries.length}` : ''}`}
+                        </button>
                       </div>
-                      <div className="grid min-w-0 content-start gap-1.5">
-                        <div className="grid min-w-0 grid-cols-[0.95fr_1.05fr] gap-2">
-                          <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-0.5">
-                            <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Group</div>
-                              <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{groupName}</div>
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Node</div>
-                              <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{nodeIdentifier}</div>
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">{dimLabel}</div>
-                              <div className={`mt-0.5 text-[9px] font-black leading-[11px] ${hasDimConflict ? 'text-amber-600 dark:text-amber-300' : 'text-slate-950 dark:text-white'}`} title={hasDimConflict ? 'Reported dim conflicts with measured electrical lamp load' : undefined}>{reportedDimValue == null ? '—' : `${getNumber(reportedDimValue, 0)}%${hasDimConflict ? ' ⚠' : ''}`}</div>
-                            </div>
-                            <div className="min-w-0">
-                              <div className="text-[6.5px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Seen</div>
-                              <div className="mt-0.5 text-[9px] font-black leading-[11px] text-slate-950 dark:text-white">{formatRelativeTime(lastSeenRaw)}</div>
-                            </div>
-                          </div>
-                          <div className="min-w-0 rounded-md border border-amber-400/20 bg-amber-50/45 px-1.5 py-1 dark:border-amber-400/20 dark:bg-slate-950/30">
-                            <div className="mb-0.5 flex items-center gap-1">
-                              <span className="grid h-4 w-4 shrink-0 place-items-center rounded-md bg-amber-400/10 text-amber-600 dark:text-amber-300">
-                                <Zap className="h-2.5 w-2.5" />
-                              </span>
-                              <h3 className="text-[7px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">Electrical</h3>
-                            </div>
-                            <div className="grid min-w-0 grid-cols-2 gap-x-2 gap-y-0.5">
-                              {electricalDetails.map(([label, value]) => (
-                                <div key={label} className="min-w-0 border-b border-amber-400/15 pb-0.5 dark:border-slate-800/80">
-                                  <div className="text-[6.5px] font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-500">{label}</div>
-                                  <div className="mt-0.5 text-[9px] font-extrabold leading-[11px] text-slate-950 [overflow-wrap:anywhere] dark:text-white">{value}</div>
-                                </div>
-                              ))}
-                            </div>
-                          </div>
-                        </div>
+                      <div className="mt-1 text-xl sm:text-2xl font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{dossierTitle}</div>
+                      <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                        <span className="max-w-full [overflow-wrap:anywhere]">{getNodeZone(selectedNode)}</span>
                       </div>
-                      {selectedNodeProfileError && <div className="rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-[10px] font-bold text-amber-600 dark:text-amber-300">{selectedNodeProfileError}</div>}
+                      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 shadow-sm shadow-cyan-950/10">
+                        <div className="shrink-0 text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
+                          {historyContext ? 'Last Heartbeat' : 'Last Seen'}
+                        </div>
+                        <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{lastSeenDisplay}</div>
+                      </div>
+                      {historyContext?.windowLabel && (
+                        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-2 py-1">
+                          <div className="shrink-0 text-[9px] font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">Reviewed Hour</div>
+                          <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{historyContext.windowLabel}</div>
+                        </div>
+                      )}
                     </div>
+
+                    <div className="mt-2 grid min-w-0 grid-cols-[1fr_1.1fr] gap-2.5">
+                      <div className="grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-1.5">
+                        <div className="min-w-0">
+                          <div className="text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Group</div>
+                          <div className="mt-0.5 text-xs sm:text-[13px] font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{groupName}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Node</div>
+                          <div className="mt-0.5 text-xs sm:text-[13px] font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{nodeIdentifier}</div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">{slot3Label}</div>
+                          <div className={`mt-0.5 text-xs sm:text-[13px] font-black leading-tight ${slot3Class}`}>
+                            {slot3Value}
+                          </div>
+                        </div>
+                        <div className="min-w-0">
+                          <div className="text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">{slot4Label}</div>
+                          <div className={`mt-0.5 text-xs sm:text-[13px] font-black leading-tight ${slot4Class}`}>
+                            {slot4Value}
+                          </div>
+                          {activeSinceDisplay && (
+                            // Deliberately not phrased "last confirmed" or
+                            // "since" alone -- both read as if this were the
+                            // most recent contact, when it's actually when
+                            // the fault FIRST started. Confirmed this was
+                            // misread that way; the wording has to make the
+                            // direction unambiguous on first read.
+                            <div className="mt-0.5 text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
+                              Ongoing since {activeSinceDisplay}
+                            </div>
+                          )}
+                        </div>
+                      </div>
+                      <div className="min-w-0 rounded-lg border border-amber-400/20 bg-amber-50/45 p-2 dark:border-amber-400/20 dark:bg-slate-950/40">
+                        <div className="mb-1 flex items-center gap-1.5">
+                          <span className="grid h-4 w-4 shrink-0 place-items-center rounded-md bg-amber-400/10 text-amber-600 dark:text-amber-300">
+                            <Zap className="h-3 w-3" />
+                          </span>
+                          <h3 className="text-[10px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">Electrical</h3>
+                        </div>
+                        <div className="grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-1">
+                          {electricalDetails.map(([label, value]) => (
+                            <div key={label} className="min-w-0 border-b border-amber-400/15 pb-0.5 dark:border-slate-800/80">
+                              <div className="text-[8.5px] font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">{label}</div>
+                              <div className="mt-0.5 text-xs sm:text-[13px] font-black leading-tight text-amber-600 dark:text-amber-300 [overflow-wrap:anywhere]">{value}</div>
+                            </div>
+                          ))}
+                        </div>
+                      </div>
+                    </div>
+                    {selectedNodeProfileError && <div className="mt-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-bold text-amber-600 dark:text-amber-300">{selectedNodeProfileError}</div>}
+
                     {showRawTelemetry && (
-                      <div className="absolute inset-1 z-30 flex min-h-0 flex-col overflow-hidden rounded-lg border border-violet-400/30 bg-white/95 shadow-xl backdrop-blur-md dark:bg-slate-950/95">
-                        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-violet-400/20 px-2 py-1">
+                      <div className="absolute inset-1 z-40 flex min-h-0 flex-col overflow-hidden rounded-xl border border-violet-400/40 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-slate-950/95">
+                        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-violet-400/25 px-3 py-1.5 bg-violet-500/10">
                           <div className="min-w-0">
-                            <div className="truncate text-[8px] font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">All telemetry fields</div>
-                            <div className="truncate text-[7px] font-semibold text-slate-500 dark:text-slate-400">{rawTelemetrySourceLabel}</div>
+                            <div className="truncate text-xs font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">
+                              All Telemetry Fields ({rawTelemetryEntries.length})
+                            </div>
+                            <div className="truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                              {rawTelemetrySourceLabel}
+                            </div>
+                            {rawTelemetryStaleNote && (
+                              <div className="truncate text-[10px] font-bold text-amber-600 dark:text-amber-300">
+                                {rawTelemetryStaleNote}
+                              </div>
+                            )}
                           </div>
                           <button
                             type="button"
                             onClick={() => setShowRawTelemetry(false)}
-                            className="grid h-5 w-5 shrink-0 place-items-center rounded-md border border-slate-200 text-[12px] font-black leading-none text-slate-500 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
+                            className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-slate-300 text-sm font-black text-slate-600 hover:bg-slate-200 active:scale-95 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
                             aria-label="Close all telemetry fields"
                           >
                             ×
                           </button>
                         </div>
-                        <div className="min-h-0 flex-1 overflow-y-auto px-2 py-1">
+                        <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
                           {rawTelemetryLoading && !rawTelemetryEntries.length && (
-                            <div className="grid h-full place-items-center text-[9px] font-bold text-violet-600 dark:text-violet-300">
+                            <div className="grid h-full place-items-center text-xs font-bold text-violet-600 dark:text-violet-300">
                               Loading telemetry…
                             </div>
                           )}
                           {rawTelemetryLoading && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-cyan-700 dark:text-cyan-200">
+                            <div className="mb-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 p-2 text-xs font-bold text-cyan-700 dark:text-cyan-200">
                               Refreshing live SELMOS telemetry. Keeping the last telemetry record on screen until the refresh finishes.
                             </div>
                           )}
                           {!rawTelemetryLoading && rawTelemetryError && !rawTelemetryEntries.length && (
-                            <div className="rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-rose-700 dark:text-rose-200">
+                            <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
                               {rawTelemetryError}
                             </div>
                           )}
                           {!rawTelemetryLoading && rawTelemetryError && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-amber-700 dark:text-amber-200">
+                            <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2 text-xs font-bold text-amber-700 dark:text-amber-200">
                               Live SELMOS raw telemetry is temporarily unavailable. Showing the latest stored lantern telemetry.
                             </div>
                           )}
                           {!rawTelemetryLoading && !rawTelemetryError && isSelmosFallback && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-amber-700 dark:text-amber-200">
+                            <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2 text-xs font-bold text-amber-700 dark:text-amber-200">
                               SELMOS status-history was unavailable for this refresh. Values supplied by the live or stored bulk fallback are shown; fields that endpoint does not provide remain null.
                             </div>
                           )}
                           {!rawTelemetryLoading && !rawTelemetryError && selmosTelemetryMeta.providerPlaceholder && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1.5 text-[8px] font-bold leading-3 text-rose-700 dark:text-rose-200">
+                            <div className="mb-2 rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
                               SELMOS status-history returned ack_code FAKE for this node. The null fields below are present in the provider response and were not generated by this application.
                             </div>
                           )}
                           {!rawTelemetryLoading && !rawTelemetryEntries.length && (
-                            <div className="grid h-full place-items-center text-center text-[9px] font-bold text-slate-500 dark:text-slate-400">
+                            <div className="grid h-full place-items-center text-center text-xs font-bold text-slate-500 dark:text-slate-400">
                               No raw telemetry is available for this lantern.
                             </div>
                           )}
                           {rawTelemetryEntries.length > 0 && (
                             <div className="divide-y divide-slate-200/80 dark:divide-slate-800">
                               {rawTelemetryEntries.map(([field, value], index) => (
-                                <div key={`${field}-${index}`} className="grid grid-cols-[minmax(90px,0.8fr)_minmax(0,1.2fr)] gap-2 py-1 text-[8px] leading-3">
+                                <div key={`${field}-${index}`} className="grid grid-cols-[minmax(120px,0.85fr)_minmax(0,1.15fr)] gap-2 py-1 text-xs">
                                   <div className="break-all font-black text-violet-700 dark:text-violet-300">{field}</div>
-                                  <div className="break-all text-right font-mono font-semibold text-slate-700 dark:text-slate-200" title={value}>{value}</div>
+                                  <div className="break-all text-right font-mono font-bold text-slate-800 dark:text-slate-200" title={value}>{value}</div>
                                 </div>
                               ))}
                             </div>
@@ -868,17 +1008,19 @@ export default function LanternDetailsDrawer({
                     )}
                   </div>
 
-                  <div className="grid min-h-0 min-w-0 grid-rows-[auto_minmax(0,1fr)] rounded-lg border border-amber-400/25 bg-amber-50/35 p-1.5 shadow-sm shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45">
-                    <div className="mb-1 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <h3 className="text-[11px] font-black text-slate-900 dark:text-white">Active Timetable</h3>
-                      <div className="flex flex-wrap items-center justify-end gap-1.5 text-[8px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        <span>Profile <span className="text-slate-950 dark:text-white">P{profileId}</span></span>
-                        <GlowingBadge status={profile ? 'ACTIVE' : 'INACTIVE'} pulse={false}>
-                          {profile ? 'Active' : 'Inactive'}
-                        </GlowingBadge>
-                        <span>Expected <span className="text-slate-950 dark:text-white">{expectedNow}</span></span>
-                        <GlowingBadge status="ACTIVE" pulse={false}>Group active</GlowingBadge>
-                      </div>
+                  <div className="flex flex-col justify-between min-h-0 min-w-0 rounded-xl border border-amber-400/25 bg-amber-50/35 p-2.5 shadow-sm shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45">
+                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
+                      <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">Active Timetable</h3>
+                      {profile && (
+                        <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                          <span>Profile <span className="text-slate-950 dark:text-white font-black">P{profileId}</span></span>
+                          <GlowingBadge status="ACTIVE" pulse={false} className="text-[10px] px-2 py-0.5">
+                            Active
+                          </GlowingBadge>
+                          <span>Expected <span className="text-slate-950 dark:text-white font-black">{expectedNow}</span></span>
+                          <GlowingBadge status="ACTIVE" pulse={false} className="text-[10px] px-2 py-0.5">Group active</GlowingBadge>
+                        </div>
+                      )}
                     </div>
 
                     {profile ? (
@@ -891,7 +1033,7 @@ export default function LanternDetailsDrawer({
                         isNarrow={isNarrowDrawer}
                       />
                     ) : (
-                      <div className="rounded-md border border-slate-200/70 bg-slate-50/50 px-2.5 py-5 text-center text-[11px] font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-400">
+                      <div className="rounded-md border border-slate-200/70 bg-slate-50/50 px-2.5 py-5 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-400">
                         No timetable profile available.
                       </div>
                     )}

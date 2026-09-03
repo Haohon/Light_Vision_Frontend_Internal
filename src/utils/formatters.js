@@ -4,7 +4,10 @@
 
 export const formatDate = (date) => {
   if (!date) return '-';
-  const d = new Date(date);
+  const timeMs = new Date(date).getTime();
+  if (Number.isNaN(timeMs)) return '-';
+  const now = Date.now();
+  const d = new Date(Math.min(timeMs, now));
   return d.toLocaleDateString('en-US', {
     month: 'short',
     day: 'numeric',
@@ -16,7 +19,10 @@ export const formatDate = (date) => {
 
 export const formatTime = (date) => {
   if (!date) return '-';
-  const d = new Date(date);
+  const timeMs = new Date(date).getTime();
+  if (Number.isNaN(timeMs)) return '-';
+  const now = Date.now();
+  const d = new Date(Math.min(timeMs, now));
   return d.toLocaleTimeString('en-US', {
     hour: '2-digit',
     minute: '2-digit',

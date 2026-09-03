@@ -9,3 +9,5 @@ export * as analyticsApi from './analytics';
 export * as socketApi from './socket';
 export * as timeProfilesApi from './timeProfiles';
 export * as selmosApi from './selmos';
+export * as incidentsApi from './incidents';
+export * as streetlightHealthApi from './streetlightHealth';

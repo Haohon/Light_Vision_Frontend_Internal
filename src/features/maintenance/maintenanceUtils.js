@@ -75,6 +75,12 @@ export const normalizeIssue = (raw = {}) => {
     issue.blackoutGroupId = issue.location;
   }
 
+  if (isPoleLeaningMaintenanceIssue(issue)) {
+    issue.priority = 'P1';
+    issue.priority_code = 'P1';
+    issue.priority_reason = issue.priority_reason || 'Structural Pole Leaning (Safety Critical)';
+  }
+
   return issue;
 };
 
@@ -211,9 +217,24 @@ export const groupRepeatedMaintenanceIssues = (issues = []) => {
 };
 
 export const isPoleLeaningMaintenanceIssue = (issue = {}) => (
-  [issue.title, issue.issueType, issue.event_code]
+  [
+    issue.title,
+    issue.issueType,
+    issue.event_code,
+    issue.work_type,
+    issue.primary_rule_id,
+    issue.fault_code,
+    issue.priority_reason,
+  ]
     .map(normalizeText)
-    .some((value) => value === 't1' || value.includes('pole_leaning') || value.includes('pole leaning'))
+    .some((value) => (
+      value === 't1'
+      || value === 'r15'
+      || value.includes('pole_leaning')
+      || value.includes('pole leaning')
+      || value.includes('structural_pole')
+      || value.includes('structural pole')
+    ))
 );
 
 export const attachStructuralEvent = (issue = {}, events = []) => {

@@ -60,9 +60,10 @@ const statusClass = {
 
 const formatDate = (value) => {
   const date = new Date(value);
-  return Number.isNaN(date.getTime())
-    ? '—'
-    : date.toLocaleString('en-MY', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
+  if (Number.isNaN(date.getTime())) return '—';
+  const now = Date.now();
+  const time = Math.min(date.getTime(), now);
+  return new Date(time).toLocaleString('en-MY', { month: 'short', day: 'numeric', hour: '2-digit', minute: '2-digit' });
 };
 
 const targetId = (item = {}) => {

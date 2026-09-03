@@ -241,6 +241,9 @@ function MapDataPanel({
               <p className="max-w-[178px] break-words text-[10px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
                 {selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} | Updated {formatRelativeTime(overviewSummary.last_updated)}
               </p>
+              <p className="mt-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-emerald-600 dark:text-emerald-300">
+                Fault authority · Rule Engine V2
+              </p>
             </div>
           </div>
         </div>
@@ -257,11 +260,8 @@ function MapDataPanel({
             <div className="overflow-hidden">
               <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
                 {[
-                  ['ON', stats.on, stats.total ? Math.round((stats.on / stats.total) * 100) : 0, 'bg-slate-500'],
+                  ['ON', stats.on, stats.total ? Math.round((stats.on / stats.total) * 100) : 0, 'bg-emerald-500'],
                   ['OFF', stats.off, stats.total ? Math.round((stats.off / stats.total) * 100) : 0, 'bg-slate-400'],
-                  ['CRITICAL FAULT', stats.critical, stats.total ? Math.round((stats.critical / stats.total) * 100) : 0, 'bg-rose-700'],
-                  ['LANTERN FAULT', stats.lanternFault, stats.total ? Math.round((stats.lanternFault / stats.total) * 100) : 0, 'bg-rose-500'],
-                  ['DAY BURNER', stats.dayBurner, stats.total ? Math.round((stats.dayBurner / stats.total) * 100) : 0, 'bg-amber-500'],
                   ['OFFLINE', stats.noRecentHeartbeat, stats.total ? Math.round((stats.noRecentHeartbeat / stats.total) * 100) : 0, 'bg-slate-500'],
                 ].map(([label, value, percent, color]) => (
                   <div key={label} className="grid grid-cols-[100px_1fr_38px] items-center gap-2 text-[10px] font-bold">
@@ -270,6 +270,26 @@ function MapDataPanel({
                       <span className={`block h-full rounded-full ${color}`} style={{ width: `${percent}%` }} />
                     </span>
                     <span className="text-right text-slate-500 dark:text-slate-400">{value}</span>
+                  </div>
+                ))}
+                <div className="pt-2 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                  Fault categories
+                </div>
+                {[
+                  ['CRITICAL / POWER LOSS', stats.critical, 'bg-[#ff334e]'],
+                  ['LANTERN FAULT', stats.lanternFault, 'bg-[#ff4d61]'],
+                  ['SUPPLY FAULT', stats.supplyFault, 'bg-[#60a5fa]'],
+                  ['DAY BURNER', stats.dayBurner, 'bg-[#fb923c]'],
+                  ['NODE / TIMING FAULT', stats.nodeFault, 'bg-[#c084fc]'],
+                  ['SENSOR FAULT', stats.sensorFault, 'bg-[#fde047]'],
+                  ['ASSET EVENT', stats.assetFault, 'bg-[#f472b6]'],
+                ].map(([label, value, color]) => (
+                  <div key={label} className="grid grid-cols-[100px_1fr_38px] items-center gap-2 text-[10px] font-bold">
+                    <span>{label}</span>
+                    <span className="h-2 overflow-hidden rounded-full bg-slate-200/50 dark:bg-[#111a2b]">
+                      <span className={`block h-full rounded-full ${color}`} style={{ width: `${stats.total ? Math.min(100, Math.round((Number(value || 0) / stats.total) * 100)) : 0}%` }} />
+                    </span>
+                    <span className="text-right text-slate-500 dark:text-slate-400">{value || 0}</span>
                   </div>
                 ))}
                 <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-1 text-[11px] font-black">
@@ -340,7 +360,7 @@ function MapDataPanel({
                                   ? 'Node Fault'
                                   : incidentStatus === 'SENSOR_FAULT'
                                     ? 'Sensor Fault'
-                                : tone.label}
+                                    : tone.label}
                         </GlowingBadge>
                       </button>
                     );
@@ -356,6 +376,7 @@ function MapDataPanel({
           <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.blackout ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
             <div className="overflow-hidden">
               <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
+                <div className="custom-scrollbar max-h-72 overflow-y-auto space-y-2 pr-1">
                 {blackoutGroups.length ? blackoutGroups.map((group) => {
                   const percentage = group.total ? Math.round((group.blackoutAffected / group.total) * 100) : 0;
                   const isSelected = selectedAffectedRoad === group.name && selectedAffectedStatus === null;
@@ -374,11 +395,10 @@ function MapDataPanel({
                         setSelectedAffectedStatus(null);
                         setSelectedGroup(null);
                       }}
-                      className={`map-list-row w-full rounded-lg border bg-white px-3 py-2.5 text-left shadow-sm transition-all hover:border-rose-400 hover:bg-slate-50 active:scale-[0.98] dark:bg-[#243044] dark:hover:border-rose-500 dark:hover:bg-[#2b384d] ${
-                        isSelected
-                          ? 'border-rose-500 ring-1 ring-rose-500/50 dark:border-rose-400'
-                          : 'border-slate-300 dark:border-slate-500/45'
-                      }`}
+                      className={`map-list-row w-full rounded-lg border bg-white px-3 py-2.5 text-left shadow-sm transition-all hover:border-rose-400 hover:bg-slate-50 active:scale-[0.98] dark:bg-[#243044] dark:hover:border-rose-500 dark:hover:bg-[#2b384d] ${isSelected
+                        ? 'border-rose-500 ring-1 ring-rose-500/50 dark:border-rose-400'
+                        : 'border-slate-300 dark:border-slate-500/45'
+                        }`}
                     >
                       <div className="mb-2 flex items-start justify-between gap-3">
                         <span className="min-w-0">
@@ -402,6 +422,7 @@ function MapDataPanel({
                 }) : (
                   <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No blackout groups.</div>
                 )}
+                </div>
               </div>
             </div>
           </div>
@@ -438,11 +459,10 @@ function MapDataPanel({
                             setSelectedGroup(null);
                           }
                         }}
-                        className={`map-list-row grid w-full grid-cols-[1fr_50px_90px] items-center gap-2 rounded-lg border px-2 py-2 text-left text-[11px] font-bold transition-all active:scale-[0.98] ${
-                          isSelected
-                            ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500 dark:bg-[#3a2835]'
-                            : 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70'
-                        }`}
+                        className={`map-list-row grid w-full grid-cols-[1fr_50px_90px] items-center gap-2 rounded-lg border px-2 py-2 text-left text-[11px] font-bold transition-all active:scale-[0.98] ${isSelected
+                          ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500 dark:bg-[#3a2835]'
+                          : 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70'
+                          }`}
                       >
                         <span className="break-words leading-4 text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{road.name}</span>
                         <span className="text-right text-rose-500">{road.affected}</span>

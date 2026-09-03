@@ -2,10 +2,18 @@
 import { Clock3, Info } from 'lucide-react';
 import { Popup } from 'react-map-gl/mapbox';
 import GlowingBadge from '../common/GlowingBadge';
+import { getStreetlightRulePresentation, hasExplicitStreetlightV2Authority } from '../../utils/streetlightRulePresentation';
+import { formatElectricalValue, getElectricalTelemetry } from '../../utils/electricalTelemetry';
+
+const ElectricalMetric = ({ label, value }) => (
+  <div className="min-w-0 rounded-lg bg-slate-100 p-2.5 text-center dark:bg-slate-800/50">
+    <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">{label}</div>
+    <div className="mt-1 truncate text-sm font-black text-amber-500" title={value}>{value}</div>
+  </div>
+);
 
 export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetails }) {
   const {
-    getDevicePower,
     getGroupName,
     getIncidentAge,
     getLanternDisplayId,
@@ -19,6 +27,12 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
   if (!hoveredNode || !pos) return null;
 
   const stateInfo = getLanternStateInfo(hoveredNode);
+  const rule = getStreetlightRulePresentation(hoveredNode);
+  const hasV2 = hasExplicitStreetlightV2Authority(hoveredNode);
+  const electrical = getElectricalTelemetry(hoveredNode);
+  const powerFactorLabel = electrical.powerFactorSource.startsWith('derived_')
+    ? 'Power Factor (Derived)'
+    : 'Power Factor';
 
   return (
     <Popup
@@ -42,12 +56,14 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
           Group: {getGroupName(hoveredNode)}
         </div>
 
-        <div className="mb-4 grid grid-cols-[minmax(0,0.85fr)_minmax(112px,1.15fr)] gap-2">
-          <div className="min-w-0 rounded-lg bg-slate-100 p-2.5 text-center dark:bg-slate-800/50">
-            <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Power Draw</div>
-            <div className="mt-1 text-sm font-black text-amber-500">{getDevicePower(hoveredNode)}W</div>
-          </div>
-          <div className="min-w-0 rounded-lg bg-slate-100 p-2.5 text-center dark:bg-slate-800/50">
+        <div className="mb-2 grid grid-cols-2 gap-2">
+          <ElectricalMetric label="Voltage" value={formatElectricalValue(electrical.voltage, 2, 'V')} />
+          <ElectricalMetric label="Current" value={formatElectricalValue(electrical.current, 3, 'A')} />
+          <ElectricalMetric label="Active Power" value={formatElectricalValue(electrical.power, 2, 'W')} />
+          <ElectricalMetric label={powerFactorLabel} value={formatElectricalValue(electrical.powerFactor, 3)} />
+        </div>
+
+        <div className="mb-4 min-w-0 rounded-lg bg-slate-100 p-2.5 text-center dark:bg-slate-800/50">
             <div className="text-[9px] font-bold uppercase tracking-wider text-slate-400">Status</div>
             <GlowingBadge
               status={stateInfo.state}
@@ -55,8 +71,34 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
             >
               {stateInfo.displayLabel}
             </GlowingBadge>
-          </div>
         </div>
+
+        {hasV2 && (
+          <div className="mb-4 rounded-lg border border-cyan-500/25 bg-cyan-500/[0.06] px-3 py-2.5">
+            <div className="flex items-center justify-between gap-2">
+              <span className="text-[9px] font-black uppercase tracking-wider text-cyan-600 dark:text-cyan-300">
+                Backend rule
+              </span>
+              <span className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
+                rule.isCandidate
+                  ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
+                  : rule.isActive
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+              }`}>
+                {rule.isCandidate ? 'PENDING' : rule.lifecycle || 'NORMAL'}
+              </span>
+            </div>
+            <div className="mt-1 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+              {rule.ruleId || '--'} · {rule.label}
+            </div>
+            {rule.isCandidate && (
+              <div className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                Not yet shown as an active fault marker
+              </div>
+            )}
+          </div>
+        )}
 
         <div className="mb-4 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
           <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">

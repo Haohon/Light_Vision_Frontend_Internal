@@ -28,10 +28,27 @@ export const queryKeys = {
     poles: ['inventory', 'poles'],
     lanternModels: (params = {}) => ['inventory', 'lantern-models', params],
   },
+  incidents: {
+    all: ['incidents'],
+    list: (params = {}) => ['incidents', 'list', params],
+    detail: (id) => ['incidents', 'detail', id],
+    timeline: (id) => ['incidents', 'timeline', id],
+    members: (id) => ['incidents', 'members', id],
+    maintenanceLinks: (id) => ['incidents', 'maintenance-links', id],
+    summary: () => ['incidents', 'summary'],
+    recurrence: (params = {}) => ['incidents', 'recurrence', params],
+    parlimenSummary: (params = {}) => ['incidents', 'parlimen-summary', params],
+    hotspotGroups: (parlimen, params = {}) => ['incidents', 'hotspot-groups', parlimen, params],
+    groupSummary: (groupId) => ['incidents', 'group-summary', groupId],
+    lanternEpisodes: (nodeId) => ['incidents', 'lantern-episodes', nodeId],
+  },
   maintenance: {
     all: ['maintenance'],
     detail: (id) => ['maintenance', 'detail', id],
     issues: (params = {}) => ['maintenance', 'issues', params],
+  },
+  selmos: {
+    rawTelemetryBulk: ['selmos', 'raw-telemetry-bulk'],
   },
   staticAssets: {
     parliamentBoundaries: ['static-assets', 'parliament-boundaries'],

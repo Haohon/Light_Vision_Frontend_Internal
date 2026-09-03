@@ -1,4 +1,4 @@
-import { useQuery, useQueryClient } from '@tanstack/react-query';
+import { useQuery, useQueryClient, keepPreviousData } from '@tanstack/react-query';
 import { asArray } from '../../../api/client';
 import {
   getDashboardSummary,
@@ -29,6 +29,8 @@ export default function useStatisticsData({
   const primaryQuery = useQuery({
     queryKey: queryKeys.analytics.statistics(period, selectedParliament),
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
+    retry: 1,
     queryFn: async ({ signal }) => {
       const nightParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
@@ -131,6 +133,7 @@ export default function useStatisticsData({
   const extrasQuery = useQuery({
     queryKey: [...queryKeys.analytics.statistics(period, selectedParliament), 'extras'],
     staleTime: 30_000,
+    placeholderData: keepPreviousData,
     enabled: isToday || isHistoricalNightPeriod,
     queryFn: async ({ signal }) => {
       const params = buildPeriodParams(period, selectedParliament);

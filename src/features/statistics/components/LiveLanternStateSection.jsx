@@ -21,6 +21,7 @@ import GlowingBadge from '../../../components/common/GlowingBadge';
 import LazyChartMount from './LazyChartMount';
 import { Section, CustomTooltip } from './StatisticsPrimitives';
 import { formatNumber, formatPercent } from '../statisticsFormatters';
+import { STREETLIGHT_RULES } from '../../../utils/streetlightRulePresentation';
 
 const CHART_TOOLTIP_CURSOR = {
   fill: '#1e293b',
@@ -81,7 +82,12 @@ export default function LiveLanternStateSection({
     (Number(liveMetrics.sensor_fault) || 0);
   const controlAndSensorFaults =
     (Number(liveMetrics.node_fault) || 0) + (Number(liveMetrics.sensor_fault) || 0);
-
+  const activeBackendRules = useMemo(() => Object.entries(liveMetrics.ruleCounts || {})
+    .filter(([ruleId, count]) => Number(count) > 0 && !['R01', 'R02', 'R03'].includes(ruleId))
+    .sort(([leftId, leftCount], [rightId, rightCount]) => (
+      Number(rightCount) - Number(leftCount)
+      || Number(STREETLIGHT_RULES[leftId]?.priority || 999) - Number(STREETLIGHT_RULES[rightId]?.priority || 999)
+    )), [liveMetrics.ruleCounts]);
   return (
     <Section
       id="live-lantern-state"
@@ -218,6 +224,24 @@ export default function LiveLanternStateSection({
                 <div className="mt-0.5 text-[10px] text-slate-500">Day burners detected</div>
               </div>
               <span className="text-lg font-black text-amber-600 dark:text-amber-400">{formatNumber(liveMetrics.day_burner)}</span>
+            </div>
+            <div className="mt-3 rounded-xl border border-slate-200 bg-slate-50/70 p-3 dark:border-slate-800 dark:bg-slate-950/30">
+              <div className="flex items-center justify-between gap-3">
+                <span className="text-[10px] font-black uppercase tracking-wider text-slate-500">Active backend rules · first valid heartbeat</span>
+              </div>
+              <div className="mt-2 flex flex-wrap gap-1.5">
+                {activeBackendRules.length ? activeBackendRules.map(([ruleId, count]) => (
+                  <span
+                    key={ruleId}
+                    className="rounded-md border px-2 py-1 text-[10px] font-bold"
+                    style={{ borderColor: `${STREETLIGHT_RULES[ruleId]?.color || '#94a3b8'}66`, color: STREETLIGHT_RULES[ruleId]?.color || '#94a3b8' }}
+                  >
+                    {ruleId} {STREETLIGHT_RULES[ruleId]?.label || 'Rule'} · {formatNumber(count)}
+                  </span>
+                )) : (
+                  <span className="text-[10px] font-semibold text-emerald-600 dark:text-emerald-400">No confirmed fault rule is active</span>
+                )}
+              </div>
             </div>
           </div>
         </div>

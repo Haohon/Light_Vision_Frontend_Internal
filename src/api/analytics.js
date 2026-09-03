@@ -1,4 +1,4 @@
-import { apiGet, apiGetOptional } from './client';
+import { apiGet, apiGetOptional } from './client.js';
 
 export const getDashboardSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
@@ -6,11 +6,27 @@ export const getDashboardSummary = ({ signal, ...params } = {}) => {
 };
 export const getLanternOverview = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGetOptional(`/analytics/lantern-overview${query ? `?${query}` : ''}`, { fallback: {}, timeout: 30000, signal });
+  return apiGetOptional(`/analytics/lantern-overview${query ? `?${query}` : ''}`, { fallback: {}, timeout: 15000, signal });
 };
 export const getHistoricalIssueMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/historical-issue-map${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
+};
+export const getHistoricalLanternSnapshot = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/historical-lantern-snapshot${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
+};
+export const getIncidentNightMap = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/incident-night-map${query ? `?${query}` : ''}`, { fallback: null, timeout: 60000, signal });
+};
+export const getIncidentNightTimeline = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/incident-night-map/timeline${query ? `?${query}` : ''}`, { fallback: null, timeout: 20000, signal });
+};
+export const getIncidentNightDates = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/incident-night-map/dates${query ? `?${query}` : ''}`, { fallback: { nights: [] }, timeout: 20000, signal });
 };
 export const getHistoricalIssueTrend = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
@@ -63,6 +79,10 @@ export default {
   getLanternOverview,
   getHistoricalIssueMap,
   getHistoricalIssueTrend,
+  getHistoricalLanternSnapshot,
+  getIncidentNightMap,
+  getIncidentNightTimeline,
+  getIncidentNightDates,
   getLanternOperations,
   getNightOperationSummary,
   getNightOperationWarnings,

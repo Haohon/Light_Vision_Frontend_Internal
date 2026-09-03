@@ -1,6 +1,8 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useRef } from 'react';
-import { AlertTriangle, ArrowLeft, Check, PanelLeftClose, PanelLeftOpen, Search } from 'lucide-react';
+import { Check } from 'lucide-react';
+import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
+import ParliamentListRow from './ParliamentListRow';
 
 function CoverageNavigator({
   filteredParliaments,
@@ -11,6 +13,7 @@ function CoverageNavigator({
   onBackToAreas,
   onOpenLanternDetails,
   parliaments,
+  prefetchParliament,
   isLiveDataLoading,
   isLiveDataRefreshing,
   liveSnapshotAt,
@@ -45,68 +48,25 @@ function CoverageNavigator({
     : null;
 
   return (
-    <div className="absolute left-3 top-3 bottom-[56px] z-20 hidden w-[280px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
-      <button
-        onClick={() => setShowZonesPanel(true)}
-        className={`absolute left-0 top-0 pointer-events-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300/50 bg-white/90 text-slate-800 shadow-xl backdrop-blur-md transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-slate-500/40 dark:bg-[#1e293b] dark:text-slate-200 dark:hover:bg-[#243044]
-          ${showZonesPanel ? '-translate-x-5 scale-75 opacity-0 pointer-events-none' : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
-        title="Show Coverage Navigator"
-        aria-label="Show coverage navigator"
-        aria-expanded={showZonesPanel}
-      >
-        <PanelLeftOpen className="h-5 w-5 text-slate-500 dark:text-slate-300" />
-      </button>
-
-      <section
-        className={`absolute inset-0 pointer-events-auto flex origin-left flex-col overflow-hidden rounded-xl border border-slate-300 bg-slate-50 text-slate-950 shadow-2xl shadow-slate-950/35 transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-slate-500/50 dark:bg-black dark:text-slate-100 dark:shadow-[12px_0_32px_rgba(2,6,23,0.52)] dark:ring-1 dark:ring-white/[0.06]
-          ${showZonesPanel ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : '-translate-x-[105%] scale-x-95 opacity-0 blur-[2px] pointer-events-none'}`}
-        aria-label="Coverage navigator"
-        aria-hidden={!showZonesPanel}
-      >
-        <div className="flex shrink-0 items-center justify-between border-b border-slate-300 bg-white px-3 py-2 dark:border-slate-500/40 dark:bg-[#080b10]">
-          <div className="flex min-w-0 items-center gap-2.5">
-            {selectedParliamentData && (
-              <button
-                onClick={onBackToAreas}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100/70 text-slate-600 transition-all duration-200 hover:-translate-x-0.5 hover:bg-slate-200 active:scale-90 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d]"
-                title="Back to all areas"
-                aria-label="Back to all areas"
-              >
-                <ArrowLeft className="h-4 w-4" />
-              </button>
-            )}
-            <div className="min-w-0">
-              <h2 className="break-words text-[15px] font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
-                {selectedParliamentData ? selectedParliamentData.name : 'Coverage Navigator'}
-              </h2>
-              <div className="break-words text-[9px] font-medium uppercase tracking-[0.16em] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
-                {isLiveDataLoading
-                  ? 'Loading trusted live snapshot…'
-                  : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`}
-              </div>
-            </div>
-          </div>
-          <button
-            onClick={() => setShowZonesPanel(false)}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/50 bg-slate-100/60 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-slate-500/35 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d] dark:hover:text-white"
-            title="Hide Coverage Navigator"
-            aria-label="Hide coverage navigator"
-            aria-expanded={showZonesPanel}
-          >
-            <PanelLeftClose className="h-4.5 w-4.5" />
-          </button>
-        </div>
-
-        <div className="shrink-0 border-b border-slate-300 bg-slate-100 p-2 dark:border-slate-500/40 dark:bg-black">
-          <div className="relative">
-            <Search className="pointer-events-none absolute left-2.5 top-1/2 h-3.5 w-3.5 -translate-y-1/2 text-slate-500 dark:text-slate-400" />
-            <input
-              value={searchQuery}
-              onChange={(event) => setSearchQuery(event.target.value)}
-              placeholder="Search area, group, or lantern..."
-              className="h-8 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-xs font-medium text-slate-900 shadow-sm outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-500/40 dark:bg-[#111a2b] dark:text-slate-100"
-            />
-          </div>
+    <MapSidePanel
+      side="left"
+      isOpen={showZonesPanel}
+      onOpen={() => setShowZonesPanel(true)}
+      onClose={() => setShowZonesPanel(false)}
+      onBack={selectedParliamentData ? onBackToAreas : null}
+      title={selectedParliamentData ? selectedParliamentData.name : 'Coverage Navigator'}
+      subtitle={isLiveDataLoading
+        ? 'Loading trusted live snapshot…'
+        : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`}
+      openLabel="Show Coverage Navigator"
+      closeLabel="Hide Coverage Navigator"
+    >
+      <div className="shrink-0 border-b border-slate-300 bg-slate-100 p-2 dark:border-slate-500/40 dark:bg-black">
+        <SidebarSearchInput
+          value={searchQuery}
+          onChange={setSearchQuery}
+          placeholder="Search area, group, or lantern..."
+        />
 
           <div className="mt-2 grid w-full grid-cols-4 overflow-hidden rounded-lg border border-slate-300 bg-white shadow-inner dark:border-slate-500/40 dark:bg-[#111a2b]">
             {[
@@ -121,6 +81,9 @@ function CoverageNavigator({
               </div>
             ))}
           </div>
+          <div className="mt-1.5 rounded-md bg-slate-200/70 px-2 py-1 text-center text-[9px] font-semibold text-slate-600 dark:bg-slate-800 dark:text-slate-300">
+            Offline <span className="font-black tabular-nums">{isLiveDataLoading ? '—' : stats.offline}</span>
+          </div>
 
           {searchQuery.trim() && (
             <div className="mt-2 max-h-[220px] overflow-y-auto rounded-lg border border-slate-300 bg-white p-1.5 shadow-sm dark:border-slate-500/40 dark:bg-[#243044]">
@@ -134,7 +97,7 @@ function CoverageNavigator({
                   {rows.length ? rows.map((row) => {
                     if (label === 'Areas') {
                       return (
-                        <button key={row.key} onClick={() => selectParliament(row)} className="mb-1 flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
+                        <button key={row.key} onPointerEnter={() => prefetchParliament?.(row.key)} onFocus={() => prefetchParliament?.(row.key)} onClick={() => selectParliament(row)} className="mb-1 flex w-full items-center justify-between gap-2 rounded-md px-2 py-1.5 text-left text-xs font-medium text-slate-700 transition hover:bg-slate-100 dark:text-slate-200 dark:hover:bg-slate-800">
                           <span className="break-words [overflow-wrap:anywhere]">{row.name}</span>
                           <span className="shrink-0 text-slate-400">{row.nodeCount}</span>
                         </button>
@@ -172,40 +135,21 @@ function CoverageNavigator({
         </div>
 
         <div ref={listScrollRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-100 p-1.5 dark:bg-black">
-          {!selectedParliamentData && filteredParliaments.map((parliament) => {
-            const isActive = selectedParliament === parliament.key;
-            const hasIssues = parliament.issues > 0;
-            return (
-              <button
-                key={parliament.key}
-                onClick={() => selectParliament(parliament)}
-                className={`map-list-row relative mb-2 grid w-full grid-cols-[minmax(0,1fr)_auto] items-center gap-3 overflow-hidden rounded-xl border px-3 py-2.5 text-left shadow-sm transition-all duration-200 active:scale-[0.98]
-                ${isActive
-                  ? 'border-cyan-400/70 bg-cyan-50/50 ring-1 ring-cyan-400/25 dark:border-cyan-400/60 dark:bg-[#26384a]'
-                  : 'border-slate-300 bg-white hover:-translate-y-[1px] hover:border-slate-400 hover:bg-slate-50 dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70 dark:hover:bg-[#2b384d]'}`}
-              >
-                <span className="min-w-0">
-                  <span className="flex flex-wrap items-center gap-1.5">
-                    <span className="break-words text-[14px] font-semibold leading-5 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{parliament.name}</span>
-                    {hasIssues && (
-                      <span className="inline-flex items-center gap-1 rounded-full border border-rose-400/25 bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-semibold uppercase tracking-wide text-rose-600 shadow-sm shadow-rose-600/10 dark:text-rose-300">
-                        <AlertTriangle className="h-2.5 w-2.5" />
-                        {parliament.issues} {parliament.issues === 1 ? 'issue' : 'issues'}
-                      </span>
-                    )}
-                  </span>
-                  <span className="mt-1 flex items-center gap-2 text-xs font-medium text-slate-500 dark:text-slate-400">
-                    <span>{parliament.nodeCount} lanterns</span>
-                  </span>
+          {!selectedParliamentData && filteredParliaments.map((parliament) => (
+            <ParliamentListRow
+              key={parliament.key}
+              parliament={parliament}
+              isActive={selectedParliament === parliament.key}
+              issues={parliament.issues}
+              onSelect={() => selectParliament(parliament)}
+              onPrefetch={() => prefetchParliament?.(parliament.key)}
+              meta={parliament.online > 0 ? (
+                <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-teal-600 dark:text-teal-300">
+                  {parliament.online} on
                 </span>
-                {parliament.online > 0 && (
-                  <span className="shrink-0 text-right text-[11px] font-semibold tabular-nums text-teal-600 dark:text-teal-300">
-                    {parliament.online} on
-                  </span>
-                )}
-              </button>
-            );
-          })}
+              ) : null}
+            />
+          ))}
 
           {selectedParliamentData && selectedParliamentGroups.map((group) => {
             const isActive = selectedGroup === group.name;
@@ -288,9 +232,8 @@ function CoverageNavigator({
               No groups found.
             </div>
           )}
-        </div>
-      </section>
-    </div>
+      </div>
+    </MapSidePanel>
   );
 }
 

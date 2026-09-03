@@ -1,4 +1,4 @@
-export const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN
+export const MAPBOX_TOKEN = import.meta.env?.VITE_MAPBOX_TOKEN
   || 'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 
 export const PARLIAMENT_COLORS = {
@@ -44,8 +44,8 @@ export const MAP_STYLES = {
 export const KL_CENTER = {
   longitude: 101.6869,
   latitude: 3.1390,
-  zoom: 11.9,
-  pitch: 54,
+  zoom: 12.18,
+  pitch: 58,
   bearing: -18,
 };
 
@@ -68,7 +68,13 @@ export const FAULT_ISSUE_STATES = [
   'NODE_FAULT',
   'SENSOR_FAULT',
   'BLACKOUT',
+  'ASSET_FAULT',
 ];
+
+// City-overview 3D hex columns are reserved for the highest-priority live
+// condition. Other fault categories remain visible through their lantern
+// symbols, filters, and summary counts without adding an extrusion column.
+export const LIVE_HEX_COLUMN_STATES = Object.freeze(['CRITICAL']);
 
 // Percentage of affected lanterns among all registered lanterns inside one
 // hexagon. Keep the map renderer and density legend on this single rule.
@@ -88,9 +94,14 @@ export const getIssueDensityBand = (percentage) => {
 
 export const ISSUE_AREA_TYPE_FILTERS = [
   { key: 'all', label: 'All issues', state: null, color: '#facc15' },
-  { key: 'critical', label: 'Critical', state: 'CRITICAL', color: '#7f1d1d' },
-  { key: 'lanternFault', label: 'Lantern fault', state: 'LANTERN_FAULT', color: '#ef4444' },
-  { key: 'supplyFault', label: 'Supply fault', state: 'SUPPLY_FAULT', color: '#2563eb' },
+  { key: 'critical', label: 'Critical / power loss', state: 'CRITICAL', color: '#ff334e' },
+  { key: 'lanternFault', label: 'Lantern fault', state: 'LANTERN_FAULT', color: '#ff4d61' },
+  { key: 'supplyFault', label: 'Supply fault', state: 'SUPPLY_FAULT', color: '#60a5fa' },
+  { key: 'dayBurner', label: 'Day burner', state: 'DAY_BURNER', color: '#fb923c' },
+  { key: 'nodeFault', label: 'Node / timing fault', state: 'NODE_FAULT', color: '#c084fc' },
+  { key: 'sensorFault', label: 'Sensor fault', state: 'SENSOR_FAULT', color: '#fde047' },
+  { key: 'blackout', label: 'Blackout', state: 'BLACKOUT', color: '#a78bfa' },
+  { key: 'assetFault', label: 'Asset event', state: 'ASSET_FAULT', color: '#f472b6' },
 ];
 
 export const LANTERN_INTERACTION_LAYER_IDS = [

@@ -17,7 +17,9 @@ const tone = {
 function formatTime(value) {
   const date = new Date(value);
   if (Number.isNaN(date.getTime())) return '—';
-  return date.toLocaleString('en-MY', {
+  const now = Date.now();
+  const time = Math.min(date.getTime(), now);
+  return new Date(time).toLocaleString('en-MY', {
     month: 'short',
     day: 'numeric',
     hour: '2-digit',

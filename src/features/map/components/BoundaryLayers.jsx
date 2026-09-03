@@ -1,49 +1,62 @@
 /* eslint-disable react/prop-types */
 import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
+import { canonicalizeParliamentName } from '../mapConstants';
+
+const PARLIAMENT_COLOR_MATCH = [
+  'match',
+  ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
+  'KEPONG', '#e6194B',
+  'BATU', '#3cb44b',
+  'WANGSA MAJU', '#ffe119',
+  'SEGAMBUT', '#4363d8',
+  'SETIAWANGSA', '#f58231',
+  'TITIWANGSA', '#911eb4',
+  'BUKIT BINTANG', '#42d4f4',
+  'LEMBAH PANTAI', '#f032e6',
+  'SEPUTEH', '#bfef45',
+  'CHERAS', '#fabed4',
+  'BANDAR TUN RAZAK', '#469990',
+  '#911eb4',
+];
 
 function BoundaryLayers({
+  geoJsonData,
   isDarkMode,
   parliamentLabelsGeoJson,
-  styledGeoJsonData,
+  selectedParliament,
 }) {
+  const normalizedSelected = selectedParliament ? canonicalizeParliamentName(selectedParliament) : null;
+  const isSelectedFilter = normalizedSelected ? [
+    'in',
+    ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
+    ['literal', [normalizedSelected, selectedParliament]]
+  ] : false;
+
   return (
     <>
-      {styledGeoJsonData && (
-        <Source id="parliaments" type="geojson" data={styledGeoJsonData}>
+      {geoJsonData && (
+        <Source id="parliaments" type="geojson" data={geoJsonData}>
           <Layer
             id="parliament-fill"
             type="fill"
             paint={{
-              'fill-color': ['get', 'color'],
-              'fill-opacity': ['get', 'fillOpacity'],
-              'fill-opacity-transition': { duration: 300, delay: 0 },
+              'fill-color': PARLIAMENT_COLOR_MATCH,
+              'fill-opacity': 0,
             }}
           />
           <Layer
             id="parliament-line"
             type="line"
-            filter={['!=', ['get', 'isSelected'], true]}
             layout={{ 'line-join': 'round', 'line-cap': 'round' }}
             paint={{
-              'line-color': ['get', 'color'],
-              'line-opacity': ['get', 'lineOpacity'],
-              'line-width': ['get', 'weight'],
-              'line-opacity-transition': { duration: 320, delay: 0 },
-              'line-width-transition': { duration: 320, delay: 0 },
-            }}
-          />
-          <Layer
-            id="parliament-selected-line"
-            type="line"
-            filter={['==', ['get', 'isSelected'], true]}
-            layout={{ 'line-join': 'round', 'line-cap': 'round' }}
-            paint={{
-              'line-color': ['get', 'color'],
-              'line-opacity': 1,
-              'line-width': ['+', ['get', 'weight'], 1],
-              'line-opacity-transition': { duration: 320, delay: 0 },
-              'line-width-transition': { duration: 320, delay: 0 },
+              'line-color': PARLIAMENT_COLOR_MATCH,
+              'line-opacity': normalizedSelected
+                ? ['case', isSelectedFilter, 1, 0.15]
+                : 0.8,
+              'line-width': normalizedSelected
+                ? ['case', isSelectedFilter, 4, 1.5]
+                : 2,
             }}
           />
         </Source>
@@ -73,8 +86,9 @@ function BoundaryLayers({
                 ? 'rgba(0, 0, 0, 0.88)'
                 : 'rgba(255, 255, 255, 0.9)',
               'text-halo-width': 2.8,
-              'text-opacity': ['get', 'opacity'],
-              'text-opacity-transition': { duration: 320, delay: 0 },
+              'text-opacity': normalizedSelected
+                ? ['case', ['in', ['get', 'key'], ['literal', [normalizedSelected, selectedParliament]]], 1, 0.25]
+                : 1,
             }}
           />
         </Source>

@@ -1,13 +1,22 @@
 import { asArray } from '../../api/client';
+import {
+  getStreetlightRulePresentation,
+  hasStreetlightV2Authority,
+  parseAndFormatV2Rules,
+  STREETLIGHT_RULES,
+} from '../../utils/streetlightRulePresentation';
 
 const STATUS_META = {
   CRITICAL: { type: 'blackout', label: 'Power / blackout', severity: 'critical', color: '#ef4444' },
   POWER_CUT: { type: 'blackout', label: 'Power / blackout', severity: 'critical', color: '#ef4444' },
+  POWER_LOSS: { type: 'blackout', label: 'Power / blackout', severity: 'critical', color: '#ef4444' },
+  E2: { type: 'blackout', label: 'Power / blackout', severity: 'critical', color: '#ef4444' },
   LANTERN_FAULT: { type: 'lantern_fault', label: 'Lantern fault', severity: 'major', color: '#f97316' },
   SUPPLY_FAULT: { type: 'supply_fault', label: 'Supply fault', severity: 'major', color: '#3b82f6' },
   DAY_BURNER: { type: 'control_fault', label: 'Day burning', severity: 'warning', color: '#eab308' },
   NODE_FAULT: { type: 'node_fault', label: 'Node / controller fault', severity: 'major', color: '#a855f7' },
   SENSOR_FAULT: { type: 'sensor_fault', label: 'Sensor fault', severity: 'warning', color: '#ec4899' },
+  ASSET_FAULT: { type: 'asset_fault', label: 'Asset event', severity: 'major', color: '#f472b6' },
   OFFLINE: { type: 'communication', label: 'Communication offline', severity: 'warning', color: '#64748b' },
 };
 
@@ -191,13 +200,21 @@ const recurrenceMetadata = (source = {}) => {
     firstStartedAt: firstValue(
       source.firstStartedAt,
       source.first_started_at,
-      payload.first_started_at
+      source.started_at,
+      source.start_time,
+      source.first_detected_at,
+      source.created_at,
+      payload.first_started_at,
+      payload.started_at,
+      payload.created_at
     ),
     currentStartedAt: firstValue(
       source.currentStartedAt,
       source.current_started_at,
       source.current_fault_started_at,
-      payload.current_started_at
+      source.started_at,
+      payload.current_started_at,
+      payload.started_at
     ),
     lastStartedAt: firstValue(
       source.lastStartedAt,
@@ -210,8 +227,12 @@ const recurrenceMetadata = (source = {}) => {
       source.last_recovered_at,
       source.lastResolvedAt,
       source.last_resolved_at,
+      source.resolved_at,
+      source.recovered_at,
       payload.last_recovered_at,
-      payload.last_resolved_at
+      payload.last_resolved_at,
+      payload.resolved_at,
+      payload.recovered_at
     ),
   };
 };
@@ -274,7 +295,33 @@ const summarizeAssetRecurrence = (assets = [], fallback = {}) => {
 };
 
 const warningMeta = (warning = {}) => {
-  const type = token(warning.warning_type || warning.fault_code || warning.event_code);
+  if (hasStreetlightV2Authority(warning)) {
+    const presentation = getStreetlightRulePresentation(warning);
+    if (presentation.isCandidate || ['R01', 'R02', 'R03'].includes(presentation.ruleId)) return null;
+    const state = STREETLIGHT_RULES[presentation.ruleId]?.state;
+    if (STATUS_META[state]) {
+      return {
+        ...STATUS_META[state],
+        label: presentation.label,
+        ruleId: presentation.ruleId,
+      };
+    }
+  }
+
+  const raw = warning.warning_type || warning.fault_code || warning.event_code || '';
+  const parsed = parseAndFormatV2Rules(raw);
+  if (parsed.primaryRule) {
+    const state = parsed.primaryRule.state;
+    if (STATUS_META[state]) {
+      return {
+        ...STATUS_META[state],
+        label: parsed.primaryRule.label,
+        ruleId: parsed.primaryRule.ruleId,
+      };
+    }
+  }
+
+  const type = token(raw);
   if (type.includes('POWER_CUT') || type.includes('BLACKOUT')) return STATUS_META.CRITICAL;
   if (type.includes('VOLTAGE') || type.includes('SUPPLY')) return STATUS_META.SUPPLY_FAULT;
   if (type.includes('FAILED_TO_TURN_OFF') || type.includes('DAY_BURN')) return STATUS_META.DAY_BURNER;
@@ -450,6 +497,7 @@ export function buildDailyIncidentMapSnapshot(
 
   warnings.forEach((warning, index) => {
     const meta = warningMeta(warning);
+    if (!meta) return;
     const parliament = text(warning.zone || warning.parlimen || warning.parliament, 'Unknown parliament');
     const groupId = text(
       warning.group_id || warning.jalan_id || warning.blackout_group_id,
@@ -505,6 +553,8 @@ export function buildDailyIncidentMapSnapshot(
       warningTypes: new Set(),
       sources: new Set(),
       scopeKeys: new Set(),
+      classificationAuthorities: new Set(),
+      ruleIds: new Set(),
       recurrent: false,
       hasActiveWarning: false,
       hasRecoveredWarning: false,
@@ -522,10 +572,15 @@ export function buildDailyIncidentMapSnapshot(
       metadata.lastStartedAt,
       metadata.lastRecoveredAt
     );
+    const rawWarning = warning.warning_type || 'Operational warning';
+    const parsedV2 = parseAndFormatV2Rules(rawWarning);
+    const resolvedRuleId = meta?.ruleId || parsedV2.primaryRule?.ruleId || text(warning.active_rule_id || warning.rule_id);
+    const resolvedWarningType = parsedV2.formatted || rawWarning;
+
     const nextAsset = mergeAssetRecurrence({
       id: assetId,
       status: alertStatus,
-      warningType: warning.warning_type || 'Operational warning',
+      warningType: resolvedWarningType,
       sampledAt,
       power: actual.pwr ?? actual.power ?? warning.power ?? null,
       voltage: actual.vrms ?? actual.voltage ?? warning.voltage ?? null,
@@ -535,14 +590,20 @@ export function buildDailyIncidentMapSnapshot(
       recovered,
       linkedAlertId: warning.linked_alert_id || null,
       source: text(warning.source, 'unknown'),
+      classificationAuthority: 'streetlight_rule_engine_v2',
+      ruleId: resolvedRuleId,
+      lifecycleStatus: text(warning.lifecycle_status, 'ACTIVE'),
     }, metadata);
 
     if (existingAsset) {
-      const warningLabels = new Set([
-        ...String(existingAsset.warningType || '').split(' · ').filter(Boolean),
-        warning.warning_type || 'Operational warning',
-      ]);
-      existingAsset.warningType = [...warningLabels].join(' · ');
+      const parsedExisting = parseAndFormatV2Rules(
+        [existingAsset.warningType, rawWarning].filter(Boolean).join(' · ')
+      );
+      existingAsset.warningType = parsedExisting.formatted;
+      if (parsedExisting.primaryRule?.ruleId) {
+        existingAsset.ruleId = parsedExisting.primaryRule.ruleId;
+      }
+      existingAsset.classificationAuthority = 'streetlight_rule_engine_v2';
       // When sources disagree, an active observation takes precedence over
       // a resolved historical episode so the map never hides a live fault.
       existingAsset.recovered = existingAsset.recovered && recovered;
@@ -568,11 +629,39 @@ export function buildDailyIncidentMapSnapshot(
     } else if (trackAsset) {
       current.assetIds.push(assetId);
       current.assets.push(nextAsset);
+    } else if (resolvedPosition?.groupDevices?.length) {
+      resolvedPosition.groupDevices.forEach((device) => {
+        const devId = device.lantern_id || device.node_id || device.eui64 || device.id;
+        const normDevId = identity(devId);
+        if (!normDevId || current.assets.some((a) => identity(a.id) === normDevId)) return;
+        const devPos = positionDetails(device, 'asset');
+        current.assetIds.push(devId);
+        current.assets.push({
+          id: devId,
+          status: alertStatus,
+          warningType: nextAsset.warningType || 'R13 · Blackout',
+          ruleId: nextAsset.ruleId || 'R13',
+          sampledAt,
+          power: 0,
+          voltage: 0,
+          longitude: devPos.longitude || resolvedPosition.longitude,
+          latitude: devPos.latitude || resolvedPosition.latitude,
+          positionPrecision: hasPosition(devPos) ? 'asset' : 'group_centroid',
+          recovered,
+          source: text(warning.source, 'feeder_blackout_alarm'),
+          classificationAuthority: 'streetlight_rule_engine_v2',
+          lifecycleStatus: 'ACTIVE',
+        });
+      });
     } else if (hasPosition(position)) {
       current.fallbackPositions.push(position);
     }
     current.warningTypes.add(warning.warning_type || 'Operational warning');
     current.sources.add(text(warning.source, 'unknown'));
+    current.classificationAuthorities.add(text(warning.classification_authority, 'legacy'));
+    if (meta.ruleId || warning.active_rule_id || warning.rule_id) {
+      current.ruleIds.add(meta.ruleId || text(warning.active_rule_id || warning.rule_id));
+    }
     if (metadata.scopeKey) current.scopeKeys.add(metadata.scopeKey);
     current.reportedAffectedCount = Math.max(
       current.reportedAffectedCount,
@@ -611,6 +700,13 @@ export function buildDailyIncidentMapSnapshot(
   });
 
   return [...groups.values()]
+    .filter((group) => {
+      const totalImpact = group.assetIds.length + group.reportedAffectedCount + group.reportedRecoveredCount;
+      if (totalImpact === 0 && !group.hasActiveWarning) {
+        return false;
+      }
+      return true;
+    })
     .map((group) => {
       const metadata = summarizeAssetRecurrence(group.assets, group);
       const affectedCount = Math.max(
@@ -665,12 +761,17 @@ export function buildDailyIncidentMapSnapshot(
         warningTypes: [...group.warningTypes],
         sources: [...group.sources],
         source: [...group.sources].join(', '),
+        classificationAuthority: group.classificationAuthorities.size === 1
+          ? [...group.classificationAuthorities][0]
+          : 'mixed',
+        ruleIds: [...group.ruleIds],
         scopeKey: [...group.scopeKeys][0] || null,
       };
       delete incident.fallbackPositions;
       delete incident.reportedAffectedCount;
       delete incident.reportedRecoveredCount;
       delete incident.scopeKeys;
+      delete incident.classificationAuthorities;
       delete incident.hasActiveWarning;
       delete incident.hasRecoveredWarning;
       return {
@@ -766,6 +867,11 @@ const mergeIncidentAsset = (current, candidate, incident) => {
     type: preferred.type || fallback.type || incident.type,
     typeLabel: preferred.typeLabel || fallback.typeLabel || incident.typeLabel,
     source: preferred.source || fallback.source || incident.source,
+    classificationAuthority: preferred.classificationAuthority
+      || fallback.classificationAuthority
+      || incident.classificationAuthority,
+    ruleId: preferred.ruleId || fallback.ruleId || asArray(incident.ruleIds)[0] || null,
+    lifecycleStatus: preferred.lifecycleStatus || fallback.lifecycleStatus || null,
     incidentId: preferCandidate ? incident.id : current.incidentId,
     sampledAt: latestTimestamp(current.sampledAt, candidate.sampledAt),
     power: preferred.power ?? fallback.power ?? null,
@@ -845,6 +951,8 @@ export function consolidateIncidentGroups(incidents = []) {
       typeLabels: new Set(),
       warningTypes: new Set(),
       sources: new Set(),
+      classificationAuthorities: new Set(),
+      ruleIds: new Set(),
       maintenanceMap: new Map(),
       affectedFallback: 0,
       recoveredFallback: 0,
@@ -867,6 +975,10 @@ export function consolidateIncidentGroups(incidents = []) {
     ));
     mergeStringList(incident.warningTypes).forEach((value) => current.warningTypes.add(value));
     mergeStringList(incident.sources, incident.source).forEach((value) => current.sources.add(value));
+    mergeStringList(incident.classificationAuthority).forEach((value) => (
+      current.classificationAuthorities.add(value)
+    ));
+    mergeStringList(incident.ruleIds).forEach((value) => current.ruleIds.add(value));
     asArray(incident.maintenance).forEach((issue, index) => {
       const issueKey = text(issue.id || issue.issueId || issue.reference)
         || `${text(issue.title || issue.type)}:${index}`;
@@ -964,6 +1076,10 @@ export function consolidateIncidentGroups(incidents = []) {
       warningTypes: [...group.warningTypes],
       source: [...group.sources].join(', '),
       sources: [...group.sources],
+      classificationAuthority: group.classificationAuthorities.size === 1
+        ? [...group.classificationAuthorities][0]
+        : 'mixed',
+      ruleIds: [...group.ruleIds],
       severity: group.records.some((incident) => incident.severity === 'critical')
         ? 'critical'
         : group.records[0]?.severity || 'warning',
@@ -1249,55 +1365,107 @@ export function incidentMapGeoJson(incidents = [], selectedIncidentId = null, sc
           ? `${Math.max(2, Number(recurrenceCount) || 2)}×`
           : String(Math.max(0, Number(statusCount) || 0));
         return {
-      type: 'Feature',
-      id: incident.id,
-      geometry: {
-        type: 'Point',
-        coordinates: [incident.longitude, incident.latitude],
-      },
-      properties: {
-        incident_id: incident.id,
-        marker_kind: 'incident_group',
-        marker_label: markerLabel,
-        open_group: openGroup ? 1 : 0,
-        state: incident.state,
-        map_status: mapStatus,
-        status_count: statusCount,
-        status: incident.status,
-        type: incident.type,
-        type_label: incident.typeLabel,
-        latest_at: incident.latestAt || null,
-        source: incident.source || asArray(incident.sources).join(', ') || null,
-        group_id: incident.groupId,
-        parliament: incident.parliament,
-        affected_count: incident.affectedCount,
-        recovered_count: incident.recoveredCount,
-        remaining_count: remainingCount,
-        maintenance_count: asArray(incident.maintenance).length,
-        selected: incident.id === selectedIncidentId,
-        scope_match: parliamentMatches && groupMatches && assetMatches,
-        scope_active: Boolean(scope?.parliament || scope?.groupId || scope?.assetId),
-        recurrent,
-        recurrence_count: recurrenceCount,
-        episode_count: incident.episodeCount ?? null,
-        recovered_episode_count: incident.recoveredEpisodeCount ?? incident.recoveryCount ?? null,
-        recovery_count: incident.recoveryCount ?? incident.recoveredEpisodeCount ?? null,
-        window_episode_count: incident.windowEpisodeCount ?? null,
-        scope_key: incident.scopeKey || null,
-        first_started_at: incident.firstStartedAt || null,
-        current_started_at: incident.currentStartedAt || null,
-        last_started_at: incident.lastStartedAt || null,
-        last_recovered_at: incident.lastRecoveredAt || null,
-        has_mapped_assets: asArray(incident.assets).some(hasExactAssetPosition),
-        color: statusColor,
-        issue_color: incident.color,
-      },
+          type: 'Feature',
+          id: incident.id,
+          geometry: {
+            type: 'Point',
+            coordinates: [incident.longitude, incident.latitude],
+          },
+          properties: {
+            incident_id: incident.id,
+            marker_kind: 'incident_group',
+            marker_label: markerLabel,
+            open_group: openGroup ? 1 : 0,
+            state: incident.state,
+            map_status: mapStatus,
+            status_count: statusCount,
+            status: incident.status,
+            type: incident.type,
+            type_label: incident.typeLabel,
+            latest_at: incident.latestAt || null,
+            source: incident.source || asArray(incident.sources).join(', ') || null,
+            classification_authority: incident.classificationAuthority || null,
+            rule_ids: asArray(incident.ruleIds).join(', '),
+            group_id: incident.groupId,
+            parliament: incident.parliament,
+            affected_count: incident.affectedCount,
+            recovered_count: incident.recoveredCount,
+            remaining_count: remainingCount,
+            maintenance_count: asArray(incident.maintenance).length,
+            selected: incident.id === selectedIncidentId,
+            scope_match: parliamentMatches && groupMatches && assetMatches,
+            scope_active: Boolean(scope?.parliament || scope?.groupId || scope?.assetId),
+            recurrent,
+            recurrence_count: recurrenceCount,
+            episode_count: incident.episodeCount ?? null,
+            recovered_episode_count: incident.recoveredEpisodeCount ?? incident.recoveryCount ?? null,
+            recovery_count: incident.recoveryCount ?? incident.recoveredEpisodeCount ?? null,
+            window_episode_count: incident.windowEpisodeCount ?? null,
+            scope_key: incident.scopeKey || null,
+            first_started_at: incident.firstStartedAt || null,
+            current_started_at: incident.currentStartedAt || null,
+            last_started_at: incident.lastStartedAt || null,
+            last_recovered_at: incident.lastRecoveredAt || null,
+            has_mapped_assets: asArray(incident.assets).some(hasExactAssetPosition),
+            color: statusColor,
+            issue_color: incident.color,
+          },
         };
       }),
   };
 }
 
 const assetFeatureId = (assetId) => `incident-asset:${identity(assetId)}`;
+
+export function resolveFaultDomain(asset = {}) {
+  const ruleId = String(asset.ruleId || '').toUpperCase();
+  if (ruleId === 'R04') return 'day_burner';
+  if (ruleId === 'R08' || ruleId === 'R09') return 'lantern_fault';
+  if (['R10', 'R11', 'R12', 'R13', 'R15'].includes(ruleId)) return 'supply_fault';
+  if (ruleId === 'R16') return 'incomplete_telemetry';
+  if (ruleId === 'R06') return 'node_fault';
+  if (['R05', 'R07'].includes(ruleId)) return 'sensor_fault';
+
+  const combinedText = [
+    asset.warningType,
+    asset.warning_type,
+    asset.type,
+    asset.type_label,
+    asset.typeLabel,
+  ].filter(Boolean).join(' · ');
+
+  const parsed = parseAndFormatV2Rules(combinedText);
+  if (parsed.primaryRule) {
+    const primaryId = parsed.primaryRule.ruleId;
+    if (primaryId === 'R04') return 'day_burner';
+    if (primaryId === 'R08' || primaryId === 'R09') return 'lantern_fault';
+    if (['R10', 'R11', 'R12', 'R13', 'R15'].includes(primaryId)) return 'supply_fault';
+    if (primaryId === 'R16') return 'incomplete_telemetry';
+    if (primaryId === 'R06') return 'node_fault';
+    if (['R05', 'R07'].includes(primaryId)) return 'sensor_fault';
+  }
+
+  const type = String(asset.type || '').toLowerCase();
+  const warning = String(asset.warningType || '').toLowerCase();
+  if (type.includes('day') || warning.includes('turn off') || warning.includes('day')) return 'day_burner';
+  if (type.includes('lamp') || type.includes('lantern') || warning.includes('lantern') || warning.includes('lamp') || warning.includes('turn on')) return 'lantern_fault';
+  if (type.includes('supply') || type.includes('voltage') || type.includes('power') || warning.includes('voltage') || warning.includes('power')) return 'supply_fault';
+  if (type.includes('node') || warning.includes('node') || warning.includes('gps') || warning.includes('kwh')) return 'node_fault';
+  if (type.includes('sensor') || warning.includes('sensor') || warning.includes('zcd')) return 'sensor_fault';
+
+  return 'default';
+}
+
+export function resolveFaultIconKey(asset = {}, mapStatus = 'affected') {
+  if (mapStatus === 'recovered') return 'incident-lantern-recovered';
+  const domain = resolveFaultDomain(asset);
+  if (domain === 'day_burner') return 'incident-lantern-day-burner';
+  if (domain === 'lantern_fault') return 'incident-lantern-lantern-fault';
+  if (domain === 'supply_fault') return 'incident-lantern-supply-fault';
+  if (domain === 'node_fault') return 'incident-lantern-node-fault';
+  if (domain === 'sensor_fault') return 'incident-lantern-sensor-fault';
+  return 'incident-lantern-default';
+}
 
 /**
  * Build the zoomed-in incident lantern layer. Assets are flattened across
@@ -1348,6 +1516,9 @@ export function incidentAssetMapGeoJson(
         asset.episodeCount
       );
 
+      const faultDomain = resolveFaultDomain(asset);
+      const iconKey = resolveFaultIconKey(asset, mapStatus);
+
       return {
         type: 'Feature',
         id: assetFeatureId(assetId),
@@ -1363,6 +1534,8 @@ export function incidentAssetMapGeoJson(
           warning_type: warningTypes.join(' · ') || null,
           warning_types: warningTypes.join(' · ') || null,
           map_status: mapStatus,
+          fault_domain: faultDomain,
+          icon_key: iconKey,
           selected,
           scope_match: parliamentMatches && groupMatches && assetMatches,
           scope_active: scopeActive,
@@ -1376,6 +1549,9 @@ export function incidentAssetMapGeoJson(
           type: types.join(' · ') || null,
           type_label: mergeStringList(asset.typeLabels).join(' · ') || null,
           source: sources.join(', ') || null,
+          classification_authority: asset.classificationAuthority || null,
+          rule_id: asset.ruleId || null,
+          lifecycle_status: asset.lifecycleStatus || null,
           recurrent: Boolean(asset.recurrent || Number(recurrenceCount) >= 2),
           recurrence_count: recurrenceCount,
           episode_count: asset.episodeCount ?? null,

@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useMemo, useState } from 'react';
+import { memo, useEffect, useMemo, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   AlertTriangle,
@@ -7,12 +7,14 @@ import {
   ChevronLeft,
   ChevronRight,
   Clock3,
+  ExternalLink,
   HelpCircle,
   History,
   Landmark,
   Layers3,
   Lightbulb,
   MapPin,
+  Maximize2,
   PanelLeftClose,
   PanelLeftOpen,
   PanelRightClose,
@@ -20,9 +22,12 @@ import {
   Search,
   ShieldAlert,
   Wrench,
+  X,
 } from 'lucide-react';
-import { listBlackoutIncidentEpisodes } from '../../api/alerts';
+import { listBlackoutIncidentEpisodes, listDeviceFaultEpisodes } from '../../api/alerts';
+import { listStreetlightAreaEpisodes } from '../../api/streetlightHealth';
 import { INCIDENT_TYPE_OPTIONS } from '../../features/incidents/incidentMap';
+import IncidentSymbolLegend from './IncidentSymbolLegend';
 
 const formatDate = (value) => {
   if (!value) return 'Not recorded';
@@ -36,6 +41,25 @@ const formatDate = (value) => {
       hour: '2-digit',
       minute: '2-digit',
     });
+};
+
+const formatSeconds = (value) => {
+  const seconds = Math.max(0, Number(value) || 0);
+  const minutes = Math.max(1, Math.round(seconds / 60));
+  if (minutes < 60) return `${minutes} min`;
+  const hours = Math.floor(minutes / 60);
+  const remMinutes = minutes % 60;
+  if (hours < 24) return `${hours}h ${remMinutes}m`;
+  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
+};
+
+const formatDuration = (startValue, endValue) => {
+  if (!startValue) return null;
+  const start = new Date(startValue).getTime();
+  const end = endValue ? new Date(endValue).getTime() : Date.now();
+  if (!Number.isFinite(start)) return null;
+  const diffSec = Math.max(0, Math.round((end - start) / 1000));
+  return formatSeconds(diffSec);
 };
 
 const readable = (value) => String(value || '').replace(/_/g, ' ');
@@ -309,14 +333,17 @@ const normalizeEpisode = (episode, index) => {
 
 function RecurringHistory({ incident, windowDays, anchorDate, enabled }) {
   const scopeKey = recurringScopeFor(incident);
+  const groupId = incident?.groupId || incident?.blackout_group;
+  const usesV2Authority = String(incident?.source || '').toLowerCase()
+    .split(',')
+    .map((value) => value.trim())
+    .includes('streetlight_v2');
   const episodeQuery = useQuery({
-    queryKey: ['alerts', 'blackout-groups', scopeKey, 'navigator-episodes'],
-    queryFn: ({ signal }) => listBlackoutIncidentEpisodes(
-      scopeKey,
-      { page: 1, limit: 100 },
-      { signal }
-    ),
-    enabled: Boolean(enabled && scopeKey),
+    queryKey: ['alerts', 'blackout-groups', scopeKey, usesV2Authority, 'navigator-episodes'],
+    queryFn: ({ signal }) => (usesV2Authority
+      ? listStreetlightAreaEpisodes(groupId, { limit: 100 }, { signal })
+      : listBlackoutIncidentEpisodes(scopeKey, { page: 1, limit: 100 }, { signal })),
+    enabled: Boolean(enabled && scopeKey && (!usesV2Authority || groupId)),
     staleTime: 20_000,
   });
   const episodes = useMemo(() => asArray(episodeQuery.data?.items)
@@ -415,7 +442,324 @@ function RecurringHistory({ incident, windowDays, anchorDate, enabled }) {
   );
 }
 
-export default function IncidentMapNavigator({
+const buildLanternTransitions = (asset, incident, episodes = []) => {
+  const transitions = [];
+
+  // 1. Process historical episodes from the backend (if any)
+  if (Array.isArray(episodes) && episodes.length > 0) {
+    episodes.forEach((episode, index) => {
+      const episodeId = episode.incident_id || episode.alert_id || episode.id || `EP-${asset?.id}-${index + 1}`;
+      const ruleLabel = episode.fault_label || episode.rule_id || asset?.warningType || incident?.typeLabel || 'Operational fault';
+      const epPower = episode.power_w ?? episode.power ?? episode.payload?.power ?? episode.telemetry?.power;
+      const epVoltage = episode.voltage_v ?? episode.voltage ?? episode.payload?.voltage ?? episode.telemetry?.voltage;
+      const epTelemetry = (epPower != null || epVoltage != null)
+        ? `${epPower != null ? `${Number(epPower).toFixed(1)} W` : ''}${epVoltage != null ? ` / ${Number(epVoltage).toFixed(1)} V` : ''}`
+        : 'Telemetry recorded';
+
+      const isEpRecovered = Boolean(episode.recovered_at || episode.status === 'recovered' || episode.status === 'resolved');
+
+      if (isEpRecovered && episode.recovered_at) {
+        const duration = episode.recovery_seconds
+          ? formatSeconds(episode.recovery_seconds)
+          : formatDuration(episode.started_at, episode.recovered_at);
+        transitions.push({
+          key: `rec-${episode.id || index}`,
+          at: episode.recovered_at,
+          transition: 'recovered',
+          label: 'RECOVERED',
+          icon: CheckCircle2,
+          badgeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300',
+          affected: '0/1',
+          telemetry: '0.0 W (Normal)',
+          duration: duration || '1 min',
+          incidentId: episodeId,
+          details: 'Fault episode ended. Lantern recovered to normal scheduled operation.',
+        });
+      }
+
+      if (episode.started_at) {
+        transitions.push({
+          key: `fault-${episode.id || index}`,
+          at: episode.started_at,
+          transition: 'fault_detected',
+          label: 'FAULT DETECTED',
+          icon: AlertTriangle,
+          badgeClass: 'border-rose-500/50 bg-rose-500/10 text-rose-300',
+          affected: '1/1',
+          telemetry: epTelemetry,
+          duration: isEpRecovered ? (formatDuration(episode.started_at, episode.recovered_at) || 'Resolved') : '—',
+          incidentId: episodeId,
+          details: `Lantern entered ${ruleLabel} state. Observed ${epTelemetry}.`,
+        });
+      }
+    });
+  }
+
+  // 2. ALWAYS incorporate the current selected operation night / active incident
+  if (asset) {
+    const currentNightTime = asset.sampledAt
+      || asset.firstStartedAt
+      || asset.currentStartedAt
+      || asset.lastStartedAt
+      || asset.lastEvidenceAt
+      || incident?.latestAt
+      || incident?.startedAt;
+    const currentNightMs = currentNightTime ? new Date(currentNightTime).getTime() : 0;
+
+    // Check if an existing transition already represents this exact event timestamp
+    const alreadyHasCurrentEvent = currentNightMs > 0 && transitions.some((t) => {
+      const tMs = new Date(t.at).getTime();
+      return Math.abs(tMs - currentNightMs) < 60000;
+    });
+
+    if (!alreadyHasCurrentEvent && currentNightMs > 0) {
+      const incidentId = asset.linkedAlertId || incident?.incident_id || incident?.id || `INC-${asset.id}`;
+      const ruleLabel = asset.warningType || incident?.typeLabel || 'Operational fault';
+      const telemetryStr = asset.power != null || asset.voltage != null
+        ? `${asset.power != null ? `${Number(asset.power).toFixed(1)} W` : ''}${asset.voltage != null ? ` / ${Number(asset.voltage).toFixed(1)} V` : ''}`
+        : 'Telemetry anomaly';
+
+      const isCurrentRecovered = Boolean(asset.recovered || asset.status === 'resolved' || asset.status === 'recovered');
+
+      if (isCurrentRecovered) {
+        const recoveryTime = asset.lastRecoveredAt || asset.resolvedAt || currentNightTime;
+        const duration = formatDuration(currentNightTime, recoveryTime);
+        transitions.push({
+          key: `rec-curr-${asset.id}`,
+          at: recoveryTime,
+          transition: 'recovered',
+          label: 'RECOVERED',
+          icon: CheckCircle2,
+          badgeClass: 'border-emerald-500/50 bg-emerald-500/10 text-emerald-300',
+          affected: '0/1',
+          telemetry: '0.0 W (Normal)',
+          duration: duration || '1 min',
+          incidentId,
+          details: 'Fault episode ended. Lantern recovered to normal scheduled operation.',
+        });
+      }
+
+      transitions.push({
+        key: `fault-curr-${asset.id}`,
+        at: currentNightTime,
+        transition: 'fault_detected',
+        label: 'FAULT DETECTED',
+        icon: AlertTriangle,
+        badgeClass: 'border-rose-500/50 bg-rose-500/10 text-rose-300',
+        affected: '1/1',
+        telemetry: telemetryStr,
+        duration: isCurrentRecovered ? (formatDuration(currentNightTime, asset.lastRecoveredAt) || '1 min') : 'Ongoing',
+        incidentId,
+        details: `Lantern entered ${ruleLabel} state. Observed ${telemetryStr}.`,
+      });
+    }
+  }
+
+  return transitions.sort((a, b) => new Date(b.at).getTime() - new Date(a.at).getTime());
+};
+
+function LanternIncidentTimeline({ asset, incident }) {
+  const [isModalOpen, setIsModalOpen] = useState(false);
+
+  const { data: episodeData, isFetching: isEpisodesLoading } = useQuery({
+    queryKey: ['alerts', 'fault-history', asset?.id, 'episodes'],
+    queryFn: ({ signal }) => listDeviceFaultEpisodes(
+      asset.id,
+      { limit: 25 },
+      { signal }
+    ),
+    enabled: Boolean(asset?.id),
+    staleTime: 30_000,
+  });
+
+  const episodes = asArray(episodeData?.items);
+  const transitions = useMemo(
+    () => buildLanternTransitions(asset, incident, episodes),
+    [asset, incident, episodes]
+  );
+
+  const isRecovered = Boolean(
+    asset.recovered
+    || asset.status === 'resolved'
+    || asset.status === 'recovered'
+    || transitions.some((t) => t.transition === 'recovered')
+  );
+
+  return (
+    <>
+      <section className="rounded-xl border border-cyan-400/25 bg-slate-950/80 p-3" aria-label="Lantern incident status-change timeline">
+        <div className="flex items-center justify-between gap-2 border-b border-white/10 pb-2">
+          <div className="flex items-center gap-1.5">
+            <Clock3 className="h-3.5 w-3.5 text-cyan-400" />
+            <strong className="text-[10px] font-black uppercase tracking-wider text-cyan-400">
+              Status Change Timeline
+            </strong>
+          </div>
+          <div className="flex items-center gap-1.5">
+            <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-black uppercase ${isRecovered ? 'border-emerald-500/40 bg-emerald-500/10 text-emerald-300' : 'border-rose-500/40 bg-rose-500/10 text-rose-300'}`}>
+              {isRecovered ? <CheckCircle2 className="h-2.5 w-2.5" /> : <AlertTriangle className="h-2.5 w-2.5" />}
+              {isRecovered ? 'Recovered' : 'Still Active'}
+            </span>
+            <button
+              type="button"
+              onClick={() => setIsModalOpen(true)}
+              title="Expand full timeline table"
+              className="grid h-6 w-6 place-items-center rounded bg-white/5 text-slate-400 hover:bg-white/15 hover:text-white transition"
+            >
+              <Maximize2 className="h-3 w-3" />
+            </button>
+          </div>
+        </div>
+
+        {/* Status Change Table */}
+        <div className="mt-3 overflow-x-auto custom-scrollbar">
+          <table className="w-full min-w-[480px] text-left text-xs">
+            <thead className="border-b border-white/10 text-[8.5px] font-black uppercase tracking-wider text-slate-400">
+              <tr>
+                <th className="pb-2 pr-2">Changed At</th>
+                <th className="pb-2 px-2">Status Change</th>
+                <th className="pb-2 px-2">Telemetry</th>
+                <th className="pb-2 px-2">Episode Duration</th>
+                <th className="pb-2 pl-2">Incident ID</th>
+              </tr>
+            </thead>
+            <tbody className="divide-y divide-white/5 text-[9.5px]">
+              {transitions.map((row) => {
+                const Icon = row.icon;
+                return (
+                  <tr key={row.key} className="transition hover:bg-white/[0.03]">
+                    <td className="py-2.5 pr-2 font-semibold text-slate-200 whitespace-nowrap">
+                      {formatDate(row.at)}
+                    </td>
+                    <td className="py-2.5 px-2 whitespace-nowrap">
+                      <span className={`inline-flex items-center gap-1 rounded-full border px-2 py-0.5 text-[8px] font-black uppercase ${row.badgeClass}`}>
+                        <Icon className="h-2.5 w-2.5" />
+                        {row.label}
+                      </span>
+                    </td>
+                    <td className="py-2.5 px-2 font-mono font-bold text-slate-300 whitespace-nowrap">
+                      {row.telemetry}
+                    </td>
+                    <td className="py-2.5 px-2 font-bold text-slate-300 whitespace-nowrap">
+                      {row.duration}
+                    </td>
+                    <td className="py-2.5 pl-2 font-mono font-semibold text-cyan-400 whitespace-nowrap">
+                      {row.incidentId}
+                    </td>
+                  </tr>
+                );
+              })}
+            </tbody>
+          </table>
+        </div>
+
+        <div className="mt-2.5 border-t border-white/10 pt-2 flex items-center justify-between text-[9px] text-slate-400">
+          <span>{transitions.length} status change event{transitions.length === 1 ? '' : 's'}</span>
+          <button
+            type="button"
+            onClick={() => setIsModalOpen(true)}
+            className="font-bold text-cyan-400 hover:text-cyan-300 flex items-center gap-1"
+          >
+            <span>View Full Details</span>
+            <ExternalLink className="h-2.5 w-2.5" />
+          </button>
+        </div>
+      </section>
+
+      {/* Expanded Modal Table matching user screenshot */}
+      {isModalOpen && (
+        <div
+          className="fixed inset-0 z-[120] grid place-items-center bg-slate-950/80 p-4 backdrop-blur-md"
+          onMouseDown={(e) => e.target === e.currentTarget && setIsModalOpen(false)}
+        >
+          <section className="flex max-h-[88vh] w-full max-w-5xl flex-col overflow-hidden rounded-2xl border border-cyan-500/30 bg-[#080d18] text-white shadow-2xl">
+            <header className="flex items-start justify-between border-b border-white/10 px-5 py-4">
+              <div className="flex gap-3">
+                <History className="mt-0.5 h-5 w-5 text-cyan-400" />
+                <div>
+                  <h3 className="text-base font-black text-white">
+                    Lantern {asset.id} · Status Change Timeline
+                  </h3>
+                  <p className="mt-0.5 text-[10px] font-semibold text-slate-400">
+                    Chronological lifecycle of fault detections, telemetry states, and recoveries
+                  </p>
+                </div>
+              </div>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="grid h-8 w-8 place-items-center rounded-lg bg-white/5 text-slate-400 hover:bg-white/10 hover:text-white"
+              >
+                <X className="h-4 w-4" />
+              </button>
+            </header>
+
+            <div className="custom-scrollbar overflow-auto p-4">
+              <table className="w-full min-w-[850px] text-left text-xs border-collapse">
+                <thead className="sticky top-0 bg-[#0c1524] text-[9px] font-black uppercase tracking-wider text-slate-400">
+                  <tr className="border-b border-white/10">
+                    <th className="p-3">Changed At</th>
+                    <th className="p-3">Status Change</th>
+                    <th className="p-3">Telemetry / State</th>
+                    <th className="p-3">Episode Duration</th>
+                    <th className="p-3">Technical Incident ID</th>
+                    <th className="p-3">Details</th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-white/10">
+                  {transitions.map((row) => {
+                    const Icon = row.icon;
+                    return (
+                      <tr key={row.key} className="transition hover:bg-white/[0.03]">
+                        <td className="p-3 font-semibold text-slate-200 whitespace-nowrap">
+                          {formatDate(row.at)}
+                        </td>
+                        <td className="p-3 whitespace-nowrap">
+                          <span className={`inline-flex items-center gap-1.5 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${row.badgeClass}`}>
+                            <Icon className="h-3 w-3" />
+                            {row.label}
+                          </span>
+                        </td>
+                        <td className="p-3 font-mono font-bold text-slate-200 whitespace-nowrap">
+                          {row.telemetry}
+                        </td>
+                        <td className="p-3 font-bold text-slate-200 whitespace-nowrap">
+                          {row.duration}
+                        </td>
+                        <td className="p-3 font-mono text-[10px] font-semibold text-cyan-400 whitespace-nowrap">
+                          {row.incidentId}
+                        </td>
+                        <td className="p-3 text-slate-400 text-[11px] leading-relaxed">
+                          {row.details}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+              {isEpisodesLoading && (
+                <div className="p-4 text-center text-xs text-slate-400">Loading episode records…</div>
+              )}
+            </div>
+
+            <footer className="flex items-center justify-between border-t border-white/10 px-5 py-3 text-xs text-slate-400">
+              <span>{transitions.length} status change records for lantern {asset.id}</span>
+              <button
+                type="button"
+                onClick={() => setIsModalOpen(false)}
+                className="rounded-lg bg-cyan-500 px-4 py-1.5 text-xs font-black text-slate-950 hover:bg-cyan-400 transition"
+              >
+                Close
+              </button>
+            </footer>
+          </section>
+        </div>
+      )}
+    </>
+  );
+}
+
+function IncidentMapNavigator({
   incidents = [],
   selectedIncident,
   onSelectIncident,
@@ -598,6 +942,8 @@ export default function IncidentMapNavigator({
 
   return (
     <>
+      <IncidentSymbolLegend showList={showList} />
+
       <div className="pointer-events-none absolute bottom-[56px] left-2 right-2 z-20 h-[min(68vh,620px)] sm:right-auto sm:w-[340px] lg:left-3 lg:right-auto lg:top-3 lg:h-auto">
         <button type="button" onClick={() => setShowList(true)} title="Show incident hierarchy" aria-label="Browse incidents" aria-expanded={showList} className={`pointer-events-auto absolute bottom-0 left-0 flex h-11 items-center justify-center gap-2 rounded-xl border border-slate-500/40 bg-[#1e293b] px-3 text-slate-200 shadow-xl transition lg:bottom-auto lg:top-0 lg:h-12 lg:w-12 lg:px-0 ${showList ? '-translate-x-5 scale-75 opacity-0 pointer-events-none' : ''}`}>
           <PanelLeftOpen className="h-5 w-5" />
@@ -737,22 +1083,26 @@ export default function IncidentMapNavigator({
               </section>
 
               {selectedAsset && (
-                <section className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.06] p-3" aria-label={`Selected lantern ${selectedAsset.id} evidence`}>
-                  <div className="flex items-start justify-between gap-3">
-                    <div className="min-w-0">
-                      <span className="text-[8px] font-black uppercase tracking-wider text-cyan-400">Selected lantern</span>
-                      <strong className="mt-1 block truncate font-mono text-sm text-white">{selectedAsset.id}</strong>
+                <>
+                  <section className="rounded-xl border border-cyan-400/25 bg-cyan-400/[0.06] p-3" aria-label={`Selected lantern ${selectedAsset.id} evidence`}>
+                    <div className="flex items-start justify-between gap-3">
+                      <div className="min-w-0">
+                        <span className="text-[8px] font-black uppercase tracking-wider text-cyan-400">Selected lantern</span>
+                        <strong className="mt-1 block truncate font-mono text-sm text-white">{selectedAsset.id}</strong>
+                      </div>
+                      <span className={`shrink-0 rounded-full border px-2 py-1 text-[8px] font-black uppercase ${selectedAsset.recovered ? stateMeta.recovered.className : stateMeta.continuing.className}`}>{selectedAsset.recovered ? 'Recovered' : 'Affected'}</span>
                     </div>
-                    <span className={`shrink-0 rounded-full border px-2 py-1 text-[8px] font-black uppercase ${selectedAsset.recovered ? stateMeta.recovered.className : stateMeta.continuing.className}`}>{selectedAsset.recovered ? 'Recovered' : 'Affected'}</span>
-                  </div>
-                  <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[10px]">
-                    <div><dt className="text-slate-500">Fault type</dt><dd className="mt-0.5 font-bold text-slate-200">{readable(selectedAsset.warningType || selectedIncident.typeLabel) || 'Operational warning'}</dd></div>
-                    <div><dt className="text-slate-500">Last evidence</dt><dd className="mt-0.5 font-bold text-slate-200">{formatDate(selectedAsset.sampledAt || selectedIncident.latestAt)}</dd></div>
-                    <div><dt className="text-slate-500">Voltage</dt><dd className="mt-0.5 font-bold text-slate-200">{selectedAsset.voltage == null ? 'Not recorded' : `${Number(selectedAsset.voltage).toFixed(1)} V`}</dd></div>
-                    <div><dt className="text-slate-500">Power</dt><dd className="mt-0.5 font-bold text-slate-200">{selectedAsset.power == null ? 'Not recorded' : `${Number(selectedAsset.power).toFixed(1)} W`}</dd></div>
-                    <div className="col-span-2"><dt className="text-slate-500">Map coordinates</dt><dd className="mt-0.5 font-mono font-bold text-slate-200">{Number.isFinite(Number(selectedAsset.latitude)) && Number.isFinite(Number(selectedAsset.longitude)) ? `${Number(selectedAsset.latitude).toFixed(6)}, ${Number(selectedAsset.longitude).toFixed(6)}` : 'Exact coordinate not recorded; using group position'}</dd></div>
-                  </dl>
-                </section>
+                    <dl className="mt-3 grid grid-cols-2 gap-x-3 gap-y-2 text-[10px]">
+                      <div><dt className="text-slate-500">Fault type</dt><dd className="mt-0.5 font-bold text-slate-200">{readable(selectedAsset.warningType || selectedIncident.typeLabel) || 'Operational warning'}</dd></div>
+                      <div><dt className="text-slate-500">Last evidence</dt><dd className="mt-0.5 font-bold text-slate-200">{formatDate(selectedAsset.sampledAt || selectedIncident.latestAt)}</dd></div>
+                      <div><dt className="text-slate-500">Voltage</dt><dd className="mt-0.5 font-bold text-slate-200">{selectedAsset.voltage == null ? 'Not recorded' : `${Number(selectedAsset.voltage).toFixed(1)} V`}</dd></div>
+                      <div><dt className="text-slate-500">Power</dt><dd className="mt-0.5 font-bold text-slate-200">{selectedAsset.power == null ? 'Not recorded' : `${Number(selectedAsset.power).toFixed(1)} W`}</dd></div>
+                      <div className="col-span-2"><dt className="text-slate-500">Map coordinates</dt><dd className="mt-0.5 font-mono font-bold text-slate-200">{Number.isFinite(Number(selectedAsset.latitude)) && Number.isFinite(Number(selectedAsset.longitude)) ? `${Number(selectedAsset.latitude).toFixed(6)}, ${Number(selectedAsset.longitude).toFixed(6)}` : 'Exact coordinate not recorded; using group position'}</dd></div>
+                    </dl>
+                  </section>
+
+                  <LanternIncidentTimeline asset={selectedAsset} incident={selectedIncident} />
+                </>
               )}
 
               {!isRecurring && <section>
@@ -789,7 +1139,7 @@ export default function IncidentMapNavigator({
                   {asArray(selectedIncident.maintenance).map((issue) => (
                     <article key={issue.id || issue.issueNumber} className="rounded-xl border border-amber-400/20 bg-amber-400/[0.06] p-3">
                       <span className="flex items-center justify-between gap-2"><strong className="truncate text-xs">{issue.issueNumber || issue.title}</strong><span className="rounded-full bg-amber-400/15 px-2 py-1 text-[8px] font-black uppercase text-amber-300">{readable(issue.status)}</span></span>
-                      <p className="mt-2 text-[10px] leading-4 text-slate-400">{issue.actionNote || 'No maintenance action note recorded.'}</p>
+                      <p className="mt-2 text-[10px] leading-4 text-slate-400">{issue.actionNote && issue.actionNote !== 'undefined' ? issue.actionNote : (issue.description && issue.description !== 'undefined' ? issue.description : 'No maintenance action note recorded.')}</p>
                       <span className="mt-2 flex items-center gap-1 text-[9px] text-slate-500"><Clock3 className="h-3 w-3" />{formatDate(issue.updatedAt || issue.createdAt)} · {issue.assignedTo || 'Unassigned'}</span>
                     </article>
                   ))}
@@ -815,3 +1165,5 @@ export default function IncidentMapNavigator({
     </>
   );
 }
+
+export default memo(IncidentMapNavigator);

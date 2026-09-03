@@ -1,7 +1,9 @@
 const DEFAULT_API_BASE = '/api';
 
 export const getApiBase = () => {
-  const base = import.meta.env.VITE_API_BASE || DEFAULT_API_BASE;
+  const base = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE)
+    || (typeof globalThis !== 'undefined' && globalThis.process?.env?.VITE_API_BASE)
+    || DEFAULT_API_BASE;
   return base.replace(/\/$/, '');
 };
 
@@ -15,10 +17,33 @@ export class ApiError extends Error {
   }
 }
 
+const knownUnavailableEndpoints = new Set([
+  '/incidents',
+  '/parlimens',
+  '/maintenance',
+]);
+
+export const markRouteUnavailable = (path) => {
+  const base = path.split('?')[0];
+  knownUnavailableEndpoints.add(base);
+};
+
+export const isRouteKnownUnavailable = (path) => {
+  const base = path.split('?')[0];
+  for (const prefix of knownUnavailableEndpoints) {
+    if (base === prefix || base.startsWith(`${prefix}/`)) return true;
+  }
+  return false;
+};
+
 export const isRouteUnavailableError = (error) => (
   error instanceof ApiError
-  && typeof error.message === 'string'
-  && error.message.startsWith('API route is unavailable:')
+  && (
+    error.status === 404
+    || error.status === 501
+    || error.status === 0
+    || (typeof error.message === 'string' && error.message.startsWith('API route is unavailable:'))
+  )
 );
 
 export async function apiFetch(path, options = {}) {
@@ -30,8 +55,18 @@ export async function apiFetch(path, options = {}) {
     ...fetchOptions
   } = options;
 
+  if (isRouteKnownUnavailable(path)) {
+    throw new ApiError(`API route is unavailable: ${path}`, { path, status: 404 });
+  }
+
+  if (typeof window === 'undefined' && !getApiBase().startsWith('http')) {
+    throw new ApiError(`Offline environment: ${path}`, { path, status: 0 });
+  }
+
   const controller = new AbortController();
-  const timeoutId = window.setTimeout(() => controller.abort(), timeout);
+  const safeSetTimeout = typeof window !== 'undefined' ? window.setTimeout : setTimeout;
+  const safeClearTimeout = typeof window !== 'undefined' ? window.clearTimeout : clearTimeout;
+  const timeoutId = safeSetTimeout(() => controller.abort(), timeout);
   const abortFromExternalSignal = () => controller.abort();
 
   if (externalSignal) {
@@ -77,6 +112,7 @@ export async function apiFetch(path, options = {}) {
     }
 
     if (!response.ok) {
+      if (response.status === 404) markRouteUnavailable(path);
       throw new ApiError(`API ${response.status}: ${path}`, {
         status: response.status,
         path,
@@ -91,7 +127,7 @@ export async function apiFetch(path, options = {}) {
     }
     throw error;
   } finally {
-    window.clearTimeout(timeoutId);
+    safeClearTimeout(timeoutId);
     externalSignal?.removeEventListener('abort', abortFromExternalSignal);
   }
 }

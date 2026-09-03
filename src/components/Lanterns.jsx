@@ -194,8 +194,11 @@ const getMalaysiaHour = (timestamp) => {
 const getMorningCutoffStatus = (row) => {
   const timestamp = getHeartbeatTimeMs(row.heartbeat);
   const hour = getMalaysiaHour(timestamp);
-  const power = Number(row.power);
-  const voltage = Number(row.voltage);
+  const evidence = { ...(row.heartbeat || {}), ...row };
+  const ruleId = String(evidence.active_rule_id || evidence.rule_id || '').trim().toUpperCase();
+  const faultCode = String(
+    evidence.fault_code || evidence.lantern_fault_code || ''
+  ).trim().toUpperCase();
 
   if (!Number.isFinite(timestamp)) return 'No heartbeat evidence';
   if (hour == null) return 'Heartbeat time unreadable';
@@ -204,16 +207,15 @@ const getMorningCutoffStatus = (row) => {
   if (row.operatorStatus === 'OFF') return 'OFF confirmed after 07:00';
   if (row.operatorStatus === 'POWER_CUT') return 'Power cut after 07:00';
   if (row.operatorStatus === 'FAULT') return 'Fault after 07:00';
-  if (Number.isFinite(power) && Number.isFinite(voltage) && power > 10 && voltage >= 180) {
-    return 'Possible failed-to-turn-off after 07:00';
+  if (ruleId === 'R04' || ['DAY_BURNER', 'DAY_BURNING_OBSERVED'].includes(faultCode)) {
+    return 'Backend-confirmed failed-to-turn-off';
   }
-  if (Number.isFinite(voltage) && voltage > 0 && voltage < 180) return 'Low voltage after 07:00';
-  return 'After 07:00 - not failed-to-turn-off';
+  return 'After 07:00 - no backend switch-off fault';
 };
 
 const getRecommendedAction = (row) => {
   const cutoffStatus = getMorningCutoffStatus(row);
-  if (cutoffStatus === 'Possible failed-to-turn-off after 07:00') return 'Inspect schedule/control; lamp still drawing power after cutoff';
+  if (cutoffStatus === 'Backend-confirmed failed-to-turn-off') return 'Inspect schedule/control; backend confirmed R04 after cutoff';
   if (cutoffStatus === 'Before 07:00 - no post-cutoff evidence') return 'Poll heartbeat or check history after 07:00';
   if (row.operatorStatus === 'POWER_CUT') return 'Check mains supply before lamp status decision';
   if (row.operatorStatus === 'FAULT') return 'Inspect fault code and device diagnostics';
@@ -222,11 +224,10 @@ const getRecommendedAction = (row) => {
 };
 
 const statusSortRank = {
-  'Possible failed-to-turn-off after 07:00': 0,
+  'Backend-confirmed failed-to-turn-off': 0,
   'Before 07:00 - no post-cutoff evidence': 1,
   'Fault after 07:00': 2,
   'Power cut after 07:00': 3,
-  'Low voltage after 07:00': 4,
   'OFF confirmed after 07:00': 5,
 };
 
@@ -1484,11 +1485,10 @@ export default function LanternManagement() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`rounded-md px-4 text-sm font-black transition ${
-                  activeTab === id
-                    ? 'bg-slate-950 text-white shadow-sm dark:bg-cyan-400 dark:text-slate-950'
-                    : 'text-slate-500 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
-                }`}
+                className={`rounded-md px-4 text-sm font-black transition ${activeTab === id
+                  ? 'bg-slate-950 text-white shadow-sm dark:bg-cyan-400 dark:text-slate-950'
+                  : 'text-slate-500 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
+                  }`}
               >
                 {label}
               </button>

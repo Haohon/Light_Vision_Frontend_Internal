@@ -146,6 +146,7 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
       Math.max(0, affected - recovered)
     );
     const latest = firstValue(properties, ['latest', 'latest_at', 'sampled_at']);
+    const ruleIds = firstValue(properties, ['rule_ids']);
     const recurrentCycles = asNumber(firstValue(properties, [
       'recurrent_cycles',
       'recurrence_cycles',
@@ -188,6 +189,9 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
         <div className="mt-1 truncate text-sm font-black text-slate-950 dark:text-white">{type}</div>
         <div className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
           {parliament} · {group}
+        </div>
+        <div className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+          {ruleIds ? `Rule Engine V2 · ${ruleIds}` : 'Rule Engine V2'}
         </div>
         {!recurrent && <div className="mt-2 grid grid-cols-3 gap-1 text-center">
           <div className="rounded-md bg-rose-500/[0.08] px-1 py-1.5">
@@ -235,6 +239,7 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
     const state = firstValue(properties, ['state', 'status'], 'Affected');
     const voltage = firstValue(properties, ['voltage', 'vrms']);
     const sampledAt = firstValue(properties, ['sampled_at', 'sampled', 'latest_at', 'latest']);
+    const ruleId = firstValue(properties, ['rule_id']);
 
     content = (
       <>
@@ -251,6 +256,9 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
         </div>
         <div className="mt-2 rounded-md bg-slate-100/80 px-2 py-1.5 text-[11px] font-bold text-slate-700 dark:bg-white/[0.06] dark:text-slate-200">
           {warning}
+        </div>
+        <div className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
+          {ruleId ? `Rule Engine V2 · ${ruleId}` : 'Rule Engine V2'}
         </div>
         <dl className="mt-2 space-y-1 text-[10px]">
           <div className="flex items-center justify-between gap-3">

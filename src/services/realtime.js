@@ -6,13 +6,19 @@
 import { connectSocket, disconnectSocket as closeSocket, getSocket as readSocket } from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
-import { LIVE_MAP_OVERVIEW_PARAMS } from '../features/map/liveMapOverviewQuery';
+import {
+  LIVE_MAP_OVERVIEW_PARAMS,
+  matchesMapDetailClassificationScope,
+} from '../features/map/liveMapOverviewQuery';
 
 const OVERVIEW_INVALIDATION_DELAY_MS = 500;
 const OVERVIEW_MIN_REFRESH_INTERVAL_MS = 25_000;
 const HEARTBEAT_BATCH_DELAY_MS = 500;
 let overviewInvalidationTimer = null;
 let overviewRefreshPending = false;
+let detailInvalidationTimer = null;
+let detailRefreshPending = false;
+let detailLastInvalidatedAt = 0;
 let visibilityListenerBound = false;
 let heartbeatBatchTimer = null;
 const pendingHeartbeatUpdates = new Map();
@@ -20,6 +26,7 @@ const pendingHeartbeatKeysByIdentity = new Map();
 const heartbeatRowIndexCache = new WeakMap();
 const deviceRowIndexCache = new WeakMap();
 const liveMapOverviewQueryKey = queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS);
+const pendingDetailParliaments = new Set();
 
 const normalizeIdentity = (value) => String(value ?? '').trim().toUpperCase();
 
@@ -218,6 +225,51 @@ const scheduleOverviewInvalidation = () => {
   );
 };
 
+const flushDetailOverviewInvalidation = () => {
+  detailInvalidationTimer = null;
+  if (document.hidden) return;
+  const remainingCooldown = OVERVIEW_MIN_REFRESH_INTERVAL_MS
+    - (Date.now() - detailLastInvalidatedAt);
+  if (detailLastInvalidatedAt && remainingCooldown > 0) {
+    detailInvalidationTimer = window.setTimeout(
+      flushDetailOverviewInvalidation,
+      remainingCooldown
+    );
+    return;
+  }
+
+  const parliaments = [...pendingDetailParliaments];
+  pendingDetailParliaments.clear();
+  detailRefreshPending = false;
+  detailLastInvalidatedAt = Date.now();
+  queryClient.invalidateQueries({
+    queryKey: queryKeys.analytics.overviews,
+    predicate: (query) => (
+      parliaments.some((parlimen) => matchesMapDetailClassificationScope(
+        query.queryKey,
+        { parlimen }
+      ))
+    ),
+    refetchType: 'active',
+  });
+};
+
+const scheduleDetailOverviewInvalidation = (update = {}) => {
+  const parlimen = String(update.parlimen || update.parliament || '').trim().toUpperCase();
+  if (!parlimen) {
+    pendingDetailParliaments.clear();
+    pendingDetailParliaments.add('');
+  } else if (!pendingDetailParliaments.has('')) {
+    pendingDetailParliaments.add(parlimen);
+  }
+  detailRefreshPending = true;
+  if (document.hidden || detailInvalidationTimer) return;
+  detailInvalidationTimer = window.setTimeout(
+    flushDetailOverviewInvalidation,
+    OVERVIEW_INVALIDATION_DELAY_MS
+  );
+};
+
 const bindVisibilityRefresh = () => {
   if (visibilityListenerBound) return;
   visibilityListenerBound = true;
@@ -225,6 +277,10 @@ const bindVisibilityRefresh = () => {
     if (!document.hidden && overviewRefreshPending) {
       window.clearTimeout(overviewInvalidationTimer);
       overviewInvalidationTimer = window.setTimeout(flushOverviewInvalidation, 0);
+    }
+    if (!document.hidden && detailRefreshPending) {
+      window.clearTimeout(detailInvalidationTimer);
+      detailInvalidationTimer = window.setTimeout(flushDetailOverviewInvalidation, 0);
     }
   });
 };
@@ -297,6 +353,7 @@ export const initializeSocket = async () => {
         refetchType: 'active',
       });
       scheduleOverviewInvalidation();
+      scheduleDetailOverviewInvalidation();
     });
 
     socket.on('disconnect', () => {
@@ -327,6 +384,30 @@ export const initializeSocket = async () => {
     // pass instead of scanning the full heartbeat collection per message.
     socket.on('heartbeat', (data) => {
       queueHeartbeatUpdate(data);
+    });
+
+    // Rule state is persisted before this event is emitted. Refresh the small
+    // issue feed and only the detail snapshots that contain the changed
+    // parliament; inactive snapshots are marked stale for their next mount.
+    socket.on('streetlight:classification-update', (data) => {
+      scheduleOverviewInvalidation();
+      scheduleDetailOverviewInvalidation(data);
+      queryClient.invalidateQueries({
+        queryKey: queryKeys.incidents.all,
+        refetchType: 'active',
+      });
+    });
+
+    // SELMOS status feeds can change a lamp's ordinary ON/OFF state without
+    // changing its fault classification. Refresh map summaries/details as
+    // soon as the timestamp-ordered snapshot has been committed server-side.
+    socket.on('selmos:status-update', (data) => {
+      queryClient.invalidateQueries({
+        queryKey: liveMapOverviewQueryKey,
+        exact: true,
+        refetchType: 'active',
+      });
+      scheduleDetailOverviewInvalidation(data);
     });
 
     // Listen for analytics updates

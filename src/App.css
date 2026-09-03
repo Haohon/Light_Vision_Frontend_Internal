@@ -353,10 +353,12 @@ textarea:focus {
   isolation: isolate;
 }
 
-/* Do not make the browser re-match utility-class selectors across the large
-   side-panel trees on every gesture. Only remove the full-canvas blend. */
-.map-performance-shell.map-camera-moving > .map-camera-vignette {
-  display: none;
+/* Keep the vignette/shadow stable during camera gestures. Promoting this
+   static overlay prevents its full-screen gradient from being repainted with
+   every Mapbox frame. */
+.map-performance-shell > .map-camera-vignette {
+  transform: translateZ(0);
+  will-change: transform;
 }
 
 .map-list-row {

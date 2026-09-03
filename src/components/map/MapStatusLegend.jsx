@@ -3,10 +3,15 @@
 const MAP_STATUS_LEGEND = [
   { label: 'ON', status: 'ON', color: '#fde047', ring: '#10b981' },
   { label: 'DIM', status: 'DIM', color: '#facc15', ring: '#fef08a' },
-  { label: 'OFF', status: 'OFF', color: '#94a3b8', ring: '#64748b' },
-  { label: 'Critical', status: 'CRITICAL', color: '#7f1d1d', ring: '#fecaca' },
-  { label: 'Lantern fault', status: 'LANTERN_FAULT', color: '#ef4444', ring: '#fecaca' },
-  { label: 'Supply fault', status: 'SUPPLY_FAULT', color: '#2563eb', ring: '#bfdbfe' },
+  { label: 'OFF', status: 'OFF', color: '#555b63', ring: '#8b949e' },
+  { label: 'Critical / power loss', status: 'CRITICAL', color: '#ff334e', ring: '#fecaca' },
+  { label: 'Lantern fault', status: 'LANTERN_FAULT', color: '#ff4d61', ring: '#fecaca' },
+  { label: 'Supply fault', status: 'SUPPLY_FAULT', color: '#60a5fa', ring: '#bfdbfe' },
+  { label: 'Day burner', status: 'DAY_BURNER', color: '#fb923c', ring: '#fed7aa' },
+  { label: 'Node / timing fault', status: 'NODE_FAULT', color: '#c084fc', ring: '#e9d5ff' },
+  { label: 'Sensor fault', status: 'SENSOR_FAULT', color: '#fde047', ring: '#fef08a' },
+  { label: 'Asset event', status: 'ASSET_FAULT', color: '#f472b6', ring: '#fbcfe8' },
+  { label: 'Blackout', status: 'BLACKOUT', color: '#a78bfa', ring: '#ddd6fe' },
   { label: 'Offline', status: 'OFFLINE', color: '#94a3b8', ring: '#cbd5e1' },
 ];
 
@@ -26,11 +31,10 @@ export function StatusFilterButtons({ selectedStatuses, setSelectedStatuses, com
                   : [...current, item.status]
               ));
             }}
-            className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-[10px] font-black text-slate-100 transition-all active:scale-95 ${
-              isActive
-                ? 'border-teal-300 bg-teal-500/20 shadow-sm shadow-teal-400/25'
-                : 'border-slate-700/70 bg-slate-900/95 hover:border-slate-500 hover:bg-slate-800'
-            }`}
+            className={`flex h-7 items-center gap-1.5 rounded-md border px-2 text-[10px] font-black text-slate-100 transition-all active:scale-95 ${isActive
+              ? 'border-teal-300 bg-teal-500/20 shadow-sm shadow-teal-400/25'
+              : 'border-slate-700/70 bg-slate-900/95 hover:border-slate-500 hover:bg-slate-800'
+              }`}
             aria-pressed={isActive}
             title={`${isActive ? 'Hide' : 'Show'} ${item.label}`}
           >

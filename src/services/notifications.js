@@ -26,7 +26,9 @@ const READ_KEY = 's5.notification.read.v1';
 const MAX_ITEMS = 300;
 const NOTIFICATION_ALERT_PARAMS = { event_code: '', severity: '', eui64: '', limit: 100 };
 const NOTIFICATION_EVENT_PARAMS = { event_code: '', severity: '', state: '', eui64: '', date_from: '', date_to: '', limit: 100 };
-const BLACKOUT_INCIDENT_PARAMS = { view: 'active', page: 1, limit: 100 };
+const BLACKOUT_INCIDENT_PARAMS = {
+  view: 'active', page: 1, limit: 100, source: 'streetlight_v2',
+};
 
 let alerts = [];
 let events = [];
@@ -80,18 +82,36 @@ const normalizeSeverity = (value) => {
   return 'info';
 };
 
+const sanitizeTimestamp = (value) => {
+  if (!value) return null;
+  let timeMs = NaN;
+  if (typeof value === 'number') {
+    timeMs = value < 10000000000 ? value * 1000 : value;
+  } else {
+    timeMs = new Date(value).getTime();
+  }
+  if (Number.isNaN(timeMs)) return null;
+  // Guard against future clock skew from edge node hardware RTC desynchronization
+  const now = Date.now();
+  if (timeMs > now + 60_000) {
+    return new Date(now).toISOString();
+  }
+  return new Date(timeMs).toISOString();
+};
+
 const validDate = (...values) => {
   for (const value of values) {
-    if (!value) continue;
-    const date = new Date(value);
-    if (!Number.isNaN(date.getTime())) return date.toISOString();
+    const sanitized = sanitizeTimestamp(value);
+    if (sanitized) return sanitized;
   }
   return new Date().toISOString();
 };
 
 const timestamp = (value) => {
-  const result = new Date(value).getTime();
-  return Number.isNaN(result) ? 0 : result;
+  if (!value) return 0;
+  const timeMs = new Date(value).getTime();
+  if (Number.isNaN(timeMs)) return 0;
+  return Math.min(timeMs, Date.now());
 };
 
 const targetFrom = (raw = {}) => {
@@ -195,6 +215,7 @@ const buildBlackoutGroupAlerts = (overviewPayload = {}) => {
         blackout_affected_count: affected,
         blackout_required_count: total,
         blackout_largest_continuous_cluster: group.largestCluster,
+        first_seen_at: validDate(group.first_started_at, group.started_at, group.createdAt, group.latestAt),
         last_seen_at: latestAt,
         latest_payload: {
           ...group.raw,
@@ -318,7 +339,19 @@ const autoCreateTicketsFromStructuralEvents = async (deviceEvents = [], deviceAl
 };
 
 export function normalizeAlert(raw = {}, source = 'api') {
-  const createdAt = validDate(raw.last_seen_at, raw.lastSeenAt, raw.createdAt, raw.created_at, raw.timestamp);
+  const createdAt = validDate(
+    raw.first_seen_at,
+    raw.first_seen,
+    raw.firstSeenAt,
+    raw.started_at,
+    raw.created_at,
+    raw.createdAt,
+    raw.timestamp,
+    raw.last_seen_at,
+    raw.lastSeenAt,
+    raw.updatedAt,
+    raw.updated_at
+  );
   const key = stableKey('alert', raw, createdAt);
   const latestAt = alertTimestamp(raw, createdAt);
   const type = text(raw.type || raw.event, 'alert');
@@ -332,6 +365,7 @@ export function normalizeAlert(raw = {}, source = 'api') {
     title: text(raw.title || raw.event_name || raw.event_code, titleize(type)),
     message: text(raw.message || raw.reason || raw.event_name, titleize(type)),
     target: targetFrom(raw),
+    first_seen_at: createdAt,
     createdAt,
     source,
     raw: raw.raw || raw,
