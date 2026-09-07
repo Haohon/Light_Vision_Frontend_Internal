@@ -73,7 +73,7 @@ function BoundaryLayers({
             type="symbol"
             layout={{
               'text-field': ['get', 'label'],
-              'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 12, 12, 16, 15, 26],
+              'text-size': ['interpolate', ['linear'], ['zoom'], 9.5, 9, 12, 12, 15, 19],
               'text-font': ['Open Sans Semibold', 'Arial Unicode MS Bold'],
               'text-transform': 'uppercase',
               'text-letter-spacing': 0.1,
@@ -85,10 +85,22 @@ function BoundaryLayers({
               'text-halo-color': isDarkMode
                 ? 'rgba(0, 0, 0, 0.88)'
                 : 'rgba(255, 255, 255, 0.9)',
-              'text-halo-width': 2.8,
-              'text-opacity': normalizedSelected
-                ? ['case', ['in', ['get', 'key'], ['literal', [normalizedSelected, selectedParliament]]], 1, 0.25]
-                : 1,
+              'text-halo-width': 2.2,
+              // Fade the constituency names out as the user zooms past district level
+              // so they don't sit on top of the street/lantern detail.
+              // A zoom expression has to be the input of the OUTER interpolate, so the
+              // selection dimming lives in the interpolate's output stops.
+              'text-opacity': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                13.4,
+                normalizedSelected
+                  ? ['case', ['in', ['get', 'key'], ['literal', [normalizedSelected, selectedParliament]]], 1, 0.25]
+                  : 1,
+                15,
+                0,
+              ],
             }}
           />
         </Source>

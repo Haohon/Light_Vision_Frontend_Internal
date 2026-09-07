@@ -2,7 +2,7 @@
 import { Clock3, Info } from 'lucide-react';
 import { Popup } from 'react-map-gl/mapbox';
 import GlowingBadge from '../common/GlowingBadge';
-import { getStreetlightRulePresentation, hasExplicitStreetlightV2Authority } from '../../utils/streetlightRulePresentation';
+import { getRuleStatePresentation, hasExplicitStreetlightV2Authority } from '../../utils/streetlightRulePresentation';
 import { formatElectricalValue, getElectricalTelemetry } from '../../utils/electricalTelemetry';
 
 const ElectricalMetric = ({ label, value }) => (
@@ -27,7 +27,9 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
   if (!hoveredNode || !pos) return null;
 
   const stateInfo = getLanternStateInfo(hoveredNode);
-  const rule = getStreetlightRulePresentation(hoveredNode);
+  // Same contract the details drawer reads, so hovering a lantern and opening
+  // it can never report different rule states for the same record.
+  const rule = getRuleStatePresentation(hoveredNode, stateInfo);
   const hasV2 = hasExplicitStreetlightV2Authority(hoveredNode);
   const electrical = getElectricalTelemetry(hoveredNode);
   const powerFactorLabel = electrical.powerFactorSource.startsWith('derived_')
@@ -80,18 +82,29 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
                 Backend rule
               </span>
               <span className={`rounded px-1.5 py-0.5 text-[9px] font-black ${
-                rule.isCandidate
+                rule.tone === 'pending'
                   ? 'bg-amber-500/15 text-amber-600 dark:text-amber-300'
-                  : rule.isActive
+                  : rule.tone === 'active'
                     ? 'bg-rose-500/15 text-rose-600 dark:text-rose-300'
-                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
+                    : rule.tone === 'unknown'
+                      ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                      : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-300'
               }`}>
-                {rule.isCandidate ? 'PENDING' : rule.lifecycle || 'NORMAL'}
+                {rule.isCandidate ? 'PENDING' : rule.ruleState}
               </span>
             </div>
-            <div className="mt-1 text-xs font-extrabold text-slate-800 dark:text-slate-100">
+            <div className={`mt-1 text-xs font-extrabold ${
+              rule.isRetained
+                ? 'text-slate-500 dark:text-slate-400'
+                : 'text-slate-800 dark:text-slate-100'
+            }`}>
               {rule.ruleId || '--'} · {rule.label}
             </div>
+            {rule.isRetained && (
+              <div className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
+                Last classified rule — not re-evaluated while offline
+              </div>
+            )}
             {rule.isCandidate && (
               <div className="mt-1 text-[10px] font-medium text-slate-500 dark:text-slate-400">
                 Not yet shown as an active fault marker

@@ -1,0 +1,157 @@
+/*
+|--------------------------------------------------------------------------
+| Parliament-view fault marker sprites
+|--------------------------------------------------------------------------
+| At overview zoom (the whole city, or one parliament boundary) a fault dot
+| is too small and too soft to read as a specific problem. These sprites
+| replace the blurred glow dot for the three fault categories the live map
+| dispatches on -- Site issue, Lantern fault, Day burner -- with a solid,
+| slightly larger disc carrying an icon for the issue type. No blur/shadow
+| here on purpose: that look is reserved for the close-in lantern view
+| (see LanternLayers' glow/light-pool layers, which already only render at
+| zoom >= DENSE_OVERVIEW_GLOW_MAX_ZOOM).
+|--------------------------------------------------------------------------
+*/
+
+import { SITE_ISSUE_COLOR, SITE_ISSUE_STATES } from './mapConstants';
+
+const DISC_DIAMETER = 34;
+const SCALE = 3;
+
+const createCanvas = (size) => {
+  const canvas = document.createElement('canvas');
+  canvas.width = size * SCALE;
+  canvas.height = size * SCALE;
+  const ctx = canvas.getContext('2d');
+  if (ctx) ctx.scale(SCALE, SCALE);
+  return { canvas, ctx };
+};
+
+const drawSolidDisc = (color, drawGlyph) => {
+  const { canvas, ctx } = createCanvas(DISC_DIAMETER);
+  if (!ctx) return canvas;
+  const cx = DISC_DIAMETER / 2;
+  const cy = DISC_DIAMETER / 2;
+  const radius = DISC_DIAMETER / 2 - 2;
+
+  // Solid fill, no blur/shadow -- that is the whole point of this marker.
+  ctx.beginPath();
+  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
+  ctx.fillStyle = color;
+  ctx.fill();
+  ctx.lineWidth = 2;
+  ctx.strokeStyle = 'rgba(255,255,255,0.9)';
+  ctx.stroke();
+
+  ctx.save();
+  ctx.translate(cx, cy);
+  ctx.strokeStyle = '#ffffff';
+  ctx.fillStyle = '#ffffff';
+  ctx.lineWidth = 1.8;
+  ctx.lineCap = 'round';
+  ctx.lineJoin = 'round';
+  drawGlyph(ctx, radius * 0.62);
+  ctx.restore();
+
+  return canvas;
+};
+
+const drawBoltGlyph = (ctx, unit) => {
+  ctx.beginPath();
+  ctx.moveTo(unit * 0.28, -unit * 0.92);
+  ctx.lineTo(-unit * 0.5, unit * 0.1);
+  ctx.lineTo(unit * 0.02, unit * 0.1);
+  ctx.lineTo(-unit * 0.24, unit * 0.92);
+  ctx.lineTo(unit * 0.54, -unit * 0.08);
+  ctx.lineTo(unit * 0.02, -unit * 0.08);
+  ctx.closePath();
+  ctx.fill();
+};
+
+const drawLanternGlyph = (ctx, unit) => {
+  // Lamp head + short mast, matching the pole-fault iconography used
+  // elsewhere on the map (see incidentNightIcons.js's 'lantern' glyph).
+  ctx.beginPath();
+  ctx.moveTo(-unit * 0.62, -unit * 0.08);
+  ctx.lineTo(-unit * 0.36, -unit * 0.72);
+  ctx.lineTo(unit * 0.36, -unit * 0.72);
+  ctx.lineTo(unit * 0.62, -unit * 0.08);
+  ctx.closePath();
+  ctx.fill();
+  ctx.beginPath();
+  ctx.moveTo(0, -unit * 0.08);
+  ctx.lineTo(0, unit * 0.58);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(-unit * 0.34, unit * 0.58);
+  ctx.lineTo(unit * 0.34, unit * 0.58);
+  ctx.stroke();
+};
+
+const drawSunGlyph = (ctx, unit) => {
+  ctx.beginPath();
+  ctx.arc(0, 0, unit * 0.36, 0, Math.PI * 2);
+  ctx.fill();
+  for (let index = 0; index < 8; index += 1) {
+    const angle = (Math.PI / 4) * index;
+    ctx.beginPath();
+    ctx.moveTo(Math.cos(angle) * unit * 0.58, Math.sin(angle) * unit * 0.58);
+    ctx.lineTo(Math.cos(angle) * unit * 0.92, Math.sin(angle) * unit * 0.92);
+    ctx.stroke();
+  }
+};
+
+// One icon id per dispatch category the live map's overview groups faults
+// into -- kept in step with ISSUE_AREA_TYPE_FILTERS / SITE_ISSUE_STATES in
+// mapConstants so a marker's colour always matches its legend/filter chip.
+export const FAULT_OVERVIEW_ICON_IDS = Object.freeze({
+  siteIssue: 'fault-overview-site-issue',
+  lanternFault: 'fault-overview-lantern-fault',
+  dayBurner: 'fault-overview-day-burner',
+});
+
+// Every raw lantern state the overview icon layer renders, so LanternLayers
+// can filter the old blurred glow away from exactly these points.
+export const FAULT_OVERVIEW_STATES = Object.freeze([
+  ...SITE_ISSUE_STATES,
+  'LANTERN_FAULT',
+  'DAY_BURNER',
+]);
+
+// icon-image match expression, mirroring the state->colour match expressions
+// already used for circle-color throughout LanternLayers.jsx.
+export const FAULT_OVERVIEW_ICON_IMAGE = [
+  'match', ['get', 'state'],
+  'CRITICAL', FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'BLACKOUT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'ASSET_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'SUPPLY_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'LANTERN_FAULT', FAULT_OVERVIEW_ICON_IDS.lanternFault,
+  'DAY_BURNER', FAULT_OVERVIEW_ICON_IDS.dayBurner,
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
+];
+
+/**
+ * Register the three fault-overview sprites on the map instance. Safe to
+ * call repeatedly -- Mapbox drops style images on basemap changes, so
+ * MapView re-registers on every style load, same as the incident sprites.
+ */
+export const registerFaultOverviewIcons = (map) => {
+  if (!map?.addImage) return;
+
+  const sprites = [
+    [FAULT_OVERVIEW_ICON_IDS.siteIssue, drawSolidDisc(SITE_ISSUE_COLOR, drawBoltGlyph)],
+    [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc('#ff4d61', drawLanternGlyph)],
+    [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc('#fb923c', drawSunGlyph)],
+  ];
+
+  sprites.forEach(([name, canvas]) => {
+    const ctx = canvas.getContext('2d');
+    if (!ctx) return;
+    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
+    if (map.hasImage?.(name)) map.updateImage(name, image);
+    else map.addImage(name, image, { pixelRatio: SCALE });
+  });
+};
+
+export default registerFaultOverviewIcons;

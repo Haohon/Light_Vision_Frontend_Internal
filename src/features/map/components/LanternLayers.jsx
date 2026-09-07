@@ -7,6 +7,10 @@ import {
   LANTERN_3D_HEAD_COLOR,
   LANTERN_3D_POLE_COLOR,
 } from '../lanternPaint';
+import {
+  FAULT_OVERVIEW_ICON_IMAGE,
+  FAULT_OVERVIEW_STATES,
+} from '../faultOverviewIcons';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
@@ -45,12 +49,12 @@ const OUTER_GLOW_PAINT = {
     'DIM', '#e5a50a',
     'CRITICAL', '#ff334e',
     'LANTERN_FAULT', '#ff4d61',
-    'SUPPLY_FAULT', '#60a5fa',
+    'SUPPLY_FAULT', '#ff334e',
     'DAY_BURNER', '#fb923c',
     'NODE_FAULT', '#c084fc',
     'SENSOR_FAULT', '#fde047',
-    'BLACKOUT', '#a78bfa',
-    'ASSET_FAULT', '#f472b6',
+    'BLACKOUT', '#ff334e',
+    'ASSET_FAULT', '#ff334e',
     'PENDING_CONFIRMATION', '#fcd34d',
     'INCOMPLETE_TELEMETRY', '#94a3b8',
     'OFF', '#4f5359',
@@ -101,9 +105,27 @@ const LIGHT_POOL_PAINT = {
   'circle-pitch-scale': 'map',
 };
 
+// Offline lanterns carry no operational signal and are the largest population
+// on the map, so their pale dots bury everything that does need attention.
+// They are dropped from the overview glow unless the operator filters for
+// Offline. The 3D pole layers are deliberately NOT filtered this way: once the
+// camera is at pole level the map is showing physical assets, and an offline
+// lantern is still a lantern standing on that street.
+const HIDE_OFFLINE_GLOW_FILTER = ['!=', ['get', 'state'], 'OFFLINE'];
+
 const VISIBLE_GLOW_FILTER = [
   '!',
   ['in', ['get', 'state'], ['literal', ['OFFLINE', 'UNKNOWN']]],
+];
+
+// Parliament-view overview: Site issue / Lantern fault / Day burner drop the
+// soft halo so the solid icon marker from faultOverviewIcons reads cleanly,
+// letting an operator tell the fault type apart from far away. Only the halo
+// layer is filtered -- it already stops at DENSE_OVERVIEW_GLOW_MAX_ZOOM, so
+// the close-in lantern view keeps its glow exactly as before.
+const HIDE_FAULT_OVERVIEW_STATES_FILTER = [
+  '!',
+  ['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]],
 ];
 
 // Dense parliament views can contain 2k-5k lanterns. Keep every lantern visible
@@ -133,8 +155,47 @@ const DENSE_POINT_OPACITY = [
   19, 0.38,
 ];
 
+const GLOW_INNER_PAINT = {
+  'circle-color': [
+    'match', ['get', 'state'],
+    'ON', '#fffbd1',
+    'DIM', '#f2bd2e',
+    'CRITICAL', '#ff334e',
+    'LANTERN_FAULT', '#ff4d61',
+    'SUPPLY_FAULT', '#ff334e',
+    'DAY_BURNER', '#fb923c',
+    'NODE_FAULT', '#c084fc',
+    'SENSOR_FAULT', '#fde047',
+    'BLACKOUT', '#ff334e',
+    'ASSET_FAULT', '#ff334e',
+    'PENDING_CONFIRMATION', '#fcd34d',
+    'INCOMPLETE_TELEMETRY', '#94a3b8',
+    'OFF', '#6b6f75',
+    'OFFLINE', 'transparent',
+    'UNKNOWN', 'transparent',
+    'transparent',
+  ],
+  'circle-radius': DENSE_POINT_RADIUS,
+  'circle-blur': DENSE_POINT_BLUR,
+  'circle-opacity': DENSE_POINT_OPACITY,
+  'circle-pitch-alignment': 'map',
+  'circle-pitch-scale': 'map',
+};
+
 // Overview glow provides a vibrant, performant halo at overview and mid-range zooms.
 const DENSE_OVERVIEW_GLOW_MAX_ZOOM = 16.5;
+
+// Solid overview fault icon: noticeably bigger than the glow dot it
+// replaces (which tops out around 5.5-7px radius / 11-14px across in this
+// same zoom band), while staying legible in dense multi-fault parliaments.
+const FAULT_OVERVIEW_ICON_SIZE = [
+  'interpolate', ['linear'], ['zoom'],
+  8, 0.34,
+  11, 0.41,
+  13, 0.48,
+  15, 0.55,
+  DENSE_OVERVIEW_GLOW_MAX_ZOOM, 0.6,
+];
 const DENSE_OVERVIEW_GLOW_RADIUS = [
   'interpolate', ['linear'], ['zoom'],
   10, 2.2,
@@ -184,7 +245,7 @@ function LanternLayers({
   pointMinZoom,
   showGlowEffects = true,
   showDetailedLanterns,
-  showOfflineCircles = true,
+  showOfflineLanterns = false,
   suppressLanternsDuringParliamentTransition = false,
 }) {
   const pointLayerMinZoom = Number.isFinite(pointMinZoom) ? Math.max(0, pointMinZoom - 0.3) : 0;
@@ -204,6 +265,9 @@ function LanternLayers({
           type="circle"
           minzoom={pointLayerMinZoom}
           maxzoom={DENSE_OVERVIEW_GLOW_MAX_ZOOM}
+          filter={showOfflineLanterns
+            ? HIDE_FAULT_OVERVIEW_STATES_FILTER
+            : ['all', HIDE_OFFLINE_GLOW_FILTER, HIDE_FAULT_OVERVIEW_STATES_FILTER]}
           layout={{ visibility: lanternLayerVisibility(showGlowEffects) }}
           paint={{
             'circle-color': [
@@ -212,12 +276,12 @@ function LanternLayers({
               'DIM', '#eab308',
               'CRITICAL', '#ff334e',
               'LANTERN_FAULT', '#ff4d61',
-              'SUPPLY_FAULT', '#60a5fa',
+              'SUPPLY_FAULT', '#ff334e',
               'DAY_BURNER', '#fb923c',
               'NODE_FAULT', '#c084fc',
               'SENSOR_FAULT', '#fde047',
-              'BLACKOUT', '#a78bfa',
-              'ASSET_FAULT', '#f472b6',
+              'BLACKOUT', '#ff334e',
+              'ASSET_FAULT', '#ff334e',
               'PENDING_CONFIRMATION', '#fcd34d',
               'INCOMPLETE_TELEMETRY', '#94a3b8',
               'OFF', '#555b63',
@@ -253,43 +317,44 @@ function LanternLayers({
           paint={OUTER_GLOW_PAINT}
         />
 
+        {/* Unchanged: still every state at every zoom. This is also a lantern
+            hit-test target (LANTERN_INTERACTION_LAYER_IDS), so it must keep
+            its id and full zoom range or clicking a lantern breaks. At
+            overview zoom its dot is a couple of pixels across and sits
+            entirely underneath the solid fault marker drawn below. */}
         <Layer
           id="lantern-glow-inner"
           type="circle"
           minzoom={pointLayerMinZoom}
           filter={VISIBLE_GLOW_FILTER}
           layout={{ visibility: lanternLayerVisibility() }}
-          paint={{
-            'circle-color': [
-              'match', ['get', 'state'],
-              'ON', '#fffbd1',
-              'DIM', '#f2bd2e',
-              'CRITICAL', '#ff334e',
-              'LANTERN_FAULT', '#ff4d61',
-              'SUPPLY_FAULT', '#60a5fa',
-              'DAY_BURNER', '#fb923c',
-              'NODE_FAULT', '#c084fc',
-              'SENSOR_FAULT', '#fde047',
-              'BLACKOUT', '#b195ff',
-              'ASSET_FAULT', '#f472b6',
-              'PENDING_CONFIRMATION', '#fcd34d',
-              'INCOMPLETE_TELEMETRY', '#94a3b8',
-              'OFF', '#6b6f75',
-              'OFFLINE', 'transparent',
-              'UNKNOWN', 'transparent',
-              'transparent',
-            ],
-            'circle-radius': DENSE_POINT_RADIUS,
-            'circle-blur': DENSE_POINT_BLUR,
-            'circle-opacity': DENSE_POINT_OPACITY,
-            'circle-pitch-alignment': 'map',
-            'circle-pitch-scale': 'map',
+          paint={GLOW_INNER_PAINT}
+        />
+
+        {/* Parliament-view fault markers: solid, no blur, with an icon for
+            the issue type. Stops at DENSE_OVERVIEW_GLOW_MAX_ZOOM, so the
+            close-in lantern view keeps the glow/light-pool look untouched --
+            those layers already only render from that zoom upwards. */}
+        <Layer
+          id="lantern-fault-overview-icon"
+          type="symbol"
+          minzoom={pointLayerMinZoom}
+          maxzoom={DENSE_OVERVIEW_GLOW_MAX_ZOOM}
+          filter={['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]]}
+          layout={{
+            visibility: lanternLayerVisibility(),
+            'icon-image': FAULT_OVERVIEW_ICON_IMAGE,
+            'icon-size': FAULT_OVERVIEW_ICON_SIZE,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-pitch-alignment': 'viewport',
+            'icon-rotation-alignment': 'viewport',
           }}
         />
 
         {/* Keep conditional layers as direct Source children. react-map-gl
             injects the source id only into direct Layer elements. */}
-        {showOfflineCircles && (
+        {showOfflineLanterns && (
           <Layer
             id="lantern-offline-overview-dot"
             source="lantern-dots-source"
@@ -297,7 +362,7 @@ function LanternLayers({
             minzoom={pointLayerMinZoom}
             maxzoom={17.5}
             filter={['==', ['get', 'state'], 'OFFLINE']}
-            layout={{ visibility: lanternLayerVisibility(showOfflineCircles) }}
+            layout={{ visibility: lanternLayerVisibility(showOfflineLanterns) }}
             paint={{
               'circle-color': '#64748b',
               'circle-radius': ['interpolate', ['linear'], ['zoom'], 15, 1.25, 17.5, 3],
@@ -306,14 +371,14 @@ function LanternLayers({
             }}
           />
         )}
-        {showOfflineCircles && (
+        {showOfflineLanterns && (
           <Layer
             id="offline-selection-highlight"
             source="lantern-dots-source"
             type="circle"
             minzoom={Math.max(17.5, pointLayerMinZoom || 0)}
             filter={['==', ['get', 'state'], 'OFFLINE']}
-            layout={{ visibility: lanternLayerVisibility(showOfflineCircles) }}
+            layout={{ visibility: lanternLayerVisibility(showOfflineLanterns) }}
             paint={{
               'circle-color': 'transparent',
               'circle-radius': SELECTION_RING_RADIUS,

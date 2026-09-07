@@ -302,14 +302,17 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
       const totalCount = Math.max(count, cluster.totalCount);
       const faultPct = Math.round((count / Math.max(1, totalCount)) * 100);
 
+      // The four Site issue states share one colour here too, so a hex column
+      // reads the same as the lanterns and legend beneath it.
       const faultColors = {
         CRITICAL: '#ef4444',
-        SUPPLY_FAULT: '#3b82f6',
+        SUPPLY_FAULT: '#ef4444',
+        BLACKOUT: '#ef4444',
+        ASSET_FAULT: '#ef4444',
         LANTERN_FAULT: '#f43f5e',
         DAY_BURNER: '#f97316',
         SENSOR_FAULT: '#facc15',
         NODE_FAULT: '#c084fc',
-        ASSET_FAULT: '#ec4899',
       };
       const densityBand = getIssueDensityBand(faultPct);
       const color = (cluster.dominantState && faultColors[cluster.dominantState])
@@ -367,6 +370,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
           nodeFault: cluster.states.NODE_FAULT || 0,
           sensorFault: cluster.states.SENSOR_FAULT || 0,
           assetFault: cluster.states.ASSET_FAULT || 0,
+          blackoutLanterns: cluster.states.BLACKOUT || 0,
           centerLng: center[0],
           centerLat: center[1],
           height,

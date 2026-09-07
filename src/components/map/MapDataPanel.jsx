@@ -2,11 +2,12 @@
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
-import { FAULT_ISSUE_STATES } from '../../features/map/mapConstants';
+import { countSiteIssues, FAULT_ISSUE_STATES } from '../../features/map/mapConstants';
+import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
 
 const FAULT_SET = new Set(FAULT_ISSUE_STATES);
 
-function AccordionButton({ accentClass, colorClass, isOpen, label, onClick }) {
+function AccordionButton({ accentClass, colorClass, count = null, isOpen, label, onClick }) {
   return (
     <button
       onClick={onClick}
@@ -16,7 +17,20 @@ function AccordionButton({ accentClass, colorClass, isOpen, label, onClick }) {
         <span className={`h-1.5 w-1.5 rounded-full ${colorClass}`} />
         {label}
       </span>
-      <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-in-out ${isOpen ? 'rotate-180' : 'rotate-0'}`} />
+      <span className="inline-flex items-center gap-2">
+        {/* How many rows are in there right now, readable while collapsed.
+            A zero stays visible but muted: "none" is an answer too. */}
+        {count !== null && (
+          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black leading-none tabular-nums ${
+            count > 0
+              ? 'border-rose-400/40 bg-rose-500/15 text-rose-600 dark:text-rose-300'
+              : 'border-slate-400/30 bg-slate-500/10 text-slate-500 dark:text-slate-400'
+          }`}>
+            {count}
+          </span>
+        )}
+        <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-in-out ${isOpen ? 'rotate-180' : 'rotate-0'}`} />
+      </span>
     </button>
   );
 }
@@ -76,6 +90,8 @@ function MapDataPanel({
   getLanternStateInfo,
   getStateBadgeClass,
   getStateDotClass,
+  activeStatusFilterLabel = '',
+  onClearStatusFilter,
   lanternListRows,
   onClearBlackoutSelection,
   onClearLanternSelection,
@@ -206,6 +222,15 @@ function MapDataPanel({
     if (Number.isFinite(lat) && Number.isFinite(lng)) flyToPoint(lng, lat);
   };
 
+  // Node and sensor faults are deliberately absent: they are controller
+  // diagnostics rather than something to dispatch on, and the statistics page
+  // is where they are reported. See LIVE_MAP_DIAGNOSTIC_STATES.
+  const siteIssueCount = countSiteIssues(stats);
+  // Evaluated per render rather than on a timer: the panel re-renders on every
+  // overview refresh, so the row appears and disappears within one cycle of
+  // 9AM and 6PM.
+  const showDayBurnerRow = isWithinDayBurnerWindow();
+
   return (
     <div className="absolute right-3 top-3 bottom-[56px] z-20 hidden w-[280px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
       <button
@@ -259,37 +284,42 @@ function MapDataPanel({
           <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.summary ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
             <div className="overflow-hidden">
               <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
+                {/* The count carries the meaning here; the old proportion bar
+                    only compressed the label and the number to make room for
+                    itself. The colour it used to carry stays on the dot. */}
                 {[
-                  ['ON', stats.on, stats.total ? Math.round((stats.on / stats.total) * 100) : 0, 'bg-emerald-500'],
-                  ['OFF', stats.off, stats.total ? Math.round((stats.off / stats.total) * 100) : 0, 'bg-slate-400'],
-                  ['OFFLINE', stats.noRecentHeartbeat, stats.total ? Math.round((stats.noRecentHeartbeat / stats.total) * 100) : 0, 'bg-slate-500'],
-                ].map(([label, value, percent, color]) => (
-                  <div key={label} className="grid grid-cols-[100px_1fr_38px] items-center gap-2 text-[10px] font-bold">
-                    <span>{label}</span>
-                    <span className="h-2 overflow-hidden rounded-full bg-slate-200/50 dark:bg-[#111a2b]">
-                      <span className={`block h-full rounded-full ${color}`} style={{ width: `${percent}%` }} />
+                  ['ON', stats.on, 'bg-emerald-500'],
+                  ['OFF', stats.off, 'bg-slate-400'],
+                  ['OFFLINE', stats.noRecentHeartbeat, 'bg-slate-500'],
+                ].map(([label, value, color]) => (
+                  <div key={label} className="flex items-center justify-between gap-3 text-[12px] font-bold">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
+                      <span className="truncate">{label}</span>
                     </span>
-                    <span className="text-right text-slate-500 dark:text-slate-400">{value}</span>
+                    <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{value}</span>
                   </div>
                 ))}
-                <div className="pt-2 text-[9px] font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
+                <div className="pt-2 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
                   Fault categories
                 </div>
                 {[
-                  ['CRITICAL / POWER LOSS', stats.critical, 'bg-[#ff334e]'],
+                  // Power loss, blackout, asset event and supply fault are one
+                  // dispatch category and one colour — see SITE_ISSUE_STATES.
+                  ['SITE ISSUE', siteIssueCount, 'bg-[#ff334e]'],
                   ['LANTERN FAULT', stats.lanternFault, 'bg-[#ff4d61]'],
-                  ['SUPPLY FAULT', stats.supplyFault, 'bg-[#60a5fa]'],
-                  ['DAY BURNER', stats.dayBurner, 'bg-[#fb923c]'],
-                  ['NODE / TIMING FAULT', stats.nodeFault, 'bg-[#c084fc]'],
-                  ['SENSOR FAULT', stats.sensorFault, 'bg-[#fde047]'],
-                  ['ASSET EVENT', stats.assetFault, 'bg-[#f472b6]'],
+                  // R04 can only be asserted between 9AM and 6PM, so outside
+                  // that window the row is not a zero — it is not applicable.
+                  ...(showDayBurnerRow
+                    ? [['DAY BURNER', stats.dayBurner, 'bg-[#fb923c]']]
+                    : []),
                 ].map(([label, value, color]) => (
-                  <div key={label} className="grid grid-cols-[100px_1fr_38px] items-center gap-2 text-[10px] font-bold">
-                    <span>{label}</span>
-                    <span className="h-2 overflow-hidden rounded-full bg-slate-200/50 dark:bg-[#111a2b]">
-                      <span className={`block h-full rounded-full ${color}`} style={{ width: `${stats.total ? Math.min(100, Math.round((Number(value || 0) / stats.total) * 100)) : 0}%` }} />
+                  <div key={label} className="flex items-center justify-between gap-3 text-[12px] font-bold">
+                    <span className="inline-flex min-w-0 items-center gap-2">
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
+                      <span className="truncate">{label}</span>
                     </span>
-                    <span className="text-right text-slate-500 dark:text-slate-400">{value || 0}</span>
+                    <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{value || 0}</span>
                   </div>
                 ))}
                 <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-1 text-[11px] font-black">
@@ -312,6 +342,7 @@ function MapDataPanel({
           <AccordionButton
             accentClass={criticalAlerts.length ? 'border-l-rose-500' : 'border-l-slate-400'}
             colorClass={criticalAlerts.length ? 'bg-rose-500' : 'bg-slate-400'}
+            count={criticalAlerts.length}
             isOpen={openDataSections.alerts}
             label="Live Incidents"
             onClick={() => toggleSection('alerts')}
@@ -372,7 +403,7 @@ function MapDataPanel({
             </div>
           </div>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" isOpen={openDataSections.blackout} label="Blackout Groups" onClick={() => toggleSection('blackout')} />
+          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={blackoutGroups.length} isOpen={openDataSections.blackout} label="Blackout Groups" onClick={() => toggleSection('blackout')} />
           <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.blackout ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
             <div className="overflow-hidden">
               <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
@@ -427,7 +458,7 @@ function MapDataPanel({
             </div>
           </div>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" isOpen={openDataSections.affected} label="Affected Zones" onClick={() => toggleSection('affected')} />
+          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={roadImpacts.length} isOpen={openDataSections.affected} label="Affected Zones" onClick={() => toggleSection('affected')} />
           <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.affected ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
             <div className="overflow-hidden">
               <div className="space-y-1 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
@@ -485,10 +516,24 @@ function MapDataPanel({
             </div>
           </div>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" isOpen={openDataSections.lanterns} label="Lantern List" onClick={() => toggleSection('lanterns')} />
+          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={lanternListRows.length} isOpen={openDataSections.lanterns} label="Lantern List" onClick={() => toggleSection('lanterns')} />
           <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.lanterns ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
             <div className="overflow-hidden">
               <div className="space-y-2 bg-slate-50 p-3 dark:bg-black">
+                {selectedParliamentData && activeStatusFilterLabel && (
+                  <div className="flex items-center justify-between gap-2 rounded-md border border-cyan-400/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-200">
+                    <span className="min-w-0 truncate">
+                      {activeStatusFilterLabel} · {lanternListRows.length}
+                    </span>
+                    <button
+                      type="button"
+                      onClick={() => onClearStatusFilter?.()}
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-200"
+                    >
+                      Clear
+                    </button>
+                  </div>
+                )}
                 {!selectedParliamentData ? (
                   <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">Select a parliament to view lanterns.</div>
                 ) : lanternListRows.length ? renderedLanternListRows.map((device) => (
@@ -505,12 +550,17 @@ function MapDataPanel({
                     onOpenLanternDetails={onOpenLanternDetails}
                   />
                 )) : (
-                  <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No lanterns found for selected parliament.</div>
+                  <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">
+                    {activeStatusFilterLabel
+                      ? `No ${activeStatusFilterLabel.toLowerCase()} lanterns in this area.`
+                      : 'No lanterns found for selected parliament.'}
+                  </div>
                 )}
               </div>
             </div>
           </div>
         </div>
+
       </aside>
     </div>
   );

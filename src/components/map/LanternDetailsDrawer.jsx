@@ -8,6 +8,7 @@ import { getLatestHeartbeats } from '../../api/devices';
 import { asArray } from '../../api/client';
 import GlowingBadge from '../common/GlowingBadge';
 import {
+  getRuleStatePresentation,
   getStreetlightRuleLabel,
   getStreetlightRulePresentation,
   hasExplicitStreetlightV2Authority,
@@ -696,7 +697,13 @@ export default function LanternDetailsDrawer({
   // other than ON/OFF/DIM (OFFLINE, UNKNOWN, or a legacy raw fault token).
   // Without this the card showed "RULE STATE: ACTIVE" with a rule id while the
   // API projection and streetlight_rule_states both recorded NORMAL.
-  const telemetryDetectedFault = stateInfo?.ruleId === 'R17';
+  // A live reading that contradicts the persisted decision — R17 relay stuck
+  // closed, or a supply voltage outside the workbook's 206-260 V band — is
+  // named by the telemetry, not by the backend rule row, so it must survive
+  // the backendClearedFault test below. Without this the card kept printing
+  // "RULE STATE: NORMAL" next to an out-of-band voltage (node 87B2, 22.07 V).
+  const telemetryDetectedFault = stateInfo?.ruleId === 'R17'
+    || stateInfo?.isTelemetryContradiction === true;
   const backendClearedFault = hasExplicitStreetlightV2Authority(effectiveNode)
     && !rule.isActive
     && !rule.isCandidate
@@ -713,9 +720,17 @@ export default function LanternDetailsDrawer({
   const actualDimValue = getActualBrightnessValue(effectiveNode, stateInfo);
   const formattedDim = actualDimValue !== null ? `${Math.round(actualDimValue)}%` : (stateInfo.state === 'OFF' ? '0%' : '—');
 
+  // The same contract the hover popup reads. A lantern the engine can no
+  // longer evaluate keeps the rule it last held, and that has to be named
+  // here too: printing "Dim / Brightness 100%" and "RULE STATE: NORMAL" next
+  // to a retained R17 is what made the popup and this card contradict each
+  // other on node 7D13.
+  const ruleStatePresentation = getRuleStatePresentation(effectiveNode, stateInfo);
+  const showsRetainedRule = !hasActiveOrPendingFault && ruleStatePresentation.isRetained;
+
   const slot3Label = hasActiveOrPendingFault
     ? (telemetryDetectedFault ? 'Telemetry Rule' : 'Backend Rule')
-    : 'Dim / Brightness';
+    : (showsRetainedRule ? 'Last Known Rule' : 'Dim / Brightness');
   const resolvedRuleId = telemetryDetectedFault
     ? stateInfo.ruleId
     : (historyContext?.ruleId || rule.ruleId || null);
@@ -723,24 +738,40 @@ export default function LanternDetailsDrawer({
     ? (resolvedRuleId
       ? `${resolvedRuleId} · ${getStreetlightRuleLabel(resolvedRuleId)}`
       // A reviewed hour may predate rule ids; its own fault label still names
-      // what the backend concluded at the time.
-      : (historyContext?.faultLabel || `— · ${rule.label}`))
-    : formattedDim;
+      // what the backend concluded at the time, and a telemetry contradiction
+      // the workbook has no row for names the reading that caused it.
+      : (historyContext?.faultLabel || `— · ${stateInfo?.label || rule.label}`))
+    : (showsRetainedRule
+      ? `${ruleStatePresentation.ruleId} · ${getStreetlightRuleLabel(ruleStatePresentation.ruleId)}`
+      : formattedDim);
   const slot3Class = hasActiveOrPendingFault && rule.isCandidate
     ? 'text-amber-600 dark:text-amber-300'
     : hasActiveOrPendingFault && rule.isActive
       ? 'text-rose-600 dark:text-rose-300'
-      : 'text-slate-950 dark:text-white';
+      // Muted on purpose: a retained rule is what the engine last held, not a
+      // fault it is asserting now.
+      : showsRetainedRule
+        ? 'text-slate-500 dark:text-slate-400'
+        : 'text-slate-950 dark:text-white';
 
   const slot4Label = 'Rule State';
   const slot4Value = hasActiveOrPendingFault
-    ? (rule.isCandidate ? 'PENDING CONFIRMATION' : 'ACTIVE')
-    : 'NORMAL';
+    ? (rule.isCandidate
+      ? 'PENDING CONFIRMATION'
+      // Telemetry the engine deliberately leaves unclassified (out-of-band
+      // Vrms matching no workbook row) is not an ACTIVE rule decision.
+      : (stateInfo?.lifecycle === 'HELD' && !resolvedRuleId ? 'UNCLASSIFIED' : 'ACTIVE'))
+    // Never claim NORMAL for a lantern the engine could not evaluate: report
+    // the lifecycle it actually holds (UNKNOWN for a stale record) so this
+    // card and the hover popup say the same thing.
+    : ruleStatePresentation.ruleState;
   const slot4Class = hasActiveOrPendingFault && rule.isCandidate
     ? 'text-amber-600 dark:text-amber-300'
     : hasActiveOrPendingFault && rule.isActive
       ? 'text-rose-600 dark:text-rose-300'
-      : 'text-slate-950 dark:text-white';
+      : showsRetainedRule
+        ? 'text-slate-500 dark:text-slate-400'
+        : 'text-slate-950 dark:text-white';
   // An "ACTIVE" badge alone looks identical whether the fault started 2
   // minutes ago or 3 days ago. The backend already tracks and returns when
   // the fault first latched (fault_active_since); surface it so operators

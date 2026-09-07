@@ -158,7 +158,10 @@ export default function Header() {
         </button>
 
         <nav className="app-header-nav mx-2 hidden min-w-0 flex-1 items-center justify-center lg:flex xl:mx-4">
-          <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.03] dark:border-white/[0.06]">
+          {/* Flat nav: no surrounding card, no filled pill on the active item.
+              The current page is carried by colour alone, so the bar reads as
+              part of the header rather than a control sitting on top of it. */}
+          <div className="flex items-center gap-1 xl:gap-2">
             {visibleNavItems.map((item) => {
               const Icon = item.icon;
               const isActive = currentPage === item.id;
@@ -172,12 +175,14 @@ export default function Header() {
                   onPointerEnter={() => preloadPageModule(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   title={item.label}
-                  className={`group relative flex min-w-0 items-center justify-center gap-2 rounded-lg px-3.5 py-1.5 text-sm font-bold tracking-normal transition-all duration-200 xl:gap-2.5 xl:px-4 xl:text-base min-[1500px]:px-5 ${isActive
-                      ? 'bg-slate-900 text-white shadow-sm dark:bg-gradient-to-r dark:from-amber-400 dark:to-amber-500 dark:text-slate-950 dark:shadow-md dark:shadow-amber-500/20'
-                      : 'text-slate-600 hover:bg-slate-200/60 hover:text-slate-950 dark:text-slate-300 dark:hover:bg-white/[0.08] dark:hover:text-white'
+                  className={`group relative flex min-w-0 items-center justify-center gap-2 px-3 py-1.5 text-sm font-bold tracking-normal transition-colors duration-200 xl:gap-2.5 xl:px-4 xl:text-base min-[1500px]:px-5 ${isActive
+                      ? 'text-amber-600 dark:text-amber-400'
+                      : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
                     }`}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-6 xl:w-6 ${isActive ? 'text-amber-400 dark:text-slate-950' : 'text-slate-400 dark:text-slate-400 group-hover:text-slate-900 dark:group-hover:text-white'
+                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-6 xl:w-6 ${isActive
+                    ? 'text-amber-600 dark:text-amber-400'
+                    : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-900 dark:group-hover:text-white'
                     }`} />
                   <span className="whitespace-nowrap">{item.label}</span>
                 </button>

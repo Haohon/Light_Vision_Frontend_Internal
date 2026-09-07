@@ -251,6 +251,52 @@ export const getStreetlightRulePresentation = (record = {}) => {
   };
 };
 
+/**
+ * The single presentation contract for "what does the rule engine currently
+ * say about this lantern". The hover popup and the details drawer both read
+ * it, so the two can never disagree about the same record.
+ *
+ * The case that made them disagree: when a lantern goes stale the engine can
+ * no longer evaluate it, so it downgrades the lifecycle from ACTIVE to UNKNOWN
+ * while still shipping the rule it last held (node 7D13 arrives as
+ * lifecycle_status UNKNOWN + active_rule_id R17, last seen 7h ago). The popup
+ * printed that retained "R17 · Relay stuck closed" and read as a live fault;
+ * the drawer collapsed everything that was not ACTIVE/CANDIDATE into "NORMAL"
+ * and claimed the opposite. Both were wrong in the same way: a lantern the
+ * engine cannot evaluate has not been cleared, and its last rule is history
+ * rather than a current finding. `isRetained` is what says so.
+ */
+export const getRuleStatePresentation = (record = {}, stateInfo = null) => {
+  const rule = getStreetlightRulePresentation(record);
+  const displayState = String(stateInfo?.state || '');
+
+  if (rule.isCandidate) {
+    return { ...rule, ruleState: 'PENDING CONFIRMATION', isCurrent: true, isRetained: false, tone: 'pending' };
+  }
+  if (rule.isActive) {
+    return { ...rule, ruleState: 'ACTIVE', isCurrent: true, isRetained: false, tone: 'active' };
+  }
+  // A NORMAL decision is a real clearance and outranks staleness: the engine
+  // did evaluate this lantern and found nothing to report.
+  if (rule.isNormal) {
+    return { ...rule, ruleState: 'NORMAL', isCurrent: true, isRetained: false, tone: 'normal' };
+  }
+
+  const isUnevaluatable = record?.__mapStale === true
+    || ['OFFLINE', 'UNKNOWN'].includes(displayState)
+    || ['', 'UNKNOWN'].includes(rule.lifecycle);
+  if (isUnevaluatable) {
+    return {
+      ...rule,
+      ruleState: rule.lifecycle || 'UNKNOWN',
+      isCurrent: false,
+      isRetained: Boolean(rule.ruleId),
+      tone: 'unknown',
+    };
+  }
+  return { ...rule, ruleState: 'NORMAL', isCurrent: true, isRetained: false, tone: 'normal' };
+};
+
 export const hasStreetlightV2Authority = (record = {}) => (
   String(record.classification_authority || '').trim().toLowerCase() === 'streetlight_rule_engine_v2'
   || Boolean(
@@ -309,6 +355,124 @@ export const getAuthoritativeOverviewState = (record = {}) => {
   ] || null;
 };
 
+// Mirrors DEFAULT_V2_CONFIG in the API (services/streetlightRuleEngineV2.js).
+// The workbook rules table gates every normal lamp row on a supply that is
+// inside the band: R01 Lamp OFF, R02 Lamp ON and R03 Lamp DIM each read
+// "Vrms > 206 V" and "Vrms < 260 V", and the engine applies the same window
+// (its `healthyVoltage` term) to R04 and R17 before it will call a measured
+// load normal. Keep these in step with the API config.
+const V2_VOLTAGE_LOSS_MAX_EXCLUSIVE = 120;
+const V2_VOLTAGE_LOW_MAX_EXCLUSIVE = 206;
+const V2_VOLTAGE_HIGH_MAX_INCLUSIVE = 260;
+const V2_CURRENT_OFF_MAX_INCLUSIVE = 0.010;
+const V2_POWER_OFF_MAX_INCLUSIVE = 10;
+
+const readRecordNumber = (record, keys) => {
+  for (const key of keys) {
+    const value = record?.[key];
+    if (value === null || value === undefined || value === '') continue;
+    const parsed = Number(value);
+    if (Number.isFinite(parsed)) return parsed;
+  }
+  return null;
+};
+
+export const isExplicitPowerCutRecord = (record = {}) => {
+  const rawAckCode = normalizeToken(
+    record.ack_code || record.ack_code_label || record.status_code || record.status
+  );
+  const rawHeartbeatStatus = normalizeToken(record.heartbeat_status);
+  return rawAckCode === 'E2'
+    || rawHeartbeatStatus === 'E2'
+    || normalizeToken(record.supply_status) === 'POWER_LOSS'
+    || normalizeToken(record.power_loss_status) === 'ACTIVE'
+    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(normalizeToken(record.mains_status))
+    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.current_state))
+    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.final_status))
+    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.secondary_status));
+};
+
+/**
+ * The workbook's supply rows, read off the record's own live Vrms field.
+ *
+ * Until this existed the browser projected R01/R02/R03 from measured power
+ * alone, so node 87B2 reporting 22.07 V with 42.70 W displayed as a healthy
+ * "ON / RULE STATE NORMAL" — a supply voltage that cannot light a lantern and
+ * that the backend engine refuses to call normal. Vrms is the first term of
+ * every normal row, so it is checked first here too.
+ *
+ * Returns null when the record carries no Vrms, when Vrms is inside the normal
+ * 206-260 V band (the existing power/command logic then decides ON/DIM/OFF),
+ * or when an out-of-band reading matches no workbook row and the lantern is
+ * drawing no load — a dark lantern still reports OFF, which is what the backend
+ * overview builder reports for it.
+ *
+ * Only the record's own telemetry fields are read, never
+ * `classification_evidence`: this is the live-reading contradiction check, and
+ * a persisted evidence snapshot is exactly the stale input it has to beat.
+ */
+export const getSupplyVoltageProjection = (record = {}) => {
+  const vrms = readRecordNumber(record, ['vrms', 'voltage', 'line_voltage', 'mains_voltage']);
+  if (vrms === null) return null;
+  if (vrms >= V2_VOLTAGE_LOW_MAX_EXCLUSIVE && vrms <= V2_VOLTAGE_HIGH_MAX_INCLUSIVE) return null;
+
+  const supplyRule = (ruleId) => ({
+    state: STREETLIGHT_RULES[ruleId].state,
+    displayLabel: STREETLIGHT_RULES[ruleId].state.replaceAll('_', ' '),
+    ruleId,
+    label: STREETLIGHT_RULES[ruleId].label,
+    lifecycle: 'ACTIVE',
+    isConfirmed: true,
+    isTelemetryContradiction: true,
+    evidence: { vrms },
+  });
+
+  // Spec section 4: Vrms > 260 is R11, 120 <= Vrms < 206 is R10. Neither row
+  // has a power term, so a dark lantern on a bad supply is still a supply
+  // fault rather than a normal OFF.
+  if (vrms > V2_VOLTAGE_HIGH_MAX_INCLUSIVE) return supplyRule('R11');
+  if (vrms >= V2_VOLTAGE_LOSS_MAX_EXCLUSIVE) return supplyRule('R10');
+
+  // Below 120 V the row depends on ZCD: ZCD = 0 (or an explicit controller E2)
+  // is R12 power loss, while ZCD = 1 with the lamp commanded OFF and no
+  // current is the R05 AC voltage sensor fault.
+  const zcd = readRecordNumber(record, ['zcd']);
+  const irms = readRecordNumber(record, ['irms', 'current', 'current_a', 'load_current']);
+  const power = readRecordNumber(record, ['pwr', 'power', 'active_power', 'powerW', 'power_consumption']);
+
+  // The legacy power-cut tokens are evidence, not classification: a record the
+  // engine has already cleared keeps its cleared decision, exactly as in the
+  // hasV2Decision guard below. A ZCD of 0 is a live measurement, so it stands
+  // on its own.
+  if (zcd === 0
+    || (isExplicitPowerCutRecord(record) && !hasExplicitStreetlightV2Authority(record))) {
+    return supplyRule('R12');
+  }
+  if (zcd === 1
+    && normalizeToken(record.effective_command) === 'OFF'
+    && irms !== null
+    && irms < V2_CURRENT_OFF_MAX_INCLUSIVE) {
+    return supplyRule('R05');
+  }
+
+  // Sub-120 V that matches no row is deliberately left unclassified by the
+  // engine (see its R12 note on node 6426) rather than promoted to CRITICAL.
+  // A dark reading keeps reporting OFF so the browser still agrees with the
+  // backend overview builder; a reading that claims real lamp load on an
+  // impossible supply is the 87B2 contradiction and must not read as normal.
+  if (power === null || power <= V2_POWER_OFF_MAX_INCLUSIVE) return null;
+  return {
+    state: 'UNKNOWN',
+    displayLabel: 'UNKNOWN',
+    ruleId: null,
+    label: `Vrms ${vrms} V outside the ${V2_VOLTAGE_LOW_MAX_EXCLUSIVE}-${V2_VOLTAGE_HIGH_MAX_INCLUSIVE} V band`,
+    lifecycle: 'HELD',
+    isConfirmed: false,
+    isTelemetryContradiction: true,
+    evidence: { vrms, power_w: power, irms },
+  };
+};
+
 export const getStreetlightV2LiveStatus = (record = {}) => {
   const presentation = getStreetlightRulePresentation(record);
   const normalRuleId = normalizeStreetlightRuleId(
@@ -319,6 +483,17 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
   const directPower = directRawPower === null || directRawPower === undefined || directRawPower === ''
     ? null
     : Number(directRawPower);
+
+  // Vrms is the first term of every normal workbook row, so it is tested
+  // before the power/command projections below: none of them may report a
+  // lantern as normally ON, DIM or OFF while its own live reading puts the
+  // supply outside 206-260 V. A latched ACTIVE backend fault still wins — the
+  // engine is the fault authority and this only resolves live contradictions
+  // that would otherwise be presented as normal.
+  const supplyProjection = getSupplyVoltageProjection(record);
+  if (supplyProjection && !(presentation.lifecycle === 'ACTIVE' && presentation.activeRuleId)) {
+    return supplyProjection;
+  }
 
   // A fresh SELMOS reading that is below the documented 10 W boundary cannot
   // be R02/R03, even while the overview still carries its previous ON label.
@@ -392,18 +567,7 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
   const hasV2Decision = hasExplicitStreetlightV2Authority(record);
 
   // Unconditional E2 / Power cut check: regardless of other parameters (0W, 0V, dim 0%, etc.)
-  const rawAckCode = normalizeToken(
-    record.ack_code || record.ack_code_label || record.status_code || record.status
-  );
-  const rawHeartbeatStatus = normalizeToken(record.heartbeat_status);
-  const isExplicitPowerCut = rawAckCode === 'E2'
-    || rawHeartbeatStatus === 'E2'
-    || normalizeToken(record.supply_status) === 'POWER_LOSS'
-    || normalizeToken(record.power_loss_status) === 'ACTIVE'
-    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(normalizeToken(record.mains_status))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.current_state))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.final_status))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeToken(record.secondary_status));
+  const isExplicitPowerCut = isExplicitPowerCutRecord(record);
 
   if (isExplicitPowerCut && !hasV2Decision) {
     return {

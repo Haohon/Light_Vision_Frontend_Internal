@@ -48,6 +48,7 @@ export default function HistoricalCoverageNavigator({
   setShowTrendPanel,
   selectedFaultType,
   setSelectedFaultType,
+  historicalTimelineControls,
 }) {
   const listScrollRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -172,50 +173,6 @@ export default function HistoricalCoverageNavigator({
 
   return (
     <>
-      {/* Floating Vertical Fault Perspective Menu / Legend */}
-      <div
-        className={`absolute top-3 z-20 flex w-44 flex-col gap-1 rounded-xl border border-slate-700/80 bg-[#080b10]/95 p-2 shadow-2xl backdrop-blur-md dark:border-slate-600/50 transition-[left] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${
-          showZonesPanel ? 'left-[340px]' : 'left-[68px]'
-        }`}
-      >
-        <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 pt-0.5">
-          <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-slate-400">
-            <Layers className="h-3.5 w-3.5 text-cyan-400" />
-            <span>Perspective</span>
-          </div>
-          {selectedFaultType && (
-            <button
-              onClick={() => setSelectedFaultType?.(null)}
-              className="rounded px-1.5 py-0.5 text-[9px] font-bold text-slate-400 transition hover:bg-slate-800 hover:text-white"
-              title="Clear 3D Hexagon Bars (Default clean view)"
-            >
-              Clear
-            </button>
-          )}
-        </div>
-
-        <div className="flex flex-col gap-1 pt-1">
-          {HISTORICAL_FAULT_OPTIONS.map((opt) => {
-            const isSelected = selectedFaultType === opt.key;
-            return (
-              <button
-                key={opt.key}
-                onClick={() => setSelectedFaultType?.(isSelected ? null : opt.key)}
-                className={`flex w-full items-center gap-2 rounded-lg border px-2.5 py-1 text-left text-xs font-bold transition-all duration-200 active:scale-95 ${
-                  isSelected
-                    ? `${opt.activeBg} border-transparent font-black ring-1 ring-white/40`
-                    : `${opt.badge} hover:bg-white/10 hover:text-white`
-                }`}
-                title={`Toggle 3D Hexagon Bars for ${opt.label}`}
-              >
-                <span className={`h-2 w-2 shrink-0 rounded-full ${isSelected ? 'bg-white' : opt.dot}`} />
-                <span className="truncate">{opt.label}</span>
-              </button>
-            );
-          })}
-        </div>
-      </div>
-
       {/* Left Sidebar: Area Selector */}
       <MapSidePanel
         side="left"
@@ -389,9 +346,49 @@ export default function HistoricalCoverageNavigator({
             )}
             {!selectedFaultType && (
               <div className="mt-2 flex items-center gap-2 rounded-lg bg-cyan-950/30 border border-cyan-500/20 px-2.5 py-1.5 text-[11px] text-cyan-300">
-                <span>💡 Click any fault type in the top-left menu to display 3D hexagon bars.</span>
+                <span>💡 Select a fault type below to display 3D hexagon bars.</span>
               </div>
             )}
+
+            <div className="mt-3 border-t border-slate-700/70 pt-3">
+              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 pt-0.5">
+                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-slate-400">
+                  <Layers className="h-3.5 w-3.5 text-cyan-400" />
+                  <span>Perspective</span>
+                </div>
+                {selectedFaultType && (
+                  <button
+                    onClick={() => setSelectedFaultType?.(null)}
+                    className="rounded px-1.5 py-0.5 text-[9px] font-bold text-slate-400 transition hover:bg-slate-800 hover:text-white"
+                    title="Clear 3D Hexagon Bars (Default clean view)"
+                  >
+                    Clear
+                  </button>
+                )}
+              </div>
+
+              <div className="mt-2 grid grid-cols-2 gap-1">
+                {HISTORICAL_FAULT_OPTIONS.map((opt) => {
+                  const isSelected = selectedFaultType === opt.key;
+                  return (
+                    <button
+                      key={opt.key}
+                      onClick={() => setSelectedFaultType?.(isSelected ? null : opt.key)}
+                      className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] font-bold transition-all duration-200 active:scale-95 ${
+                        isSelected
+                          ? `${opt.activeBg} border-transparent font-black ring-1 ring-white/40`
+                          : `${opt.badge} hover:bg-white/10 hover:text-white`
+                      }`}
+                      title={`Toggle 3D Hexagon Bars for ${opt.label}`}
+                    >
+                      <span className={`h-2 w-2 shrink-0 rounded-full ${isSelected ? 'bg-white' : opt.dot}`} />
+                      <span className="truncate">{opt.label}</span>
+                    </button>
+                  );
+                })}
+              </div>
+            </div>
+            {historicalTimelineControls}
         </div>
       </MapSidePanel>
     </>

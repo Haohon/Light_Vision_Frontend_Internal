@@ -92,20 +92,73 @@ export const getIssueDensityBand = (percentage) => {
   )) || ISSUE_DENSITY_BANDS[ISSUE_DENSITY_BANDS.length - 1];
 };
 
+// Live-map fault taxonomy.
+//
+// An operator works the live map by what has to be dispatched, not by which
+// rule fired. Everything that is the site's infrastructure rather than the
+// lantern itself collapses into one Site issue category, painted one colour
+// everywhere it appears (panel row, legend, markers, 3D poles, hex columns).
+// The individual rule ids are still on the lantern's own card and in the
+// statistics page — this is a presentation grouping, never a classification.
+export const SITE_ISSUE_STATE = 'SITE_ISSUE';
+export const SITE_ISSUE_STATES = Object.freeze([
+  'CRITICAL', // R12 power loss
+  'BLACKOUT', // R13 area blackout
+  'ASSET_FAULT', // R14 asset event: impact, free fall, pole leaning
+  'SUPPLY_FAULT', // R10 / R11 under- and over-voltage
+]);
+export const SITE_ISSUE_COLOR = '#ff334e';
+export const SITE_ISSUE_LABEL = 'Site issue';
+export const isSiteIssueState = (state) => SITE_ISSUE_STATES.includes(state);
+
+// R05 / R06 / R07 are controller and sensor diagnostics, not a dispatch
+// category: nobody is sent out for a GPS time fix. They stay out of the live
+// map's legend, filters and summary; the statistics page still reports them.
+export const LIVE_MAP_DIAGNOSTIC_STATES = Object.freeze(['NODE_FAULT', 'SENSOR_FAULT']);
+
+// The three fault buckets the live map presents, in priority order. This is
+// what the sidebar's ISSUES tile expands into and filters by.
+export const ISSUE_STATUS_BUCKETS = Object.freeze([
+  SITE_ISSUE_STATE,
+  'LANTERN_FAULT',
+  'DAY_BURNER',
+]);
+
+// One place that knows how a Site issue count is assembled, so the summary
+// panel, the sidebar tile and the hex tooltip can never drift apart.
+export const countSiteIssues = (stats = {}) => (
+  Number(stats.critical || 0)
+  + Number(stats.blackoutLanterns || 0)
+  + Number(stats.assetFault || 0)
+  + Number(stats.supplyFault || 0)
+);
+
+// Collapses a lantern state onto the bucket the live map presents it under.
+export const toLiveMapStatusBucket = (state) => (
+  isSiteIssueState(state) ? SITE_ISSUE_STATE : state
+);
+
+// `states` (when present) is the set this filter counts; `state` stays the
+// single representative used for hex-column selection, so a Site issue filter
+// still resolves to the CRITICAL column LIVE_HEX_COLUMN_STATES allows.
 export const ISSUE_AREA_TYPE_FILTERS = [
   { key: 'all', label: 'All issues', state: null, color: '#facc15' },
-  { key: 'critical', label: 'Critical / power loss', state: 'CRITICAL', color: '#ff334e' },
+  {
+    key: 'siteIssue',
+    label: SITE_ISSUE_LABEL,
+    state: 'CRITICAL',
+    states: SITE_ISSUE_STATES,
+    color: SITE_ISSUE_COLOR,
+  },
   { key: 'lanternFault', label: 'Lantern fault', state: 'LANTERN_FAULT', color: '#ff4d61' },
-  { key: 'supplyFault', label: 'Supply fault', state: 'SUPPLY_FAULT', color: '#60a5fa' },
   { key: 'dayBurner', label: 'Day burner', state: 'DAY_BURNER', color: '#fb923c' },
-  { key: 'nodeFault', label: 'Node / timing fault', state: 'NODE_FAULT', color: '#c084fc' },
-  { key: 'sensorFault', label: 'Sensor fault', state: 'SENSOR_FAULT', color: '#fde047' },
-  { key: 'blackout', label: 'Blackout', state: 'BLACKOUT', color: '#a78bfa' },
-  { key: 'assetFault', label: 'Asset event', state: 'ASSET_FAULT', color: '#f472b6' },
 ];
 
 export const LANTERN_INTERACTION_LAYER_IDS = [
   'lantern-glow-inner',
+  // The overview fault marker covers its lantern's glow dot, so it has to be
+  // clickable itself or a fault becomes unselectable at parliament zoom.
+  'lantern-fault-overview-icon',
   'lantern-offline-overview-dot',
   'offline-selection-highlight',
 ];

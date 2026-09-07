@@ -295,6 +295,20 @@ const stateFromBackendHealth = (heartbeat) => {
   return null;
 };
 
+// The workbook's R04 detection window, 9AM-6PM Malaysia time, asked of the
+// clock rather than of a reading. The day-burner count is only meaningful
+// inside it: outside those hours a lantern drawing load is simply lit, so the
+// live map hides the category instead of showing a permanent zero.
+export const isWithinDayBurnerWindow = (at = Date.now()) => {
+  const ms = at instanceof Date ? at.getTime() : Number(at);
+  if (!Number.isFinite(ms)) return false;
+  const malaysiaTime = new Date(ms + MALAYSIA_UTC_OFFSET_MS);
+  const hour = malaysiaTime.getUTCHours()
+    + malaysiaTime.getUTCMinutes() / 60
+    + malaysiaTime.getUTCSeconds() / 3600;
+  return hour > DAY_BURNER_WINDOW_START_HOUR && hour < DAY_BURNER_WINDOW_END_HOUR;
+};
+
 export const isDayBurnerCondition = (device = {}) => {
   if (!device || typeof device !== 'object') return false;
   const faultCode = getBackendFaultCode(device, null);

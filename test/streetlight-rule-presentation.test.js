@@ -370,3 +370,89 @@ test('a cleared V2 decision is not overridden by stale legacy power-loss heartbe
     lamp_state: 'OFF',
   }).state, 'CRITICAL');
 });
+
+test('87B2: a lamp load reported on a 22 V supply is never a normal ON', () => {
+  // Live drawer reading for node 87B2 (SETIAWANGSA, 04 Sept 08:10): 22.07 V,
+  // 0.959 A, 42.70 W. Every normal workbook row requires 206 V <= Vrms <= 260 V,
+  // so the engine leaves this unclassified — the browser used to project R02/ON
+  // from the 42.70 W alone and print "RULE STATE: NORMAL" beside the 22.07 V.
+  const result = getStreetlightV2LiveStatus(v2({
+    status_source: 'analytics_overview_v2',
+    status: 'on',
+    lifecycle_status: 'NORMAL',
+    rule_id: 'R02',
+    effective_command: 'ON',
+    vrms: 22.07,
+    irms: 0.959,
+    pwr: 42.70,
+  }));
+  assert.notEqual(result.state, 'ON');
+  assert.equal(result.state, 'UNKNOWN');
+  assert.equal(result.ruleId, null);
+  assert.equal(result.lifecycle, 'HELD');
+  assert.equal(result.isTelemetryContradiction, true);
+});
+
+test('the 206-260 V band is the only supply a normal lamp row may claim', () => {
+  const state = (fields) => getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL',
+    rule_id: 'R02',
+    effective_command: 'ON',
+    irms: 0.751,
+    pwr: 172.2,
+    ...fields,
+  }));
+
+  assert.equal(state({ vrms: 206 }).state, 'ON');
+  assert.equal(state({ vrms: 236.68 }).state, 'ON');
+  assert.equal(state({ vrms: 260 }).state, 'ON');
+
+  const low = state({ vrms: 205.99 });
+  assert.equal(low.state, 'SUPPLY_FAULT');
+  assert.equal(low.ruleId, 'R10');
+
+  const high = state({ vrms: 260.01 });
+  assert.equal(high.state, 'SUPPLY_FAULT');
+  assert.equal(high.ruleId, 'R11');
+
+  // R10/R11 carry no power term, so a dark lantern on a bad supply is still a
+  // supply fault rather than a normal OFF.
+  assert.equal(state({ vrms: 150, pwr: 0, irms: 0 }).ruleId, 'R10');
+
+  // A record with no Vrms at all keeps the existing power projection.
+  assert.equal(state({ vrms: undefined }).state, 'ON');
+});
+
+test('below 120 V the workbook row depends on ZCD, and a dark lantern still reads OFF', () => {
+  const powerLoss = getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL', rule_id: 'R02', effective_command: 'ON',
+    vrms: 3.2, zcd: 0, irms: 0.9, pwr: 41.5,
+  }));
+  assert.equal(powerLoss.state, 'CRITICAL');
+  assert.equal(powerLoss.ruleId, 'R12');
+
+  const sensorFault = getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL', rule_id: 'R01', effective_command: 'OFF',
+    vrms: 5.1, zcd: 1, irms: 0.002, pwr: 0.4,
+  }));
+  assert.equal(sensorFault.state, 'SENSOR_FAULT');
+  assert.equal(sensorFault.ruleId, 'R05');
+
+  // No ZCD and no load: unclassified by the engine, reported OFF by the
+  // overview builder, so the browser keeps agreeing with it.
+  assert.equal(getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL', rule_id: 'R02', vrms: 9.26, irms: 0.115, pwr: 5.4,
+  })).state, 'OFF');
+});
+
+test('an ACTIVE backend rule still outranks the browser supply projection', () => {
+  const result = getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'ACTIVE',
+    active_rule_id: 'R08',
+    vrms: 100,
+    irms: 0.02,
+    pwr: 4,
+  }));
+  assert.equal(result.state, 'LANTERN_FAULT');
+  assert.equal(result.ruleId, 'R08');
+});

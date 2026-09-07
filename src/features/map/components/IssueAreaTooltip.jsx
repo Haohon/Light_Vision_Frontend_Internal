@@ -1,14 +1,13 @@
 /* eslint-disable react/prop-types */
 import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
+// Same live-map taxonomy the summary panel and legend use: the four
+// infrastructure states are one Site issue row, and node/sensor diagnostics
+// are not an operator category here. Each row sums its own property keys.
 const ISSUE_ROWS = [
-  ['critical', 'Critical / power loss', 'bg-[#ff334e]'],
-  ['lanternFault', 'Lantern fault', 'bg-rose-500'],
-  ['supplyFault', 'Supply fault', 'bg-blue-500'],
-  ['dayBurner', 'Day burner', 'bg-orange-400'],
-  ['nodeFault', 'Node / timing fault', 'bg-purple-400'],
-  ['sensorFault', 'Sensor fault', 'bg-yellow-300'],
-  ['assetFault', 'Asset event', 'bg-pink-400'],
+  [['critical', 'blackoutLanterns', 'assetFault', 'supplyFault'], 'Site issue', 'bg-[#ff334e]'],
+  [['lanternFault'], 'Lantern fault', 'bg-rose-500'],
+  [['dayBurner'], 'Day burner', 'bg-orange-400'],
 ];
 
 const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
@@ -26,7 +25,11 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
   if (!properties || !point) return null;
 
   const rows = ISSUE_ROWS
-    .map(([key, label, color]) => [label, Number(properties[key] || 0), color])
+    .map(([keys, label, color]) => [
+      label,
+      keys.reduce((sum, key) => sum + Number(properties[key] || 0), 0),
+      color,
+    ])
     .filter(([, count]) => variant === 'focus' || count > 0);
 
   if (variant === 'focus') {
