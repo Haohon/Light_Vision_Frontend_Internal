@@ -1,4 +1,4 @@
-import { FAULT_ISSUE_STATES, getIssueDensityBand } from './mapConstants.js';
+import { FAULT_ISSUE_STATES, getIssueDensityBand, toOperationalStatus } from './mapConstants.js';
 
 const getLanternStableIdentity = (device = {}) => [
   device.eui64,
@@ -35,6 +35,10 @@ export function buildLanternPointsGeoJson({
       continue;
     }
     const state = getLanternState(device);
+    // The Operational Map's three-status projection. Carried alongside the raw
+    // state, which the fault-sprite and hex-column filters still need, so the
+    // colour expressions can be three-way without losing the fault category.
+    const status = toOperationalStatus(state);
     const featureId = getLanternPointFeatureId(device, index);
     const hasStableIdentity = getLanternStableIdentity(device) !== undefined;
     const stale = device.__mapStale === true;
@@ -51,6 +55,7 @@ export function buildLanternPointsGeoJson({
       && cached.lng === position[0]
       && cached.lat === position[1]
       && cached.state === state
+      && cached.status === status
       && cached.stale === stale
       && cached.label === label
     ) {
@@ -67,6 +72,7 @@ export function buildLanternPointsGeoJson({
         ...(hasStableIdentity ? {} : { array_index: index }),
         identity: featureId,
         state,
+        status,
         stale,
         label,
       },
@@ -81,6 +87,7 @@ export function buildLanternPointsGeoJson({
         lng: position[0],
         stale,
         state,
+        status,
       });
     }
   }
@@ -302,22 +309,20 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
       const totalCount = Math.max(count, cluster.totalCount);
       const faultPct = Math.round((count / Math.max(1, totalCount)) * 100);
 
-      // The four Site issue states share one colour here too, so a hex column
-      // reads the same as the lanterns and legend beneath it.
-      const faultColors = {
-        CRITICAL: '#ef4444',
-        SUPPLY_FAULT: '#ef4444',
-        BLACKOUT: '#ef4444',
-        ASSET_FAULT: '#ef4444',
-        LANTERN_FAULT: '#f43f5e',
-        DAY_BURNER: '#f97316',
-        SENSOR_FAULT: '#facc15',
-        NODE_FAULT: '#c084fc',
-      };
+      // A hex column is a DENSITY reading, so its colour is always the share of
+      // the bin's registered lanterns that are faulted, on the four bands in
+      // ISSUE_DENSITY_BANDS ("< 20% / 20-49% / 50-79% / >= 80%").
+      //
+      // The dominant fault type used to win here, which broke the reading in
+      // two ways: two bins with the same density looked like different
+      // severities purely because different rules fired in them, and the
+      // density legend's own filter (`colorFilter` below) compares against a
+      // band colour, so it could never match a bar that had been painted a
+      // fault-type colour instead. Which lanterns count into a bin is the
+      // issue-type filter's job (`allowedIssueStates` above); how full the bin
+      // is, is this colour's job.
       const densityBand = getIssueDensityBand(faultPct);
-      const color = (cluster.dominantState && faultColors[cluster.dominantState])
-        ? faultColors[cluster.dominantState]
-        : densityBand.color;
+      const color = densityBand.color;
 
       const severityBand = count === 1 ? 'single' : count <= 5 ? 'low' : count <= 10 ? 'medium' : 'high';
       const barRadius = hexRadiusMeters;

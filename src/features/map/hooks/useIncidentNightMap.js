@@ -34,6 +34,30 @@ const EMPTY_NIGHT = Object.freeze({
  * views. Filtering stays client-side so switching a group or incident type is
  * instant on an already-loaded night.
  */
+const incidentNightQueryKey = (date) => (
+  ['analytics', 'incident-night-map', date, INCIDENT_NIGHT_WINDOW_DAYS]
+);
+
+/**
+ * Warm the operation night before the Incidents tab is opened. The tab cannot
+ * populate its panels until this lands, so starting it on intent (hover/focus
+ * of the mode tab) takes the request off the click path.
+ */
+export const prefetchIncidentNightMap = (queryClient, date) => {
+  if (!queryClient || !date) return Promise.resolve();
+  return queryClient.prefetchQuery({
+    queryKey: incidentNightQueryKey(date),
+    queryFn: ({ signal }) => getIncidentNightMap({
+      date,
+      window_days: INCIDENT_NIGHT_WINDOW_DAYS,
+      signal,
+    }),
+    staleTime: 10 * 60_000,
+    gcTime: 30 * 60_000,
+    structuralSharing: false,
+  });
+};
+
 export function useIncidentNightMap({ enabled, date }) {
   const [lens, setLens] = useState('night');
   const [filters, setFilters] = useState({ query: '', type: 'all', state: 'all' });
@@ -41,7 +65,7 @@ export function useIncidentNightMap({ enabled, date }) {
   const [selectedId, setSelectedId] = useState(null);
 
   const query = useQuery({
-    queryKey: ['analytics', 'incident-night-map', date, INCIDENT_NIGHT_WINDOW_DAYS],
+    queryKey: incidentNightQueryKey(date),
     queryFn: ({ signal }) => getIncidentNightMap({
       date,
       window_days: INCIDENT_NIGHT_WINDOW_DAYS,
@@ -97,6 +121,29 @@ export function useIncidentNightMap({ enabled, date }) {
     };
   }, [hierarchyRecords, night.summary.impacted_groups]);
 
+  // Facet counts for the right-hand summary panel's legend-as-filter rows. Each
+  // facet ignores its own filter so a row never zeroes itself out once picked.
+  const typeTotals = useMemo(() => {
+    const scoped = filterIncidentNightRecords(lensRecords, { ...filters, type: 'all' });
+    return scoped.reduce((totals, record) => {
+      const key = record.incident_type || 'other';
+      totals[key] = (totals[key] || 0) + 1;
+      totals.all += 1;
+      return totals;
+    }, { all: 0 });
+  }, [filters, lensRecords]);
+
+  const stateTotals = useMemo(() => {
+    const scoped = filterIncidentNightRecords(lensRecords, { ...filters, state: 'all' });
+    return scoped.reduce((totals, record) => {
+      totals.all += 1;
+      if (record.status === 'affected') totals.affected += 1;
+      else totals.recovered += 1;
+      if (record.repeated) totals.repeated += 1;
+      return totals;
+    }, { all: 0, affected: 0, recovered: 0, repeated: 0 });
+  }, [filters, lensRecords]);
+
   const geoJson = useMemo(
     () => incidentNightGeoJson(filteredRecords, selectedId),
     [filteredRecords, selectedId]
@@ -146,6 +193,8 @@ export function useIncidentNightMap({ enabled, date }) {
     filteredRecords,
     hierarchy,
     summary,
+    typeTotals,
+    stateTotals,
     geoJson,
     boundsFor,
     reset,

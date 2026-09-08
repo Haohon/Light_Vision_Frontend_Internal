@@ -5,8 +5,10 @@ import {
   Zap,
 } from 'lucide-react';
 import { getLatestHeartbeats } from '../../api/devices';
+import { LIGHT_VISION_OFFLINE_THRESHOLD_MS } from '../../utils/lanternStatus';
 import { asArray } from '../../api/client';
 import GlowingBadge from '../common/GlowingBadge';
+import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './mapPanelLayout';
 import {
   getRuleStatePresentation,
   getStreetlightRuleLabel,
@@ -530,8 +532,9 @@ export default function LanternDetailsDrawer({
   // label. Its presence also suppresses the live latest-heartbeat fetch.
   historyContext = null,
   isExpanded,
-  showZonesPanel,
-  showIncidentsPanel,
+  leftPanelOpen,
+  rightPanelOpen,
+  bottomOffset = MAP_BOTTOM_GUTTER,
   onClose,
   helpers,
 }) {
@@ -664,7 +667,8 @@ export default function LanternDetailsDrawer({
   if (!selectedNode) {
     return (
       <section
-        className={`pointer-events-none absolute bottom-3 left-3 right-3 z-30 mx-auto w-auto max-w-[1480px] translate-y-[120%] opacity-0 sm:left-4 sm:right-4 ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}`}
+        className={`pointer-events-none absolute z-30 mx-auto w-auto max-w-[1480px] translate-y-[120%] opacity-0 ${mapPanelInsetClass(leftPanelOpen, rightPanelOpen)}`}
+        style={{ bottom: bottomOffset }}
         role="dialog"
         aria-label="Selected lantern details"
       />
@@ -811,6 +815,22 @@ export default function LanternDetailsDrawer({
   const groupName = getGroupName(selectedNode);
   const nodeIdentifier = formatDetailValue(selectedNode.node_id || selectedNode.eui64);
   const lastSeenDisplay = formatLanternLastSeen(lastSeenRaw);
+  // The Operational Map presents a silent lantern as OFF -- connectivity is not
+  // one of its three statuses. This card is where that information was moved
+  // to, so it states the radio's actual condition explicitly, next to the
+  // timestamp it is derived from. Measured against the same one-hour window
+  // the classifier uses, and against the reading actually shown above, so the
+  // chip can never contradict the "Last Seen" line beside it.
+  const lastSeenTimeMs = lastSeenRaw ? Date.parse(lastSeenRaw) : NaN;
+  const isNodeOnline = Number.isFinite(lastSeenTimeMs)
+    && (Date.now() - lastSeenTimeMs) < LIGHT_VISION_OFFLINE_THRESHOLD_MS;
+  // A reviewed historical hour is not a statement about the radio now.
+  const connectivityLabel = historyContext
+    ? null
+    : (Number.isFinite(lastSeenTimeMs) ? (isNodeOnline ? 'ONLINE' : 'OFFLINE') : 'NO DATA');
+  const connectivityClass = isNodeOnline
+    ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+    : 'border-slate-400/40 bg-slate-500/15 text-slate-600 dark:text-slate-300';
   const selmosTelemetryMeta = selmosRawTelemetry?.__telemetryMeta || {};
   const selmosTelemetrySource = String(selmosTelemetryMeta.source || 'unknown');
   // The raw panel's own record can be older than the electrical summary above
@@ -848,8 +868,9 @@ export default function LanternDetailsDrawer({
   return (
     <section
       ref={drawerRef}
-      className={`pointer-events-auto absolute bottom-3 left-3 right-3 z-30 mx-auto w-auto max-w-[1480px] ${drawerHeightClass} overflow-hidden rounded-2xl border border-cyan-400/25 bg-white/[0.98] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-[transform,opacity,left,right,height,max-height] duration-300 ease-out dark:border-cyan-400/25 dark:bg-slate-950/[0.98] dark:text-white sm:left-4 sm:right-4 ${showZonesPanel ? 'lg:left-[308px] xl:left-[320px]' : 'lg:left-[68px] xl:left-[72px]'} ${showIncidentsPanel ? 'lg:right-[308px] xl:right-[320px]' : 'lg:right-[68px] xl:right-[72px]'}
+      className={`pointer-events-auto absolute z-30 mx-auto w-auto max-w-[1480px] ${drawerHeightClass} overflow-hidden rounded-2xl border border-cyan-400/25 bg-white/[0.98] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-[transform,opacity,left,right,bottom,height,max-height] duration-300 ease-out dark:border-cyan-400/25 dark:bg-slate-950/[0.98] dark:text-white ${mapPanelInsetClass(leftPanelOpen, rightPanelOpen)}
         ${isOpen ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0 pointer-events-none'}`}
+      style={{ bottom: bottomOffset }}
       role="dialog"
       aria-label="Selected lantern details"
     >
@@ -896,9 +917,21 @@ export default function LanternDetailsDrawer({
                       <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
                         <span className="max-w-full [overflow-wrap:anywhere]">{getNodeZone(selectedNode)}</span>
                       </div>
-                      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 shadow-sm shadow-cyan-950/10">
-                        <div className="shrink-0 text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
-                          {historyContext ? 'Last Heartbeat' : 'Last Seen'}
+                      <div className="mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 shadow-sm shadow-cyan-950/10">
+                        <div className="flex shrink-0 items-center gap-1.5">
+                          <div className="text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
+                            {historyContext ? 'Last Heartbeat' : 'Last Seen'}
+                          </div>
+                          {connectivityLabel && (
+                            <span
+                              title={isNodeOnline
+                                ? 'Reporting within the last hour'
+                                : 'No heartbeat in the last hour — the map presents this lantern as OFF'}
+                              className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] ${connectivityClass}`}
+                            >
+                              {connectivityLabel}
+                            </span>
+                          )}
                         </div>
                         <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{lastSeenDisplay}</div>
                       </div>

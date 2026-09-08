@@ -1,0 +1,371 @@
+/* eslint-disable react/prop-types */
+import { memo } from 'react';
+import { ChevronDown, ChevronRight } from 'lucide-react';
+import {
+  PANEL_HEADING_BAND,
+  CARD,
+  CARD_INTERACTIVE,
+  CARD_SELECTED,
+  PANEL_HEADING,
+  SEGMENT_GROUP,
+  SEGMENT_ITEM,
+  SEGMENT_ITEM_OFF,
+  SEGMENT_ITEM_ON,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  TONE,
+} from './mapPanelStyles';
+
+/*
+|--------------------------------------------------------------------------
+| Map Panel Primitives
+|--------------------------------------------------------------------------
+| The pieces every map sidebar is built from. Live, historical and incidents
+| render the *same* components here, so the three tabs cannot drift apart:
+| a summary tile, a legend-as-filter row, a navigable list row, a collapsible
+| section, a segmented control, and the empty/hint states.
+|--------------------------------------------------------------------------
+*/
+
+// Dot equivalents of the TONE text colours, for legends.
+const TONE_DOT = Object.freeze({
+  on: 'bg-[#e5a50a]',
+  off: 'bg-blue-500',
+  affected: 'bg-rose-500',
+  recovered: 'bg-emerald-500',
+  repeated: 'bg-violet-500',
+  muted: 'bg-slate-400',
+  neutral: 'bg-slate-500',
+  info: 'bg-sky-400',
+});
+
+/** Tiny wide-tracked label above a group. `action` sits on the right. */
+export const PanelHeading = memo(function PanelHeading({ children, action, className = '' }) {
+  return (
+    <div className={`flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 dark:border-white/[0.07] ${className}`}>
+      <h3 className={PANEL_HEADING}>{children}</h3>
+      {action}
+    </div>
+  );
+});
+
+/** Big number + caption. Used for every "how many" readout. */
+export const SummaryTile = memo(function SummaryTile({
+  label,
+  value,
+  tone = 'neutral',
+  isActive = false,
+  onClick,
+  title,
+}) {
+  const body = (
+    <>
+      <strong className={`block text-lg font-black leading-none tabular-nums ${TONE[tone] || TONE.neutral}`}>
+        {value}
+      </strong>
+      <span className={`mt-1 block text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>
+        {label}
+      </span>
+    </>
+  );
+
+  if (!onClick) {
+    return <div className={`${CARD} px-2.5 py-2`}>{body}</div>;
+  }
+
+  return (
+    <button
+      type="button"
+      onClick={onClick}
+      aria-pressed={isActive}
+      title={title}
+      className={`${isActive ? CARD_SELECTED : CARD_INTERACTIVE} px-2.5 py-2 text-left active:scale-[0.98]`}
+    >
+      {body}
+    </button>
+  );
+});
+
+/**
+ * A legend row that is also the filter. The swatch explains a map symbol, the
+ * count says how much of it there is, and clicking narrows the map — one row
+ * doing all three is what keeps the right-hand panels short.
+ */
+export const FilterRow = memo(function FilterRow({
+  swatch,
+  label,
+  hint,
+  count,
+  countTone = 'muted',
+  isActive = false,
+  onSelect,
+  title,
+}) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={isActive}
+      title={title}
+      className={`flex w-full items-center gap-2.5 px-2.5 py-2 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+    >
+      {swatch}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[12px] font-bold ${TEXT_STRONG}`}>{label}</span>
+        {hint && <span className={`block truncate text-[10px] ${TEXT_MUTED}`}>{hint}</span>}
+      </span>
+      {count !== null && count !== undefined && (
+        <span className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
+          {typeof count === 'number' ? count.toLocaleString() : count}
+        </span>
+      )}
+    </button>
+  );
+});
+
+/** Round or pin-shaped map-marker swatch, matching what the map draws. */
+export const MarkerSwatch = memo(function MarkerSwatch({ color, shape = 'disc', children }) {
+  return (
+    <span
+      className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 border-white/85 text-[10px] font-black text-white ${shape === 'pin' ? 'rounded-full rounded-bl-[3px] rotate-45' : 'rounded-full'}`}
+      style={{ backgroundColor: color }}
+    >
+      <span className={shape === 'pin' ? '-rotate-45' : ''}>{children}</span>
+    </span>
+  );
+});
+
+/** Square tinted tile behind a fault-type or incident-type glyph. */
+export const GlyphTile = memo(function GlyphTile({ color, children, size = 'h-6 w-6' }) {
+  return (
+    <span
+      className={`flex ${size} shrink-0 items-center justify-center rounded-lg`}
+      style={{ backgroundColor: `${color}22`, border: `1px solid ${color}66` }}
+    >
+      {children}
+    </span>
+  );
+});
+
+/** Coloured dot used where a full swatch would be too heavy. */
+export const StatusDot = memo(function StatusDot({ className = '', color }) {
+  return (
+    <span
+      aria-hidden="true"
+      className={`h-2 w-2 shrink-0 rounded-full ${className}`}
+      style={color ? { backgroundColor: color } : undefined}
+    />
+  );
+});
+
+/**
+ * One navigable row in a WHERE list: leading mark, title, sub-line, trailing
+ * counts, chevron. Identical in all three left-hand panels.
+ */
+export const PanelListRow = memo(function PanelListRow({
+  lead,
+  title,
+  subtitle,
+  trailing,
+  isActive = false,
+  onSelect,
+  onPrefetch,
+  label,
+  hint,
+}) {
+  return (
+    <button
+      type="button"
+      onPointerEnter={onPrefetch}
+      onFocus={onPrefetch}
+      onClick={onSelect}
+      aria-pressed={isActive}
+      aria-label={label}
+      title={hint}
+      className={`mb-2 flex w-full items-center gap-2.5 px-3 py-2.5 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+    >
+      {lead}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[13px] font-black ${TEXT_STRONG}`}>{title}</span>
+        {subtitle && <span className={`block truncate text-[11px] ${TEXT_MUTED}`}>{subtitle}</span>}
+      </span>
+      {trailing}
+      <ChevronRight className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-500 dark:text-sky-300' : 'text-slate-400 dark:text-slate-600'}`} />
+    </button>
+  );
+});
+
+/** The affected / recovered / repeated triplet, colour-coded not labelled. */
+export const CountTriplet = memo(function CountTriplet({ values, tones = ['affected', 'recovered', 'repeated'], title }) {
+  return (
+    <span className="flex shrink-0 items-center gap-1.5 text-[12px] leading-none tabular-nums" title={title}>
+      {values.map((value, index) => (
+        <span key={index} className={`w-[4ch] shrink-0 text-right font-black ${TONE[tones[index]] || TONE.muted}`}>
+          {value}
+        </span>
+      ))}
+    </span>
+  );
+});
+
+/**
+ * Names the colours a CountTriplet uses. The triplet stays unlabelled so a row
+ * keeps its height; this single line under the search box is what makes it
+ * readable at a glance.
+ */
+export const CountLegend = memo(function CountLegend({ items }) {
+  return (
+    <div className="mt-2 flex items-center justify-end gap-3">
+      {items.map(([label, tone]) => (
+        <span key={label} className="flex items-center gap-1">
+          <StatusDot className={TONE_DOT[tone] || TONE_DOT.muted} />
+          <span className={`text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}>{label}</span>
+        </span>
+      ))}
+    </div>
+  );
+});
+
+/** Collapsible section, replacing each mode's own accordion. */
+export const PanelSection = memo(function PanelSection({
+  label,
+  count = null,
+  isOpen,
+  onToggle,
+  accentClass = 'bg-slate-400',
+  children,
+}) {
+  return (
+    <section className="border-b border-slate-200 dark:border-white/[0.07]">
+      <button
+        type="button"
+        onClick={onToggle}
+        aria-expanded={isOpen}
+        className={`group flex w-full items-center justify-between gap-2 border-b border-slate-200 px-3 py-3 text-left transition-colors hover:brightness-110 dark:border-white/[0.07] ${PANEL_HEADING_BAND}`}
+      >
+        <span className="flex min-w-0 items-center gap-2.5">
+          <StatusDot className={`${accentClass} h-2.5 w-2.5`} />
+          <span className={PANEL_HEADING}>{label}</span>
+        </span>
+        <span className="flex shrink-0 items-center gap-2">
+          {count !== null && (
+            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black leading-none tabular-nums ${count > 0
+              ? 'border-rose-400/40 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+              : 'border-slate-300/40 bg-slate-500/10 text-slate-600 dark:border-white/15 dark:text-slate-300'
+              }`}>
+              {count}
+            </span>
+          )}
+          <ChevronDown className={`h-4 w-4 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''} text-slate-500 dark:text-slate-300`} />
+        </span>
+      </button>
+      <div className={`grid transition-all duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="overflow-hidden">
+          <div className="space-y-2 px-3 pb-3">{children}</div>
+        </div>
+      </div>
+    </section>
+  );
+});
+
+/** Segmented control: two or three mutually exclusive choices. */
+export const SegmentedControl = memo(function SegmentedControl({
+  options,
+  value,
+  onChange,
+  ariaLabel,
+  className = '',
+}) {
+  return (
+    <div role="group" aria-label={ariaLabel} className={`${SEGMENT_GROUP} ${className}`}>
+      {options.map((option) => {
+        const isOn = value === option.value;
+        return (
+          <button
+            key={option.value}
+            type="button"
+            onClick={() => onChange(option.value)}
+            aria-pressed={isOn}
+            title={option.title}
+            className={`${SEGMENT_ITEM} ${isOn ? SEGMENT_ITEM_ON : SEGMENT_ITEM_OFF}`}
+          >
+            {option.label}
+          </button>
+        );
+      })}
+    </div>
+  );
+});
+
+/** Dashed placeholder for "nothing here", used instead of bare text. */
+export const PanelEmptyState = memo(function PanelEmptyState({ children }) {
+  return (
+    <p className={`rounded-xl border border-dashed border-slate-300 p-4 text-center text-[12px] ${TEXT_MUTED} dark:border-white/10`}>
+      {children}
+    </p>
+  );
+});
+
+/**
+ * Stand-in for a side panel whose code is still arriving. The lazy mode panels
+ * used `Suspense fallback={null}`, so switching tab collapsed the layout to a
+ * bare map for as long as the chunk took. Holding the panel's shape instead
+ * keeps the switch feeling immediate.
+ */
+export const MapPanelSkeleton = memo(function MapPanelSkeleton({
+  side = 'left',
+  title = 'Loading…',
+  bottomInset = 56,
+  rows = 6,
+}) {
+  return (
+    <div
+      className={`absolute ${side === 'left' ? 'left-3' : 'right-3'} top-3 z-20 hidden w-[320px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block`}
+      style={{ bottom: bottomInset }}
+      aria-hidden="true"
+    >
+      <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_24px_70px_-30px_rgba(2,6,23,0.55)] backdrop-blur-xl dark:border-white/12 dark:bg-slate-950/85">
+        <div className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-3.5 dark:border-white/10">
+          <div className={PANEL_HEADING}>{title}</div>
+          <div className="mt-2 h-2 w-24 animate-pulse rounded bg-slate-200 dark:bg-white/10" />
+        </div>
+        <div className="space-y-2 p-3">
+          {Array.from({ length: rows }, (_, index) => (
+            <div
+              key={index}
+              className="h-12 animate-pulse rounded-xl bg-slate-100 dark:bg-white/[0.04]"
+              style={{ animationDelay: `${index * 90}ms` }}
+            />
+          ))}
+        </div>
+      </section>
+    </div>
+  );
+});
+
+/** Footer nudge, e.g. "click a marker for details". */
+export const PanelFooterHint = memo(function PanelFooterHint({ icon: Icon, children }) {
+  return (
+    <footer className={`flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED} dark:border-white/10`}>
+      {Icon && <Icon className="h-3 w-3 shrink-0" />}
+      {children}
+    </footer>
+  );
+});
+
+export default {
+  PanelHeading,
+  MapPanelSkeleton,
+  CountLegend,
+  SummaryTile,
+  FilterRow,
+  MarkerSwatch,
+  GlyphTile,
+  StatusDot,
+  PanelListRow,
+  CountTriplet,
+  PanelSection,
+  SegmentedControl,
+  PanelEmptyState,
+  PanelFooterHint,
+};

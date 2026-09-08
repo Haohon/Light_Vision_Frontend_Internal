@@ -53,13 +53,6 @@ export const KL_CENTER = {
 // separate from the wider overview threshold used by issue bars and history.
 export const LIVE_3D_LANTERN_MIN_ZOOM = 18.5;
 
-export const ISSUE_STATES = [
-  'CRITICAL',
-  'LANTERN_FAULT',
-  'SUPPLY_FAULT',
-  'OFFLINE',
-];
-
 export const FAULT_ISSUE_STATES = [
   'CRITICAL',
   'LANTERN_FAULT',
@@ -138,6 +131,66 @@ export const toLiveMapStatusBucket = (state) => (
   isSiteIssueState(state) ? SITE_ISSUE_STATE : state
 );
 
+// Operational Map status model.
+//
+// The map presents exactly three statuses, and nothing else:
+//
+//   ON     yellow  -- lit, including dimmed output
+//   OFF    blue    -- not lit, or not reporting
+//   FAULT  red     -- any condition the rule engine counts as an issue
+//
+// OFFLINE is deliberately NOT one of them. A silent lantern is presented as
+// OFF: connectivity is a property of the radio, not an operational condition
+// of the street, and a third grey population on the map buried both of the
+// ones an operator acts on. The real ONLINE/OFFLINE state and its last_seen
+// timestamp stay on the lantern's own detail card, which is where the
+// question "is this reading current?" is actually asked.
+//
+// Everything that is neither lit nor a counted fault -- OFF, OFFLINE,
+// UNKNOWN, PENDING_CONFIRMATION (a fault not yet confirmed) and
+// INCOMPLETE_TELEMETRY -- resolves to OFF, so the three statuses partition
+// every lantern with no default bucket left over.
+export const OPERATIONAL_STATUS_ON = 'ON';
+export const OPERATIONAL_STATUS_OFF = 'OFF';
+export const OPERATIONAL_STATUS_FAULT = 'FAULT';
+export const OPERATIONAL_STATUSES = Object.freeze([
+  OPERATIONAL_STATUS_ON,
+  OPERATIONAL_STATUS_OFF,
+  OPERATIONAL_STATUS_FAULT,
+]);
+
+const LIT_STATES = Object.freeze(['ON', 'DIM']);
+const FAULT_STATE_SET = new Set(FAULT_ISSUE_STATES);
+
+// FAULT is defined by FAULT_ISSUE_STATES -- the same set `issues` is counted
+// from -- so a red lantern on the map and the ISSUES figure beside it can
+// never disagree about which lanterns are faulty.
+export const toOperationalStatus = (state) => {
+  if (LIT_STATES.includes(state)) return OPERATIONAL_STATUS_ON;
+  if (FAULT_STATE_SET.has(state)) return OPERATIONAL_STATUS_FAULT;
+  return OPERATIONAL_STATUS_OFF;
+};
+
+// ON / OFF / FAULT partition every lantern, so OFF is derived as the remainder
+// rather than kept as its own counter. That is what makes the three figures on
+// an area row add up to its lantern count no matter which of the several
+// sources supplied them -- the city breakdown, a scoped detail snapshot, or a
+// pass over device rows -- and it is why folding OFFLINE into OFF needed no
+// per-source arithmetic. `on` is lit (on + dim) and `issues` is the
+// FAULT_ISSUE_STATES count toOperationalStatus also calls FAULT.
+export const countOperationalOff = (stats = {}) => Math.max(
+  0,
+  Number(stats.total || 0) - Number(stats.on || 0) - Number(stats.issues || 0),
+);
+
+// The connectivity statuses OFFLINE removal folded into OFF. Kept named so the
+// places that still have to know a lantern is silent -- the detail card, the
+// list badge it feeds -- can say so explicitly.
+export const CONNECTIVITY_ONLY_STATES = Object.freeze(['OFFLINE', 'UNKNOWN']);
+export const isConnectivityOnlyState = (state) => (
+  CONNECTIVITY_ONLY_STATES.includes(state)
+);
+
 // `states` (when present) is the set this filter counts; `state` stays the
 // single representative used for hex-column selection, so a Site issue filter
 // still resolves to the CRITICAL column LIVE_HEX_COLUMN_STATES allows.
@@ -154,11 +207,14 @@ export const ISSUE_AREA_TYPE_FILTERS = [
   { key: 'dayBurner', label: 'Day burner', state: 'DAY_BURNER', color: '#fb923c' },
 ];
 
+// Querying a layer the style does not contain throws, so this list has to
+// track the layers LanternLayers actually renders. `lantern-core` is the small
+// crisp dot at the pole; its shadow is deliberately NOT here, because at
+// shadow radius a click would land on whichever disc happened to overlap the
+// pointer rather than the lantern aimed at.
 export const LANTERN_INTERACTION_LAYER_IDS = [
-  'lantern-glow-inner',
+  'lantern-core',
   // The overview fault marker covers its lantern's glow dot, so it has to be
   // clickable itself or a fault becomes unselectable at parliament zoom.
   'lantern-fault-overview-icon',
-  'lantern-offline-overview-dot',
-  'offline-selection-highlight',
 ];

@@ -101,6 +101,62 @@ export const persistLiveMapOverview = (payload) => {
   }
 };
 
+// The bootstrap above carries ONLY issue points (points_scope=issues), so on a
+// fleet with few active faults it is close to empty -- which is why a hard
+// refresh followed by a parliament click had nothing at all to draw until the
+// scoped response landed, however well the bootstrap itself was cached.
+//
+// One slot, holding the most recently viewed parliament's compacted points, is
+// enough to fix the case that actually happens: refresh, then go back to the
+// area you were just looking at. It is deliberately a single slot rather than
+// all eleven -- a parliament's compacted points run to roughly 1 MB and the
+// browser gives the whole origin about 5 MB.
+const MAP_DETAIL_SESSION_KEY = 's5.live-map-detail.v1';
+const MAP_DETAIL_SESSION_MAX_AGE_MS = 5 * 60_000;
+
+export const readCachedMapDetailOverview = (parliament) => {
+  if (typeof window === 'undefined' || !parliament) return null;
+  try {
+    const cached = JSON.parse(window.sessionStorage.getItem(MAP_DETAIL_SESSION_KEY) || 'null');
+    const cachedAt = Number(cached?.cached_at);
+    if (
+      !cached?.payload
+      || normalizeParliament(cached.parliament) !== normalizeParliament(parliament)
+      || !Number.isFinite(cachedAt)
+      || Date.now() - cachedAt > MAP_DETAIL_SESSION_MAX_AGE_MS
+    ) {
+      return null;
+    }
+    return { payload: cached.payload, updatedAt: cachedAt };
+  } catch {
+    // Storage can be unavailable or hold a payload from an older shape; the
+    // network path stays authoritative either way.
+    return null;
+  }
+};
+
+export const persistMapDetailOverview = (parliament, payload) => {
+  if (typeof window === 'undefined' || !parliament) return;
+  if (!payload || typeof payload !== 'object' || !payload.points?.length) return;
+  try {
+    window.sessionStorage.setItem(MAP_DETAIL_SESSION_KEY, JSON.stringify({
+      cached_at: Date.now(),
+      parliament: String(parliament),
+      payload: toFirstPaintOverview(payload),
+    }));
+  } catch {
+    // Over quota: drop the previous slot and retry once, so the area the
+    // operator is looking at now replaces the one they have left.
+    try {
+      window.sessionStorage.removeItem(MAP_DETAIL_SESSION_KEY);
+    } catch {
+      // Nothing further to do; first paint falls back to the network.
+    }
+  }
+};
+
+const normalizeParliament = (value) => String(value || '').trim().toUpperCase();
+
 let liveMapOverviewRequest = null;
 
 export const MAP_DETAIL_OVERVIEW_STALE_MS = 10 * 60_000;
@@ -117,8 +173,6 @@ export const MAP_SCOPED_DETAIL_STALE_MS = MAP_SCOPED_DETAIL_REFRESH_MS - 5_000;
 // This is a bounded safety-net poll, not the primary refresh path -- the
 // socket push still delivers updates faster when it works.
 export const MAP_UNSCOPED_DETAIL_REFRESH_MS = 60_000;
-
-const normalizeParliament = (value) => String(value || '').trim().toUpperCase();
 
 export const getMapDetailOverviewRefreshInterval = (parliament = null) => (
   normalizeParliament(parliament) ? MAP_SCOPED_DETAIL_REFRESH_MS : MAP_UNSCOPED_DETAIL_REFRESH_MS

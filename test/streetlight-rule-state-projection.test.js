@@ -10,11 +10,18 @@ import { getLanternDisplayState } from '../src/utils/lanternStatus.js';
 const fresh = () => new Date().toISOString();
 
 // Shape returned by /streetlight-health/:id?state_only=true
-const stateResponse = ({ status, activeRuleId, decision }) => ({
+const stateResponse = ({ status, activeRuleId, decision, lastSourceTimestamp = fresh() }) => ({
   state: {
     status,
     active_rule_id: activeRuleId,
     candidate_rule_id: null,
+    // projectStreetlightRuleState gates the latch on this field: a state whose
+    // newest source reading is older than RULE_STATE_OFFLINE_THRESHOLD_MS is
+    // not trusted as a live fault. The fixture omitted it, so every case parsed
+    // as NaN -> stale -> UNKNOWN, and the two cases that assert a live decision
+    // could not pass. The real /streetlight-health state_only response carries
+    // it (streetlightRuleEngineV2 writes last_source_timestamp).
+    last_source_timestamp: lastSourceTimestamp,
     rule_version: 'SL_ENGINE_V2_REVISED_2026-08_HB7',
     config_version: 'SL_ENGINE_V2_REVISED_2026-08_HB7',
     latest_decision: decision,
@@ -73,6 +80,12 @@ test('a stale-heartbeat hold is likewise not a live fault', () => {
     stateResponse({
       status: 'ACTIVE',
       activeRuleId: 'R12',
+      // Staleness is now measured from the state's own source timestamp, not
+      // from latest_decision.quality -- see the module header: the quality flag
+      // was dropped as a staleness proxy because a duplicate re-poll of a
+      // still-recent reading could momentarily mark it not-VALID and downgrade
+      // a genuinely current fault. This case is what "gone silent" now means.
+      lastSourceTimestamp: new Date(Date.now() - 2 * 60 * 60 * 1000).toISOString(),
       decision: {
         status: 'HELD',
         quality: { reason: 'heartbeat_stale', status: 'STALE', classifiable: false },

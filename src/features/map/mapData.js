@@ -1,6 +1,6 @@
-import { asArray } from '../../api/client';
-import { OVERVIEW_STATUS_SOURCE } from '../../utils/streetlightRulePresentation';
-import { uniqueOverviewZones } from '../../utils/overviewZones';
+import { asArray } from '../../api/client.js';
+import { OVERVIEW_STATUS_SOURCE } from '../../utils/streetlightRulePresentation.js';
+import { uniqueOverviewZones } from '../../utils/overviewZones.js';
 
 // Every point in this payload carries the authoritative status the analytics
 // overview resolved for it. Stamping the authority once here, instead of

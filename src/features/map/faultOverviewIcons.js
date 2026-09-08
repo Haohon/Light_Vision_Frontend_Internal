@@ -102,8 +102,8 @@ const drawSunGlyph = (ctx, unit) => {
 };
 
 // One icon id per dispatch category the live map's overview groups faults
-// into -- kept in step with ISSUE_AREA_TYPE_FILTERS / SITE_ISSUE_STATES in
-// mapConstants so a marker's colour always matches its legend/filter chip.
+// into. All three discs are FAULT red; the glyph, not the colour, is what
+// distinguishes them (see registerFaultOverviewIcons).
 export const FAULT_OVERVIEW_ICON_IDS = Object.freeze({
   siteIssue: 'fault-overview-site-issue',
   lanternFault: 'fault-overview-lantern-fault',
@@ -140,9 +140,12 @@ export const registerFaultOverviewIcons = (map) => {
   if (!map?.addImage) return;
 
   const sprites = [
+    // One FAULT red for all three. The Operational Map carries exactly three
+    // status colours, so the dispatch category is told apart by the glyph --
+    // bolt, lantern, sun -- rather than by hue.
     [FAULT_OVERVIEW_ICON_IDS.siteIssue, drawSolidDisc(SITE_ISSUE_COLOR, drawBoltGlyph)],
-    [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc('#ff4d61', drawLanternGlyph)],
-    [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc('#fb923c', drawSunGlyph)],
+    [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc(SITE_ISSUE_COLOR, drawLanternGlyph)],
+    [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc(SITE_ISSUE_COLOR, drawSunGlyph)],
   ];
 
   sprites.forEach(([name, canvas]) => {

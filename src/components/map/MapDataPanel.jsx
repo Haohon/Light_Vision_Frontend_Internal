@@ -1,39 +1,44 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
-import { ChevronDown, PanelRightClose, PanelRightOpen } from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
-import { countSiteIssues, FAULT_ISSUE_STATES } from '../../features/map/mapConstants';
+import MapSidePanel from './MapSidePanel';
+import {
+  FilterRow,
+  PanelEmptyState,
+  PanelSection,
+  StatusDot,
+  SummaryTile,
+} from './MapPanelPrimitives';
+import {
+  CARD_INTERACTIVE,
+  CARD_SELECTED,
+  PANEL_BODY,
+  PANEL_HEADING,
+  TEXT_MUTED,
+} from './mapPanelStyles';
+import {
+  countSiteIssues,
+  FAULT_ISSUE_STATES,
+  ISSUE_STATUS_BUCKETS,
+  SITE_ISSUE_COLOR,
+  SITE_ISSUE_STATE,
+} from '../../features/map/mapConstants';
 import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
 
 const FAULT_SET = new Set(FAULT_ISSUE_STATES);
 
-function AccordionButton({ accentClass, colorClass, count = null, isOpen, label, onClick }) {
-  return (
-    <button
-      onClick={onClick}
-      className={`group flex w-full items-center justify-between border-b border-l-4 border-b-slate-200/60 ${accentClass} bg-slate-100/75 px-4 py-3 text-left text-xs font-black uppercase tracking-wide text-slate-900 shadow-sm transition-colors hover:bg-slate-50 active:bg-slate-100/60 dark:border-b-slate-500/35 dark:bg-[#1e293b] dark:text-white dark:hover:bg-[#243044]`}
-    >
-      <span className="inline-flex items-center gap-2">
-        <span className={`h-1.5 w-1.5 rounded-full ${colorClass}`} />
-        {label}
-      </span>
-      <span className="inline-flex items-center gap-2">
-        {/* How many rows are in there right now, readable while collapsed.
-            A zero stays visible but muted: "none" is an answer too. */}
-        {count !== null && (
-          <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black leading-none tabular-nums ${
-            count > 0
-              ? 'border-rose-400/40 bg-rose-500/15 text-rose-600 dark:text-rose-300'
-              : 'border-slate-400/30 bg-slate-500/10 text-slate-500 dark:text-slate-400'
-          }`}>
-            {count}
-          </span>
-        )}
-        <ChevronDown className={`h-4 w-4 transition-transform duration-300 ease-in-out ${isOpen ? 'rotate-180' : 'rotate-0'}`} />
-      </span>
-    </button>
-  );
-}
+// This panel owns live status and issue filtering: every row below writes the
+// same `selectedMapStatuses` array the map layers read, so the counts on screen
+// and the lanterns left on the map are always the same set.
+const sameStatusSet = (left = [], right = []) => (
+  left.length === right.length && left.every((status) => right.includes(status))
+);
+
+const ISSUE_ROWS = [
+  { status: SITE_ISSUE_STATE, label: 'Site issue', hint: 'Power loss, blackout or supply fault', color: SITE_ISSUE_COLOR, filterKey: 'siteIssue' },
+  { status: 'LANTERN_FAULT', label: 'Lantern fault', hint: 'Commanded ON/DIM, drew 0.00W', color: '#ff4d61', filterKey: 'lanternFault' },
+  { status: 'DAY_BURNER', label: 'Day burner', hint: 'Lit inside the 9AM-6PM window', color: '#fb923c', filterKey: 'dayBurner' },
+];
 
 const INITIAL_LANTERN_ROWS = 24;
 const LANTERN_ROW_BATCH_SIZE = 48;
@@ -56,15 +61,15 @@ const LanternListRow = memo(function LanternListRow({
       onClick={() => onOpenLanternDetails(device)}
       onMouseEnter={() => onHoverLantern(device)}
       onMouseLeave={() => onHoverLantern(null)}
-      className="map-list-row relative w-full rounded-lg border border-slate-300 bg-white p-3 text-left shadow-sm transition-all hover:border-slate-400 hover:bg-slate-50 active:scale-[0.98] dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70 dark:hover:bg-[#2b384d]"
+      className={`map-list-row relative w-full p-3 text-left transition-all active:scale-[0.98] ${CARD_INTERACTIVE}`}
     >
       <div className="mb-2 flex items-start justify-between gap-3">
-        <span className="min-w-0 flex-1 break-words text-[14px] font-black leading-snug text-slate-900 dark:text-white">{key}</span>
+        <span className="min-w-0 flex-1 break-words text-[15px] font-black leading-snug text-slate-900 dark:text-white">{key}</span>
         <GlowingBadge status={stateInfo.state} className={`shrink-0 ${getStateBadgeClass(stateInfo.state)}`}>
           {stateInfo.displayLabel}
         </GlowingBadge>
       </div>
-      <div className="grid grid-cols-2 gap-2 text-[10px] font-semibold text-slate-600 dark:text-slate-400">
+      <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
         <span className="inline-flex items-center gap-1.5 rounded bg-slate-100/50 px-2 py-1 dark:bg-[#111a2b]">
           <span className={`h-1.5 w-1.5 rounded-full ${getStateDotClass(stateInfo.state)}`} />
           {getIncidentAge(device)}
@@ -110,8 +115,14 @@ function MapDataPanel({
   setSelectedAffectedRoad,
   setSelectedAffectedStatus,
   setSelectedGroup,
-  setShowIncidentsPanel,
-  showIncidentsPanel,
+  isOpen,
+  onOpen,
+  onClose,
+  bottomInset,
+  selectedMapStatuses = [],
+  setSelectedMapStatuses,
+  onIssueFilterChange,
+  isLiveDataLoading = false,
   stats,
   visibleLanterns,
 }) {
@@ -230,126 +241,149 @@ function MapDataPanel({
   // overview refresh, so the row appears and disappears within one cycle of
   // 9AM and 6PM.
   const showDayBurnerRow = isWithinDayBurnerWindow();
+  // R04 is only assertable between 9AM and 6PM, so outside that window the day
+  // burner row is not a zero — it does not apply, and the ALL ISSUES row must
+  // not filter for a bucket that cannot be populated.
+  const issueRows = ISSUE_ROWS.filter((row) => showDayBurnerRow || row.status !== 'DAY_BURNER');
+  const issueStatuses = ISSUE_STATUS_BUCKETS.filter((status) => (
+    showDayBurnerRow || status !== 'DAY_BURNER'
+  ));
+  const issueCounts = {
+    [SITE_ISSUE_STATE]: siteIssueCount,
+    LANTERN_FAULT: Number(stats.lanternFault || 0),
+    DAY_BURNER: Number(stats.dayBurner || 0),
+  };
+  // Counts what clicking will reveal — the three presented buckets, not
+  // stats.issues, which still includes node and sensor diagnostics the live
+  // map deliberately does not surface.
+  const visibleIssueTotal = issueStatuses.reduce(
+    (sum, status) => sum + Number(issueCounts[status] || 0),
+    0
+  );
+
+  const applyStatusFilter = (statuses, issueFilterKey = 'all') => {
+    if (!setSelectedMapStatuses) return;
+    const isActive = sameStatusSet(selectedMapStatuses, statuses);
+    setSelectedMapStatuses(isActive ? [] : statuses);
+    onIssueFilterChange?.(isActive ? 'all' : issueFilterKey);
+  };
+
+  // The map's three statuses, and nothing else. OFFLINE is not a row: a silent
+  // lantern is presented as OFF and is inside this OFF count. The lantern's own
+  // card still names its connectivity, and "Fresh < 1h" above is where the
+  // silent population is quantified.
+  const operatingStateRows = [
+    { label: 'All statuses', statuses: [], value: stats.total, dot: 'bg-sky-400', hint: 'Every lantern on the map' },
+    // Still filters both states; DIM is folded into ON rather than listed.
+    { label: 'ON', statuses: ['ON', 'DIM'], value: stats.on, dot: 'bg-[#e5a50a]', hint: 'Lit, including dimmed output' },
+    {
+      label: 'OFF',
+      statuses: ['OFF'],
+      value: stats.off,
+      dot: 'bg-[#3b82f6]',
+      hint: 'Not lit, including lanterns not reporting',
+    },
+  ];
+  const num = (value) => (isLiveDataLoading ? '—' : Number(value || 0));
 
   return (
-    <div className="absolute right-3 top-3 bottom-[56px] z-20 hidden w-[280px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block">
-      <button
-        onClick={() => setShowIncidentsPanel(true)}
-        className={`absolute right-0 top-0 pointer-events-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300/50 bg-white/90 text-slate-800 shadow-xl backdrop-blur-md transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-slate-500/40 dark:bg-[#1e293b] dark:text-slate-200 dark:hover:bg-[#243044]
-          ${showIncidentsPanel ? 'translate-x-5 scale-75 opacity-0 pointer-events-none' : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
-        title="Show Map Data"
-        aria-label="Show map data panel"
-        aria-expanded={showIncidentsPanel}
-      >
-        <PanelRightOpen className="h-5 w-5 text-slate-500 dark:text-slate-300" />
-      </button>
-
-      <aside
-        className={`absolute inset-0 pointer-events-auto flex origin-right flex-col overflow-hidden rounded-lg border border-slate-300 bg-slate-50 text-slate-900 shadow-2xl shadow-slate-950/35 transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-slate-500/50 dark:bg-black dark:text-white dark:shadow-[-12px_0_32px_rgba(2,6,23,0.52)] dark:ring-1 dark:ring-white/[0.06]
-          ${showIncidentsPanel ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : 'translate-x-[105%] scale-x-95 opacity-0 blur-[2px] pointer-events-none'}`}
-        aria-label="Map data panel"
-        aria-hidden={!showIncidentsPanel}
-      >
-        <div className="flex shrink-0 items-center gap-2.5 border-b border-slate-300 bg-white px-3 py-3 dark:border-slate-500/40 dark:bg-[#080b10]">
-          <button
-            onClick={() => setShowIncidentsPanel(false)}
-            className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/50 bg-slate-100/60 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-slate-500/35 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d] dark:hover:text-white"
-            title="Hide Map Data"
-            aria-label="Hide map data panel"
-            aria-expanded={showIncidentsPanel}
-          >
-            <PanelRightClose className="h-4.5 w-4.5" />
-          </button>
-          <div className="flex min-w-0 items-center gap-2.5">
-            <div className="min-w-0">
-              <h2 className="text-base font-black leading-tight text-slate-900 dark:text-white">Map Data</h2>
-              <p className="max-w-[178px] break-words text-[10px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
-                {selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} | Updated {formatRelativeTime(overviewSummary.last_updated)}
-              </p>
-              <p className="mt-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-emerald-600 dark:text-emerald-300">
-                Fault authority · Rule Engine V2
-              </p>
-            </div>
-          </div>
-        </div>
-
-        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-100 dark:bg-black">
-          <AccordionButton
-            accentClass="border-l-slate-400"
-            colorClass="bg-slate-400"
+    <MapSidePanel
+      side="right"
+      isOpen={isOpen}
+      onOpen={onOpen}
+      onClose={onClose}
+      bottomInset={bottomInset}
+      title="Status & Issues"
+      subtitle={`${selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · updated ${formatRelativeTime(overviewSummary.last_updated)}`}
+      openLabel="Show Map Data"
+      closeLabel="Hide Map Data"
+    >
+        <div className={PANEL_BODY}>
+          <p className="flex items-center gap-1.5 border-b border-slate-200 px-4 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-600 dark:border-white/10 dark:text-emerald-400">
+            <StatusDot className="bg-emerald-500" />
+            Fault authority · Rule Engine V2
+          </p>
+          <PanelSection
+            label="Operating state"
+            accentClass="bg-sky-400"
             isOpen={openDataSections.summary}
-            label="Status Summary"
-            onClick={() => toggleSection('summary')}
-          />
-          <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.summary ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-            <div className="overflow-hidden">
-              <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
-                {/* The count carries the meaning here; the old proportion bar
-                    only compressed the label and the number to make room for
-                    itself. The colour it used to carry stays on the dot. */}
-                {[
-                  ['ON', stats.on, 'bg-emerald-500'],
-                  ['OFF', stats.off, 'bg-slate-400'],
-                  ['OFFLINE', stats.noRecentHeartbeat, 'bg-slate-500'],
-                ].map(([label, value, color]) => (
-                  <div key={label} className="flex items-center justify-between gap-3 text-[12px] font-bold">
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
-                      <span className="truncate">{label}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{value}</span>
-                  </div>
-                ))}
-                <div className="pt-2 text-[10px] font-black uppercase tracking-[0.14em] text-slate-500 dark:text-slate-400">
-                  Fault categories
-                </div>
-                {[
-                  // Power loss, blackout, asset event and supply fault are one
-                  // dispatch category and one colour — see SITE_ISSUE_STATES.
-                  ['SITE ISSUE', siteIssueCount, 'bg-[#ff334e]'],
-                  ['LANTERN FAULT', stats.lanternFault, 'bg-[#ff4d61]'],
-                  // R04 can only be asserted between 9AM and 6PM, so outside
-                  // that window the row is not a zero — it is not applicable.
-                  ...(showDayBurnerRow
-                    ? [['DAY BURNER', stats.dayBurner, 'bg-[#fb923c]']]
-                    : []),
-                ].map(([label, value, color]) => (
-                  <div key={label} className="flex items-center justify-between gap-3 text-[12px] font-bold">
-                    <span className="inline-flex min-w-0 items-center gap-2">
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${color}`} />
-                      <span className="truncate">{label}</span>
-                    </span>
-                    <span className="shrink-0 tabular-nums text-slate-600 dark:text-slate-300">{value || 0}</span>
-                  </div>
-                ))}
-                <div className="flex flex-wrap items-center justify-end gap-x-4 gap-y-1 pt-1 text-[11px] font-black">
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Registered <span className="text-slate-800 dark:text-slate-200">{stats.total}</span>
-                  </span>
-                  <span className="text-slate-500 dark:text-slate-400">
-                    Fresh &lt;1h <span className="text-slate-800 dark:text-slate-200">{stats.freshTelemetry}</span>
-                  </span>
-                  {!selectedGroup && !selectedAffectedRoad && (
-                    <span className={blackoutGroups.length ? 'text-rose-600 dark:text-rose-300' : 'text-slate-500 dark:text-slate-400'}>
-                      Total Blackout Groups <span className={blackoutGroups.length ? 'text-rose-700 dark:text-rose-200' : 'text-slate-800 dark:text-slate-200'}>{blackoutGroups.length}</span>
-                    </span>
-                  )}
-                </div>
-              </div>
+            onToggle={() => toggleSection('summary')}
+          >
+            <div className="grid grid-cols-2 gap-2">
+              <SummaryTile label="Registered" value={num(stats.total)} />
+              <SummaryTile label="Fresh < 1h" value={num(stats.freshTelemetry)} tone="recovered" />
             </div>
-          </div>
+            <div className="space-y-1.5">
+              {operatingStateRows.map((row) => {
+                const isActive = sameStatusSet(selectedMapStatuses, row.statuses);
+                return (
+                  <FilterRow
+                    key={row.label}
+                    isActive={isActive}
+                    onSelect={() => applyStatusFilter(row.statuses)}
+                    title={row.statuses.length
+                      ? `${isActive ? 'Clear' : 'Show only'} ${row.label.toLowerCase()} on the map`
+                      : 'Show every lantern on the map'}
+                    swatch={<StatusDot className={`${row.dot} h-2.5 w-2.5`} />}
+                    label={row.label}
+                    hint={row.hint}
+                    count={num(row.value)}
+                    countTone={isActive ? 'info' : 'neutral'}
+                  />
+                );
+              })}
+            </div>
+          </PanelSection>
 
-          <AccordionButton
-            accentClass={criticalAlerts.length ? 'border-l-rose-500' : 'border-l-slate-400'}
-            colorClass={criticalAlerts.length ? 'bg-rose-500' : 'bg-slate-400'}
+          <PanelSection
+            label="Active issues"
+            accentClass={visibleIssueTotal ? 'bg-rose-500' : 'bg-slate-400'}
+            count={isLiveDataLoading ? null : visibleIssueTotal}
+            isOpen={openDataSections.issues}
+            onToggle={() => toggleSection('issues')}
+          >
+            <FilterRow
+              isActive={sameStatusSet(selectedMapStatuses, issueStatuses)}
+              onSelect={() => applyStatusFilter(issueStatuses)}
+              title="Show every issue lantern on the map"
+              swatch={<StatusDot className="h-2.5 w-2.5 bg-rose-500" />}
+              label="All issues"
+              count={num(visibleIssueTotal)}
+              countTone="affected"
+            />
+            {issueRows.map((row) => {
+              const isActive = sameStatusSet(selectedMapStatuses, [row.status]);
+              return (
+                <FilterRow
+                  key={row.status}
+                  isActive={isActive}
+                  onSelect={() => applyStatusFilter([row.status], row.filterKey)}
+                  title={`${isActive ? 'Show all issues' : `Show only ${row.label.toLowerCase()}`} on the map`}
+                  swatch={<StatusDot className="h-2.5 w-2.5" color={row.color} />}
+                  label={row.label}
+                  hint={row.hint}
+                  count={num(issueCounts[row.status])}
+                  countTone="affected"
+                />
+              );
+            })}
+            {!selectedGroup && !selectedAffectedRoad && (
+              // Sentence case on purpose: field titles are now bright uppercase,
+              // so an uppercase footnote here read as another section title.
+              <p className={`px-0.5 text-[11px] font-medium ${TEXT_MUTED}`}>
+                {blackoutGroups.length}
+                {blackoutGroups.length === 1 ? ' blackout group' : ' blackout groups'} city-wide
+              </p>
+            )}
+          </PanelSection>
+
+          <PanelSection
+            label="Live Incidents"
+            accentClass={criticalAlerts.length ? 'bg-rose-500' : 'bg-slate-400'}
             count={criticalAlerts.length}
             isOpen={openDataSections.alerts}
-            label="Live Incidents"
-            onClick={() => toggleSection('alerts')}
-          />
-          <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.alerts ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-            <div className="overflow-hidden">
-              <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
+            onToggle={() => toggleSection('alerts')}
+          >
                 <div className="custom-scrollbar max-h-72 overflow-y-auto space-y-2 pr-1">
                   {criticalAlerts.length ? criticalAlerts.map((incident) => {
                     const tone = getIncidentTone(incident.type);
@@ -369,11 +403,11 @@ function MapDataPanel({
                           setSelectedAffectedStatus(isSelected ? null : incidentStatus);
                           setSelectedGroup(null);
                         }}
-                        className={`map-list-row flex w-full items-start justify-between gap-3 rounded-xl border-l-4 px-3 py-3 text-left text-[11px] font-bold shadow-sm transition-all active:scale-[0.98] ${tone.accent} ${tone.card} ${isSelected ? tone.selected : ''}`}
+                        className={`map-list-row flex w-full items-start justify-between gap-3 rounded-xl border-l-4 px-3 py-3 text-left text-[12px] font-bold shadow-sm transition-all active:scale-[0.98] ${tone.accent} ${tone.card} ${isSelected ? tone.selected : ''}`}
                       >
                         <span className="min-w-0 flex-1">
                           <span className="block break-words leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{incident.title || incident.zone || 'Incident'}</span>
-                          <span className="mt-1 block break-words text-[10px] font-semibold leading-4 text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
+                          <span className="mt-1 block break-words text-[11px] font-semibold leading-4 text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
                             {targetName || incident.parlimen || 'Unknown'} | {Number(incident.count || 0)} affected | {Number(incident.duration_minutes || 0)} min
                           </span>
                         </span>
@@ -396,17 +430,18 @@ function MapDataPanel({
                       </button>
                     );
                   }) : (
-                    <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No live incidents.</div>
+                    <PanelEmptyState>No live incidents.</PanelEmptyState>
                   )}
                 </div>
-              </div>
-            </div>
-          </div>
+          </PanelSection>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={blackoutGroups.length} isOpen={openDataSections.blackout} label="Blackout Groups" onClick={() => toggleSection('blackout')} />
-          <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.blackout ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-            <div className="overflow-hidden">
-              <div className="space-y-2 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
+          <PanelSection
+            label="Blackout Groups"
+            accentClass={blackoutGroups.length ? 'bg-rose-500' : 'bg-slate-400'}
+            count={blackoutGroups.length}
+            isOpen={openDataSections.blackout}
+            onToggle={() => toggleSection('blackout')}
+          >
                 <div className="custom-scrollbar max-h-72 overflow-y-auto space-y-2 pr-1">
                 {blackoutGroups.length ? blackoutGroups.map((group) => {
                   const percentage = group.total ? Math.round((group.blackoutAffected / group.total) * 100) : 0;
@@ -426,43 +461,44 @@ function MapDataPanel({
                         setSelectedAffectedStatus(null);
                         setSelectedGroup(null);
                       }}
-                      className={`map-list-row w-full rounded-lg border bg-white px-3 py-2.5 text-left shadow-sm transition-all hover:border-rose-400 hover:bg-slate-50 active:scale-[0.98] dark:bg-[#243044] dark:hover:border-rose-500 dark:hover:bg-[#2b384d] ${isSelected
+                      className={`map-list-row w-full px-3 py-2.5 text-left transition-all active:scale-[0.98] ${isSelected ? CARD_SELECTED : CARD_INTERACTIVE} ${isSelected
                         ? 'border-rose-500 ring-1 ring-rose-500/50 dark:border-rose-400'
-                        : 'border-slate-300 dark:border-slate-500/45'
+                        : ''
                         }`}
                     >
                       <div className="mb-2 flex items-start justify-between gap-3">
                         <span className="min-w-0">
-                          <span className="block break-words text-[12px] font-black leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{group.name}</span>
-                          <span className="mt-0.5 block break-words text-[10px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
+                          <span className="block break-words text-[13px] font-black leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{group.name}</span>
+                          <span className="mt-0.5 block break-words text-[11px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
                             {group.parlimen}{group.jalan && group.jalan !== group.name ? ` | ${group.jalan}` : ''}
                           </span>
                         </span>
-                        <span className="shrink-0 rounded bg-rose-600 px-2 py-1 text-[9px] font-black uppercase text-white">BO-01</span>
+                        <span className="shrink-0 rounded bg-rose-600 px-2 py-1 text-[10px] font-black uppercase text-white">BO-01</span>
                       </div>
-                      <div className="grid grid-cols-3 gap-2 text-center text-[10px] font-black">
+                      <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-black">
                         <span className="rounded bg-rose-50 px-2 py-1 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{group.blackout}<small className="ml-1 font-bold">group</small></span>
                         <span className="rounded bg-slate-100 px-2 py-1 text-slate-700 dark:bg-[#111a2b] dark:text-slate-300">{group.total}<small className="ml-1 font-bold">total</small></span>
                         <span className="rounded bg-slate-100 px-2 py-1 text-slate-700 dark:bg-[#111a2b] dark:text-slate-300">{group.blackoutAffected}/{group.blackoutRequired}<small className="ml-1 font-bold">issue</small></span>
                       </div>
-                      <div className="mt-2 text-[9px] font-semibold text-slate-500 dark:text-slate-400">
+                      <div className="mt-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
                         {percentage}% affected · largest continuous cluster {group.blackoutLargestCluster}
                       </div>
                     </button>
                   );
                 }) : (
-                  <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No blackout groups.</div>
+                  <PanelEmptyState>No blackout groups.</PanelEmptyState>
                 )}
                 </div>
-              </div>
-            </div>
-          </div>
+          </PanelSection>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={roadImpacts.length} isOpen={openDataSections.affected} label="Affected Zones" onClick={() => toggleSection('affected')} />
-          <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.affected ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-            <div className="overflow-hidden">
-              <div className="space-y-1 border-b border-slate-300 bg-slate-50 p-3 dark:border-slate-500/35 dark:bg-black">
-                <div className="grid grid-cols-[1fr_50px_90px] gap-2 px-2 pb-1 text-[9px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+          <PanelSection
+            label="Affected Zones"
+            accentClass={roadImpacts.length ? 'bg-amber-500' : 'bg-slate-400'}
+            count={roadImpacts.length}
+            isOpen={openDataSections.affected}
+            onToggle={() => toggleSection('affected')}
+          >
+                <div className={`grid grid-cols-[1fr_50px_90px] gap-2 px-2 pb-1 ${PANEL_HEADING}`}>
                   <span>Zone / Group</span>
                   <span className="text-right">Affected</span>
                   <span className="text-right">% Affected</span>
@@ -490,9 +526,9 @@ function MapDataPanel({
                             setSelectedGroup(null);
                           }
                         }}
-                        className={`map-list-row grid w-full grid-cols-[1fr_50px_90px] items-center gap-2 rounded-lg border px-2 py-2 text-left text-[11px] font-bold transition-all active:scale-[0.98] ${isSelected
+                        className={`map-list-row grid w-full grid-cols-[1fr_50px_90px] items-center gap-2 rounded-lg border px-2 py-2 text-left text-[12px] font-bold transition-all active:scale-[0.98] ${isSelected
                           ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500 dark:bg-[#3a2835]'
-                          : 'border-slate-300 bg-white hover:border-slate-400 dark:border-slate-500/45 dark:bg-[#243044] dark:hover:border-slate-400/70'
+                          : CARD_INTERACTIVE
                           }`}
                       >
                         <span className="break-words leading-4 text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{road.name}</span>
@@ -504,38 +540,39 @@ function MapDataPanel({
                               style={{ width: `${road.affected ? Math.max(4, Math.round(percentageValue)) : 0}%` }}
                             />
                           </span>
-                          <span className="w-10 text-right text-[10px] text-slate-500 dark:text-slate-400">{percentage}%</span>
+                          <span className="w-10 text-right text-[11px] text-slate-500 dark:text-slate-400">{percentage}%</span>
                         </span>
                       </button>
                     );
                   }) : (
-                    <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">No affected zones.</div>
+                    <PanelEmptyState>No affected zones.</PanelEmptyState>
                   )}
                 </div>
-              </div>
-            </div>
-          </div>
+          </PanelSection>
 
-          <AccordionButton accentClass="border-l-slate-400" colorClass="bg-slate-400" count={lanternListRows.length} isOpen={openDataSections.lanterns} label="Lantern List" onClick={() => toggleSection('lanterns')} />
-          <div className={`grid transition-all duration-300 ease-in-out ${openDataSections.lanterns ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
-            <div className="overflow-hidden">
-              <div className="space-y-2 bg-slate-50 p-3 dark:bg-black">
+          <PanelSection
+            label="Lantern List"
+            accentClass={'bg-sky-400'}
+            count={lanternListRows.length}
+            isOpen={openDataSections.lanterns}
+            onToggle={() => toggleSection('lanterns')}
+          >
                 {selectedParliamentData && activeStatusFilterLabel && (
-                  <div className="flex items-center justify-between gap-2 rounded-md border border-cyan-400/40 bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-200">
+                  <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-200">
                     <span className="min-w-0 truncate">
                       {activeStatusFilterLabel} · {lanternListRows.length}
                     </span>
                     <button
                       type="button"
                       onClick={() => onClearStatusFilter?.()}
-                      className="shrink-0 rounded px-1.5 py-0.5 text-[9px] font-black uppercase tracking-wide text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-200"
+                      className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-200"
                     >
                       Clear
                     </button>
                   </div>
                 )}
                 {!selectedParliamentData ? (
-                  <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">Select a parliament to view lanterns.</div>
+                  <PanelEmptyState>Select a parliament to view lanterns.</PanelEmptyState>
                 ) : lanternListRows.length ? renderedLanternListRows.map((device) => (
                   <LanternListRow
                     key={getLanternDisplayId(device)}
@@ -550,19 +587,13 @@ function MapDataPanel({
                     onOpenLanternDetails={onOpenLanternDetails}
                   />
                 )) : (
-                  <div className="rounded-lg border border-slate-300 bg-white px-3 py-5 text-center text-xs font-semibold text-slate-500 dark:border-slate-500/45 dark:bg-[#243044] dark:text-slate-400">
-                    {activeStatusFilterLabel
+                  <PanelEmptyState>{activeStatusFilterLabel
                       ? `No ${activeStatusFilterLabel.toLowerCase()} lanterns in this area.`
-                      : 'No lanterns found for selected parliament.'}
-                  </div>
+                      : 'No lanterns found for selected parliament.'}</PanelEmptyState>
                 )}
-              </div>
-            </div>
-          </div>
+          </PanelSection>
         </div>
-
-      </aside>
-    </div>
+    </MapSidePanel>
   );
 }
 

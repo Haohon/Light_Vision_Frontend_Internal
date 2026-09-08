@@ -9,7 +9,9 @@ import {
   getMapDetailOverviewRefreshInterval,
   LIVE_MAP_OVERVIEW_PARAMS,
   persistLiveMapOverview,
+  persistMapDetailOverview,
   readCachedLiveMapOverview,
+  readCachedMapDetailOverview,
   MAP_DETAIL_OVERVIEW_GC_MS,
   MAP_SCOPED_DETAIL_STALE_MS,
   MAP_DETAIL_OVERVIEW_STALE_MS,
@@ -64,11 +66,26 @@ export default function useMapData({
   // the current backend evaluation arrives.
   const bootstrapOverview = fastOverviewQuery.data || null;
 
+  // A hard refresh empties TanStack's cache, and the bootstrap it falls back to
+  // holds only issue points -- so clicking straight back into the area just
+  // being viewed had nothing to draw until this request returned. The session
+  // slot gives that click its lanterns on the first frame while the live
+  // response revalidates behind it.
+  const cachedDetailOverview = useMemo(
+    () => readCachedMapDetailOverview(detailParliament),
+    [detailParliament]
+  );
+
   const detailOverviewQuery = useQuery({
     queryKey: overviewQueryKey,
     queryFn: ({ signal }) => fetchMapDetailOverview(detailParliament, { signal }),
     enabled: loadOverview && loadDetailPoints,
     select: normalizeLanternOverview,
+    initialData: cachedDetailOverview?.payload,
+    initialDataUpdatedAt: cachedDetailOverview?.updatedAt,
+    // The slot is a first-paint fallback only; never let it stand in for the
+    // current evaluation.
+    refetchOnMount: 'always',
     refetchInterval: getMapDetailOverviewRefreshInterval(detailParliament),
     refetchIntervalInBackground: false,
     staleTime: detailParliament
@@ -78,6 +95,13 @@ export default function useMapData({
     refetchOnWindowFocus: 'always',
   });
   const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
+
+  // Keep the slot on the area currently being viewed, so a refresh resumes
+  // where the operator left off rather than on whichever area they saw first.
+  useEffect(() => {
+    if (!detailParliament || !detailOverview?.points?.length) return;
+    persistMapDetailOverview(detailParliament, detailOverview);
+  }, [detailParliament, detailOverview]);
   const overview = useMemo(() => {
     // A scoped detail response contains the telemetry rows and the summary
     // produced in the same backend evaluation. Keep them together so the

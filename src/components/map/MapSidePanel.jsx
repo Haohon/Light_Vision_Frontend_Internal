@@ -1,5 +1,6 @@
 /* eslint-disable react/prop-types */
 import { memo } from 'react';
+import { MAP_PANEL_WIDTH } from './mapPanelLayout';
 import {
   ArrowLeft,
   PanelLeftClose,
@@ -38,7 +39,8 @@ const SIDE_STYLE = {
 
 function MapSidePanel({
   side = 'left',
-  width = 280,
+  width = MAP_PANEL_WIDTH,
+  bottomInset = 56,
   isOpen,
   onOpen,
   onClose,
@@ -47,7 +49,7 @@ function MapSidePanel({
   onBack,
   openLabel,
   closeLabel,
-  surfaceClassName = 'dark:bg-black',
+  surfaceClassName = 'dark:bg-slate-950/85',
   children,
 }) {
   const style = SIDE_STYLE[side] || SIDE_STYLE.left;
@@ -57,7 +59,7 @@ function MapSidePanel({
   const closeButton = (
     <button
       onClick={onClose}
-      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200/50 bg-slate-100/60 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-slate-500/35 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d] dark:hover:text-white"
+      className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-100/70 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
       title={closeLabel}
       aria-label={closeLabel}
       aria-expanded={isOpen}
@@ -68,33 +70,33 @@ function MapSidePanel({
 
   return (
     <div
-      className={`absolute ${style.container} top-3 bottom-[56px] z-20 hidden max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block`}
-      style={{ width }}
+      className={`absolute ${style.container} top-3 z-20 hidden max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block`}
+      style={{ width, bottom: bottomInset }}
     >
       <button
         onClick={onOpen}
-        className={`absolute ${style.reopenAnchor} top-0 pointer-events-auto flex h-12 w-12 items-center justify-center rounded-xl border border-slate-300/50 bg-white/90 text-slate-800 shadow-xl backdrop-blur-md transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-slate-500/40 dark:bg-[#1e293b] dark:text-slate-200 dark:hover:bg-[#243044]
+        className={`absolute ${style.reopenAnchor} top-0 pointer-events-auto flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white/90 text-slate-800 shadow-xl backdrop-blur-xl transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:bg-slate-900
           ${isOpen ? `${style.reopenHidden} scale-75 opacity-0 pointer-events-none` : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
         title={openLabel}
         aria-label={openLabel}
         aria-expanded={isOpen}
       >
-        <OpenIcon className="h-5 w-5 text-slate-500 dark:text-slate-300" />
+        <OpenIcon className="h-4.5 w-4.5 text-slate-500 dark:text-slate-300" />
       </button>
 
       <section
-        className={`absolute inset-0 pointer-events-auto flex ${style.origin} flex-col overflow-hidden rounded-xl border border-slate-300 bg-slate-50 text-slate-950 shadow-2xl shadow-slate-950/35 transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-slate-500/50 ${surfaceClassName} dark:text-slate-100 ${style.shadow} dark:ring-1 dark:ring-white/[0.06]
+        className={`absolute inset-0 pointer-events-auto flex ${style.origin} flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 text-slate-950 shadow-[0_24px_70px_-30px_rgba(2,6,23,0.55)] backdrop-blur-xl transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-white/12 ${surfaceClassName} dark:text-slate-100 dark:shadow-[0_24px_70px_-30px_rgba(0,0,0,0.95)]
           ${isOpen ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : `${style.closedTransform} scale-x-95 opacity-0 blur-[2px] pointer-events-none`}`}
         aria-label={title}
         aria-hidden={!isOpen}
       >
-        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-300 bg-white px-3 py-2 dark:border-slate-500/40 dark:bg-[#080b10]">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200 px-4 pb-3 pt-3.5 dark:border-white/10">
           {side === 'right' && closeButton}
           <div className="flex min-w-0 flex-1 items-center gap-2.5">
             {onBack && (
               <button
                 onClick={onBack}
-                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-slate-100/70 text-slate-600 transition-all duration-200 hover:-translate-x-0.5 hover:bg-slate-200 active:scale-90 dark:bg-[#243044] dark:text-slate-300 dark:hover:bg-[#2b384d]"
+                className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-100/70 text-slate-600 transition-all duration-200 hover:-translate-x-0.5 hover:bg-slate-200 active:scale-90 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white"
                 title="Back to all areas"
                 aria-label="Back to all areas"
               >
@@ -102,10 +104,10 @@ function MapSidePanel({
               </button>
             )}
             <div className="min-w-0">
-              <h2 className="break-words text-[15px] font-semibold leading-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+              <h2 className="break-words text-[16px] font-black leading-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
                 {title}
               </h2>
-              <div className="break-words text-[9px] font-medium uppercase tracking-[0.16em] text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
+              <div className="mt-0.5 break-words text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
                 {subtitle}
               </div>
             </div>
@@ -131,7 +133,7 @@ export const SidebarSearchInput = memo(function SidebarSearchInput({
         value={value}
         onChange={(event) => onChange(event.target.value)}
         placeholder={placeholder}
-        className="h-8 w-full rounded-lg border border-slate-300 bg-white pl-8 pr-2.5 text-xs font-medium text-slate-900 shadow-sm outline-none transition-colors placeholder:text-slate-500 focus:border-cyan-500 focus:ring-2 focus:ring-cyan-500/15 dark:border-slate-500/40 dark:bg-[#111a2b] dark:text-slate-100"
+        className="h-9 w-full rounded-xl border border-slate-200 bg-white pl-8 pr-2.5 text-[12px] font-medium text-slate-900 outline-none transition-colors placeholder:text-slate-500 focus:border-sky-400 focus:ring-2 focus:ring-sky-400/15 dark:border-white/10 dark:bg-black/30 dark:text-slate-100 dark:placeholder:text-slate-600"
       />
     </div>
   );

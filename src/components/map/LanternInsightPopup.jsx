@@ -4,6 +4,7 @@ import { Popup } from 'react-map-gl/mapbox';
 import GlowingBadge from '../common/GlowingBadge';
 import { getRuleStatePresentation, hasExplicitStreetlightV2Authority } from '../../utils/streetlightRulePresentation';
 import { formatElectricalValue, getElectricalTelemetry } from '../../utils/electricalTelemetry';
+import { isRecordFreshForDisplay } from '../../utils/lanternStatus';
 
 const ElectricalMetric = ({ label, value }) => (
   <div className="min-w-0 rounded-lg bg-slate-100 p-2.5 text-center dark:bg-slate-800/50">
@@ -32,6 +33,9 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
   const rule = getRuleStatePresentation(hoveredNode, stateInfo);
   const hasV2 = hasExplicitStreetlightV2Authority(hoveredNode);
   const electrical = getElectricalTelemetry(hoveredNode);
+  // Connectivity is no longer a map status -- a silent lantern is drawn as OFF
+  // -- so this popup states it alongside the last-seen age it is derived from.
+  const isNodeOnline = isRecordFreshForDisplay(hoveredNode);
   const powerFactorLabel = electrical.powerFactorSource.startsWith('derived_')
     ? 'Power Factor (Derived)'
     : 'Power Factor';
@@ -113,12 +117,24 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
           </div>
         )}
 
-        <div className="mb-4 flex items-center justify-between rounded-md border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
+        <div className="mb-4 flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-3 py-2 dark:border-slate-700 dark:bg-slate-800">
           <span className="flex items-center gap-1.5 text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
             <Clock3 className="h-3 w-3" /> Last Seen
           </span>
-          <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
-            {getIncidentAge(hoveredNode)}
+          <span className="flex items-center gap-1.5">
+            <span
+              title={isNodeOnline
+                ? 'Reporting within the last hour'
+                : 'No heartbeat in the last hour — the map presents this lantern as OFF'}
+              className={`rounded border px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] ${isNodeOnline
+                ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                : 'border-slate-400/40 bg-slate-500/15 text-slate-600 dark:text-slate-300'}`}
+            >
+              {isNodeOnline ? 'Online' : 'Offline'}
+            </span>
+            <span className="text-xs font-bold text-slate-700 dark:text-slate-300">
+              {getIncidentAge(hoveredNode)}
+            </span>
           </span>
         </div>
 

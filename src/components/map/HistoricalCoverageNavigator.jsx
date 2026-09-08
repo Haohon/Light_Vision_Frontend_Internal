@@ -1,24 +1,39 @@
 /* eslint-disable react/prop-types */
-import { useEffect, useMemo, useRef, useState } from 'react';
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
 import {
   AlertTriangle,
   ArrowDown,
   ArrowUp,
   Minus,
-  Layers,
 } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
+import HistoricalTimeControls from './HistoricalTimeControls';
+
+const HistoricalTrendChart = lazy(() => import('./HistoricalTrendChart'));
+
+// Holds the chart's exact height so the panel does not reflow when it arrives.
+const TrendChartPlaceholder = ({ label }) => (
+  <div className="absolute inset-0 flex items-center justify-center text-[12px] text-slate-500 dark:text-slate-400">
+    {label}
+  </div>
+);
 import {
-  LineChart,
-  Line,
-  XAxis,
-  YAxis,
-  CartesianGrid,
-  Tooltip,
-  ResponsiveContainer,
-  ReferenceDot,
-} from 'recharts';
+  CountLegend,
+  FilterRow,
+  PanelEmptyState,
+  PanelHeading,
+  PanelListRow,
+  StatusDot,
+} from './MapPanelPrimitives';
+import {
+  PANEL_BODY,
+  PANEL_STRIP,
+  TEXT_MUTED,
+  TEXT_STRONG,
+  WELL,
+} from './mapPanelStyles';
+
 import { useHistoricalTrend, getPointFaultCount } from '../../features/map/hooks/useHistoricalTrend';
 import { getHistoricalTrendPoint } from '../../features/map/historicalNight';
 
@@ -36,19 +51,29 @@ const HISTORICAL_FAULT_OPTIONS = [
 
 export default function HistoricalCoverageNavigator({
   historicalDate,
+  setHistoricalDate,
   historicalHour,
   commitHistoricalHour,
+  prefetchHistoricalHours,
   historicalMapBaseParams,
+  isSnapshotPending,
+  isSnapshotFetching,
+  affectedLanterns,
+  areaBars,
+  snapshotMode,
   parliaments,
   selectedParliament,
   selectParliament,
+  groupHierarchy,
+  selectedGroup,
+  selectGroup,
   showZonesPanel,
   setShowZonesPanel,
-  showTrendPanel,
-  setShowTrendPanel,
+  showContextPanel,
+  setShowContextPanel,
   selectedFaultType,
   setSelectedFaultType,
-  historicalTimelineControls,
+  bottomInset,
 }) {
   const listScrollRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
@@ -64,6 +89,8 @@ export default function HistoricalCoverageNavigator({
     trendData,
     previousTrendData,
     isFetching,
+    isPreviousFetching,
+    hasCurrentData,
     maxFaultHour,
     summary,
     previousSummary,
@@ -171,26 +198,44 @@ export default function HistoricalCoverageNavigator({
 
   const maxHourValue = maxFaultHour ? Math.max(0, Number(getPointFaultCount(maxFaultHour, selectedFaultType) || 0)) : 0;
 
+  const hourLabel = `${String(historicalHour ?? 0).padStart(2, '0')}:00`;
+  const affectedGroups = groupHierarchy?.groups || [];
+  const affectedGroupCount = affectedGroups.length;
+  const selectedGroupData = selectedGroup
+    ? affectedGroups.find((group) => group.groupId === selectedGroup)
+      // The group can drop out of the hour's list when the hour or the fault
+      // filter moves. Keep the drill-down open and say so, rather than
+      // silently bouncing the operator back to the area list.
+      || { groupId: selectedGroup, issues: 0, states: [], bounds: null }
+    : null;
+
   return (
     <>
-      {/* Left Sidebar: Area Selector */}
+      {/* LEFT = WHERE: area -> group, the same drill-down the live and incident
+          tabs use. Here the group tier is built from the hour's faults, so only
+          groups that actually broke during the reviewed hour are listed. */}
       <MapSidePanel
         side="left"
-        width={320}
         isOpen={showZonesPanel}
         onOpen={() => setShowZonesPanel(true)}
         onClose={() => setShowZonesPanel(false)}
-        onBack={selectedParliamentData ? onBackToAreas : null}
-        title={selectedParliamentData ? selectedParliamentData.name : 'Select Area'}
-        subtitle={selectedParliamentData
-          ? `${(selectedParliamentData.nodeCount || selectedParliamentData.operationalStats?.total || 0).toLocaleString()} lanterns`
-          : `${parliaments.length} areas · Historical`}
+        bottomInset={bottomInset}
+        onBack={selectedGroupData
+          ? () => selectGroup?.(null)
+          : (selectedParliamentData ? onBackToAreas : null)}
+        title={selectedGroupData
+          ? selectedGroupData.groupId
+          : (selectedParliamentData ? selectedParliamentData.name : 'Select Area')}
+        subtitle={selectedGroupData
+          ? `${selectedGroupData.issues} affected · ${hourLabel}`
+          : (selectedParliamentData
+            ? `${affectedGroupCount} ${affectedGroupCount === 1 ? 'group' : 'groups'} affected · ${hourLabel}`
+            : `${parliaments.length} areas · Historical`)}
         openLabel="Show Areas"
         closeLabel="Hide Areas"
-        surfaceClassName="dark:bg-[#080b10]"
       >
         {!selectedParliamentData && (
-          <div className="shrink-0 border-b border-slate-300 bg-slate-100 p-2 dark:border-slate-500/40 dark:bg-black">
+          <div className={`${PANEL_STRIP} border-b p-3`}>
             <SidebarSearchInput
               value={searchQuery}
               onChange={setSearchQuery}
@@ -199,58 +244,118 @@ export default function HistoricalCoverageNavigator({
           </div>
         )}
 
-        <div ref={listScrollRef} className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-100 p-2 dark:bg-black">
-          {filteredParliaments.map((parliament) => {
-            const isSelected = selectedParliament === parliament.key;
-            return (
-              <ParliamentListRow
-                key={parliament.key}
-                parliament={parliament}
-                isActive={isSelected}
-                onSelect={() => selectParliament(isSelected ? null : parliament)}
+        {selectedParliamentData && !selectedGroupData && (
+          <div className={`${PANEL_STRIP} border-b px-3 pb-2.5 pt-3`}>
+            <PanelHeading>Groups with faults at {hourLabel}</PanelHeading>
+            <CountLegend items={[['Affected lanterns', 'affected']]} />
+          </div>
+        )}
+
+        <div ref={listScrollRef} className={`${PANEL_BODY} p-2`}>
+          {/* Level 1 — areas */}
+          {!selectedParliamentData && filteredParliaments.map((parliament) => (
+            <ParliamentListRow
+              key={parliament.key}
+              parliament={parliament}
+              isActive={selectedParliament === parliament.key}
+              onSelect={() => selectParliament(parliament)}
+            />
+          ))}
+
+          {/* Level 2 — groups that had a fault in this hour */}
+          {selectedParliamentData && !selectedGroupData && (
+            affectedGroups.length ? affectedGroups.map((group) => (
+              <PanelListRow
+                key={group.groupId}
+                onSelect={() => selectGroup?.(group.groupId)}
+                label={`${group.groupId}, ${group.issues} affected`}
+                hint={`${group.groupId} — ${group.states.map((entry) => `${entry.count} ${entry.label.toLowerCase()}`).join(', ')}`}
+                lead={<StatusDot className="h-2.5 w-2.5" color={group.states[0]?.color} />}
+                title={group.groupId}
+                subtitle={group.states.map((entry) => `${entry.count} ${entry.label.toLowerCase()}`).join(' · ')}
+                trailing={(
+                  <span className="shrink-0 text-[13px] font-black tabular-nums text-rose-600 dark:text-rose-400">
+                    {group.issues}
+                  </span>
+                )}
               />
-            );
-          })}
+            )) : (
+              <PanelEmptyState>
+                {isFetching
+                  ? 'Loading this hour…'
+                  : `No group in ${selectedParliamentData.name} had a fault at ${hourLabel}.`}
+              </PanelEmptyState>
+            )
+          )}
+
+          {/* Level 3 — the selected group's faults, by type */}
+          {selectedGroupData && (
+            <>
+              {selectedGroupData.states.map((entry) => (
+                <FilterRow
+                  key={entry.state}
+                  isActive={selectedFaultType === entry.state}
+                  onSelect={() => setSelectedFaultType?.(
+                    selectedFaultType === entry.state ? 'ALL_FAULTS' : entry.state
+                  )}
+                  title={`Show only ${entry.label.toLowerCase()} in this group`}
+                  swatch={<StatusDot className="h-2.5 w-2.5" color={entry.color} />}
+                  label={entry.label}
+                  count={entry.count}
+                  countTone="affected"
+                />
+              ))}
+              <p className={`mt-2 px-1 text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}>
+                Only faulty lanterns are drawn. Click one on the map for its detail.
+              </p>
+            </>
+          )}
+
+          {selectedGroupData && !selectedGroupData.issues && (
+            <PanelEmptyState>
+              {selectedGroupData.groupId} had no fault at {hourLabel}.
+            </PanelEmptyState>
+          )}
         </div>
       </MapSidePanel>
 
       {/* Right Sidebar: Historical Trend & Overview */}
       <MapSidePanel
         side="right"
-        width={340}
-        isOpen={showTrendPanel}
-        onOpen={() => setShowTrendPanel(true)}
-        onClose={() => setShowTrendPanel(false)}
+        isOpen={showContextPanel}
+        onOpen={() => setShowContextPanel(true)}
+        onClose={() => setShowContextPanel(false)}
+        bottomInset={bottomInset}
         onBack={selectedParliamentData ? onBackToAreas : null}
-        title={selectedParliamentData ? selectedParliamentData.name : 'Historical Overview'}
+        title={selectedParliamentData ? selectedParliamentData.name : 'Historical Filters'}
         subtitle={formattedDate}
         openLabel="Show Trend"
         closeLabel="Hide Trend"
-        surfaceClassName="dark:bg-[#080b10]"
       >
-          <div className="shrink-0 border-b border-slate-300 bg-white p-3 dark:border-slate-500/40 dark:bg-[#111a2b]">
-            <div className="relative mb-3 overflow-hidden rounded-xl border border-slate-700/80 bg-[#0b1426] px-3.5 py-3 shadow-lg shadow-slate-950/20">
+          <div className={`${PANEL_BODY} space-y-4 p-3`}>
+            <div className={`relative overflow-hidden px-3.5 py-3 ${WELL}`}>
               <span
                 aria-hidden="true"
                 className="absolute bottom-3 left-0 top-3 w-0.5 rounded-r-full"
                 style={{ backgroundColor: activeColor }}
               />
-              <div className="text-[9px] font-bold uppercase tracking-[0.16em] text-slate-400">
+              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
                 {selectedFaultType ? `Confirmed ${activeFaultLabel} Outcomes` : 'Confirmed V2 Fault Outcomes'}
               </div>
               <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
-                <strong className="text-[25px] font-black leading-none tracking-tight text-white">
-                  {totalSelectedObservations.toLocaleString('en-MY')}
+                <strong className={`text-[25px] font-black leading-none tracking-tight tabular-nums ${TEXT_STRONG}`}>
+                  {/* An unresolved day must not render as a confident 0. */}
+                  {hasCurrentData ? totalSelectedObservations.toLocaleString('en-MY') : '—'}
                 </strong>
-                <span className={`inline-flex items-center gap-0.5 text-[10px] font-black ${dailyChangeClass}`}>
+                <span className={`inline-flex items-center gap-0.5 text-[11px] font-black ${dailyChangeClass}`}>
                   <DailyChangeIcon className="h-3 w-3 stroke-[2.5]" />
                   {dailyChange.label}
                 </span>
-                <span className="pb-px text-[9px] font-medium text-slate-500">
+                <span className={`pb-px text-[10px] font-medium ${TEXT_MUTED}`}>
                   {dailyChange.detail}
                 </span>
               </div>
-              <div className="mt-1.5 text-[9px] font-medium text-slate-500">
+              <div className={`mt-1.5 text-[10px] font-medium ${TEXT_MUTED}`}>
                 Unique lanterns confirmed during the 24-hour period
                 {authority === 'streetlight_rule_engine_v2' ? ' · Rule Engine V2' : ''}
               </div>
@@ -258,17 +363,17 @@ export default function HistoricalCoverageNavigator({
 
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                <span className="text-xs font-semibold uppercase tracking-wider text-slate-600 dark:text-slate-300">
-                  {selectedFaultType ? `${activeFaultLabel} Confirmation Trend` : 'V2 Confirmation Trend'}
-                </span>
-                {isFetching && (
-                  <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[9px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
+                <PanelHeading>
+                  {selectedFaultType ? `${activeFaultLabel} confirmation trend` : 'V2 confirmation trend'}
+                </PanelHeading>
+                {(isFetching || isPreviousFetching) && (
+                  <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
                     <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-cyan-500"></span>
                     Syncing
                   </span>
                 )}
               </div>
-              <div className="flex gap-2 text-[10px] font-bold">
+              <div className="flex gap-2 text-[11px] font-bold">
                 <span className="flex items-center gap-1">
                   <div className="h-2 w-2 rounded-full" style={{ backgroundColor: activeColor }} />
                   <span style={{ color: activeColor }}>{activeFaultLabel}</span>
@@ -278,117 +383,85 @@ export default function HistoricalCoverageNavigator({
 
             <div className="relative h-[160px] w-full">
               {trendData && trendData.length > 0 ? (
-                <ResponsiveContainer width="100%" height="100%" minWidth={0} minHeight={0} initialDimension={{ width: 1, height: 1 }}>
-                  <LineChart data={trendData} onClick={handleChartClick} margin={{ top: 10, right: 10, left: -20, bottom: 0 }}>
-                    <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
-                    <XAxis
-                      dataKey="hour"
-                      ticks={[7, 12, 18, 0, 6]}
-                      tickFormatter={(hour) => `${String(hour).padStart(2, '0')}:00`}
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 9, fill: '#64748b' }}
-                    />
-                    <YAxis
-                      axisLine={false}
-                      tickLine={false}
-                      tick={{ fontSize: 10, fill: '#64748b' }}
-                    />
-                    <Tooltip
-                      contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(51, 65, 85, 0.5)', borderRadius: '8px', padding: '8px' }}
-                      itemStyle={{ fontSize: '12px' }}
-                      labelStyle={{ color: '#94a3b8', fontSize: '10px', marginBottom: '4px' }}
-                      labelFormatter={(label) => `${String(label).padStart(2, '0')}:00`}
-                    />
-                    <Line
-                      type="monotone"
-                      dataKey={chartDataKey}
-                      name={activeFaultLabel}
-                      stroke={activeColor}
-                      strokeWidth={2}
-                      dot={false}
-                      activeDot={{ r: 4, strokeWidth: 0 }}
-                      connectNulls={false}
-                    />
-                    {maxFaultHour && maxHourValue > 0 && (
-                      <ReferenceDot
-                        x={maxFaultHour.hour}
-                        y={maxHourValue}
-                        r={4}
-                        fill={activeColor}
-                        stroke="rgba(255, 255, 255, 0.5)"
-                        strokeWidth={4}
-                      />
-                    )}
-                    {historicalHour !== undefined && historicalHour !== null && currentHourCount !== null && (
-                      <ReferenceDot
-                        x={historicalHour}
-                        y={Number(currentHourCount || 0)}
-                        r={4}
-                        fill="#06b6d4"
-                        stroke="rgba(6, 182, 212, 0.3)"
-                        strokeWidth={6}
-                      />
-                    )}
-                  </LineChart>
-                </ResponsiveContainer>
+                <Suspense fallback={<TrendChartPlaceholder label="Drawing trend…" />}>
+                  <HistoricalTrendChart
+                    trendData={trendData}
+                    chartDataKey={chartDataKey}
+                    activeFaultLabel={activeFaultLabel}
+                    activeColor={activeColor}
+                    handleChartClick={handleChartClick}
+                    maxFaultHour={maxFaultHour}
+                    maxHourValue={maxHourValue}
+                    historicalHour={historicalHour}
+                    currentHourCount={currentHourCount}
+                  />
+                </Suspense>
               ) : (
-                <div className="absolute inset-0 flex items-center justify-center text-xs text-slate-400">
-                  Loading trend data...
-                </div>
+                <TrendChartPlaceholder label="Loading trend data…" />
               )}
             </div>
             {maxFaultHour && maxHourValue > 0 && (
-              <div className="mt-2 flex items-center gap-2 rounded-lg bg-slate-800/80 px-2.5 py-1.5 text-xs text-slate-200 border border-slate-700">
+              <div className={`mt-2 flex items-center gap-2 px-2.5 py-1.5 text-[12px] font-bold ${TEXT_STRONG} ${WELL}`}>
                 <AlertTriangle className="h-3.5 w-3.5" style={{ color: activeColor }} />
                 <span>Peak confirmed at {maxFaultHour.time}: {maxHourValue} {activeFaultLabel.toLowerCase()}</span>
               </div>
             )}
             {!selectedFaultType && (
-              <div className="mt-2 flex items-center gap-2 rounded-lg bg-cyan-950/30 border border-cyan-500/20 px-2.5 py-1.5 text-[11px] text-cyan-300">
-                <span>💡 Select a fault type below to display 3D hexagon bars.</span>
+              <div className="mt-2 flex items-center gap-2 rounded-xl border border-sky-400/25 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-300">
+                <StatusDot className="bg-sky-400" />
+                <span>Pick a fault type below to raise its 3D hexagon bars.</span>
               </div>
             )}
 
-            <div className="mt-3 border-t border-slate-700/70 pt-3">
-              <div className="flex items-center justify-between border-b border-slate-800/80 pb-1.5 pt-0.5">
-                <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.15em] text-slate-400">
-                  <Layers className="h-3.5 w-3.5 text-cyan-400" />
-                  <span>Perspective</span>
-                </div>
-                {selectedFaultType && (
+            <section className="border-t border-slate-200 pt-3 dark:border-white/10">
+              <PanelHeading
+                action={selectedFaultType ? (
                   <button
+                    type="button"
                     onClick={() => setSelectedFaultType?.(null)}
-                    className="rounded px-1.5 py-0.5 text-[9px] font-bold text-slate-400 transition hover:bg-slate-800 hover:text-white"
-                    title="Clear 3D Hexagon Bars (Default clean view)"
+                    className={`rounded px-1.5 py-0.5 text-[10px] font-bold transition hover:bg-slate-100 hover:text-slate-900 dark:hover:bg-white/10 dark:hover:text-white ${TEXT_MUTED}`}
+                    title="Clear the 3D hexagon bars"
                   >
                     Clear
                   </button>
-                )}
-              </div>
+                ) : null}
+              >
+                Fault type
+              </PanelHeading>
 
-              <div className="mt-2 grid grid-cols-2 gap-1">
+              <div className="mt-2 space-y-1.5">
                 {HISTORICAL_FAULT_OPTIONS.map((opt) => {
                   const isSelected = selectedFaultType === opt.key;
+                  const count = getPointFaultCount(summary || latestNonFuturePoint, opt.key);
                   return (
-                    <button
+                    <FilterRow
                       key={opt.key}
-                      onClick={() => setSelectedFaultType?.(isSelected ? null : opt.key)}
-                      className={`flex min-w-0 items-center gap-2 rounded-lg border px-2 py-1.5 text-left text-[11px] font-bold transition-all duration-200 active:scale-95 ${
-                        isSelected
-                          ? `${opt.activeBg} border-transparent font-black ring-1 ring-white/40`
-                          : `${opt.badge} hover:bg-white/10 hover:text-white`
-                      }`}
-                      title={`Toggle 3D Hexagon Bars for ${opt.label}`}
-                    >
-                      <span className={`h-2 w-2 shrink-0 rounded-full ${isSelected ? 'bg-white' : opt.dot}`} />
-                      <span className="truncate">{opt.label}</span>
-                    </button>
+                      isActive={isSelected}
+                      onSelect={() => setSelectedFaultType?.(isSelected ? null : opt.key)}
+                      title={`${isSelected ? 'Clear' : 'Raise'} 3D hexagon bars for ${opt.label}`}
+                      swatch={<StatusDot className="h-2.5 w-2.5" color={opt.color} />}
+                      label={opt.label}
+                      count={count === null || count === undefined ? '—' : Math.max(0, Number(count))}
+                      countTone={isSelected ? 'info' : 'neutral'}
+                    />
                   );
                 })}
               </div>
-            </div>
-            {historicalTimelineControls}
+            </section>
+
+            <HistoricalTimeControls
+              historicalDate={historicalDate}
+              setHistoricalDate={setHistoricalDate}
+              historicalHour={historicalHour}
+              commitHistoricalHour={commitHistoricalHour}
+              prefetchHistoricalHours={prefetchHistoricalHours}
+              isPending={isSnapshotPending}
+              isFetching={isSnapshotFetching}
+              affectedLanterns={affectedLanterns}
+              areaBars={areaBars}
+              mode={snapshotMode}
+              selectedFaultType={selectedFaultType}
+            />
         </div>
       </MapSidePanel>
     </>
