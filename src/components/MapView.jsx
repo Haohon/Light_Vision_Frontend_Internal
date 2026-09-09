@@ -23,6 +23,11 @@ import {
 import { normalizeLanternOverview } from '../features/map/mapData';
 import { buildParliamentSummaryIndex } from '../features/map/parliamentSummary';
 import {
+  MAP_LEVEL,
+  getLevelOrientation,
+  getMapViewportPadding,
+} from '../features/map/mapCameraFraming';
+import {
   projectStreetlightRuleState,
   resolveStreetlightIdentity,
 } from '../features/map/streetlightRuleState';
@@ -74,14 +79,26 @@ import {
   historicalStatusToLanternState,
 } from '../features/map/historicalHierarchy';
 import {
+  HISTORICAL_DEFAULT_STEP_MINUTES,
   HISTORICAL_HOURS,
   HISTORICAL_ISSUE_CACHE_VERSION,
+  HISTORICAL_OPERATION_START_HOUR,
+  HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES,
+  buildHistoricalTimeSteps,
+  getHistoricalCursorWindowEnd,
+  isStandingAtHistoricalCursor,
   formatMalaysiaDateInput,
   getHistoricalHourIndex,
+  getHistoricalMaxStepIndex,
+  resolveHistoricalCalendarDate,
+  resolveHistoricalRequestDate,
   shiftIsoDate,
 } from '../features/map/historicalNight';
 import { useUiStore } from '../store';
 import CoverageNavigator from './map/CoverageNavigator';
+import HistoricalDateBar from './map/HistoricalDateBar';
+import HistoricalStepNav from './map/HistoricalStepNav';
+import HistoricalTimelineRail from './map/HistoricalTimelineRail';
 import LanternDetailsDrawer from './map/LanternDetailsDrawer';
 import LanternInsightPopup from './map/LanternInsightPopup';
 import MapDataPanel from './map/MapDataPanel';
@@ -127,11 +144,17 @@ const getMalaysiaHour = (date = new Date()) => Number(new Intl.DateTimeFormat('e
   hour: '2-digit',
   hour12: false,
 }).format(date));
+// The view always opens on 18:00, the start of an operational day. Before
+// 18:00 has struck locally, today's rail has not begun, so the most recent
+// operational day is yesterday's -- opening on a rail whose whole span is in
+// the future would show an empty map and no way to tell why.
 const getInitialHistoricalNightSelection = (date = new Date()) => {
-  const hour = getMalaysiaHour(date);
+  const hasTonightBegun = getMalaysiaHour(date) >= HISTORICAL_OPERATION_START_HOUR;
+  const today = formatMalaysiaDateInput(date);
   return {
-    operationDate: formatMalaysiaDateInput(date),
-    hour: HISTORICAL_HOURS.includes(hour) ? hour : 7,
+    operationDate: hasTonightBegun ? today : shiftIsoDate(today, -1),
+    hour: HISTORICAL_OPERATION_START_HOUR,
+    minute: 0,
   };
 };
 const emptyFeatureCollection = { type: 'FeatureCollection', features: [] };
@@ -1837,8 +1860,6 @@ const FULL_MAP_LANTERN_ZOOM = 15.35;
 // fitBounds result so every area opens at exactly the same depth.
 const AREA_FOCUS_ZOOM = LIVE_3D_LANTERN_MIN_ZOOM + 0.75;
 const AREA_FOCUS_HISTORICAL_ZOOM = 18.25;
-const AREA_FOCUS_PITCH = 60;
-const AREA_FOCUS_BEARING = -18;
 // True once the camera is deep enough that individual lanterns are drawn as 3D
 // poles. At that point a map click is a selection within the view the operator
 // has already framed, so the camera must be left alone.
@@ -1885,9 +1906,6 @@ const PARLIAMENT_LANTERN_REVEAL_LEAD_MS = 160;
 const GROUP_CAMERA_DURATION_MS = 600;
 const LANTERN_CAMERA_DURATION_MS = 500;
 const RESET_CAMERA_DURATION_MS = 700;
-// Both side panels are MAP_PANEL_WIDTH (320px) in every mode, so one camera
-// padding keeps a framed selection clear of them.
-const PARLIAMENT_CAMERA_PADDING = { top: 104, bottom: 132, left: 360, right: 360 };
 const smoothCameraEasing = (progress) => (
   progress * progress * (3 - (2 * progress))
 );
@@ -2369,6 +2387,16 @@ function MapView() {
   const [initialHistoricalSelection] = useState(() => getInitialHistoricalNightSelection());
   const [historicalDate, setHistoricalDate] = useState(initialHistoricalSelection.operationDate);
   const [historicalHour, setHistoricalHour] = useState(initialHistoricalSelection.hour);
+  // The sub-hour cursor. It drives the rail, the stamp and the prev/next
+  // stepping, but NOT the query: the snapshot endpoint's window is a fixed
+  // :00:00-:59:59 hour and ignores minutes, so every position resolves to
+  // `historicalHour`. Keeping it as separate state rather than folding it into
+  // the hour is what lets the UI offer 15-minute stepping while staying honest
+  // about which snapshot is actually on the map.
+  const [historicalMinute, setHistoricalMinute] = useState(initialHistoricalSelection.minute);
+  const [historicalStepMinutes, setHistoricalStepMinutes] = useState(
+    HISTORICAL_DEFAULT_STEP_MINUTES
+  );
   const [selectedHistoricalFaultType, setSelectedHistoricalFaultType] = useState('ALL_FAULTS');
   const [incidentDate, setIncidentDate] = useState(lastCompletedNightDate());
   const [selectedHistoricalLantern, setSelectedHistoricalLantern] = useState(null);
@@ -2572,6 +2600,30 @@ function MapView() {
   const usesHistoricalSnapshot = isHistoricalMode || isIncidentMode;
   // Every mode keeps its WHEN control in its own right-hand panel, so nothing
   // is docked along the bottom and all three reserve the same footprint.
+  // The visible map rectangle. Every camera move frames against this rather
+  // than the canvas, so a selection is centred on screen instead of under
+  // whichever panels are open. Recomputed as the layout changes, which is what
+  // lets a panel toggle re-centre the current view.
+  const cameraPadding = useMemo(() => getMapViewportPadding({
+    leftPanelOpen: showZonesPanel,
+    rightPanelOpen: showContextPanel,
+    hasTimelineRail: isHistoricalMode,
+    hasDateBar: isHistoricalMode,
+  }), [isHistoricalMode, showContextPanel, showZonesPanel]);
+  const cameraPaddingRef = useRef(cameraPadding);
+  cameraPaddingRef.current = cameraPadding;
+
+  // Opening or closing a panel changes where the middle of the visible map is,
+  // which would otherwise leave the selection sitting off to one side. Handing
+  // Mapbox the new padding shifts the view so the same ground stays centred --
+  // it changes neither zoom nor bearing, so a manual pan the operator has made
+  // is preserved rather than snapped back to a re-fit.
+  useEffect(() => {
+    const map = mapRef.current;
+    if (!map?.easeTo) return;
+    map.easeTo({ padding: cameraPadding, duration: 320, essential: true });
+  }, [cameraPadding]);
+
   const bottomDrawerOffset = MAP_BOTTOM_GUTTER;
   const sidePanelBottomInset = 56;
   const usesDetailedHeartbeatRate = Boolean(
@@ -2669,8 +2721,15 @@ function MapView() {
   }, [historicalAreaBounds, historicalDate]);
   const historicalMapParams = useMemo(() => {
     if (!historicalMapBaseParams) return null;
-    return { ...historicalMapBaseParams, hour: historicalHour };
-  }, [historicalHour, historicalMapBaseParams]);
+    return {
+      ...historicalMapBaseParams,
+      // Not always the selected date: the rail's 07:00-18:00 tail is the
+      // following calendar day, and the API does not roll those hours forward
+      // on its own (see resolveHistoricalRequestDate).
+      date: resolveHistoricalRequestDate(historicalDate, historicalHour),
+      hour: historicalHour,
+    };
+  }, [historicalDate, historicalHour, historicalMapBaseParams]);
 
   // Per-lantern state + last heartbeat for the reviewed hour. Only worth
   // fetching once the camera is close enough to draw the 3D lanterns.
@@ -2685,7 +2744,14 @@ function MapView() {
     const queryViewport = quantizeHistoricalViewport(historicalViewport);
     if (!queryViewport) return null;
     const { north, south, east, west } = queryViewport;
-    return { date: historicalDate, hour: historicalHour, north, south, east, west };
+    return {
+      date: resolveHistoricalRequestDate(historicalDate, historicalHour),
+      hour: historicalHour,
+      north,
+      south,
+      east,
+      west,
+    };
   }, [historicalDate, historicalHour, historicalViewport, isHistoricalLanternZoom, isHistoricalMode]);
 
   const historicalLanternQuery = useQuery({
@@ -2716,23 +2782,45 @@ function MapView() {
     structuralSharing: false,
   });
 
-  const commitHistoricalHour = useCallback((hour) => {
+  // The single entry point for moving the historical cursor. Everything --
+  // the rail, prev/next, a trend-chart click -- goes through here, so the map,
+  // the panels and the stamp can never describe different instants.
+  const commitHistoricalPosition = useCallback((hour, minute = 0) => {
     const nextHour = Number(hour);
     if (!HISTORICAL_HOURS.includes(nextHour)) return;
+    const nextMinute = Math.max(0, Math.min(59, Number(minute) || 0));
 
-    const todayDateStr = formatMalaysiaDateInput(new Date());
-    const isToday = historicalDate === todayDateStr;
-    if (isToday) {
-      const now = new Date();
-      const hDate = nextHour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
-      const hStart = new Date(`${hDate}T${String(nextHour).padStart(2, '0')}:00:00.000+08:00`);
-      if (hStart > now) return;
-    }
+    // A position that has not happened yet has no snapshot to show.
+    const calendarDate = resolveHistoricalCalendarDate(historicalDate, nextHour);
+    const startsAt = new Date(
+      `${calendarDate}T${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}:00.000+08:00`
+    );
+    if (startsAt > new Date()) return;
 
     startTransition(() => {
       setHistoricalHour(nextHour);
+      setHistoricalMinute(nextMinute);
     });
   }, [historicalDate]);
+
+  // Kept for callers that only know an hour, such as a trend-chart click.
+  const commitHistoricalHour = useCallback(
+    (hour) => commitHistoricalPosition(hour, 0),
+    [commitHistoricalPosition]
+  );
+
+  // Selecting a date restarts the review at the beginning of that operational
+  // day, on hourly steps -- the requirement's default, and the only position
+  // guaranteed to exist on every rail.
+  const selectHistoricalDate = useCallback((nextDate) => {
+    if (!nextDate) return;
+    startTransition(() => {
+      setHistoricalDate(nextDate);
+      setHistoricalHour(HISTORICAL_OPERATION_START_HOUR);
+      setHistoricalMinute(0);
+      setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
+    });
+  }, []);
 
   // Deliberately not gated on the current mode: this is also used to warm the
   // Historical tab from Live, before the operator has switched.
@@ -2743,7 +2831,7 @@ function MapView() {
     const centerIndex = getHistoricalHourIndex(centerHour);
     const hours = HISTORICAL_HOURS
       .filter((hour, index) => {
-        const hDate = hour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
+        const hDate = resolveHistoricalCalendarDate(historicalDate, hour);
         const hStart = new Date(`${hDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`);
         return hStart <= now && Math.abs(index - centerIndex) <= 1;
       })
@@ -2753,7 +2841,11 @@ function MapView() {
       ));
 
     hours.forEach((hour) => {
-      const params = { ...historicalMapBaseParams, hour };
+      const params = {
+        ...historicalMapBaseParams,
+        date: resolveHistoricalRequestDate(historicalDate, hour),
+        hour,
+      };
       queryClient.prefetchQuery({
         queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
         queryFn: ({ signal }) => getHistoricalIssueMap({ ...params, signal }),
@@ -2764,25 +2856,25 @@ function MapView() {
     });
   }, [historicalDate, historicalHour, historicalMapBaseParams, queryClient]);
 
+  // A rail can extend past "now" -- tonight's does, and so does any date whose
+  // 24 hours have not fully elapsed. Pull the cursor back to the latest
+  // position that actually has a snapshot rather than leaving it in the future.
   useEffect(() => {
-    const todayDateStr = formatMalaysiaDateInput(new Date());
-    if (historicalDate === todayDateStr) {
-      const now = new Date();
-      const hDate = historicalHour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
-      const hStart = new Date(`${hDate}T${String(historicalHour).padStart(2, '0')}:00:00.000+08:00`);
-      if (hStart > now) {
-        let maxIdx = 0;
-        for (let i = 0; i < HISTORICAL_HOURS.length; i += 1) {
-          const h = HISTORICAL_HOURS[i];
-          const d = h >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1);
-          const start = new Date(`${d}T${String(h).padStart(2, '0')}:00:00.000+08:00`);
-          if (start <= now) maxIdx = i;
-          else break;
-        }
-        setHistoricalHour(HISTORICAL_HOURS[maxIdx]);
-      }
-    }
-  }, [historicalDate, historicalHour]);
+    const now = new Date();
+    const calendarDate = resolveHistoricalCalendarDate(historicalDate, historicalHour);
+    const cursorStart = new Date(
+      `${calendarDate}T${String(historicalHour).padStart(2, '0')}:${String(historicalMinute).padStart(2, '0')}:00.000+08:00`
+    );
+    if (cursorStart <= now) return;
+
+    const steps = buildHistoricalTimeSteps(historicalDate, historicalStepMinutes);
+    const latest = steps[getHistoricalMaxStepIndex(steps, now)];
+    if (!latest) return;
+    startTransition(() => {
+      setHistoricalHour(latest.snapshotHour);
+      setHistoricalMinute(latest.minute);
+    });
+  }, [historicalDate, historicalHour, historicalMinute, historicalStepMinutes]);
 
   useEffect(() => {
     if (!isHistoricalMode || historicalMapQuery.isFetching || !historicalMapQuery.data) return undefined;
@@ -4158,12 +4250,24 @@ function MapView() {
       if (isHistoricalMode) {
         startTransition(() => setHistoricalViewport(KL_DEFAULT_BOUNDS));
       }
-      mapRef.current.easeTo({
-        ...FULL_MAP_CAMERA_OPTIONS,
-        duration,
-        easing: smoothCameraEasing,
-        essential: true
-      });
+      // Fit the city's actual coverage rather than jumping to a fixed zoom.
+      // A fixed level cannot be "as close as practical" at every layout: with
+      // one panel closed there is a third more map to use, and KL sat smaller
+      // than it needed to. fitBounds against the live padding gets the whole
+      // coverage on screen at the tightest zoom that still holds it.
+      mapRef.current.fitBounds(
+        [
+          [KL_DEFAULT_BOUNDS.west, KL_DEFAULT_BOUNDS.south],
+          [KL_DEFAULT_BOUNDS.east, KL_DEFAULT_BOUNDS.north],
+        ],
+        {
+          padding: cameraPaddingRef.current,
+          duration,
+          ...getLevelOrientation(MAP_LEVEL.CITY),
+          easing: smoothCameraEasing,
+          essential: true,
+        }
+      );
     }
   }, [cancelPendingLanternNavigation, isHistoricalMode]);
 
@@ -4173,7 +4277,7 @@ function MapView() {
     if (!mapRef.current || !bounds) return;
     zoomModeRef.current = false;
     mapRef.current.fitBounds(bounds, {
-      padding: PARLIAMENT_CAMERA_PADDING,
+      padding: cameraPaddingRef.current,
       duration,
       maxZoom: 18,
       pitch: 54,
@@ -4184,29 +4288,30 @@ function MapView() {
     startTransition(() => setIsFullMapLanternZoom(false));
   }, [cancelPendingLanternNavigation]);
 
+  // Parliament is the one level that defaults to 2D. A parliament is a
+  // boundary being read as a shape -- which parts of the city it covers, where
+  // its faults cluster -- and a pitched camera foreshortens the far half of
+  // that polygon so its two ends cannot be compared. Deeper levels are working
+  // views of physical hardware and keep their tilt (see getLevelOrientation).
   const fitParliamentBounds = useCallback((
     parliament,
     duration = PARLIAMENT_CAMERA_DURATION_MS,
-    padding = PARLIAMENT_CAMERA_PADDING
+    padding = null
   ) => {
     cancelPendingLanternNavigation();
     if (!mapRef.current || !parliament?.bbox) return;
     mapRef.current.fitBounds(parliament.bbox, {
-      padding,
+      padding: padding || cameraPaddingRef.current,
       duration,
-      pitch: 54,
-      bearing: -18,
+      ...getLevelOrientation(MAP_LEVEL.PARLIAMENT),
       easing: smoothCameraEasing,
       essential: true,
     });
   }, [cancelPendingLanternNavigation]);
 
   const fitToSelectedParliament = useCallback((duration = 950) => {
-    fitParliamentBounds(
-      selectedParliamentData,
-      duration,
-      { top: 72, bottom: 84, left: 96, right: 120 }
-    );
+    // No override: frame against the panels that are actually open.
+    fitParliamentBounds(selectedParliamentData, duration);
   }, [fitParliamentBounds, selectedParliamentData]);
 
   const flyToPoint = useCallback((lng, lat, duration = 900) => {
@@ -4669,6 +4774,39 @@ function MapView() {
   // Groups in the selected area that actually had a fault in the reviewed hour.
   // Built from the same response the map draws, so the list and the markers can
   // never disagree about which groups were affected.
+  // Sub-hour resolution, done locally. The endpoint only serves whole hours
+  // (verified: every sub-hour parameter is ignored), but each record in the
+  // hour carries `confirmed_at`, so a 15- or 30-minute position can be
+  // resolved from the response already in hand -- no extra request, and the
+  // hour stays cached across all four positions inside it.
+  //
+  // Cumulative, not a bucket: the payload is what was STANDING during the
+  // hour, most of it confirmed long before the hour began, so the test is
+  // "confirmed at or before the cursor" (see isStandingAtHistoricalCursor).
+  const historicalCursorFeatures = useMemo(() => {
+    const features = asArray(historicalMapQuery.data?.data?.features);
+    // On hourly steps the whole hour IS the position; nothing to narrow.
+    if (!features.length || historicalStepMinutes >= HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES) {
+      return features;
+    }
+    const cursorEnd = getHistoricalCursorWindowEnd(
+      historicalDate,
+      historicalHour,
+      historicalMinute,
+      historicalStepMinutes
+    );
+    if (cursorEnd === null) return features;
+    return features.filter((feature) => (
+      isStandingAtHistoricalCursor(feature.properties, cursorEnd)
+    ));
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalMapQuery.data,
+    historicalMinute,
+    historicalStepMinutes,
+  ]);
+
   const historicalGroupHierarchy = useMemo(() => {
     if (!isHistoricalMode || !selectedParliamentData) {
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
@@ -4679,12 +4817,13 @@ function MapView() {
     ) {
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
     }
-    return buildHistoricalGroupHierarchy(historicalMapQuery.data?.data?.features, {
+    return buildHistoricalGroupHierarchy(historicalCursorFeatures, {
       parliamentName: selectedParliamentData.name,
       faultType: selectedHistoricalFaultType,
     });
   }, [
     historicalHour,
+    historicalCursorFeatures,
     historicalMapQuery.data,
     isHistoricalMode,
     selectedHistoricalFaultType,
@@ -4698,7 +4837,7 @@ function MapView() {
       && Number(historicalMapQuery.data.hour) !== Number(historicalHour)
     ) return [];
 
-    const lanternFeatures = asArray(historicalMapQuery.data?.data?.features);
+    const lanternFeatures = historicalCursorFeatures;
     if (!lanternFeatures.length) return [];
 
     const isTypeFiltered = Boolean(
@@ -4776,6 +4915,7 @@ function MapView() {
   }, [
     focusedIssueArea,
     historicalHour,
+    historicalCursorFeatures,
     historicalMapQuery.data,
     historicalGeometryBounds,
     historicalLanternsVisible,
@@ -4940,7 +5080,7 @@ function MapView() {
     if (historicalMapQuery.data?.hour !== undefined && Number(historicalMapQuery.data.hour) !== Number(historicalHour)) {
       return emptyFeatureCollection;
     }
-    const sourceFeatures = asArray(historicalMapQuery.data?.data?.features);
+    const sourceFeatures = historicalCursorFeatures;
     const nonAggregateFeatures = sourceFeatures.filter((feature) => {
       if (feature.properties?.kind === 'aggregate') return false;
 
@@ -4969,7 +5109,7 @@ function MapView() {
       liveIssueAreaBaselineBins,
       activeIssueColorFilter
     );
-  }, [historicalMapQuery.data, historicalHour, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, selectedHistoricalGroup, focusedIssueArea]);
+  }, [historicalCursorFeatures, historicalMapQuery.data, historicalHour, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, selectedHistoricalGroup, focusedIssueArea]);
 
   const historicalAffectedLanterns = useMemo(() => (
     historicalIssueAreaGeoJson.features.reduce(
@@ -5009,7 +5149,7 @@ function MapView() {
     let camera = null;
     try {
       camera = map.cameraForBounds([[west, south], [east, north]], {
-        padding: PARLIAMENT_CAMERA_PADDING,
+        padding: cameraPaddingRef.current,
       });
     } catch {
       camera = null;
@@ -5054,7 +5194,7 @@ function MapView() {
       [Math.max(result[1][0], record.lon), Math.max(result[1][1], record.lat)],
     ]), [[180, 90], [-180, -90]]);
     map.fitBounds(bounds, {
-      padding: { top: 118, bottom: 150, left: 360, right: 360 },
+      padding: cameraPaddingRef.current,
       maxZoom: 16.4,
       pitch: 45,
       duration: reduceMotion ? 0 : 680,
@@ -5660,8 +5800,11 @@ function MapView() {
       // fixed level: an area is a working view, so it always opens at the same
       // depth instead of varying with the cell's extent.
       zoom: isHistoricalMode ? AREA_FOCUS_HISTORICAL_ZOOM : AREA_FOCUS_ZOOM,
-      pitch: isHistoricalMode ? 62 : AREA_FOCUS_PITCH,
-      bearing: AREA_FOCUS_BEARING,
+      // An area keeps its tilt: the 2D default is Parliament's alone. Read
+      // from getLevelOrientation so that rule has one source, with the
+      // historical review's slightly steeper angle as the only override.
+      ...getLevelOrientation(MAP_LEVEL.AREA),
+      ...(isHistoricalMode ? { pitch: 62 } : {}),
       duration: 900,
       easing: smoothCameraEasing,
       essential: true,
@@ -5693,8 +5836,11 @@ function MapView() {
     mapRef.current?.flyTo({
       center: [longitude, latitude],
       zoom: isHistoricalMode ? AREA_FOCUS_HISTORICAL_ZOOM : AREA_FOCUS_ZOOM,
-      pitch: isHistoricalMode ? 62 : AREA_FOCUS_PITCH,
-      bearing: AREA_FOCUS_BEARING,
+      // An area keeps its tilt: the 2D default is Parliament's alone. Read
+      // from getLevelOrientation so that rule has one source, with the
+      // historical review's slightly steeper angle as the only override.
+      ...getLevelOrientation(MAP_LEVEL.AREA),
+      ...(isHistoricalMode ? { pitch: 62 } : {}),
       duration: 900,
       easing: smoothCameraEasing,
       essential: true,
@@ -5781,11 +5927,12 @@ function MapView() {
         setOpenDataSections((current) => ({ ...current, lanterns: false }));
       }, (activeMap) => {
         if (!selectedParliamentData?.bbox) return;
+        // Deselecting a group steps back up to the parliament, so it takes
+        // the parliament's own 2D framing.
         activeMap.fitBounds(selectedParliamentData.bbox, {
-          padding: PARLIAMENT_CAMERA_PADDING,
+          padding: cameraPaddingRef.current,
           duration,
-          pitch: 54,
-          bearing: -18,
+          ...getLevelOrientation(MAP_LEVEL.PARLIAMENT),
           easing: smoothCameraEasing,
           essential: true,
         });
@@ -5815,13 +5962,12 @@ function MapView() {
       if (!bounds) return;
       zoomModeRef.current = false;
       activeMap.fitBounds(bounds, {
-        padding: PARLIAMENT_CAMERA_PADDING,
+        padding: cameraPaddingRef.current,
         duration,
         // Match the static depth an area reaches when it is opened from the
         // map, so a small area picked from the list frames identically.
         maxZoom: AREA_FOCUS_ZOOM,
-        pitch: 54,
-        bearing: -18,
+        ...getLevelOrientation(MAP_LEVEL.GROUP),
         easing: smoothCameraEasing,
         essential: true,
       });
@@ -7438,10 +7584,9 @@ function MapView() {
         )}>
           <HistoricalCoverageNavigator
             historicalDate={historicalDate}
-            setHistoricalDate={setHistoricalDate}
             historicalHour={historicalHour}
+            historicalMinute={historicalMinute}
             commitHistoricalHour={commitHistoricalHour}
-            prefetchHistoricalHours={prefetchHistoricalHours}
             historicalMapBaseParams={historicalMapBaseParams}
             isSnapshotPending={historicalMapQuery.isPending}
             isSnapshotFetching={historicalMapQuery.isFetching}
@@ -7600,6 +7745,51 @@ function MapView() {
       )}
 
       {/* ---------------------------------------------------------------
+          HISTORICAL = the WHEN controls. The rail spans the bottom of the map
+          and the stepper docks against the right edge, immediately before the
+          information panel, so the timeline never competes with the left-hand
+          geography or the right-hand counts for space.
+          --------------------------------------------------------------- */}
+      {isHistoricalMode && (
+        <>
+          <div
+            className={`pointer-events-none absolute z-20 ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}
+            style={{ bottom: MAP_BOTTOM_GUTTER }}
+          >
+            <div className="pointer-events-auto">
+              <HistoricalTimelineRail
+                historicalDate={historicalDate}
+                historicalHour={historicalHour}
+                historicalMinute={historicalMinute}
+                stepMinutes={historicalStepMinutes}
+                onCommit={commitHistoricalPosition}
+                onPrefetch={prefetchHistoricalHours}
+                isFetching={historicalMapQuery.isFetching}
+              />
+            </div>
+          </div>
+
+          <div
+            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 ${showContextPanel
+              ? 'lg:right-[348px] xl:right-[360px] right-3 sm:right-4'
+              : 'lg:right-[68px] xl:right-[72px] right-3 sm:right-4'}`}
+          >
+            <div className="pointer-events-auto">
+              <HistoricalStepNav
+                historicalDate={historicalDate}
+                historicalHour={historicalHour}
+                historicalMinute={historicalMinute}
+                stepMinutes={historicalStepMinutes}
+                onStepMinutesChange={setHistoricalStepMinutes}
+                onCommit={commitHistoricalPosition}
+                onPrefetch={prefetchHistoricalHours}
+              />
+            </div>
+          </div>
+        </>
+      )}
+
+      {/* ---------------------------------------------------------------
           TOP = mode bar. Identical in all three modes.
           --------------------------------------------------------------- */}
       <div className={`pointer-events-none absolute top-3 z-20 flex justify-center text-white ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}>
@@ -7629,6 +7819,11 @@ function MapView() {
                     if (key === 'history' || key === 'incidents') {
                       syncHistoricalViewport();
                     }
+                    // Hourly steps on entry: the granularity the snapshot
+                    // itself has, so a press always changes the map.
+                    if (key === 'history') {
+                      setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
+                    }
                   }
                 }}
                 // Active mode carries the same amber the header's active nav
@@ -7642,6 +7837,17 @@ function MapView() {
               </button>
             ))}
           </div>
+
+          {/* Directly below the Historical tab, as the date is the first
+              choice made in this mode. */}
+          {isHistoricalMode && (
+            <div className="mt-2 flex justify-center">
+              <HistoricalDateBar
+                historicalDate={historicalDate}
+                onSelectDate={selectHistoricalDate}
+              />
+            </div>
+          )}
         </div>
       </div>
       {dataError && (

@@ -192,10 +192,89 @@ test('a lantern is a bounded shadow plus a core, with no glow layers left', () =
     assert.ok(!code.includes(token), `${token} still present`);
   });
 
-  // A shadow keeps its edge. Blur at 1 spreads the gradient across the whole
-  // radius, which turns the disc back into a bloom.
-  const blurs = [...layers.matchAll(/'circle-blur':\s*([\d.]+)/g)].map((m) => Number(m[1]));
+  // A shadow keeps its edge. Blur is a fraction of the radius, so at 1 the
+  // gradient covers the whole disc and it becomes a bloom again. Every blur in
+  // the file is checked, whether it is a literal or an interpolation stop.
+  const blurs = [
+    ...[...layers.matchAll(/'circle-blur':\s*([\d.]+)/g)].map((m) => Number(m[1])),
+    ...[...(/const SHADOW_BLUR = \[([\s\S]*?)\];/.exec(layers)?.[1] || '')
+      .matchAll(/,\s*(0\.\d+),/g)].map((m) => Number(m[1])),
+  ];
+  assert.ok(blurs.length >= 4, 'expected to find the blur values');
   blurs.forEach((blur) => assert.ok(blur < 0.8, `circle-blur ${blur} is bloom territory`));
+});
+
+test('no map filter contains a zoom expression', () => {
+  /*
+   * Mapbox rejects ["zoom"] anywhere except as the input to a top-level
+   * "step"/"interpolate":
+   *
+   *   '"zoom" expression may only be used as input to a top-level "step" or
+   *    "interpolate" expression'
+   *
+   * A rejected filter takes the whole layer down SILENTLY -- no marker, no
+   * on-screen error, just nothing drawn. That is how the lantern shadow layer
+   * came to be invisible through several rounds of tuning: the numbers were
+   * changing and the layer was never rendering. Zoom belongs in a paint curve,
+   * or in layer-level minzoom/maxzoom, never in a filter.
+   */
+  const layers = read('src/features/map/components/LanternLayers.jsx');
+  const code = layers.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
+
+  // Every filter= prop, and every FILTER constant it can reference.
+  const filterSources = [
+    ...[...code.matchAll(/filter=\{([^}]*)\}/g)].map((m) => m[1]),
+    ...[...code.matchAll(/const \w*FILTER\w* = \[([\s\S]*?)\];/g)].map((m) => m[1]),
+  ];
+  assert.ok(filterSources.length >= 3, `expected several filters, found ${filterSources.length}`);
+  filterSources.forEach((source) => {
+    assert.ok(!/\['zoom'\]/.test(source), `zoom expression inside a filter: ${source.trim()}`);
+  });
+});
+
+test('the fault sprite hands over by zoom range, not by a zoom filter', () => {
+  const layers = read('src/features/map/components/LanternLayers.jsx');
+  // Two shadow layers: one bounded above by the sprite threshold with faults
+  // filtered out, one starting at it with every status drawn.
+  assert.ok(layers.includes('id="lantern-shadow"'));
+  assert.ok(layers.includes('id="lantern-shadow-close"'));
+  assert.ok(layers.includes('maxzoom={FAULT_OVERVIEW_MAX_ZOOM}'));
+  assert.ok(layers.includes('Math.max(pointLayerMinZoom, FAULT_OVERVIEW_MAX_ZOOM)'));
+});
+
+test('the shadow scales with the camera and never shrinks on the way in', () => {
+  const layers = read('src/features/map/components/LanternLayers.jsx');
+  const stopsOf = (name) => {
+    const block = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`).exec(layers);
+    return [...block[1].matchAll(/^\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),$/gm)]
+      .map(([, zoom, value]) => [Number(zoom), Number(value)]);
+  };
+
+  const shadow = stopsOf('SHADOW_RADIUS');
+  const core = stopsOf('CORE_RADIUS');
+  assert.ok(shadow.length >= 6 && core.length >= 6);
+
+  // Exponential, because each zoom level halves how many metres a pixel covers.
+  assert.match(layers, /const SHADOW_RADIUS = \[\s*\n\s*'interpolate', \['exponential', 1\.5\]/);
+
+  [['shadow', shadow], ['core', core]].forEach(([name, stops]) => {
+    stops.forEach(([zoom, radius], index) => {
+      if (index === 0) return;
+      assert.ok(zoom > stops[index - 1][0], `${name} zoom stops out of order at ${zoom}`);
+      assert.ok(radius > stops[index - 1][1], `${name} radius shrinks at zoom ${zoom}`);
+    });
+  });
+
+  // The core has to stay readable as its own mark inside the shadow: visible,
+  // but a fraction of it, or an individual lantern stops being individual.
+  [12, 14, 16, 18].forEach((zoom) => {
+    const shadowAt = shadow.find(([z]) => z === zoom)?.[1];
+    const coreAt = core.find(([z]) => z === zoom)?.[1];
+    if (shadowAt === undefined || coreAt === undefined) return;
+    const ratio = coreAt / shadowAt;
+    assert.ok(ratio > 0.3, `core is lost inside the shadow at z${zoom} (${ratio.toFixed(2)})`);
+    assert.ok(ratio < 0.8, `core has swallowed the shadow at z${zoom} (${ratio.toFixed(2)})`);
+  });
 });
 
 test('hit testing targets the core, never the shadow', () => {

@@ -25,7 +25,10 @@ import {
   number,
 } from '../features/statistics/statisticsFormatters';
 import { downloadSectionedXlsx } from '../utils/excelExport';
-import { combineParliamentUptimeRows } from '../utils/parliamentUptime';
+import {
+  combineParliamentUptimeRows,
+  isUptimeAliasedToReporting,
+} from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
@@ -128,10 +131,20 @@ const buildReportSections = (report, includeEvidence = false) => {
   const counts = getOutcomeCounts(summary);
   const turnOn = report?.turn_on_analysis || {};
   const turnOnSummary = turnOn.summary || turnOn;
-  const uptimeByParliament = combineParliamentUptimeRows(
-    safeRows(report?.uptime_by_parlimen || report?.uptime_by_parliament)
-  );
+  const parliamentUptimeRows = safeRows(report?.uptime_by_parlimen || report?.uptime_by_parliament);
   const uptimeByJalan = safeRows(report?.uptime_by_jalan);
+  // The denominator comes from the report's own window, not a fixed 12 hours.
+  const uptimeByParliament = combineParliamentUptimeRows(
+    parliamentUptimeRows,
+    report?.window || report?.accumulator
+  );
+  // An exported figure outlives the screen it came from, so a column that is
+  // really reporting availability has to say so in the export too.
+  const uptimeIsReportingOnly = isUptimeAliasedToReporting(parliamentUptimeRows)
+    || isUptimeAliasedToReporting(uptimeByJalan);
+  const uptimeColumnLabel = uptimeIsReportingOnly
+    ? 'Operational Uptime % (reporting availability — see note)'
+    : 'Operational Uptime %';
   const lanterns = includeEvidence
     ? safeRows(
       report?.lanterns
@@ -203,7 +216,7 @@ const buildReportSections = (report, includeEvidence = false) => {
       columns: [
         { key: 'name', label: 'Parliament' },
         { key: 'total_lanterns', label: 'Total Lanterns' },
-        { key: 'operational_uptime_pct', label: 'Operational Uptime %' },
+        { key: 'operational_uptime_pct', label: uptimeColumnLabel },
         { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
         { key: 'issue_minutes', label: 'Issue Minutes' },
       ],
@@ -218,7 +231,7 @@ const buildReportSections = (report, includeEvidence = false) => {
         { key: 'parlimen', label: 'Parliament' },
         { key: 'name', label: 'Jalan / Group' },
         { key: 'total_lanterns', label: 'Total Lanterns' },
-        { key: 'operational_uptime_pct', label: 'Operational Uptime %' },
+        { key: 'operational_uptime_pct', label: uptimeColumnLabel },
         { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
         { key: 'issue_minutes', label: 'Issue Minutes' },
       ],
@@ -371,11 +384,17 @@ export default function ReportsPage() {
     .filter((row) => row.date)
     .sort((a, b) => b.date.localeCompare(a.date));
 
+  const parliamentUptimeRows = safeRows(report.uptime_by_parlimen || report.uptime_by_parliament);
   const uptimeByParliament = combineParliamentUptimeRows(
-    safeRows(report.uptime_by_parlimen || report.uptime_by_parliament)
+    parliamentUptimeRows,
+    report.window || report.accumulator
   )
     .map((row) => ({ ...row, name: row.name || row.parlimen || row.parliament }))
     .slice(0, 12);
+  // Detected, not assumed: the stored report currently returns one figure
+  // under both names, and a table headed "Uptime" must not imply otherwise.
+  const uptimeIsReportingOnly = isUptimeAliasedToReporting(parliamentUptimeRows)
+    || isUptimeAliasedToReporting(safeRows(report.uptime_by_jalan));
   const uptimeByJalan = safeRows(report.uptime_by_jalan)
     .map((row) => ({ ...row, name: row.name || row.group_id || row.jalan }))
     .slice(0, 15);
@@ -552,25 +571,31 @@ export default function ReportsPage() {
 
             <section className="grid gap-4 2xl:grid-cols-2">
               <DataTable
-                title="Operational Uptime by Parliament"
+                title={uptimeIsReportingOnly
+                  ? 'Reporting Availability by Parliament'
+                  : 'Operational Uptime by Parliament'}
                 rows={uptimeByParliament}
                 emptyText="No Parliament uptime rows returned."
                 columns={[
                   { key: 'name', label: 'Parliament' },
                   { key: 'total_lanterns', label: 'Lanterns', align: 'right', render: (row) => formatValue(row.total_lanterns) },
-                  { key: 'operational_uptime_pct', label: 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
-                  { key: 'reporting_availability_pct', label: 'Reporting', align: 'right', render: (row) => formatPctValue(row.reporting_availability_pct) },
+                  { key: 'operational_uptime_pct', label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
+                  ...(uptimeIsReportingOnly ? [] : [
+                    { key: 'reporting_availability_pct', label: 'Reporting', align: 'right', render: (row) => formatPctValue(row.reporting_availability_pct) },
+                  ]),
                 ]}
               />
               <DataTable
-                title="Weakest Jalan / Group Uptime"
+                title={uptimeIsReportingOnly
+                  ? 'Weakest Jalan / Group Reporting'
+                  : 'Weakest Jalan / Group Uptime'}
                 rows={uptimeByJalan}
                 emptyText="No Jalan uptime rows returned."
                 columns={[
                   { key: 'name', label: 'Jalan / Group' },
                   { key: 'parlimen', label: 'Parliament' },
                   { key: 'total_lanterns', label: 'Lanterns', align: 'right', render: (row) => formatValue(row.total_lanterns) },
-                  { key: 'operational_uptime_pct', label: 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
+                  { key: 'operational_uptime_pct', label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
                 ]}
               />
             </section>

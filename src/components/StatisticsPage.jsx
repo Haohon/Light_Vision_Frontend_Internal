@@ -56,7 +56,10 @@ import {
 import { downloadSectionedXlsx } from '../utils/excelExport';
 import { getLanternDisplayState } from '../utils/lanternStatus';
 import { countActiveBlackoutGroups, uniqueOverviewZones } from '../utils/overviewZones';
-import { combineParliamentUptimeRows } from '../utils/parliamentUptime';
+import {
+  combineParliamentUptimeRows,
+  isUptimeAliasedToReporting,
+} from '../utils/parliamentUptime';
 import {
   getStreetlightRulePresentation,
   hasStreetlightV2Authority,
@@ -1442,7 +1445,16 @@ export default function StatisticsPage() {
   const nightUptime = number(nightSummary.operational_uptime_pct ?? nightSummary.uptime_pct);
   const nightCompliance = number(nightSummary.operation_compliance_pct);
   const nightHeartbeat = number(nightSummary.heartbeat_reporting_rate_pct);
-  const nightParliamentChartData = combineParliamentUptimeRows(nightParliamentUptime)
+  // The report's own window drives the denominator; see parliamentUptime.
+  const nightReportWindow = state.nightSummary.window || state.nightSummary.accumulator || null;
+  // Detected, not assumed: while the backend returns one figure under both
+  // names, this view must not claim to be showing operational uptime.
+  const nightUptimeIsReportingOnly = isUptimeAliasedToReporting(nightParliamentUptime)
+    || isUptimeAliasedToReporting(nightJalanUptime);
+  const nightPerformanceMetricLabel = nightUptimeIsReportingOnly
+    ? 'Reporting Availability'
+    : 'Operational Uptime';
+  const nightParliamentChartData = combineParliamentUptimeRows(nightParliamentUptime, nightReportWindow)
     .map((row) => ({
       ...row,
       name: row.name || 'Unknown',
@@ -1451,6 +1463,8 @@ export default function StatisticsPage() {
       issueHours: number(row.issue_minutes) / 60,
     }))
     .sort((a, b) => a.uptime - b.uptime);
+  // Every jalan row came back at 0% in a live response, which renders as 250
+  // labels with no bars. Treat "nothing above zero" as no signal to rank.
   const nightJalanMatrixData = nightJalanUptime
     .map((row) => ({
       name: row.name || 'Unknown road',
@@ -1460,6 +1474,7 @@ export default function StatisticsPage() {
       lanterns: Math.max(1, number(row.total_lanterns)),
     }))
     .sort((a, b) => a.uptime - b.uptime);
+  const nightJalanHasSignal = nightJalanMatrixData.some((row) => row.uptime > 0);
   const latestCorrectedNightDate = String(state.nightSummary.operation_date || '').slice(0, 10);
   const historicalNightRows = buildContinuousNightRows(state.nightTrend.rows, historicalNightDays);
   const nightTrend = historicalNightRows.map((row) => {
@@ -2328,15 +2343,34 @@ export default function StatisticsPage() {
                   <NightReportSection
                     id="night-performance"
                     number="03"
-                    title="Operational Performance"
-                    subtitle="Compare uptime by Parliament and Jalan, with reporting quality shown beside operational performance."
+                    title={nightUptimeIsReportingOnly ? 'Reporting Performance' : 'Operational Performance'}
+                    subtitle={nightUptimeIsReportingOnly
+                      ? 'Compare heartbeat reporting by Parliament and Jalan. The stored report currently returns one figure under both names, so operational uptime cannot be shown separately yet.'
+                      : 'Compare uptime by Parliament and Jalan, with reporting quality shown beside operational performance.'}
                     icon={BarChart3}
                     active={activeNightSection === 'night-performance'}
                   >
                     <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
                       <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Operational Uptime by Parliament</div>
-                        <div className="mb-3 text-xs font-semibold text-slate-500">Lowest uptime first. E1/ZCD time is treated as operational. Red is below 85%; amber is below 95%.</div>
+                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">
+                          {nightPerformanceMetricLabel} by Parliament
+                        </div>
+                        <div className="mb-3 text-xs font-semibold text-slate-500">
+                          {nightUptimeIsReportingOnly
+                            ? 'Lowest first. This is the share of the night each lantern reported telemetry for — not whether it was lit. Red is below 85%; amber is below 95%.'
+                            : 'Lowest uptime first. E1/ZCD time is treated as operational. Red is below 85%; amber is below 95%.'}
+                        </div>
+                        {nightUptimeIsReportingOnly && (
+                          <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2.5 py-2 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
+                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
+                            <span>
+                              The stored night report returns the same value for operational
+                              uptime and reporting availability, so a low bar here means
+                              telemetry did not arrive — it is not evidence that the lanterns
+                              were unlit.
+                            </span>
+                          </div>
+                        )}
                         {nightParliamentChartData.length ? (
                           <div className="h-[300px]">
                             <ResponsiveContainer width="100%" height="100%">
@@ -2365,20 +2399,33 @@ export default function StatisticsPage() {
                         <div className="flex flex-wrap items-start justify-between gap-3">
                           <div>
                             <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Jalan Performance Ranking</div>
-                            <div className="text-xs font-semibold text-slate-500">Weakest uptime first, compared directly with reporting quality.</div>
+                            <div className="text-xs font-semibold text-slate-500">
+                              {nightUptimeIsReportingOnly
+                                ? `Weakest first, by ${nightPerformanceMetricLabel.toLowerCase()}.`
+                                : 'Weakest uptime first, compared directly with reporting quality.'}
+                            </div>
                           </div>
                           <div className="flex items-center gap-4 text-[10px] font-black uppercase text-slate-500">
-                            <span className="flex items-center gap-1.5">
-                              <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-                              Uptime
-                            </span>
-                            <span className="flex items-center gap-1.5">
-                              <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
-                              Reporting
-                            </span>
+                            {nightUptimeIsReportingOnly ? (
+                              <span className="flex items-center gap-1.5">
+                                <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
+                                Reporting
+                              </span>
+                            ) : (
+                              <>
+                                <span className="flex items-center gap-1.5">
+                                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
+                                  Uptime
+                                </span>
+                                <span className="flex items-center gap-1.5">
+                                  <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
+                                  Reporting
+                                </span>
+                              </>
+                            )}
                           </div>
                         </div>
-                        {nightJalanMatrixData.length ? (
+                        {nightJalanMatrixData.length && nightJalanHasSignal ? (
                           <div className="custom-scrollbar mt-4 max-h-[390px] overflow-y-auto pr-2">
                             <div style={{ height: `${Math.max(270, nightJalanMatrixData.length * 54)}px` }}>
                               <ResponsiveContainer width="100%" height="100%">
@@ -2407,7 +2454,12 @@ export default function StatisticsPage() {
                                   />
                                   <ReferenceLine x={95} stroke="#34d399" strokeDasharray="4 4" strokeOpacity={0.7} label={{ value: '95% target', fill: '#34d399', fontSize: 9, position: 'insideTopRight' }} />
                                   <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                                  <Bar dataKey="uptime" name="Uptime %" radius={[0, 5, 5, 0]} maxBarSize={13}>
+                                  <Bar
+                                    dataKey="uptime"
+                                    name={`${nightPerformanceMetricLabel} %`}
+                                    radius={[0, 5, 5, 0]}
+                                    maxBarSize={13}
+                                  >
                                     {nightJalanMatrixData.map((row) => (
                                       <Cell
                                         key={`${row.parlimen}-${row.name}-uptime`}
@@ -2415,13 +2467,24 @@ export default function StatisticsPage() {
                                       />
                                     ))}
                                   </Bar>
-                                  <Bar dataKey="reporting" name="Reporting %" fill="#38bdf8" radius={[0, 5, 5, 0]} maxBarSize={13} />
+                                  {/* Only a second series when it carries a second
+                                      number. While the report aliases uptime to
+                                      reporting, drawing both plots the same value twice
+                                      under different names and invites the reader to
+                                      compare a figure with itself. */}
+                                  {!nightUptimeIsReportingOnly && (
+                                    <Bar dataKey="reporting" name="Reporting %" fill="#38bdf8" radius={[0, 5, 5, 0]} maxBarSize={13} />
+                                  )}
                                 </BarChart>
                               </ResponsiveContainer>
                             </div>
                           </div>
                         ) : (
-                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/50 px-3 py-6 text-center text-sm font-bold text-slate-500 dark:text-slate-400">No Jalan uptime rows returned.</div>
+                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/50 px-3 py-6 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
+                            {nightJalanMatrixData.length
+                              ? `All ${nightJalanMatrixData.length} Jalan rows returned 0%, so there is nothing to rank. A chart here would be ${nightJalanMatrixData.length} labels with no bars.`
+                              : 'No Jalan uptime rows returned.'}
+                          </div>
                         )}
                       </div>
                     </div>

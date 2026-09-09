@@ -51,10 +51,9 @@ const HISTORICAL_FAULT_OPTIONS = [
 
 export default function HistoricalCoverageNavigator({
   historicalDate,
-  setHistoricalDate,
   historicalHour,
+  historicalMinute,
   commitHistoricalHour,
-  prefetchHistoricalHours,
   historicalMapBaseParams,
   isSnapshotPending,
   isSnapshotFetching,
@@ -363,8 +362,14 @@ export default function HistoricalCoverageNavigator({
 
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
+                {/* "confirmation" is load-bearing: this chart plots each
+                    lantern once per day at the hour its outcome is attributed
+                    to, which is a different count from the faults standing on
+                    the map at that hour. See HISTORICAL_COUNT_SEMANTICS. */}
                 <PanelHeading>
-                  {selectedFaultType ? `${activeFaultLabel} confirmation trend` : 'V2 confirmation trend'}
+                  {selectedFaultType
+                    ? `${activeFaultLabel} newly confirmed / hour`
+                    : 'Newly confirmed / hour'}
                 </PanelHeading>
                 {(isFetching || isPreviousFetching) && (
                   <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
@@ -451,10 +456,9 @@ export default function HistoricalCoverageNavigator({
 
             <HistoricalTimeControls
               historicalDate={historicalDate}
-              setHistoricalDate={setHistoricalDate}
               historicalHour={historicalHour}
-              commitHistoricalHour={commitHistoricalHour}
-              prefetchHistoricalHours={prefetchHistoricalHours}
+              historicalMinute={historicalMinute}
+              newlyConfirmed={currentHourCount}
               isPending={isSnapshotPending}
               isFetching={isSnapshotFetching}
               affectedLanterns={affectedLanterns}

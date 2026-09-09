@@ -3,6 +3,9 @@ import { useMemo } from 'react';
 import { getHistoricalIssueTrend } from '../../../api/analytics.js';
 import {
   HISTORICAL_HOURS,
+  HISTORICAL_OPERATION_START_HOUR,
+  HISTORICAL_OPERATIONAL_WINDOW_END_HOUR,
+  resolveHistoricalCalendarDate,
   HISTORICAL_ISSUE_CACHE_VERSION,
   getHistoricalPointFaultCount,
 } from '../historicalNight.js';
@@ -55,10 +58,43 @@ export const prefetchHistoricalTrend = (queryClient, { date, parliamentName = nu
   const current = trendParams(date, parliamentName, snapshot);
   const previousDate = shiftIsoDate(date, -1);
   const previous = trendParams(previousDate, parliamentName, snapshot);
+  // The next operation day is part of the chart, not a comparison: it supplies
+  // the rail's 07:00-18:00 tail.
+  const next = trendParams(shiftIsoDate(date, 1), parliamentName, snapshot);
   return Promise.all([
+    next ? queryClient.prefetchQuery(trendQueryOptions(next)) : Promise.resolve(),
     queryClient.prefetchQuery(trendQueryOptions(current)),
     previous ? queryClient.prefetchQuery(trendQueryOptions(previous)) : Promise.resolve(),
   ]);
+};
+
+/*
+| The trend endpoint answers for the BACKEND's operation day, which still runs
+| 07:00 -> 06:59. An 18:00-based rail spans two of those:
+|
+|   18:00-23:00 and 00:00-06:00   ->  operation day D      (its evening + small hours)
+|   07:00-17:00                   ->  operation day D + 1  (that day's daytime)
+|
+| Asking only for D returns D's OWN daytime for hours 7-17 -- a full 24 hours
+| before where those hours sit on the rail. It reads as plausible because
+| confirmed faults in daylight are usually zero either way, which is exactly
+| what makes it dangerous: the chart's daytime tail was silently a different
+| day's. Splicing the two responses puts every hour on the day the rail says.
+*/
+export const spliceOperationalDayTrend = (currentDayRows, nextDayRows) => {
+  const byHour = new Map();
+  (Array.isArray(currentDayRows) ? currentDayRows : []).forEach((row) => {
+    if (row && Number.isFinite(Number(row.hour))) byHour.set(Number(row.hour), row);
+  });
+  // The daytime tail is the following operation day's, so it overwrites.
+  (Array.isArray(nextDayRows) ? nextDayRows : []).forEach((row) => {
+    const hour = Number(row?.hour);
+    if (!Number.isFinite(hour)) return;
+    if (hour >= HISTORICAL_OPERATIONAL_WINDOW_END_HOUR && hour < HISTORICAL_OPERATION_START_HOUR) {
+      byHour.set(hour, row);
+    }
+  });
+  return HISTORICAL_HOURS.map((hour) => byHour.get(hour)).filter(Boolean);
 };
 
 export const normalize24HourTrendData = (rawTrend, isLoading = false, historicalDate = null) => {
@@ -74,8 +110,12 @@ export const normalize24HourTrendData = (rawTrend, isLoading = false, historical
   const now = new Date();
 
   return HISTORICAL_HOURS.map((hour) => {
+    // The operational day starts at 18:00 and crosses midnight, so an hour's
+    // calendar date is not derivable from the hour alone. One resolver, shared
+    // with the map query, keeps the trend's future-hour test on the same
+    // instants the map is showing.
     const hourDate = historicalDate
-      ? (hour >= 7 ? historicalDate : shiftIsoDate(historicalDate, 1))
+      ? resolveHistoricalCalendarDate(historicalDate, hour)
       : null;
     const hourStart = hourDate
       ? new Date(`${hourDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`)
@@ -145,9 +185,23 @@ export function useHistoricalTrend(historicalDate, baseParams, selectedParliamen
     [baseParams?.snapshot, historicalDate, selectedParliamentName]
   );
 
+  // The rail's 07:00-18:00 tail belongs to the next operation day (see
+  // spliceOperationalDayTrend), so that day's trend is part of this chart, not
+  // a comparison.
+  const nextDayParams = useMemo(
+    () => trendParams(shiftIsoDate(historicalDate, 1), selectedParliamentName, baseParams?.snapshot),
+    [baseParams?.snapshot, historicalDate, selectedParliamentName]
+  );
+
   const { data, isLoading, isFetching } = useQuery({
     ...trendQueryOptions(params),
     enabled: Boolean(params),
+    placeholderData: keepPreviousData,
+  });
+
+  const { data: nextDayData } = useQuery({
+    ...trendQueryOptions(nextDayParams),
+    enabled: Boolean(nextDayParams),
     placeholderData: keepPreviousData,
   });
 
@@ -164,8 +218,12 @@ export function useHistoricalTrend(historicalDate, baseParams, selectedParliamen
   });
 
   const trendData = useMemo(() => {
-    return normalize24HourTrendData(data?.trendData || data?.trend, isLoading && !data, historicalDate);
-  }, [data, isLoading, historicalDate]);
+    const spliced = spliceOperationalDayTrend(
+      data?.trendData || data?.trend,
+      nextDayData?.trendData || nextDayData?.trend
+    );
+    return normalize24HourTrendData(spliced, isLoading && !data, historicalDate);
+  }, [data, nextDayData, isLoading, historicalDate]);
 
   const previousTrendData = useMemo(() => {
     if (!previousData?.trendData && !previousData?.trend && !previousData?.summary) return null;

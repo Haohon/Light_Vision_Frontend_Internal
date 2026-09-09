@@ -40,7 +40,7 @@ function HistoricalTrendChart({
                   <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="rgba(148, 163, 184, 0.2)" />
                   <XAxis
                     dataKey="hour"
-                    ticks={[7, 12, 18, 0, 6]}
+                    ticks={[18, 21, 0, 3, 6, 12]}
                     tickFormatter={(hour) => `${String(hour).padStart(2, '0')}:00`}
                     axisLine={false}
                     tickLine={false}
@@ -55,7 +55,7 @@ function HistoricalTrendChart({
                     contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(51, 65, 85, 0.5)', borderRadius: '8px', padding: '8px' }}
                     itemStyle={{ fontSize: '12px' }}
                     labelStyle={{ color: '#94a3b8', fontSize: '10px', marginBottom: '4px' }}
-                    labelFormatter={(label) => `${String(label).padStart(2, '0')}:00`}
+                    labelFormatter={(label) => `${String(label).padStart(2, '0')}:00 · newly confirmed`}
                   />
                   <Line
                     type="monotone"

@@ -74,54 +74,79 @@ const SELECTION_RING_STROKE_WIDTH = [
 // fainter pool comes in at POOL_MIN_ZOOM. The pool is bounded to close zoom
 // exactly as it was before, where few enough lanterns are on screen that its
 // width costs nothing.
+// Radius grows exponentially with zoom rather than linearly. A linear ramp
+// spreads the same increase evenly across zoom levels, but the ground does
+// not: each zoom level halves how many metres a pixel covers, so a linear
+// disc feels like it lags on the way in and lurches on the way out. Base 1.5
+// splits the difference -- the disc accelerates as the camera descends, which
+// is what reads as a footprint staying with the street, while still being
+// large enough at city zoom to be visible at all.
+//
+// A truly ground-anchored pool (base 2, a fixed number of metres) is not an
+// option: at z12 a real 18m light pool is half a pixel across. So this is
+// deliberately a compromise curve -- closer to screen-constant at the top,
+// closer to ground-anchored at the bottom.
+//
+// Sized so an individual lantern stays an individual lantern. A dense street
+// still thickens into a continuous line because the poles are close together
+// there, but that comes from their spacing, not from each disc being wide
+// enough to swallow its neighbours -- which is the difference between reading
+// as lit coverage and reading as one filled blob.
+//
+// A note on why this is modest: for several rounds the numbers here were
+// pushed much higher to force a merged look, and none of it was visible
+// because the layer itself was failing to render (see the filter above). The
+// values below are set against what is actually on screen.
 const SHADOW_RADIUS = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 4,
-  12, 6.5,
-  14, 10,
-  16, 17,
-  18, 30,
-  20, 44,
+  'interpolate', ['exponential', 1.5], ['zoom'],
+  8, 1.8,
+  10, 2.8,
+  12, 4.5,
+  14, 7,
+  16, 12,
+  18, 24,
+  20, 38,
+  22, 52,
 ];
 
-// Soft but finite. 0.55 is the light pool's own value: the falloff occupies
-// the outer half of the disc, so there is no hard rim while the disc still
-// ends where it ends. (At 1 the gradient covers the whole radius and the disc
-// turns into a bloom, which is exactly what this is not.)
+// A soft halo around the core, not a body of its own. Enough falloff that the
+// edge is not a rim, not so much that it becomes a haze.
 const SHADOW_BLUR = [
   'interpolate', ['linear'], ['zoom'],
-  10, 0.6,
-  14, 0.55,
-  18, 0.5,
+  10, 0.5,
+  14, 0.45,
+  18, 0.4,
+  22, 0.36,
 ];
 
-// Eased down as the disc widens. A wider disc overlaps more neighbours, and
-// past roughly this weight the overlaps stop reading as separate footprints
-// and start reading as one filled area.
+// Deliberately low. The shadow's job is to give the core a little weight and
+// let dense clusters bleed together; the core is what marks the lantern.
 const SHADOW_OPACITY = [
   'interpolate', ['linear'], ['zoom'],
-  10, 0.34,
-  13, 0.38,
-  16, 0.42,
-  18, 0.4,
-  20, 0.32,
+  10, 0.26,
+  13, 0.3,
+  16, 0.34,
+  18, 0.32,
+  20, 0.26,
 ];
 
-// The wide ground pool, restored at the old light pool's geometry. Only its
-// colour changed: it follows the lantern's status instead of being a warm
-// tone on lit lanterns alone.
+// The wide ground pool, one scale up from the base disc and on the same
+// exponential curve. Close zoom only, as it was before the shadow rewrite: at
+// this radius it would be pure overdraw across a whole parliament, and at that
+// zoom there is nothing for it to add.
 const POOL_MIN_ZOOM = 16.5;
 const POOL_RADIUS = [
-  'interpolate', ['linear'], ['zoom'],
-  17, 6,
+  'interpolate', ['exponential', 1.5], ['zoom'],
+  16.5, 6,
   18.5, 20,
-  20, 42,
+  20, 40,
+  22, 60,
 ];
 const POOL_OPACITY = [
   'interpolate', ['linear'], ['zoom'],
-  17, 0.05,
-  18.5, 0.1,
-  20, 0.07,
+  17, 0.06,
+  18.5, 0.11,
+  20, 0.08,
 ];
 
 // The pole. Small and sharp against its own shadow, and the layer that has to
@@ -130,13 +155,15 @@ const POOL_OPACITY = [
 // visible element of the previous stack, and at anything less it reads as a
 // pinprick in the middle of the widened disc rather than as the pole.
 const CORE_RADIUS = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 0.7,
-  12, 1.2,
-  14, 2.0,
-  16, 4.5,
-  18, 9,
-  20, 13,
+  'interpolate', ['exponential', 1.5], ['zoom'],
+  8, 0.8,
+  10, 1.3,
+  12, 2.1,
+  14, 3.1,
+  16, 6,
+  18, 11,
+  20, 15,
+  22, 19,
 ];
 
 // Eased off at close zoom, as the old dot was: by then the disc beneath it and
@@ -152,8 +179,8 @@ const CORE_OPACITY = [
 // OFF is by far the largest population -- an entire city of unlit lanterns in
 // daylight -- so its shadows are held back a little. Enough to keep a lit or
 // faulty lantern the thing that stands out, not enough to hide coverage.
-const OFF_SHADOW_RADIUS_FACTOR = 0.85;
-const OFF_SHADOW_OPACITY_FACTOR = 0.7;
+const OFF_SHADOW_RADIUS_FACTOR = 0.88;
+const OFF_SHADOW_OPACITY_FACTOR = 0.8;
 const offShadowScale = (base, factor) => [
   '*', base, ['match', ['get', 'status'], 'OFF', factor, 1],
 ];
@@ -163,12 +190,23 @@ const offShadowScale = (base, factor) => [
 // letting an operator tell the fault type apart from far away. The core still
 // draws underneath it, and stays the hit-test target.
 const FAULT_OVERVIEW_MAX_ZOOM = 16.5;
-const HIDE_FAULT_OVERVIEW_SHADOW_FILTER = [
-  'any',
-  ['!', ['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]]],
-  // Past the overview band there is no sprite covering it, so a fault gets
-  // its shadow back rather than losing its footprint at street level.
-  ['>=', ['zoom'], FAULT_OVERVIEW_MAX_ZOOM],
+
+// NOT expressed as a zoom condition inside the filter. Mapbox rejects
+// ["zoom"] anywhere except as the input to a top-level "step"/"interpolate"
+// ("zoom expression may only be used as input to a top-level..."), and a
+// rejected filter takes the whole layer down silently -- no marker, no error
+// on screen, just nothing drawn. That is exactly what happened here: the
+// shadow layer was invisible for several rounds of tuning while its numbers
+// changed underneath.
+//
+// So the two zoom ranges are two layers instead, using layer-level
+// minzoom/maxzoom, which are plain properties rather than expressions:
+//
+//   overview  faults excluded -- the solid sprite carries them there
+//   close     everything, because past the threshold no sprite is drawn
+const HIDE_FAULT_OVERVIEW_STATES_FILTER = [
+  '!',
+  ['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]],
 ];
 
 // Solid overview fault icon, sized to stay legible in dense multi-fault
@@ -243,7 +281,25 @@ function LanternLayers({
           id="lantern-shadow"
           type="circle"
           minzoom={pointLayerMinZoom}
-          filter={HIDE_FAULT_OVERVIEW_SHADOW_FILTER}
+          maxzoom={FAULT_OVERVIEW_MAX_ZOOM}
+          filter={HIDE_FAULT_OVERVIEW_STATES_FILTER}
+          layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
+          paint={{
+            'circle-color': LANTERN_SHADOW_COLOR,
+            'circle-radius': offShadowScale(SHADOW_RADIUS, OFF_SHADOW_RADIUS_FACTOR),
+            'circle-blur': SHADOW_BLUR,
+            'circle-opacity': offShadowScale(SHADOW_OPACITY, OFF_SHADOW_OPACITY_FACTOR),
+            'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
+          }}
+        />
+
+        {/* Past the sprite threshold nothing covers a fault, so it gets its
+            footprint back and every status is drawn the same way. */}
+        <Layer
+          id="lantern-shadow-close"
+          type="circle"
+          minzoom={Math.max(pointLayerMinZoom, FAULT_OVERVIEW_MAX_ZOOM)}
           layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
           paint={{
             'circle-color': LANTERN_SHADOW_COLOR,
