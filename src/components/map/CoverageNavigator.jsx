@@ -1,11 +1,8 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useRef, useState } from 'react';
 import {
-  Maximize2,
-  Moon,
   RotateCcw,
   Settings,
-  Sun,
 } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
@@ -62,10 +59,7 @@ function CoverageNavigator({
   setActiveIssueColorFilter,
   mapType,
   changeMapType,
-  isDarkMode,
-  toggleTheme,
   resetSelection,
-  fitToAllLanterns,
   fullMapLanternDisplayMode,
   onFullMapLanternModeToggle,
   fullMapLanternModeVisible,
@@ -309,19 +303,6 @@ function CoverageNavigator({
                   );
                 })}
               </div>
-            </div>
-
-            <div className="grid grid-cols-2 gap-2">
-              <button type="button" onClick={() => fitToAllLanterns?.(900)} className={PANEL_BUTTON}>
-                <Maximize2 className="h-3.5 w-3.5" />
-                Fit all
-              </button>
-              <button type="button" onClick={() => toggleTheme?.()} className={PANEL_BUTTON}>
-                {isDarkMode
-                  ? <Sun className="h-3.5 w-3.5 text-amber-500" />
-                  : <Moon className="h-3.5 w-3.5 text-slate-500" />}
-                {isDarkMode ? 'Light' : 'Dark'}
-              </button>
             </div>
           </div>
         )}

@@ -17,24 +17,57 @@ export class ApiError extends Error {
   }
 }
 
-const knownUnavailableEndpoints = new Set([
+/*
+ * Two distinct concerns, deliberately kept apart:
+ *
+ * 1. UNIMPLEMENTED_ROUTES - routes this backend has never served. Incidents,
+ *    parliament summaries and maintenance are synthesised client-side from
+ *    /alerts and /devices, so a request to these would always 404. Skipping
+ *    them is permanent and intentional.
+ *
+ * 2. routeCooldowns - a circuit breaker for routes that 404 at runtime. These
+ *    MUST expire: a transient 404 during an API rolling restart used to
+ *    blacklist a route for the entire browser session, so the client kept
+ *    failing locally without ever retrying the network, and the only recovery
+ *    was a manual page reload.
+ */
+const UNIMPLEMENTED_ROUTES = new Set([
   '/incidents',
   '/parlimens',
   '/maintenance',
 ]);
 
+export const ROUTE_COOLDOWN_MS = 60_000;
+
+const routeCooldowns = new Map();
+
+const matchesRoutePrefix = (base, prefix) => base === prefix || base.startsWith(`${prefix}/`);
+
 export const markRouteUnavailable = (path) => {
   const base = path.split('?')[0];
-  knownUnavailableEndpoints.add(base);
+  if (UNIMPLEMENTED_ROUTES.has(base)) return;
+  routeCooldowns.set(base, Date.now() + ROUTE_COOLDOWN_MS);
 };
 
 export const isRouteKnownUnavailable = (path) => {
   const base = path.split('?')[0];
-  for (const prefix of knownUnavailableEndpoints) {
-    if (base === prefix || base.startsWith(`${prefix}/`)) return true;
+
+  for (const prefix of UNIMPLEMENTED_ROUTES) {
+    if (matchesRoutePrefix(base, prefix)) return true;
   }
+
+  for (const [prefix, expiresAt] of routeCooldowns) {
+    if (!matchesRoutePrefix(base, prefix)) continue;
+    if (Date.now() < expiresAt) return true;
+    // The cooldown elapsed: drop the entry so the next call probes the network.
+    routeCooldowns.delete(prefix);
+  }
+
   return false;
 };
+
+// Exposed for tests and for an explicit "retry now" affordance in the UI.
+export const clearRouteCooldowns = () => routeCooldowns.clear();
 
 export const isRouteUnavailableError = (error) => (
   error instanceof ApiError

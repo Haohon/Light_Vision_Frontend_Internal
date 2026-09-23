@@ -91,11 +91,59 @@ const alertIdentityKeys = (alert = {}) => [
   ]),
 ].map(normalizeIdentity).filter(Boolean);
 
+/*
+| Identities the live map currently shows as faulted.
+|
+| An alert is only surfaced as an ACTIVE incident when its lantern also appears
+| here, so that a stale latched alert cannot be presented as a live operational
+| problem (see getLiveSynthesizedIncidents).
+|
+| It must therefore index the faulted LANTERNS, which live in
+| `lantern_light_points`. Indexing `overview.incidents` alone was the bug: those
+| rows are zone-level aggregates whose ids are synthetic ("INC-1", "INC-2"),
+| carrying zone/jalan/parlimen and a count but no lantern identity. Alerts are
+| keyed by node id ("C988"), so nothing ever matched and the Incidents page
+| reported "No active incidents" with 5,849 active alerts in the table and four
+| lanterns faulted on the map.
+|
+| Points arrive packed when the request asks for compact_points, so both the
+| packed-row and plain-object shapes are handled.
+*/
+const LANTERN_POINT_IDENTITY_FIELDS = ['lantern_id', 'node_id', 'eui64', 'otbr_id'];
+
 export const liveMapIncidentIndex = (overview = {}) => {
   const ids = new Set();
+  const addKey = (value) => {
+    const key = normalizeIdentity(value);
+    if (key) ids.add(key);
+  };
+
+  // Zone aggregates are still indexed, but contribute only their synthetic
+  // "INC-n" ids: incidentIdentityKeys reads id/lantern_id/node_id/eui64/otbr_id,
+  // and these rows carry zone/jalan/parlimen names under none of those. Kept
+  // because a future overview may attach real identities to them; it is the
+  // lantern points below that make the gate work.
   asArray(overview?.incidents || overview?.data?.incidents || []).forEach((incident) => {
-    incidentIdentityKeys(incident).forEach((key) => ids.add(key));
+    incidentIdentityKeys(incident).forEach(addKey);
   });
+
+  const points = asArray(overview?.lantern_light_points || overview?.data?.lantern_light_points || []);
+  if (!points.length) return ids;
+
+  const fields = asArray(overview?.lantern_point_fields || overview?.data?.lantern_point_fields || []);
+  const indexes = LANTERN_POINT_IDENTITY_FIELDS
+    .map((field) => fields.indexOf(field))
+    .filter((index) => index >= 0);
+
+  points.forEach((point) => {
+    if (Array.isArray(point)) {
+      indexes.forEach((index) => addKey(point[index]));
+      return;
+    }
+    // Unpacked shape, when the caller did not ask for compact points.
+    incidentIdentityKeys(point).forEach(addKey);
+  });
+
   return ids;
 };
 

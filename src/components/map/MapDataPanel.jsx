@@ -24,6 +24,12 @@ import {
   SITE_ISSUE_STATE,
 } from '../../features/map/mapConstants';
 import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
+import {
+  isBlackoutIncidentText,
+  isCriticalIncidentText,
+  isSupplyFaultIncidentText,
+  normalizeIncidentText,
+} from '../../utils/incidentSeverity';
 
 const FAULT_SET = new Set(FAULT_ISSUE_STATES);
 
@@ -39,6 +45,10 @@ const ISSUE_ROWS = [
   { status: 'LANTERN_FAULT', label: 'Lantern fault', hint: 'Commanded ON/DIM, drew 0.00W', color: '#ff4d61', filterKey: 'lanternFault' },
   { status: 'DAY_BURNER', label: 'Day burner', hint: 'Lit inside the 9AM-6PM window', color: '#fb923c', filterKey: 'dayBurner' },
 ];
+
+// R10. Named here so the row, its count and the map filter cannot drift onto
+// different rules.
+const UNDER_VOLTAGE_RULE_ID = 'R10';
 
 const INITIAL_LANTERN_ROWS = 24;
 const LANTERN_ROW_BATCH_SIZE = 48;
@@ -121,6 +131,10 @@ function MapDataPanel({
   bottomInset,
   selectedMapStatuses = [],
   setSelectedMapStatuses,
+  selectedFreshness = null,
+  setSelectedFreshness,
+  selectedWarning = null,
+  setSelectedWarning,
   onIssueFilterChange,
   isLiveDataLoading = false,
   stats,
@@ -189,22 +203,21 @@ function MapDataPanel({
   };
 
   const getIncidentStatus = (incident = {}) => {
-    const normalized = [
+    const normalized = normalizeIncidentText(
       incident.type,
       incident.alert_type,
       incident.status,
       incident.severity,
       incident.title,
       incident.name,
-    ].filter(Boolean).join(' ').toLowerCase();
-    if (['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss'].some((token) => normalized.includes(token))) {
-      return 'CRITICAL';
-    }
-    if (normalized.includes('critical')) return 'CRITICAL';
-    if (normalized.includes('supply') || normalized.includes('undervoltage') || normalized.includes('overvoltage')) return 'SUPPLY_FAULT';
+    );
+    // 'critical' is part of CRITICAL_INCIDENT_TOKENS, so the separate
+    // includes('critical') check this used to carry is now redundant.
+    if (isCriticalIncidentText(normalized)) return 'CRITICAL';
+    if (isSupplyFaultIncidentText(normalized)) return 'SUPPLY_FAULT';
     if (normalized.includes('node') || normalized.includes('controller') || normalized.includes('circuit')) return 'NODE_FAULT';
     if (normalized.includes('sensor') || normalized.includes('meter') || normalized.includes('measurement')) return 'SENSOR_FAULT';
-    if (normalized.includes('blackout')) return 'BLACKOUT';
+    if (isBlackoutIncidentText(normalized)) return 'BLACKOUT';
     if (normalized.includes('fault')) return 'LANTERN_FAULT';
     return null;
   };
@@ -248,6 +261,8 @@ function MapDataPanel({
   const issueStatuses = ISSUE_STATUS_BUCKETS.filter((status) => (
     showDayBurnerRow || status !== 'DAY_BURNER'
   ));
+  const underVoltageCount = Number(stats.underVoltage || 0);
+  const isUnderVoltageActive = selectedWarning === UNDER_VOLTAGE_RULE_ID;
   const issueCounts = {
     [SITE_ISSUE_STATE]: siteIssueCount,
     LANTERN_FAULT: Number(stats.lanternFault || 0),
@@ -261,6 +276,13 @@ function MapDataPanel({
     0
   );
 
+  // Pressing the row a second time clears it, exactly as the freshness tiles
+  // and the issue rows do.
+  const applyWarningFilter = (ruleId) => {
+    if (!setSelectedWarning) return;
+    setSelectedWarning(selectedWarning === ruleId ? null : ruleId);
+  };
+
   const applyStatusFilter = (statuses, issueFilterKey = 'all') => {
     if (!setSelectedMapStatuses) return;
     const isActive = sameStatusSet(selectedMapStatuses, statuses);
@@ -268,10 +290,9 @@ function MapDataPanel({
     onIssueFilterChange?.(isActive ? 'all' : issueFilterKey);
   };
 
-  // The map's three statuses, and nothing else. OFFLINE is not a row: a silent
-  // lantern is presented as OFF and is inside this OFF count. The lantern's own
-  // card still names its connectivity, and "Fresh < 1h" above is where the
-  // silent population is quantified.
+  // The map's three statuses, and nothing else. During 09:00-17:59, stale or
+  // offline nodes are projected to OFF and fresh lit readings are eligible
+  // only for the DAY_BURNER issue bucket, so this row cannot show a daytime ON.
   const operatingStateRows = [
     { label: 'All statuses', statuses: [], value: stats.total, dot: 'bg-sky-400', hint: 'Every lantern on the map' },
     // Still filters both states; DIM is folded into ON rather than listed.
@@ -281,10 +302,23 @@ function MapDataPanel({
       statuses: ['OFF'],
       value: stats.off,
       dot: 'bg-[#3b82f6]',
-      hint: 'Not lit, including lanterns not reporting',
+      hint: 'Not lit at the last reading',
     },
   ];
   const num = (value) => (isLiveDataLoading ? '—' : Number(value || 0));
+  const staleTelemetryCount = Math.max(
+    0,
+    Number(stats.total || 0) - Number(stats.freshTelemetry || 0),
+  );
+
+  // Freshness filters the map on its own axis, so it composes with the
+  // ON/OFF/FAULT rows below rather than replacing them: picking ON and then
+  // Fresh leaves the lanterns that are both. Pressing an active tile clears
+  // just that axis.
+  const applyFreshnessFilter = (freshness) => {
+    if (!setSelectedFreshness) return;
+    setSelectedFreshness(selectedFreshness === freshness ? null : freshness);
+  };
 
   return (
     <MapSidePanel
@@ -311,7 +345,34 @@ function MapDataPanel({
           >
             <div className="grid grid-cols-2 gap-2">
               <SummaryTile label="Registered" value={num(stats.total)} />
-              <SummaryTile label="Fresh < 1h" value={num(stats.freshTelemetry)} tone="recovered" />
+              <SummaryTile
+                label="Fresh < 1h"
+                value={num(stats.freshTelemetry)}
+                tone="recovered"
+                isActive={selectedFreshness === 'FRESH'}
+                onClick={setSelectedFreshness ? () => applyFreshnessFilter('FRESH') : undefined}
+                title={selectedFreshness === 'FRESH'
+                  ? 'Clear the filter and show lanterns whatever their reading age'
+                  : 'Show only lanterns that reported within the last hour'}
+              />
+            </div>
+            {/* The freshness axis, stated next to the state rows below so the
+                two are never read as one number. A lantern in here still
+                appears in ON/OFF/FAULT under the state it last reported (the
+                map draws it faded) until its reading ages past the 48h
+                retention bound, after which there is nothing left to retain
+                and it counts as OFF. */}
+            <div className="grid grid-cols-1 gap-2">
+              <SummaryTile
+                label="Not reporting > 1h"
+                value={num(staleTelemetryCount)}
+                tone="warn"
+                isActive={selectedFreshness === 'STALE'}
+                onClick={setSelectedFreshness ? () => applyFreshnessFilter('STALE') : undefined}
+                title={selectedFreshness === 'STALE'
+                  ? 'Clear the filter and show lanterns whatever their reading age'
+                  : 'Show only lanterns that have not reported for over an hour'}
+              />
             </div>
             <div className="space-y-1.5">
               {operatingStateRows.map((row) => {
@@ -367,6 +428,29 @@ function MapDataPanel({
                 />
               );
             })}
+            {/* Warnings sit below the issue rows and outside their total.
+                Under-voltage is not a dispatchable condition: the lantern is
+                still lit and still counted under ON above, so folding it into
+                the issue total would put it back among the faults it just
+                left. It does filter, though -- on its own axis rather than as
+                a status, so pressing it narrows whatever ON/OFF/Fresh is
+                already showing instead of replacing it. */}
+            {underVoltageCount > 0 && (
+              <div className="mt-1">
+                <FilterRow
+                  isActive={isUnderVoltageActive}
+                  onSelect={setSelectedWarning ? () => applyWarningFilter(UNDER_VOLTAGE_RULE_ID) : undefined}
+                  title={isUnderVoltageActive
+                    ? 'Show lanterns at every supply voltage again'
+                    : 'Show only lanterns warning on supply voltage'}
+                  swatch={<StatusDot className="h-2.5 w-2.5 shrink-0 bg-amber-500" />}
+                  label="Under-voltage"
+                  hint="Warning · supply below 206V, lantern still lit"
+                  count={num(underVoltageCount)}
+                  countTone="warn"
+                />
+              </div>
+            )}
             {!selectedGroup && !selectedAffectedRoad && (
               // Sentence case on purpose: field titles are now bright uppercase,
               // so an uppercase footnote here read as another section title.

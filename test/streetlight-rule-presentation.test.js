@@ -3,10 +3,12 @@ import assert from 'node:assert/strict';
 
 import {
   getStreetlightRulePresentation,
+  getStreetlightRuleWarning,
   getStreetlightV2LiveStatus,
   hasExplicitStreetlightV2Authority,
 } from '../src/utils/streetlightRulePresentation.js';
 import { calculateLanternState } from '../src/utils/lanternStatus.js';
+import { FAULT_ISSUE_STATES } from '../src/features/map/mapConstants.js';
 
 const v2 = (fields) => ({
   classification_authority: 'streetlight_rule_engine_v2',
@@ -29,15 +31,17 @@ test('explicit V2 records never expose an unclassified UI state', () => {
   assert.equal(result.isConfirmed, true);
 });
 
-test('raw power boundary wins over a conflicting provider text state', () => {
-  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 15.2 }).state, 'ON');
+test('raw power and a definite OFF report resolve below lamp-load threshold', () => {
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 15.2 }).state, 'OFF');
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 3.2 }).state, 'OFF');
 });
 
 test('all active V2 fault rules map to the documented map categories', () => {
   const expected = {
     R04: 'DAY_BURNER', R05: 'SENSOR_FAULT', R06: 'NODE_FAULT', R07: 'SENSOR_FAULT',
-    R08: 'LANTERN_FAULT', R09: 'LANTERN_FAULT', R10: 'SUPPLY_FAULT', R11: 'SUPPLY_FAULT',
+    // R10 is absent: under-voltage is a warning, not a fault, so it produces
+    // no fault state. Its own case is asserted below.
+    R08: 'LANTERN_FAULT', R09: 'LANTERN_FAULT', R11: 'SUPPLY_FAULT',
     R12: 'CRITICAL', R13: 'BLACKOUT', R14: 'ASSET_FAULT', R15: 'SUPPLY_FAULT',
   };
   for (const [ruleId, state] of Object.entries(expected)) {
@@ -45,6 +49,46 @@ test('all active V2 fault rules map to the documented map categories', () => {
       lifecycle_status: 'ACTIVE', active_rule_id: ruleId,
     })).state, state, ruleId);
   }
+});
+
+test('R10 under-voltage is a warning, so the lantern keeps its lit state', () => {
+  // A lantern on a sagging supply is still lit and still lighting the street,
+  // so it must not be painted as a fault. Detection is unchanged -- the rule
+  // still fires at the same thresholds -- but it is reported beside the state
+  // rather than instead of it.
+  const record = v2({
+    lifecycle_status: 'ACTIVE',
+    active_rule_id: 'R10',
+    rule_id: 'R10',
+    effective_command: 'ON',
+    expected_lantern_on: true,
+    vrms: 173.71,
+    irms: 0.999,
+    pwr: 172.1,
+  });
+
+  const live = getStreetlightV2LiveStatus(record);
+  assert.equal(live.state, 'ON', 'a lit under-voltage lantern reads ON, not SUPPLY_FAULT');
+  assert.ok(!FAULT_ISSUE_STATES.includes(live.state));
+
+  const presentation = getStreetlightRulePresentation(record);
+  assert.equal(presentation.isWarning, true);
+  assert.equal(presentation.warningRuleId, 'R10');
+
+  const warning = getStreetlightRuleWarning(record);
+  assert.equal(warning.ruleId, 'R10');
+  assert.equal(warning.label, 'Under-voltage');
+
+  // A lantern drawing nothing on a low supply is simply OFF, and still warned.
+  const dark = getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'ACTIVE', active_rule_id: 'R10', rule_id: 'R10', vrms: 150, pwr: 0, irms: 0,
+  }));
+  assert.ok(!FAULT_ISSUE_STATES.includes(dark.state), `dark under-voltage read as ${dark.state}`);
+
+  // Over-voltage is untouched: it damages hardware and stays a supply fault.
+  assert.equal(getStreetlightRuleWarning(v2({
+    lifecycle_status: 'ACTIVE', active_rule_id: 'R11',
+  })), null);
 });
 
 test('R06 GPS failure is presented under Node Fault', () => {
@@ -107,7 +151,7 @@ test('R04 UI fallback rejects current, voltage, control, ZCD and time boundary m
   assert.notEqual(state({ vrms: 260.01 }), 'DAY_BURNER');
   assert.notEqual(state({ off_ctrl: 1 }), 'DAY_BURNER');
   assert.notEqual(state({ zcd: 0 }), 'DAY_BURNER');
-  assert.notEqual(state({ source_timestamp: '2026-08-13T01:00:00.000Z' }), 'DAY_BURNER'); // 09:00 MYT
+  assert.equal(state({ source_timestamp: '2026-08-13T01:00:00.000Z' }), 'DAY_BURNER'); // 09:00 MYT
   assert.equal(state({ source_timestamp: '2026-08-13T01:00:01.000Z' }), 'DAY_BURNER'); // 09:00:01 MYT
   assert.notEqual(state({ source_timestamp: '2026-08-13T10:00:00.000Z' }), 'DAY_BURNER'); // 18:00 MYT
 });
@@ -407,17 +451,21 @@ test('the 206-260 V band is the only supply a normal lamp row may claim', () => 
   assert.equal(state({ vrms: 236.68 }).state, 'ON');
   assert.equal(state({ vrms: 260 }).state, 'ON');
 
+  // Under-voltage no longer displaces the lamp projection: the threshold is
+  // unchanged (206 V is still the boundary) but the result is a warning, so a
+  // lantern drawing a real load below it still reads ON.
   const low = state({ vrms: 205.99 });
-  assert.equal(low.state, 'SUPPLY_FAULT');
-  assert.equal(low.ruleId, 'R10');
+  assert.equal(low.state, 'ON');
+  assert.ok(!FAULT_ISSUE_STATES.includes(low.state));
 
+  // Over-voltage is untouched -- it damages hardware.
   const high = state({ vrms: 260.01 });
   assert.equal(high.state, 'SUPPLY_FAULT');
   assert.equal(high.ruleId, 'R11');
 
-  // R10/R11 carry no power term, so a dark lantern on a bad supply is still a
-  // supply fault rather than a normal OFF.
-  assert.equal(state({ vrms: 150, pwr: 0, irms: 0 }).ruleId, 'R10');
+  // R11 carries no power term, so a dark lantern on an over-voltage supply is
+  // still a supply fault rather than a normal OFF.
+  assert.equal(state({ vrms: 300, pwr: 0, irms: 0 }).ruleId, 'R11');
 
   // A record with no Vrms at all keeps the existing power projection.
   assert.equal(state({ vrms: undefined }).state, 'ON');

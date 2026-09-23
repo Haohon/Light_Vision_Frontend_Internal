@@ -120,6 +120,18 @@ test('a status change re-emits the feature rather than serving the cached one', 
   assert.equal(faulted.features[0].properties.status, 'FAULT');
 });
 
+test('point features retain a fault issue state when daytime display is OFF', () => {
+  const collection = buildLanternPointsGeoJson({
+    devices: [{ eui64: 'stale-fault', lat: 3.1, lng: 101.7 }],
+    getLanternPosition: (device) => [device.lng, device.lat],
+    getLanternState: () => 'OFF',
+    getLanternIssueState: () => 'LANTERN_FAULT',
+  });
+
+  assert.equal(collection.features[0].properties.status, 'OFF');
+  assert.equal(collection.features[0].properties.issueState, 'LANTERN_FAULT');
+});
+
 test('no lantern paint expression carries an OFFLINE branch', () => {
   const paint = read('src/features/map/lanternPaint.js');
   const layers = read('src/features/map/components/LanternLayers.jsx');

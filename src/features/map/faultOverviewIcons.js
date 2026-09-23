@@ -22,7 +22,10 @@ const createCanvas = (size) => {
   const canvas = document.createElement('canvas');
   canvas.width = size * SCALE;
   canvas.height = size * SCALE;
-  const ctx = canvas.getContext('2d');
+  // getImageData on a GPU-backed canvas is a readback, and these sprites exist
+  // only to be read back. willReadFrequently keeps the bitmap in software
+  // memory so that read is a memcpy instead of a pipeline sync.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) ctx.scale(SCALE, SCALE);
   return { canvas, ctx };
 };
@@ -121,7 +124,7 @@ export const FAULT_OVERVIEW_STATES = Object.freeze([
 // icon-image match expression, mirroring the state->colour match expressions
 // already used for circle-color throughout LanternLayers.jsx.
 export const FAULT_OVERVIEW_ICON_IMAGE = [
-  'match', ['get', 'state'],
+  'match', ['get', 'issueState'],
   'CRITICAL', FAULT_OVERVIEW_ICON_IDS.siteIssue,
   'BLACKOUT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
   'ASSET_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
@@ -136,24 +139,43 @@ export const FAULT_OVERVIEW_ICON_IMAGE = [
  * call repeatedly -- Mapbox drops style images on basemap changes, so
  * MapView re-registers on every style load, same as the incident sprites.
  */
-export const registerFaultOverviewIcons = (map) => {
-  if (!map?.addImage) return;
+// The three sprites are the same pixels for the life of the page, so they are
+// drawn and read back once. This used to happen on every call, and the call
+// site is a `styledata` handler -- an event Mapbox fires for every addSource,
+// addLayer and setPaintProperty -- so returning to the Live Map rebuilt them
+// ~19 times, each readback a ~50ms GPU sync. See registerFaultOverviewIcons.
+let spriteCache = null;
 
-  const sprites = [
+const buildSprites = () => {
+  if (spriteCache) return spriteCache;
+  spriteCache = [
     // One FAULT red for all three. The Operational Map carries exactly three
     // status colours, so the dispatch category is told apart by the glyph --
     // bolt, lantern, sun -- rather than by hue.
     [FAULT_OVERVIEW_ICON_IDS.siteIssue, drawSolidDisc(SITE_ISSUE_COLOR, drawBoltGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc(SITE_ISSUE_COLOR, drawLanternGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc(SITE_ISSUE_COLOR, drawSunGlyph)],
-  ];
+  ].map(([name, canvas]) => {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
+  }).filter(Boolean);
+  return spriteCache;
+};
 
-  sprites.forEach(([name, canvas]) => {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    if (map.hasImage?.(name)) map.updateImage(name, image);
-    else map.addImage(name, image, { pixelRatio: SCALE });
+export const registerFaultOverviewIcons = (map) => {
+  if (!map?.addImage) return;
+
+  // Only a real style swap drops style images, so on every other call there is
+  // nothing to do and this must cost nothing. Check first, build second: the
+  // sprites are not even drawn unless the map is actually missing one.
+  const missing = Object.values(FAULT_OVERVIEW_ICON_IDS)
+    .filter((name) => !map.hasImage?.(name));
+  if (!missing.length) return;
+
+  const sprites = buildSprites();
+  missing.forEach((name) => {
+    const sprite = sprites.find(([id]) => id === name);
+    if (sprite) map.addImage(name, sprite[1], { pixelRatio: SCALE });
   });
 };
 

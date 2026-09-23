@@ -3,10 +3,8 @@ import { memo } from 'react';
 import { TEXT_MUTED, TEXT_STRONG, WELL } from './mapPanelStyles';
 import { PanelHeading } from './MapPanelPrimitives';
 import {
-  HISTORICAL_DISCRETE_HINT,
-  HISTORICAL_DISCRETE_LABEL,
-  HISTORICAL_STANDING_HINT,
-  HISTORICAL_STANDING_LABEL,
+  HISTORICAL_HEARTBEAT_HINT,
+  HISTORICAL_HEARTBEAT_LABEL,
   formatHistoricalStamp,
   isWithinOperationalWindow,
 } from '../../features/map/historicalNight';
@@ -32,7 +30,7 @@ function HistoricalTimeControls({
   isFetching,
   affectedLanterns,
   areaBars,
-  newlyConfirmed,
+  detectedOnTrend,
   mode,
   selectedFaultType,
 }) {
@@ -77,42 +75,29 @@ function HistoricalTimeControls({
         </div>
       </div>
 
-      {/* The map's count and the chart's count answer different questions
-          about the same hour, and each endpoint declares which
-          (count_semantics). Showing them side by side, named, is the fix for
-          them looking like a contradiction -- they cannot be reconciled by
-          arithmetic without breaking one of them. */}
-      <dl className="mt-2 grid grid-cols-2 gap-2">
-        <div className={`px-2 py-1.5 ${WELL}`} title={HISTORICAL_STANDING_HINT}>
+      {/* The map and trend both use the persisted V2 classification. */}
+      <dl className="mt-2">
+        <div className={`px-2 py-1.5 ${WELL}`} title={HISTORICAL_HEARTBEAT_HINT}>
           <dt className="text-[9px] font-black uppercase leading-tight tracking-[0.1em] text-sky-700 dark:text-sky-300">
-            {HISTORICAL_STANDING_LABEL}
+            {HISTORICAL_HEARTBEAT_LABEL}
           </dt>
           <dd className={`mt-0.5 text-base font-black tabular-nums leading-none ${TEXT_STRONG}`}>
             {isPending ? '—' : Number(affectedLanterns || 0).toLocaleString()}
           </dd>
           <dd className={`mt-0.5 text-[9px] font-medium leading-tight ${TEXT_MUTED}`}>
-            On the map now
-          </dd>
-        </div>
-        <div className={`px-2 py-1.5 ${WELL}`} title={HISTORICAL_DISCRETE_HINT}>
-          <dt className="text-[9px] font-black uppercase leading-tight tracking-[0.1em] text-violet-700 dark:text-violet-300">
-            {HISTORICAL_DISCRETE_LABEL}
-          </dt>
-          <dd className={`mt-0.5 text-base font-black tabular-nums leading-none ${TEXT_STRONG}`}>
-            {newlyConfirmed === null || newlyConfirmed === undefined
-              ? '—'
-              : Number(newlyConfirmed).toLocaleString()}
-          </dd>
-          <dd className={`mt-0.5 text-[9px] font-medium leading-tight ${TEXT_MUTED}`}>
-            Plotted on the trend
+            {detectedOnTrend !== null
+              && detectedOnTrend !== undefined
+              && Number(detectedOnTrend) !== Number(affectedLanterns || 0)
+              ? `On the map · trend says ${Number(detectedOnTrend).toLocaleString()}`
+              : 'V2 heartbeat-classified issues in this hour'}
           </dd>
         </div>
       </dl>
 
       <p className={`mt-1.5 text-[9px] font-medium leading-snug ${TEXT_MUTED}`}>
-        The trend counts each lantern once per day, at the hour its outcome is
-        attributed to. The map shows every fault still standing in the hour, so
-        it is normally the larger of the two.
+        This number comes from the persisted Streetlight Rule Engine V2
+        classification. Raw heartbeat voltage or status fields are evidence,
+        not a fault category by themselves.
       </p>
     </section>
   );

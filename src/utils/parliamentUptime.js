@@ -59,6 +59,21 @@ export const getPossibleMinutesPerLantern = (window = null) => {
 };
 
 /*
+| Whether the backend is sending the evidence-based fields.
+|
+| The API and this frontend deploy separately, so this must not assume the new
+| shape: until the API image carrying `lit_uptime_pct` is rolled out, the old
+| aliased figures are all there is and the views fall back to them.
+|
+| `lit_uptime_pct` is deliberately NULL for a parliament with no heartbeats at
+| all, so presence is tested with `in`, not truthiness -- otherwise a fleet
+| where the first row happens to be silent would look like an old backend.
+*/
+export const hasEvidenceBasedUptime = (rows = []) => rows.some((row) => (
+  row && typeof row === 'object' && 'lit_uptime_pct' in row
+));
+
+/*
 | Whether the backend is reporting one figure under two names.
 |
 | In a live response, `operational_uptime_pct` was identical to
@@ -99,19 +114,44 @@ export function combineParliamentUptimeRows(rows = [], window = null) {
     const issueMinutes = Number.isFinite(issueMinutesValue)
       ? Math.max(0, issueMinutesValue)
       : Math.max(0, possibleMinutes * (1 - (uptime / 100)));
+    // Evidence-based fields. The API sends percentages, so the underlying
+    // minutes are reconstructed before merging -- two name fragments of one
+    // parliament must combine by weight, not by averaging two percentages.
+    const coveragePct = Number(row.observation_coverage_pct);
+    const litPct = Number(row.lit_uptime_pct);
+    const observedMinutes = Number.isFinite(coveragePct)
+      ? possibleMinutes * (coveragePct / 100)
+      : 0;
+    const litMinutes = Number.isFinite(litPct) ? observedMinutes * (litPct / 100) : 0;
+    // Only rows that actually carry evidence contribute to the lit ratio, so a
+    // fully silent fragment cannot dilute a reporting one towards zero.
+    const hasEvidence = Number.isFinite(litPct);
+
     const current = combined.get(key) || {
       ...row,
       name: displayParliamentName(key),
       total_lanterns: 0,
       issue_minutes: 0,
+      observed_lanterns: 0,
+      heartbeat_count: 0,
       _possible_minutes: 0,
       _reporting_minutes: 0,
+      _observed_minutes: 0,
+      _lit_minutes: 0,
+      _evidence_minutes: 0,
     };
 
     current.total_lanterns += lanterns;
     current.issue_minutes += issueMinutes;
+    current.observed_lanterns += Math.max(0, asNumber(row.observed_lanterns));
+    current.heartbeat_count += Math.max(0, asNumber(row.heartbeat_count));
     current._possible_minutes += possibleMinutes;
     current._reporting_minutes += possibleMinutes * (reporting / 100);
+    current._observed_minutes += observedMinutes;
+    if (hasEvidence) {
+      current._lit_minutes += litMinutes;
+      current._evidence_minutes += observedMinutes;
+    }
     combined.set(key, current);
   });
 
@@ -126,9 +166,199 @@ export function combineParliamentUptimeRows(rows = [], window = null) {
       reporting_availability_pct: possibleMinutes > 0
         ? Number(((row._reporting_minutes / possibleMinutes) * 100).toFixed(1))
         : 0,
+      // null, never 0, with no evidence: 0 renders as "every lantern dark",
+      // which is the misreading this whole metric exists to prevent.
+      lit_uptime_pct: row._evidence_minutes > 0
+        ? Number(((row._lit_minutes / row._evidence_minutes) * 100).toFixed(1))
+        : null,
+      observation_coverage_pct: possibleMinutes > 0
+        ? Number(((row._observed_minutes / possibleMinutes) * 100).toFixed(1))
+        : 0,
+      silent_lantern_pct: row.total_lanterns > 0
+        ? Number((((row.total_lanterns - row.observed_lanterns) / row.total_lanterns) * 100).toFixed(1))
+        : 0,
     };
     delete result._possible_minutes;
     delete result._reporting_minutes;
+    delete result._observed_minutes;
+    delete result._lit_minutes;
+    delete result._evidence_minutes;
     return result;
   });
+}
+
+/*
+|--------------------------------------------------------------------------
+| Night outcome per parliament
+|--------------------------------------------------------------------------
+| The question the coverage/lit-rate measures above cannot answer: of this
+| parliament's lanterns, how many came through last night with nothing wrong?
+|
+| Those measures are all time-weighted, and two of them are the same number:
+| in a live response `operational_uptime_pct`, `reporting_availability_pct`
+| and `observation_coverage_pct` were identical in every parliament row. The
+| lit rate then sits between 99% and 100% everywhere, because it is measured
+| only over the fraction of the night telemetry actually covered. So nothing
+| on that panel counts LANTERNS, and an operator asking "how much of this area
+| was fine last night" had no figure to read.
+|
+| This counts them, one bucket per lantern, from the rule engine's own verdict
+| for the night (`worst_state`) -- the worst state it reached, so a lantern
+| that failed at 02:00 cannot be counted healthy because it recovered. The
+| buckets are exhaustive and mutually exclusive, so they always sum to the
+| parliament's lantern count and can be drawn as one 100% bar.
+|
+| Deliberately NOT folded in: `turn_on_status`. 14,139 lanterns were `late_on`
+| last night against 8,721 `on_time`, and with telemetry covering ~14% of the
+| night that is mostly an artefact of when a heartbeat happened to land, not
+| 37% of the city switching on late. Treating it as a fault would make this
+| number as misleading as the ones it replaces.
+*/
+const NIGHT_OUTCOME_BY_WORST_STATE = Object.freeze({
+  normal: 'healthy',
+  warning: 'warning',
+  no_data: 'silent',
+  lantern_fault: 'faulted',
+  supply_fault: 'faulted',
+  sensor_fault: 'faulted',
+  critical: 'faulted',
+});
+
+// Order is the drawing order of the stacked bar, best outcome first.
+export const NIGHT_OUTCOME_BUCKETS = Object.freeze([
+  'healthy',
+  'warning',
+  'faulted',
+  'silent',
+  // Any worst_state the engine adds that is not mapped above. Kept as its own
+  // bucket rather than swept into `faulted`, so a new state shows up as
+  // something unclassified instead of silently inflating the fault count.
+  'other',
+]);
+
+export const getNightOutcomeBucket = (worstState) => (
+  NIGHT_OUTCOME_BY_WORST_STATE[String(worstState || '').trim().toLowerCase()] || 'other'
+);
+
+const emptyOutcomeCounts = () => NIGHT_OUTCOME_BUCKETS
+  .reduce((counts, bucket) => ({ ...counts, [bucket]: 0 }), {});
+
+const withOutcomeShares = (row) => {
+  const total = row.total;
+  const share = (count) => (total > 0 ? Number(((count / total) * 100).toFixed(1)) : 0);
+  return {
+    ...row,
+    healthyPct: share(row.healthy),
+    warningPct: share(row.warning),
+    faultedPct: share(row.faulted),
+    silentPct: share(row.silent),
+    otherPct: share(row.other),
+  };
+};
+
+/**
+ * @param {Array} lanterns per-lantern night rows (turn_on_analysis.lanterns)
+ * @returns {{rows: Array, fleet: Object}} rows worst-first by healthy share
+ */
+export function buildParliamentNightOutcomes(lanterns = []) {
+  const byParliament = new Map();
+  const fleet = { name: 'All Kuala Lumpur', total: 0, ...emptyOutcomeCounts() };
+
+  (Array.isArray(lanterns) ? lanterns : []).forEach((lantern) => {
+    if (!lantern || typeof lantern !== 'object') return;
+    // Same canonicalisation as the uptime rows: the backend splits at least
+    // one parliament across two spellings ("Seputeh" 44 / "Parlimen Seputeh"
+    // 4,623), and counting them apart would report a 44-lantern fragment as
+    // its own area.
+    const key = canonicalizeParliamentName(
+      lantern.parlimen || lantern.parliament || lantern.name
+    ) || 'UNKNOWN';
+    const bucket = getNightOutcomeBucket(lantern.worst_state);
+
+    const current = byParliament.get(key)
+      || { key, name: displayParliamentName(key), total: 0, ...emptyOutcomeCounts() };
+    current.total += 1;
+    current[bucket] += 1;
+    byParliament.set(key, current);
+
+    fleet.total += 1;
+    fleet[bucket] += 1;
+  });
+
+  const rows = Array.from(byParliament.values())
+    .map(withOutcomeShares)
+    .sort((a, b) => a.healthyPct - b.healthyPct || b.total - a.total);
+
+  return { rows, fleet: withOutcomeShares(fleet) };
+}
+
+/*
+|--------------------------------------------------------------------------
+| Night outcome per road group
+|--------------------------------------------------------------------------
+| Parliament is too coarse to act on -- nobody is dispatched to "Titiwangsa".
+| The report carries a `group_id` per lantern (1,677 of them last night),
+| which is the road group a crew is actually sent to, so the same night
+| verdict is counted at that level too.
+|
+| Two lists come out of it, because they are two different jobs:
+|
+| 1. Road groups with the most FAULTY lanterns. Ranked by the count of broken
+|    lamps, deliberately not by a percentage: the percentage charts this
+|    replaced put roads with a single heartbeat at the top (FOSS: 1 heartbeat
+|    from 11 lanterns, "0.1% coverage"), which is sparse telemetry, not a
+|    maintenance target.
+|
+| 2. Road groups where EVERY lantern went silent. 379 such groups last night,
+|    covering 6,576 lanterns. A road where all 110 lamps go quiet at once is
+|    almost never 110 lamp failures -- it is one feeder, one comms path or one
+|    gateway, so it is one job to investigate rather than 110. Spread across
+|    11 parliament bars that signal is invisible.
+|
+| The gateway is NOT attributed here: `otbr_id` is null on exactly these rows,
+| so the shared cause has to be confirmed against the device inventory. The
+| clustering is the finding; naming the cause would be a guess.
+*/
+const MIN_GROUP_FOR_SHARED_CAUSE = 5;
+
+export function buildRoadNightOutcomes(lanterns = [], { limit = 10 } = {}) {
+  const groups = new Map();
+
+  (Array.isArray(lanterns) ? lanterns : []).forEach((lantern) => {
+    if (!lantern || typeof lantern !== 'object') return;
+    const key = String(lantern.group_id || '').trim() || 'Unknown';
+    const current = groups.get(key) || {
+      key,
+      name: key,
+      parliament: lantern.parlimen || lantern.parliament || null,
+      total: 0,
+      ...emptyOutcomeCounts(),
+    };
+    current.total += 1;
+    current[getNightOutcomeBucket(lantern.worst_state)] += 1;
+    groups.set(key, current);
+  });
+
+  const all = Array.from(groups.values());
+
+  return {
+    groupCount: all.length,
+    faulty: all
+      .filter((group) => group.faulted > 0)
+      .sort((a, b) => b.faulted - a.faulted || b.total - a.total)
+      .slice(0, limit),
+    faultyTotal: all.reduce((sum, group) => sum + group.faulted, 0),
+    // Only groups big enough that "all of them" means something: a 1-lantern
+    // group being silent is just a silent lantern.
+    silent: all
+      .filter((group) => group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total)
+      .sort((a, b) => b.total - a.total)
+      .slice(0, limit),
+    silentGroupCount: all.filter((group) => (
+      group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total
+    )).length,
+    silentLanternCount: all
+      .filter((group) => group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total)
+      .reduce((sum, group) => sum + group.total, 0),
+  };
 }

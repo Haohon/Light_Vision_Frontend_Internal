@@ -53,8 +53,9 @@ export const TONE = Object.freeze({
   // Amber rather than green so it matches the 3D lantern, which paints the
   // merged state with DIM's colours (see LANTERN_ON_COLORS in lanternPaint.js).
   on: 'text-[#8f6608] dark:text-[#f0c552]',
-  // An unlit lantern, including one that is not reporting -- the Operational
-  // Map presents both as OFF and paints them the same blue
+  // An unlit lantern at its last reading. A lantern that is not reporting is
+  // NOT forced in here -- it keeps whichever state it last held -- so this is
+  // only the genuinely-unlit population, painted the same blue as the map
   // (LANTERN_OFF_COLORS in lanternPaint.js).
   off: 'text-blue-600 dark:text-blue-400',
   affected: 'text-rose-600 dark:text-rose-400',
@@ -63,6 +64,9 @@ export const TONE = Object.freeze({
   neutral: 'text-slate-900 dark:text-white',
   muted: 'text-slate-500 dark:text-slate-400',
   info: 'text-sky-600 dark:text-sky-300',
+  // A warning is not a fault -- the lantern is lit and doing its job -- so it
+  // is never rose. Amber reads as "worth knowing" without joining the dispatch
+  // colours.
   warn: 'text-amber-600 dark:text-amber-300',
 });
 

@@ -8,6 +8,30 @@ export const getLanternOverview = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/lantern-overview${query ? `?${query}` : ''}`, { fallback: {}, timeout: 15000, signal });
 };
+// Behind a button in the lantern details drawer, on demand only -- never
+// fired on selection. `identities` is a comma-joined list of the lantern's
+// own known aliases (node_id / eui64 / lantern_id); the backend dedupes and
+// matches any of them against one indexed column, so passing more than one
+// costs nothing. See lanternHeartbeatHistory in analyticsController.js for
+// why this exists as its own endpoint rather than reusing the heatmap-replay
+// history the drawer already (uselessly) fetches on every selection.
+// `days` is a lookback from now; `from`/`to` name an absolute window instead,
+// which is what the Historical page needs -- a night three weeks back is
+// inside days=30, but the endpoint answers newest-first under a row cap, so
+// that reply never reaches it. Pass one or the other, not both.
+export const getLanternHeartbeatHistory = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/lantern-heartbeat-history${query ? `?${query}` : ''}`, { fallback: null, timeout: 10000, signal });
+};
+// The rule engine's own fault intervals for one lantern over an absolute
+// window. This is the FAULT authority for the Historical page's status
+// timeline: raw telemetry can only re-derive the workbook rows its registers
+// reach, and none of them once the lantern goes quiet -- see the note on
+// lanternRuleTimeline in analyticsController.js.
+export const getLanternRuleTimeline = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/lantern-rule-timeline${query ? `?${query}` : ''}`, { fallback: null, timeout: 10000, signal });
+};
 export const getHistoricalIssueMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/historical-issue-map${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
@@ -28,9 +52,14 @@ export const getIncidentNightDates = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/incident-night-map/dates${query ? `?${query}` : ''}`, { fallback: { nights: [] }, timeout: 20000, signal });
 };
+// 30s, not 10s. The series is 24 hours of standing-fault state built from a
+// 30-day event window, and the first call after an API restart -- cold caches
+// on both the table and the plan -- measured 7.6s against warm calls of
+// 2.2-3.0s. A 10s ceiling left no room for that, and the failure mode is an
+// empty trend chart beside a populated map rather than a visible error.
 export const getHistoricalIssueTrend = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGetOptional(`/analytics/historical-issue-trend${query ? `?${query}` : ''}`, { fallback: null, timeout: 10000, signal });
+  return apiGetOptional(`/analytics/historical-issue-trend${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
 };
 export const getLanternOperations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
@@ -77,6 +106,7 @@ export const healthCheck = () => apiGet('/health');
 export default {
   getDashboardSummary,
   getLanternOverview,
+  getLanternHeartbeatHistory,
   getHistoricalIssueMap,
   getHistoricalIssueTrend,
   getHistoricalLanternSnapshot,

@@ -12,6 +12,11 @@ function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
       ? ['interpolate', ['linear'], ['zoom'], maxZoom - 0.3, opacity, maxZoom, 0]
       : opacity
   );
+  // Spread, never `maxzoom={undefined}`. Mapbox validates the layer it is
+  // handed, and an explicit undefined zoom bound makes addLayer reject it --
+  // so the layer is not added at all and the columns silently disappear
+  // everywhere, which is worse than the capping this is meant to switch off.
+  const zoomRange = Number.isFinite(maxZoom) ? { maxzoom: maxZoom } : {};
 
   return (
     <>
@@ -20,7 +25,7 @@ function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
           id="issue-area-column"
           type="fill-extrusion"
           minzoom={1}
-          maxzoom={maxZoom}
+          {...zoomRange}
           paint={{
             'fill-extrusion-color': ['coalesce', ['get', 'color'], '#f97316'],
             'fill-extrusion-height': ['get', 'height'],
@@ -36,7 +41,7 @@ function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
           id="issue-area-hover-column"
           type="fill-extrusion"
           minzoom={1}
-          maxzoom={maxZoom}
+          {...zoomRange}
           paint={{
             'fill-extrusion-color': '#d99045',
             'fill-extrusion-height': ['*', ['get', 'height'], 1.04],
@@ -49,7 +54,7 @@ function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
           id="issue-area-hover-rim"
           type="line"
           minzoom={1}
-          maxzoom={maxZoom}
+          {...zoomRange}
           paint={{
             'line-color': '#f8c27a',
             'line-width': 2,

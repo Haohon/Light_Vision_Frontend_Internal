@@ -19,8 +19,11 @@ export const LANTERN_ON_COLORS = Object.freeze({
   glowInner: '#f2bd2e',
   // The one the sidebars use for dots, badges and count text.
   ui: '#e5a50a',
-  // Ground shadow: warm, but well below the core's brightness.
-  shadow: '#9a7412',
+  // Ground shadow: warm, and lifted toward the core so a lit lantern reads as
+  // emitting rather than as a darker warm patch. Still clearly below the core's
+  // brightness (#e5a50a), which stays the thing that marks the pole.
+  // See ON_GLOW_* in LanternLayers for the radius/blur/opacity half of this.
+  shadow: '#b88812',
 });
 
 // OFF is blue, deliberately not grey. It is the largest population on the map
@@ -72,29 +75,73 @@ const statusColor = (on, off, fault) => [
   off,
 ];
 
+// A lantern that has stopped reporting keeps its status -- silence is not a
+// state change -- but it should not look like a current observation. The 2D
+// layers fade it (staleOpacity in LanternLayers); the 3D model cannot, because
+// fill-extrusion-opacity is not data-driven in Mapbox GL, so it desaturates
+// towards the basemap instead. Same status, visibly less certain, either way.
+const STALE_LANTERN_COLORS = Object.freeze({
+  onHead: '#6b6b6b',
+  onGlass: '#b9a56a',
+  offHead: '#28323f',
+  offGlass: '#5f7794',
+  faultHead: '#8d2438',
+  faultGlass: '#a1394a',
+});
+
+// Wrap a three-way status colour so stale features take the muted variant.
+// `stale` is set per feature by buildLanternPointsGeoJson and by the 3D
+// structure-parts builder in MapView.
+//
+// The `false` fallback is load-bearing, not defensive noise: ['get'] returns
+// null for a feature that never set the property, and a bare ['case'] condition
+// rejects null as "expected type boolean" -- which throws inside Mapbox's tile
+// worker, for every feature, killing the whole layer's paint pass rather than
+// mis-colouring one lantern. Any future source feeding these layers is then a
+// missing highlight, not a dead map.
+const staleAware = (fresh, stale) => ['case', ['boolean', ['get', 'stale'], false], stale, fresh];
+
 // The pole is structure, not status: an unlit lantern is still a pole standing
 // on that street. It stays neutral so the head and glass carry the status.
 export const LANTERN_3D_POLE_COLOR = statusColor('#94a3b8', '#64748b', '#94a3b8');
 
-export const LANTERN_3D_HEAD_COLOR = statusColor(
-  LANTERN_ON_COLORS.head,
-  LANTERN_OFF_COLORS.head,
-  LANTERN_FAULT_COLORS.head,
+export const LANTERN_3D_HEAD_COLOR = staleAware(
+  statusColor(
+    LANTERN_ON_COLORS.head,
+    LANTERN_OFF_COLORS.head,
+    LANTERN_FAULT_COLORS.head,
+  ),
+  statusColor(
+    STALE_LANTERN_COLORS.onHead,
+    STALE_LANTERN_COLORS.offHead,
+    STALE_LANTERN_COLORS.faultHead,
+  ),
 );
 
-export const LANTERN_3D_GLASS_COLOR = statusColor(
-  LANTERN_ON_COLORS.glass,
-  LANTERN_OFF_COLORS.glass,
-  LANTERN_FAULT_COLORS.glass,
+export const LANTERN_3D_GLASS_COLOR = staleAware(
+  statusColor(
+    LANTERN_ON_COLORS.glass,
+    LANTERN_OFF_COLORS.glass,
+    LANTERN_FAULT_COLORS.glass,
+  ),
+  statusColor(
+    STALE_LANTERN_COLORS.onGlass,
+    STALE_LANTERN_COLORS.offGlass,
+    STALE_LANTERN_COLORS.faultGlass,
+  ),
 );
 
-// The lantern's ground shadow -- a soft circular patch under the pole, NOT a
-// glow. The difference is deliberate and it is mostly in these two colours:
-// a glow is brighter than its surroundings and bleeds outward into its
-// neighbours, while a shadow is a bounded disc that sits on the ground and
-// keeps its own edge. So the shadow tone is a muted, darkened version of the
-// status colour rather than a luminous one, and it is drawn at one modest
-// radius with a soft-but-finite falloff instead of stacked bloom tiers.
+// The lantern's ground shadow -- a soft circular patch under the pole.
+//
+// OFF and FAULT are shadows in the strict sense: a bounded disc that sits on
+// the ground and keeps its own edge, in a muted, darkened version of the status
+// colour. That is what keeps a whole parliament affordable to draw.
+//
+// ON is a deliberate exception. A lit lantern is emitting light, so its disc is
+// lifted toward its core colour and drawn slightly wider, softer and stronger
+// (ON_GLOW_* in LanternLayers) to read as a glow. What it is NOT is the old
+// bloom stack: the effect is still ONE disc per lantern, not stacked tiers, so
+// the fill-rate ceiling that forced the glow layers out still holds.
 export const LANTERN_SHADOW_COLOR = statusColor(
   LANTERN_ON_COLORS.shadow,
   LANTERN_OFF_COLORS.shadow,

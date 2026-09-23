@@ -27,6 +27,7 @@ import {
 import { downloadSectionedXlsx } from '../utils/excelExport';
 import {
   combineParliamentUptimeRows,
+  hasEvidenceBasedUptime,
   isUptimeAliasedToReporting,
 } from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
@@ -140,11 +141,23 @@ const buildReportSections = (report, includeEvidence = false) => {
   );
   // An exported figure outlives the screen it came from, so a column that is
   // really reporting availability has to say so in the export too.
-  const uptimeIsReportingOnly = isUptimeAliasedToReporting(parliamentUptimeRows)
-    || isUptimeAliasedToReporting(uptimeByJalan);
+  const uptimeIsEvidenceBased = hasEvidenceBasedUptime(parliamentUptimeRows);
+  const uptimeIsReportingOnly = !uptimeIsEvidenceBased
+    && (isUptimeAliasedToReporting(parliamentUptimeRows)
+      || isUptimeAliasedToReporting(uptimeByJalan));
   const uptimeColumnLabel = uptimeIsReportingOnly
     ? 'Operational Uptime % (reporting availability — see note)'
     : 'Operational Uptime %';
+  // An exported figure outlives its context, so the coverage behind an
+  // evidence-based uptime has to be exported alongside it, not left on screen.
+  const evidenceColumns = uptimeIsEvidenceBased
+    ? [
+      { key: 'lit_uptime_pct', label: 'Lit Uptime % (of observed time)' },
+      { key: 'observation_coverage_pct', label: 'Observation Coverage %' },
+      { key: 'silent_lantern_pct', label: 'Lanterns With No Telemetry %' },
+      { key: 'heartbeat_count', label: 'Heartbeats' },
+    ]
+    : [];
   const lanterns = includeEvidence
     ? safeRows(
       report?.lanterns
@@ -218,6 +231,7 @@ const buildReportSections = (report, includeEvidence = false) => {
         { key: 'total_lanterns', label: 'Total Lanterns' },
         { key: 'operational_uptime_pct', label: uptimeColumnLabel },
         { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
+        ...evidenceColumns,
         { key: 'issue_minutes', label: 'Issue Minutes' },
       ],
       rows: uptimeByParliament.map((row) => ({
@@ -233,6 +247,7 @@ const buildReportSections = (report, includeEvidence = false) => {
         { key: 'total_lanterns', label: 'Total Lanterns' },
         { key: 'operational_uptime_pct', label: uptimeColumnLabel },
         { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
+        ...evidenceColumns,
         { key: 'issue_minutes', label: 'Issue Minutes' },
       ],
       rows: uptimeByJalan.map((row) => ({

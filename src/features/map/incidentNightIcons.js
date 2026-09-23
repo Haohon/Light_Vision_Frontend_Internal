@@ -25,7 +25,9 @@ const createCanvas = (width, height) => {
   const canvas = document.createElement('canvas');
   canvas.width = width * SCALE;
   canvas.height = height * SCALE;
-  const ctx = canvas.getContext('2d');
+  // See faultOverviewIcons: these canvases exist to be read back, so keep them
+  // in software memory rather than paying a GPU sync per getImageData.
+  const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (ctx) ctx.scale(SCALE, SCALE);
   return { canvas, ctx };
 };
@@ -221,24 +223,41 @@ export const INCIDENT_NIGHT_ICON_IDS = Object.freeze({
  * Mapbox drops the style images on basemap changes, so MapView re-registers on
  * every style load.
  */
-export const registerIncidentNightIcons = (map) => {
-  if (!map?.addImage) return;
+const spriteNames = () => [
+  ...INCIDENT_NIGHT_TYPE_ORDER.map((type) => INCIDENT_NIGHT_ICON_IDS.affected(type)),
+  INCIDENT_NIGHT_ICON_IDS.recovered,
+  INCIDENT_NIGHT_ICON_IDS.repeated,
+];
 
-  const sprites = [
+// Drawn and read back once per page, for the same reason as the fault-overview
+// sprites: the caller is a `styledata` handler, which fires on every style
+// mutation, and each getImageData here is a GPU readback.
+let spriteCache = null;
+
+const buildSprites = () => {
+  if (spriteCache) return spriteCache;
+  spriteCache = [
     ...INCIDENT_NIGHT_TYPE_ORDER.map((type) => [
       INCIDENT_NIGHT_ICON_IDS.affected(type),
       drawPin(INCIDENT_NIGHT_TYPES[type].glyph, '#e11d48'),
     ]),
     [INCIDENT_NIGHT_ICON_IDS.recovered, drawDisc('#16a34a', { glyph: 'check' })],
     [INCIDENT_NIGHT_ICON_IDS.repeated, drawDisc('#7c3aed', { label: '3+' })],
-  ];
+  ].map(([name, canvas]) => {
+    const ctx = canvas.getContext('2d', { willReadFrequently: true });
+    return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
+  }).filter(Boolean);
+  return spriteCache;
+};
 
-  sprites.forEach(([name, canvas]) => {
-    const ctx = canvas.getContext('2d');
-    if (!ctx) return;
-    const image = ctx.getImageData(0, 0, canvas.width, canvas.height);
-    if (map.hasImage?.(name)) map.updateImage(name, image);
-    else map.addImage(name, image, { pixelRatio: SCALE });
+export const registerIncidentNightIcons = (map) => {
+  if (!map?.addImage) return;
+
+  const missing = new Set(spriteNames().filter((name) => !map.hasImage?.(name)));
+  if (!missing.size) return;
+
+  buildSprites().forEach(([name, image]) => {
+    if (missing.has(name)) map.addImage(name, image, { pixelRatio: SCALE });
   });
 };
 

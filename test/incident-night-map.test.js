@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   buildIncidentNightHierarchy,
   filterIncidentNightRecords,
+  incidentNightBounds,
   incidentNightGeoJson,
   normalizeIncidentNightResponse,
   summarizeIncidentNightRecords,
@@ -153,4 +154,30 @@ test('markers without coordinates are dropped instead of landing on null island'
   });
   assert.equal(night.records.length, 1);
   assert.equal(incidentNightGeoJson(night.records).features.length, 0);
+});
+
+/*
+ * Two of 4,470 features in a live night carried (0, 0). Number(null) is 0
+ * rather than NaN, so a plain isFinite check let them through: they plotted off
+ * the west coast of Africa, and a fitBounds over the record set ran from null
+ * island to Kuala Lumpur and pulled the camera back to the whole globe.
+ */
+test('null-island coordinates are excluded from the incident bounds', () => {
+  const records = [
+    { lon: 101.6869, lat: 3.1390 },
+    { lon: 101.7602, lat: 3.2406 },
+    { lon: 0, lat: 0 },
+  ];
+  const bounds = incidentNightBounds(records);
+
+  assert.equal(bounds.west, 101.6869, 'a 0 longitude must not widen the bounds');
+  assert.equal(bounds.south, 3.1390, 'a 0 latitude must not widen the bounds');
+  assert.equal(bounds.east, 101.7602);
+  assert.equal(bounds.north, 3.2406);
+});
+
+test('a record set with no usable coordinates has no bounds', () => {
+  assert.equal(incidentNightBounds([{ lon: 0, lat: 0 }]), null);
+  assert.equal(incidentNightBounds([{ lon: null, lat: null }]), null);
+  assert.equal(incidentNightBounds([]), null);
 });

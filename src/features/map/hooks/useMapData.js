@@ -144,6 +144,23 @@ export default function useMapData({
   return {
     bootstrapOverview,
     dataError: error?.message || null,
+    /*
+     * The scoped query's own state, reported separately from `dataError`.
+     *
+     * `dataError` is suppressed whenever `overview` is non-null -- and it is
+     * ALWAYS non-null once the city bootstrap lands -- so a scoped request
+     * that timed out, errored or was cancelled was invisible to the UI. The
+     * map then drew this area's faults on bare ground with nothing anywhere
+     * saying why, which is what made the same-looking failure so hard to tell
+     * apart from the several other causes of it.
+     */
+    detailStatus: {
+      hasData: Boolean(detailOverviewQuery.data),
+      pointCount: detailOverviewQuery.data?.points?.length || 0,
+      isFetching: detailOverviewQuery.isFetching,
+      isEnabled: Boolean(loadOverview && loadDetailPoints),
+      error: detailOverviewQuery.error?.message || null,
+    },
     geoJsonData: boundariesQuery.data || null,
     hasDetailOverview: Boolean(detailOverview),
     isFetching: fastOverviewQuery.isFetching

@@ -29,13 +29,13 @@ import {
   ShieldCheck,
 } from 'lucide-react';
 import { asArray } from '../api/client';
-import { getNightOperationSummary } from '../api/analytics';
 import useStatisticsData from '../features/statistics/hooks/useStatisticsData';
 import LazyChartMount from '../features/statistics/components/LazyChartMount';
 import StatisticsHeader from '../features/statistics/components/StatisticsHeader';
 import ParliamentSidebar from '../features/statistics/components/ParliamentSidebar';
 import RecurringHotspotsSection from '../features/statistics/components/RecurringHotspotsSection';
 import LiveLanternStateSection from '../features/statistics/components/LiveLanternStateSection';
+import NightOutcomeByParliament from '../features/statistics/components/NightOutcomeByParliament';
 import {
   CustomTooltip,
   NightReportSection,
@@ -57,8 +57,11 @@ import { downloadSectionedXlsx } from '../utils/excelExport';
 import { getLanternDisplayState } from '../utils/lanternStatus';
 import { countActiveBlackoutGroups, uniqueOverviewZones } from '../utils/overviewZones';
 import {
+  buildParliamentNightOutcomes,
+  buildRoadNightOutcomes,
   combineParliamentUptimeRows,
-  isUptimeAliasedToReporting,
+  getPossibleMinutesPerLantern,
+  hasEvidenceBasedUptime,
 } from '../utils/parliamentUptime';
 import {
   getStreetlightRulePresentation,
@@ -121,6 +124,15 @@ const STATUS_LABELS = {
   power_loss: 'SUPPLY FAULT',
   offline: 'OFFLINE',
 };
+
+// Titles mirror the real cards below, so the section keeps its shape while the
+// night rows load instead of collapsing to blank axes.
+const NIGHT_HISTORY_CHART_TITLES = [
+  'Night Outcome Timeline',
+  'Night kWh And Reporting',
+  'Daily Late ON',
+  'Daily Operational Uptime',
+];
 
 const CHART_TOOLTIP_CURSOR = {
   fill: '#1e293b',
@@ -347,6 +359,18 @@ const getBackendOutcomeEvidence = (row = {}) => {
   };
 };
 
+/*
+| The warning bucket's label is read off the catalogue instead of typed here,
+| so adding a second isWarning rule renames the bucket rather than quietly
+| filing a new condition under "Under-voltage". Today R10 is the only one.
+*/
+const WARNING_RULE_LABEL = Object.values(STREETLIGHT_RULES)
+  .filter((rule) => rule?.isWarning)
+  .map((rule) => rule.label)
+  .join(' / ') || 'Supply warning';
+
+const UNCLASSIFIED_COLOR = '#94a3b8';
+
 const V2_STATE_TO_NIGHT_OUTCOME = Object.freeze({
   CRITICAL: 'CRITICAL',
   BLACKOUT: 'BLACKOUT',
@@ -371,18 +395,45 @@ const getV2NightOutcome = (row = {}) => {
       rule_id: nightOutcomeRuleId,
     } : row
   );
+  // A warning rule is ACTIVE in the engine but is not a fault, and its state
+  // is its own (R10 -> UNDER_VOLTAGE). That state is deliberately absent from
+  // V2_STATE_TO_NIGHT_OUTCOME, which maps faults only -- so before this check
+  // an under-voltage night outcome matched no branch at all and fell through
+  // to the NO_DATA catch-all at the bottom. Last night that mislabelled 1,214
+  // lanterns which each reported heartbeats as "No Data = zero heartbeat",
+  // inflating No Data from 14,758 to 15,972 (38.8% -> 42.0% of the fleet) and
+  // hiding the same 1,214 from the Warnings count.
+  if (nightOutcomeRuleId && STREETLIGHT_RULES[nightOutcomeRuleId]?.isWarning) {
+    return { outcome: 'WARNING', rule };
+  }
   const nightState = STREETLIGHT_RULES[nightOutcomeRuleId]?.state;
   if (nightState && V2_STATE_TO_NIGHT_OUTCOME[nightState]) {
     return { outcome: V2_STATE_TO_NIGHT_OUTCOME[nightState], rule };
   }
   if (rule.isCandidate) return { outcome: 'PENDING', rule };
   if (persistedOutcome === 'INCOMPLETE_TELEMETRY') return { outcome: 'INCOMPLETE_TELEMETRY', rule };
-  if (persistedOutcome === 'WARNING') return { outcome: 'WARNING', rule };
+  /*
+  | Reached only when no warning RULE fired, so this is not the same thing as
+  | the branch above. The V2 replay stores worst_state='warning' when a lantern
+  | reported but at least one reading matched no rule at all
+  | (`unclassifiedCount > 0 || hasUnconfirmedEvidence`, nightOperationV2Replay
+  | Service). That is a telemetry-quality problem, not an electrical condition,
+  | and summing it with under-voltage produced a single "Warnings" figure that
+  | was two unrelated populations added together.
+  */
+  if (persistedOutcome === 'WARNING') return { outcome: 'UNCLASSIFIED', rule };
   if (persistedOutcome === 'NO_DATA') return { outcome: 'NO_DATA', rule };
   if (rule.isNormal) return { outcome: 'NORMAL', rule };
   if (rule.isActive && V2_STATE_TO_NIGHT_OUTCOME[rule.state]) {
     return { outcome: V2_STATE_TO_NIGHT_OUTCOME[rule.state], rule };
   }
+  // NO_DATA is a factual claim -- the card defines it as "zero heartbeat" --
+  // so it must never be the resting place for a row this function simply
+  // could not map. A row that reported is, at worst, telemetry we could not
+  // classify. The warning branch above covers every such row in the current
+  // ruleset; this keeps the next unmapped rule from being reported as silence.
+  const reported = number(row.heartbeat_count) > 0 || number(row.observation_count) > 0;
+  if (reported) return { outcome: 'INCOMPLETE_TELEMETRY', rule };
   return { outcome: 'NO_DATA', rule };
 };
 
@@ -852,6 +903,18 @@ export default function StatisticsPage() {
     period,
     selectedParliament,
   });
+  /*
+   * `isPending` is false while switching period, because keepPreviousData hands
+   * back the previous period's cache as placeholder data. For the night-history
+   * section that placeholder is empty -- Today never fetches nightTrend -- so
+   * the charts used to render as blank axes for the whole request instead of
+   * announcing they were loading. isPlaceholderData is what distinguishes
+   * "showing another period's data" from "this is the answer".
+   */
+  const nightHistoryLoading = isHistoricalNightPeriod && (
+    statisticsQuery.isPlaceholderData
+    || (statisticsQuery.isFetching && !asArray(statisticsQuery.data?.nightTrend?.rows).length)
+  );
   const state = {
     loading: statisticsQuery.isPending,
     error: statisticsQuery.error?.message || null,
@@ -882,9 +945,17 @@ export default function StatisticsPage() {
     const allTrendRows = asArray(state.nightTrend.rows);
     if (!allTrendRows.length) return undefined;
 
-    let cancelled = false;
-
-    // Immediately populate metrics from nightTrend rows so data displays instantly without waiting or errors
+    /*
+     * Every metric below comes straight off the trend rows.
+     *
+     * This used to follow up with one getNightOperationSummary call per date
+     * (batched 8 at a time), which was pure duplication: verified field by
+     * field against a live response, all 13 metrics were already identical in
+     * the trend row. Worse, /night-operation-trend builds itself by awaiting
+     * getStoredNightSummary once per date sequentially, so the follow-up asked
+     * the API to redo work it had just finished -- ~1.8s on 7 days and ~7s on
+     * 30, plus 7-30 extra requests, for no new information.
+     */
     const initialMetrics = {};
     allTrendRows.forEach((row) => {
       const date = String(row.date || '').slice(0, 10);
@@ -906,62 +977,7 @@ export default function StatisticsPage() {
     });
     setHistoricalNightMetrics(initialMetrics);
 
-    const loadHistoricalMetrics = async () => {
-      const metrics = { ...initialMetrics };
-      const batchSize = 8;
-
-      for (let index = 0; index < allTrendRows.length; index += batchSize) {
-        const batch = allTrendRows.slice(index, index + batchSize);
-        const results = await Promise.allSettled(batch.map((row) => (
-          getNightOperationSummary({
-            ...(selectedParliament ? { parlimen: selectedParliament } : {}),
-            operation_date: String(row.date || '').slice(0, 10),
-            summary_only: 'true',
-          })
-        )));
-
-        if (cancelled) return;
-        results.forEach((result, resultIndex) => {
-          if (result.status !== 'fulfilled' || !result.value) return;
-          const row = batch[resultIndex];
-          const date = String(row.date || '').slice(0, 10);
-          const summary = result.value?.summary && typeof result.value.summary === 'object'
-            ? result.value.summary
-            : result.value || {};
-          metrics[date] = {
-            lateOn: optionalNumber(
-              result.value?.turn_on_analysis?.late_on,
-              summary.late_on,
-              summary.late_on_count,
-              metrics[date]?.lateOn
-            ),
-            uptime: optionalNumber(
-              summary.operational_uptime_pct,
-              summary.uptime_pct,
-              metrics[date]?.uptime
-            ),
-            totalLanterns: optionalNumber(summary.total_lanterns, metrics[date]?.totalLanterns),
-            normal: optionalNumber(summary.normal, metrics[date]?.normal),
-            warning: optionalNumber(summary.warning, metrics[date]?.warning),
-            critical: optionalNumber(summary.critical, metrics[date]?.critical),
-            supplyFault: optionalNumber(summary.supply_fault ?? summary.supply_faults, metrics[date]?.supplyFault),
-            sensorFault: optionalNumber(summary.sensor_fault ?? summary.sensor_faults, metrics[date]?.sensorFault),
-            nodeFault: optionalNumber(summary.node_fault ?? summary.node_faults, metrics[date]?.nodeFault),
-            dayBurner: optionalNumber(summary.day_burner ?? summary.day_burners, metrics[date]?.dayBurner),
-            assetFault: optionalNumber(summary.asset_fault ?? summary.asset_faults, metrics[date]?.assetFault),
-            lanternFault: optionalNumber(summary.lantern_faults ?? summary.lantern_faulty ?? summary.lantern_fault ?? summary.fault, metrics[date]?.lanternFault),
-            noData: optionalNumber(summary.no_data, metrics[date]?.noData),
-          };
-        });
-      }
-
-      if (!cancelled) setHistoricalNightMetrics(metrics);
-    };
-
-    loadHistoricalMetrics();
-    return () => {
-      cancelled = true;
-    };
+    return undefined;
   }, [isHistoricalNightPeriod, selectedParliament, state.nightTrend.rows]);
 
   useEffect(() => {
@@ -1229,6 +1245,9 @@ export default function StatisticsPage() {
       ...(rulePresentation.ruleId ? [`${rulePresentation.ruleId}: ${rulePresentation.label}`] : []),
       ...(outcome === 'NO_DATA' ? ['NO_HEARTBEAT_DURING_OPERATION'] : []),
       ...(outcome === 'INCOMPLETE_TELEMETRY' ? [`HEARTBEAT_RECEIVED_BUT_V2_FIELDS_INCOMPLETE (${number(row.classifiable_count)}/${number(row.observation_count)} classifiable)`] : []),
+      // The fields arrived; no rule matched them. Stating the count keeps this
+      // apart from INCOMPLETE_TELEMETRY, which is the opposite problem.
+      ...(outcome === 'UNCLASSIFIED' ? [`HEARTBEAT_RECEIVED_BUT_NO_RULE_MATCHED (${number(row.unclassified_count)}/${number(row.observation_count)} readings)`] : []),
       ...(outcome === 'PENDING' ? [`Legacy pending record (${number(row.candidate_count)} candidate readings)`] : []),
       ...(outcome === 'NODE_FAULT' ? ['NODE_CONTROL_OFF_MISMATCH'] : []),
       ...powerCutWarnings,
@@ -1250,7 +1269,8 @@ export default function StatisticsPage() {
       classificationAuthority: v2Classification ? 'streetlight_rule_engine_v2' : 'legacy_nightly_classifier',
       types: observedTypes.length ? observedTypes : [
         outcome === 'NO_DATA' ? 'NO_HEARTBEAT_DURING_OPERATION' :
-        ['NORMAL', 'WARNING'].includes(outcome) ? 'NORMAL_OPERATION' : outcome
+        ['NORMAL', 'WARNING'].includes(outcome) ? 'NORMAL_OPERATION' :
+        outcome === 'UNCLASSIFIED' ? 'HEARTBEAT_RECEIVED_BUT_NO_RULE_MATCHED' : outcome
       ],
       confirmedFailedToTurnOff,
       failedOffEvidence: failedOffReading ? {
@@ -1290,7 +1310,7 @@ export default function StatisticsPage() {
   const classificationCounts = nightLanternClassifications.reduce((acc, row) => {
     acc[row.outcome] = (acc[row.outcome] || 0) + 1;
     return acc;
-  }, { NORMAL: 0, WARNING: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
+  }, { NORMAL: 0, WARNING: 0, UNCLASSIFIED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
   const classificationTotal = Object.values(classificationCounts).reduce((sum, value) => sum + number(value), 0);
   const v2ClassifiedCount = nightLanternClassifications.filter(
     (row) => row.classificationAuthority === 'streetlight_rule_engine_v2'
@@ -1331,6 +1351,7 @@ export default function StatisticsPage() {
       total: summaryTotal || classificationTotal,
       normal: classificationCounts.NORMAL,
       warning: classificationCounts.WARNING,
+      unclassified: classificationCounts.UNCLASSIFIED,
       critical: classificationCounts.CRITICAL,
       blackout: classificationCounts.BLACKOUT,
       supplyFault: classificationCounts.SUPPLY_FAULT,
@@ -1346,7 +1367,12 @@ export default function StatisticsPage() {
     : {
       total: summaryTotal,
       normal: number(nightSummary.normal),
-      warning: number(nightSummary.warning),
+      // The API reports the split; `warning` remains the combined total for
+      // older payloads, so fall back to it only when the split is absent.
+      warning: nightSummary.under_voltage == null
+        ? number(nightSummary.warning)
+        : number(nightSummary.under_voltage),
+      unclassified: number(nightSummary.unclassified),
       critical: number(nightSummary.critical) + number(nightSummary.power_cut),
       blackout: number(nightSummary.blackout),
       supplyFault: number(nightSummary.supply_fault ?? nightSummary.supply_faults),
@@ -1362,6 +1388,7 @@ export default function StatisticsPage() {
   const nightClassificationBadgeCounts = {
     NORMAL: number(nightOutcomeCounts.normal),
     WARNING: number(nightOutcomeCounts.warning),
+    UNCLASSIFIED: number(nightOutcomeCounts.unclassified),
     CRITICAL: number(nightOutcomeCounts.critical),
     BLACKOUT: number(nightOutcomeCounts.blackout),
     SUPPLY_FAULT: number(nightOutcomeCounts.supplyFault),
@@ -1376,7 +1403,8 @@ export default function StatisticsPage() {
   };
   const lastNightOutcomeData = [
     { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
-    { name: 'Warnings', value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+    { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+    { name: 'Unclassified Telemetry', value: number(nightOutcomeCounts.unclassified), fill: UNCLASSIFIED_COLOR },
     { name: 'Critical Fault', value: number(nightOutcomeCounts.critical), fill: STATUS_COLORS.critical },
     { name: 'Blackout', value: number(nightOutcomeCounts.blackout), fill: STATUS_COLORS.blackout },
     { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
@@ -1398,7 +1426,9 @@ export default function StatisticsPage() {
       badgeColor: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
       items: [
         { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
-        { name: 'Warnings', value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+        // Under-voltage only. The unclassified rows that used to be summed in
+        // here are a data-quality signal and now sit with Telemetry below.
+        { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
       ],
     },
     {
@@ -1436,45 +1466,122 @@ export default function StatisticsPage() {
       items: [
         { name: 'Legacy pending', value: number(nightOutcomeCounts.pending), fill: STATUS_COLORS.dim },
         { name: 'Incomplete Telemetry', value: number(nightOutcomeCounts.incompleteTelemetry), fill: '#a78bfa' },
+        // Distinct from Incomplete Telemetry: the fields arrived, they just
+        // matched no rule in the engine.
+        { name: 'Unclassified Telemetry', value: number(nightOutcomeCounts.unclassified), fill: UNCLASSIFIED_COLOR },
         { name: 'No Data', value: number(nightOutcomeCounts.noData), fill: STATUS_COLORS.offline },
       ],
     },
   ];
   const lastNightOutcomeSlices = lastNightOutcomeData.filter((item) => item.value > 0);
   const nightTotal = number(nightOutcomeCounts.total);
-  const nightUptime = number(nightSummary.operational_uptime_pct ?? nightSummary.uptime_pct);
   const nightCompliance = number(nightSummary.operation_compliance_pct);
   const nightHeartbeat = number(nightSummary.heartbeat_reporting_rate_pct);
   // The report's own window drives the denominator; see parliamentUptime.
   const nightReportWindow = state.nightSummary.window || state.nightSummary.accumulator || null;
   // Detected, not assumed: while the backend returns one figure under both
   // names, this view must not claim to be showing operational uptime.
-  const nightUptimeIsReportingOnly = isUptimeAliasedToReporting(nightParliamentUptime)
-    || isUptimeAliasedToReporting(nightJalanUptime);
-  const nightPerformanceMetricLabel = nightUptimeIsReportingOnly
-    ? 'Reporting Availability'
-    : 'Operational Uptime';
-  const nightParliamentChartData = combineParliamentUptimeRows(nightParliamentUptime, nightReportWindow)
-    .map((row) => ({
-      ...row,
-      name: row.name || 'Unknown',
-      uptime: number(row.operational_uptime_pct),
-      reporting: number(row.reporting_availability_pct),
-      issueHours: number(row.issue_minutes) / 60,
-    }))
-    .sort((a, b) => a.uptime - b.uptime);
-  // Every jalan row came back at 0% in a live response, which renders as 250
-  // labels with no bars. Treat "nothing above zero" as no signal to rank.
-  const nightJalanMatrixData = nightJalanUptime
-    .map((row) => ({
-      name: row.name || 'Unknown road',
-      parlimen: row.parlimen || 'Unknown',
-      uptime: number(row.operational_uptime_pct),
-      reporting: number(row.reporting_availability_pct),
-      lanterns: Math.max(1, number(row.total_lanterns)),
-    }))
-    .sort((a, b) => a.uptime - b.uptime);
-  const nightJalanHasSignal = nightJalanMatrixData.some((row) => row.uptime > 0);
+  // The API and this app deploy separately, so the shape is detected. Once the
+  // API sends lit_uptime_pct the chart plots real lit time; until then it falls
+  // back to the aliased reporting figure and keeps saying so.
+  const nightUptimeIsEvidenceBased = hasEvidenceBasedUptime(nightParliamentUptime);
+  /*
+  | Three quantities, three names, no sharing.
+  |
+  | "Uptime" used to name two different fractions in this one section -- the
+  | parliament bar divided lit minutes by OBSERVED minutes, the jalan bar
+  | divided observed minutes by the whole 720-minute night -- so the two charts
+  | sitting side by side invited a comparison that meant nothing. Worse, the
+  | jalan card drew `operational_uptime_pct` and `reporting_availability_pct` as
+  | two bars when the backend returns them equal in every row (online_minutes is
+  | filtered on a state list covering every state the pipeline emits, so it can
+  | never differ from reporting_minutes), i.e. the same value twice under two
+  | names. isUptimeAliasedToReporting() catches exactly that, but it is only
+  | consulted on the non-evidence branch, so the duplicate survived once the API
+  | started sending lit_uptime_pct.
+  |
+  | The fix is vocabulary, enforced by the field names:
+  |   coverage  -- share of the night any telemetry arrived for
+  |   litPct    -- of covered time only, share the lantern was lit (on or dim)
+  |   silentPct -- share of lanterns that reported nothing at all
+  | No key is called "uptime", because true uptime (lit minutes over night
+  | minutes) is not measurable at this coverage and must not be implied.
+  */
+  const nightPossibleMinutesPerLantern = getPossibleMinutesPerLantern(nightReportWindow);
+  const nightParliamentRows = combineParliamentUptimeRows(nightParliamentUptime, nightReportWindow)
+    .map((row) => {
+      const litUptime = row.lit_uptime_pct;
+      return {
+        ...row,
+        name: row.name || 'Unknown',
+        // null, never 0, when nothing reported: a parliament nobody polled has
+        // no lit rate, and 0 would render as "every lantern dark".
+        litPct: nightUptimeIsEvidenceBased
+          ? (litUptime == null ? null : number(litUptime))
+          : number(row.operational_uptime_pct),
+        coverage: number(row.observation_coverage_pct),
+        silentPct: number(row.silent_lantern_pct),
+        lanterns: number(row.total_lanterns),
+        observedLanterns: number(row.observed_lanterns),
+        heartbeats: number(row.heartbeat_count),
+      };
+    })
+    // Worst first, by the one figure on this screen with real spread. A fully
+    // silent parliament belongs at the top of this ranking, not excluded from
+    // it, so unlike the old lit-rate bar every row is plotted.
+    .sort((a, b) => b.silentPct - a.silentPct);
+  /*
+  | Fleet totals for the vocabulary strip.
+  |
+  | Weighted the way each ratio is actually defined -- coverage and silent share
+  | over lanterns, lit share over the observed minutes it is a ratio of -- so the
+  | strip agrees with the bars instead of averaging eleven percentages.
+  */
+  const nightFleetTotals = nightParliamentRows.reduce((totals, row) => {
+    const possibleMinutes = row.lanterns * nightPossibleMinutesPerLantern;
+    const observedMinutes = possibleMinutes * (row.coverage / 100);
+    totals.lanterns += row.lanterns;
+    totals.observedLanterns += row.observedLanterns;
+    totals.possibleMinutes += possibleMinutes;
+    totals.observedMinutes += observedMinutes;
+    if (row.litPct != null) {
+      totals.litMinutes += observedMinutes * (row.litPct / 100);
+      totals.evidenceMinutes += observedMinutes;
+    }
+    return totals;
+  }, {
+    lanterns: 0,
+    observedLanterns: 0,
+    possibleMinutes: 0,
+    observedMinutes: 0,
+    litMinutes: 0,
+    evidenceMinutes: 0,
+  });
+  const nightFleetCoveragePct = nightFleetTotals.possibleMinutes > 0
+    ? (nightFleetTotals.observedMinutes / nightFleetTotals.possibleMinutes) * 100
+    : 0;
+  const nightFleetLitPct = nightFleetTotals.evidenceMinutes > 0
+    ? (nightFleetTotals.litMinutes / nightFleetTotals.evidenceMinutes) * 100
+    : null;
+  /*
+   * Lantern counts, not minutes. Everything else in this section is
+   * time-weighted and two of those figures are the same number, so "how much
+   * of this area was fine last night" had no answer anywhere on the page.
+   */
+  const nightOutcomes = useMemo(
+    () => buildParliamentNightOutcomes(storedNightLanterns),
+    [storedNightLanterns]
+  );
+  /*
+   * Road-group level, because that is where a crew is sent. Parliament is too
+   * coarse to act on and the road chart this replaced ranked roads by
+   * telemetry sparsity rather than by anything broken.
+   */
+  const nightRoadOutcomes = useMemo(
+    () => buildRoadNightOutcomes(storedNightLanterns),
+    [storedNightLanterns]
+  );
+
   const latestCorrectedNightDate = String(state.nightSummary.operation_date || '').slice(0, 10);
   const historicalNightRows = buildContinuousNightRows(state.nightTrend.rows, historicalNightDays);
   const nightTrend = historicalNightRows.map((row) => {
@@ -1773,7 +1880,7 @@ export default function StatisticsPage() {
         { key: 'assetFault', label: 'Asset Event' },
         { key: 'totalFault', label: 'Total Fault' },
         { key: 'noData', label: 'No Data' },
-        { key: 'uptime', label: 'Operational Uptime %' },
+        { key: 'uptime', label: 'Telemetry Reporting Rate %' },
         { key: 'lateOn', label: 'Late ON' },
         { key: 'kwh', label: 'Night Energy kWh' },
         { key: 'missingKwh', label: 'Missing kWh Reports' },
@@ -1982,8 +2089,11 @@ export default function StatisticsPage() {
           { key: 'operational_minutes', label: 'Operational Minutes' },
           { key: 'expected_minutes', label: 'Expected Minutes' },
           { key: 'issue_minutes', label: 'Issue Minutes' },
-          { key: 'operational_uptime_pct', label: 'Operational Uptime %' },
-          { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
+          // operational_uptime_pct and reporting_availability_pct come back equal
+          // in every row, so exporting both shipped one number under two headings.
+          { key: 'operational_uptime_pct', label: 'Coverage of Night %' },
+          { key: 'lit_uptime_pct', label: 'Lit When Seen %' },
+          { key: 'silent_lantern_pct', label: 'Silent Lanterns %' },
         ],
         rows: nightParliamentUptime,
       },
@@ -1996,8 +2106,9 @@ export default function StatisticsPage() {
           { key: 'operational_minutes', label: 'Operational Minutes' },
           { key: 'expected_minutes', label: 'Expected Minutes' },
           { key: 'issue_minutes', label: 'Issue Minutes' },
-          { key: 'operational_uptime_pct', label: 'Operational Uptime %' },
-          { key: 'reporting_availability_pct', label: 'Reporting Availability %' },
+          { key: 'operational_uptime_pct', label: 'Coverage of Night %' },
+          { key: 'lit_uptime_pct', label: 'Lit When Seen %' },
+          { key: 'silent_lantern_pct', label: 'Silent Lanterns %' },
         ],
         rows: nightJalanUptime,
       },
@@ -2025,7 +2136,7 @@ export default function StatisticsPage() {
 
   if (state.loading) {
     return (
-      <div className="h-full overflow-y-auto bg-slate-950 p-6">
+      <div className="h-full overflow-y-auto bg-slate-50 p-6 dark:bg-slate-950">
         <LoadingState message="Loading backend analytics..." />
       </div>
     );
@@ -2033,14 +2144,14 @@ export default function StatisticsPage() {
 
   if (state.error) {
     return (
-      <div className="h-full overflow-y-auto bg-slate-950 p-6">
+      <div className="h-full overflow-y-auto bg-slate-50 p-6 dark:bg-slate-950">
         <ErrorState message={state.error} onRetry={() => statisticsQuery.refetch()} />
       </div>
     );
   }
 
   return (
-    <div className="custom-scrollbar h-full overflow-y-auto bg-slate-950 p-4 text-slate-100 sm:p-5">
+    <div className="custom-scrollbar h-full overflow-y-auto bg-slate-50 p-4 text-slate-900 sm:p-5 dark:bg-slate-950 dark:text-slate-100">
       <div className={`grid gap-5 transition-[grid-template-columns] duration-300 ${showSidebar ? 'xl:grid-cols-[340px_minmax(0,1fr)]' : 'xl:grid-cols-[56px_minmax(0,1fr)]'}`}>
         <ParliamentSidebar
           displayScope={displayScope}
@@ -2109,8 +2220,8 @@ export default function StatisticsPage() {
                     active={activeNightSection === 'night-overview'}
                   >
                     <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.25fr)_minmax(440px,0.75fr)]">
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-                        <div className="mb-1 text-sm font-black text-white">Night outcome</div>
+                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Night outcome</div>
                         <div className="text-xs font-semibold text-slate-500">{formatNumber(nightTotal)} lanterns reviewed</div>
                         <div className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${legacyClassifiedCount === 0 && v2ClassifiedCount > 0
                           ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
@@ -2119,7 +2230,7 @@ export default function StatisticsPage() {
                           Classification: {nightClassificationAuthority}
                         </div>
                         <div className="mt-2 text-[11px] font-semibold text-slate-400">
-                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. V2 faults activate on the first valid fault heartbeat; Pending identifies records retained from the earlier confirmation policy.
+                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. Unclassified Telemetry = the fields arrived but no rule matched them — the opposite problem, and not a lantern condition. {WARNING_RULE_LABEL} is the only non-fault rule outcome; it used to be summed with Unclassified under one &ldquo;Warnings&rdquo; figure. V2 faults activate on the first valid fault heartbeat; Pending identifies records retained from the earlier confirmation policy.
                         </div>
                         <div className="mt-3 grid items-center gap-4 md:grid-cols-[230px_minmax(0,1fr)]">
                           <div className="relative h-[230px]">
@@ -2140,7 +2251,7 @@ export default function StatisticsPage() {
                               </PieChart>
                             </ResponsiveContainer>
                             <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-                              <div className="text-3xl font-black text-white">{formatNumber(nightTotal)}</div>
+                              <div className="text-3xl font-black text-slate-900 dark:text-white">{formatNumber(nightTotal)}</div>
                               <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">reviewed</div>
                             </div>
                           </div>
@@ -2164,14 +2275,14 @@ export default function StatisticsPage() {
                                     {group.items.map((item) => (
                                       <div
                                         key={item.name}
-                                        className="flex items-center justify-between gap-2 rounded-md border border-slate-800/80 bg-slate-950/60 px-2.5 py-1.5 transition hover:bg-slate-950/80"
+                                        className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 transition hover:bg-slate-100 dark:border-slate-800/80 dark:bg-slate-950/60 dark:hover:bg-slate-950/80"
                                       >
-                                        <span className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-300">
+                                        <span className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
                                           <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
                                           <span className="truncate" title={item.name}>{item.name}</span>
                                         </span>
                                         <div className="text-right">
-                                          <span className="text-sm font-black text-white">{formatNumber(item.value)}</span>
+                                          <span className="text-sm font-black text-slate-900 dark:text-white">{formatNumber(item.value)}</span>
                                           <span className="ml-1.5 text-[10px] font-semibold text-slate-500">({formatPercent(item.value, nightTotal)})</span>
                                         </div>
                                       </div>
@@ -2184,17 +2295,23 @@ export default function StatisticsPage() {
                         </div>
                       </div>
 
-                      <div className="rounded-lg border border-slate-800 bg-slate-900/50 p-4">
-                        <div className="mb-1 text-sm font-black text-white">Performance pulse</div>
+                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
+                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Performance pulse</div>
                         <div className="text-xs font-semibold text-slate-500">Three rates that describe last night at a glance</div>
                         <div className="mt-4 grid gap-2">
+                          {/* Was "Operational uptime", reading nightUptime --
+                              operational_uptime_pct, which the backend returns equal to
+                              heartbeat_reporting_rate_pct. It therefore showed the same
+                              number as the "Heartbeat reporting" gauge two rows down,
+                              under a name that promised lit time. Lit-when-seen is the
+                              genuinely third rate, so "three rates" is now true. */}
                           <PerformanceGauge
-                            label="Operational uptime"
-                            value={nightUptime}
+                            label="Lit when seen"
+                            value={nightFleetLitPct == null ? 0 : nightFleetLitPct}
                             color="#a78bfa"
-                            caption={number(state.nightFaultAudit?.zcdMinutes) > 0
-                              ? `E1/ZCD excluded · ${formatNumber(state.nightFaultAudit.zcdMinutes, 1)} minutes restored`
-                              : 'ON + DIM across expected night hours'}
+                            caption={nightFleetLitPct == null
+                              ? 'No telemetry arrived last night'
+                              : `Of the ${formatNumber(nightFleetCoveragePct, 0)}% of the night telemetry covered`}
                           />
                           <PerformanceGauge label="Operation compliance" value={nightCompliance} color="#34d399" caption={`${formatNumber(nightSummary.normal)} lanterns completed normally`} />
                           <PerformanceGauge label="Heartbeat reporting" value={nightHeartbeat} color="#38bdf8" caption={`${formatNumber(nightSummary.missing_heartbeat)} heartbeat reports missing`} />
@@ -2343,151 +2460,17 @@ export default function StatisticsPage() {
                   <NightReportSection
                     id="night-performance"
                     number="03"
-                    title={nightUptimeIsReportingOnly ? 'Reporting Performance' : 'Operational Performance'}
-                    subtitle={nightUptimeIsReportingOnly
-                      ? 'Compare heartbeat reporting by Parliament and Jalan. The stored report currently returns one figure under both names, so operational uptime cannot be shown separately yet.'
-                      : 'Compare uptime by Parliament and Jalan, with reporting quality shown beside operational performance.'}
+                    title="How Last Night Went"
+                    subtitle="Of all the lanterns in each area, how many worked properly all night — and which roads to look at first."
                     icon={BarChart3}
                     active={activeNightSection === 'night-performance'}
                   >
-                    <div className="grid gap-4 xl:grid-cols-[minmax(0,1.15fr)_minmax(380px,0.85fr)]">
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">
-                          {nightPerformanceMetricLabel} by Parliament
-                        </div>
-                        <div className="mb-3 text-xs font-semibold text-slate-500">
-                          {nightUptimeIsReportingOnly
-                            ? 'Lowest first. This is the share of the night each lantern reported telemetry for — not whether it was lit. Red is below 85%; amber is below 95%.'
-                            : 'Lowest uptime first. E1/ZCD time is treated as operational. Red is below 85%; amber is below 95%.'}
-                        </div>
-                        {nightUptimeIsReportingOnly && (
-                          <div className="mb-3 flex items-start gap-2 rounded-lg border border-amber-400/40 bg-amber-400/10 px-2.5 py-2 text-[11px] font-semibold leading-snug text-amber-700 dark:text-amber-300">
-                            <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0" />
-                            <span>
-                              The stored night report returns the same value for operational
-                              uptime and reporting availability, so a low bar here means
-                              telemetry did not arrive — it is not evidence that the lanterns
-                              were unlit.
-                            </span>
-                          </div>
-                        )}
-                        {nightParliamentChartData.length ? (
-                          <div className="h-[300px]">
-                            <ResponsiveContainer width="100%" height="100%">
-                              <BarChart data={nightParliamentChartData} layout="vertical" margin={{ left: 10, right: 36 }}>
-                                <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" horizontal={false} />
-                                <XAxis type="number" domain={[0, 100]} tickFormatter={(value) => `${value}%`} tick={{ fill: '#64748b', fontSize: 10 }} axisLine={false} tickLine={false} />
-                                <YAxis type="category" dataKey="name" width={128} tick={{ fill: '#475569', fontSize: 10, fontWeight: 800 }} axisLine={false} tickLine={false} />
-                                <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                                <Bar dataKey="uptime" name="Uptime %" radius={[0, 6, 6, 0]} maxBarSize={24}>
-                                  {nightParliamentChartData.map((entry) => (
-                                    <Cell
-                                      key={entry.name}
-                                      fill={entry.uptime >= 95 ? '#34d399' : entry.uptime >= 85 ? '#fbbf24' : '#fb7185'}
-                                    />
-                                  ))}
-                                </Bar>
-                              </BarChart>
-                            </ResponsiveContainer>
-                          </div>
-                        ) : (
-                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/50 px-3 py-6 text-center text-sm font-bold text-slate-500 dark:text-slate-400">No Parliament uptime rows returned.</div>
-                        )}
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                        <div className="flex flex-wrap items-start justify-between gap-3">
-                          <div>
-                            <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Jalan Performance Ranking</div>
-                            <div className="text-xs font-semibold text-slate-500">
-                              {nightUptimeIsReportingOnly
-                                ? `Weakest first, by ${nightPerformanceMetricLabel.toLowerCase()}.`
-                                : 'Weakest uptime first, compared directly with reporting quality.'}
-                            </div>
-                          </div>
-                          <div className="flex items-center gap-4 text-[10px] font-black uppercase text-slate-500">
-                            {nightUptimeIsReportingOnly ? (
-                              <span className="flex items-center gap-1.5">
-                                <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
-                                Reporting
-                              </span>
-                            ) : (
-                              <>
-                                <span className="flex items-center gap-1.5">
-                                  <span className="h-2.5 w-2.5 rounded-sm bg-amber-400" />
-                                  Uptime
-                                </span>
-                                <span className="flex items-center gap-1.5">
-                                  <span className="h-2.5 w-2.5 rounded-sm bg-sky-400" />
-                                  Reporting
-                                </span>
-                              </>
-                            )}
-                          </div>
-                        </div>
-                        {nightJalanMatrixData.length && nightJalanHasSignal ? (
-                          <div className="custom-scrollbar mt-4 max-h-[390px] overflow-y-auto pr-2">
-                            <div style={{ height: `${Math.max(270, nightJalanMatrixData.length * 54)}px` }}>
-                              <ResponsiveContainer width="100%" height="100%">
-                                <BarChart
-                                  data={nightJalanMatrixData}
-                                  layout="vertical"
-                                  barCategoryGap="28%"
-                                  margin={{ top: 4, right: 22, bottom: 8, left: 8 }}
-                                >
-                                  <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" horizontal={false} />
-                                  <XAxis
-                                    type="number"
-                                    domain={[0, 100]}
-                                    tickFormatter={(value) => `${value}%`}
-                                    tick={{ fill: '#64748b', fontSize: 10 }}
-                                    axisLine={false}
-                                    tickLine={false}
-                                  />
-                                  <YAxis
-                                    type="category"
-                                    dataKey="name"
-                                    width={128}
-                                    tick={{ fill: '#475569', fontSize: 10, fontWeight: 800 }}
-                                    axisLine={false}
-                                    tickLine={false}
-                                  />
-                                  <ReferenceLine x={95} stroke="#34d399" strokeDasharray="4 4" strokeOpacity={0.7} label={{ value: '95% target', fill: '#34d399', fontSize: 9, position: 'insideTopRight' }} />
-                                  <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                                  <Bar
-                                    dataKey="uptime"
-                                    name={`${nightPerformanceMetricLabel} %`}
-                                    radius={[0, 5, 5, 0]}
-                                    maxBarSize={13}
-                                  >
-                                    {nightJalanMatrixData.map((row) => (
-                                      <Cell
-                                        key={`${row.parlimen}-${row.name}-uptime`}
-                                        fill={row.uptime >= 95 ? '#34d399' : row.uptime >= 85 ? '#fbbf24' : '#fb7185'}
-                                      />
-                                    ))}
-                                  </Bar>
-                                  {/* Only a second series when it carries a second
-                                      number. While the report aliases uptime to
-                                      reporting, drawing both plots the same value twice
-                                      under different names and invites the reader to
-                                      compare a figure with itself. */}
-                                  {!nightUptimeIsReportingOnly && (
-                                    <Bar dataKey="reporting" name="Reporting %" fill="#38bdf8" radius={[0, 5, 5, 0]} maxBarSize={13} />
-                                  )}
-                                </BarChart>
-                              </ResponsiveContainer>
-                            </div>
-                          </div>
-                        ) : (
-                          <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/50 px-3 py-6 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
-                            {nightJalanMatrixData.length
-                              ? `All ${nightJalanMatrixData.length} Jalan rows returned 0%, so there is nothing to rank. A chart here would be ${nightJalanMatrixData.length} labels with no bars.`
-                              : 'No Jalan uptime rows returned.'}
-                          </div>
-                        )}
-                      </div>
-                    </div>
+                    <NightOutcomeByParliament
+                      rows={nightOutcomes.rows}
+                      fleet={nightOutcomes.fleet}
+                      roads={nightRoadOutcomes}
+                      coveragePct={nightFleetCoveragePct}
+                    />
                   </NightReportSection>
 
                   <NightReportSection
@@ -2536,7 +2519,7 @@ export default function StatisticsPage() {
                           >
                             <option value="">All Outcomes</option>
                             <option value="NORMAL">Normal</option>
-                            <option value="WARNING">Warning</option>
+                            <option value="WARNING">{WARNING_RULE_LABEL}</option>
                             <option value="CRITICAL">Critical / Power Loss</option>
                             <option value="BLACKOUT">Blackout</option>
                             <option value="SUPPLY_FAULT">Supply Fault</option>
@@ -2547,6 +2530,7 @@ export default function StatisticsPage() {
                             <option value="ASSET_FAULT">Asset Event</option>
                             <option value="PENDING">Pending Confirmation</option>
                             <option value="INCOMPLETE_TELEMETRY">Incomplete Telemetry</option>
+                            <option value="UNCLASSIFIED">Unclassified Telemetry</option>
                             <option value="NO_DATA">No Data</option>
                           </select>
                           <div className="relative">
@@ -2617,6 +2601,8 @@ export default function StatisticsPage() {
                                             ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                             : row.outcome === 'INCOMPLETE_TELEMETRY'
                                               ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                            : row.outcome === 'UNCLASSIFIED'
+                                              ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
                                             : row.outcome === 'NO_DATA'
                                               ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
                                               : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -2628,7 +2614,9 @@ export default function StatisticsPage() {
                                       ? `${row.ruleId} · ${row.ruleLabel}`
                                       : row.outcome === 'INCOMPLETE_TELEMETRY'
                                         ? 'V2 held · required telemetry missing'
-                                        : 'No confirmed V2 rule'}
+                                        : row.outcome === 'UNCLASSIFIED'
+                                          ? 'V2 ran · no rule matched the readings'
+                                          : 'No confirmed V2 rule'}
                                   </div>
                                 </td>
                                 <td className="px-3 py-3">
@@ -2724,6 +2712,28 @@ export default function StatisticsPage() {
                     </button>
                   </div>
 
+                  {nightHistoryLoading ? (
+                    <div className="grid gap-4 xl:grid-cols-2" aria-busy="true" aria-live="polite">
+                      <span className="sr-only">Loading {historicalNightDays}-day night history…</span>
+                      {NIGHT_HISTORY_CHART_TITLES.map((chartTitle) => (
+                        <div
+                          key={chartTitle}
+                          className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4"
+                        >
+                          <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">{chartTitle}</div>
+                          <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-950/40">
+                            <div className="flex items-center gap-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
+                              <span
+                                className="h-4 w-4 animate-spin rounded-full border-2 border-slate-300 border-t-cyan-500 dark:border-slate-700 dark:border-t-cyan-400"
+                                aria-hidden="true"
+                              />
+                              Loading {historicalNightDays} nights…
+                            </div>
+                          </div>
+                        </div>
+                      ))}
+                    </div>
+                  ) : (
                   <div className="grid gap-4 xl:grid-cols-2">
                     <GlowingCard glowColor="56 189 248" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
                       <div className="mb-3">
@@ -2810,8 +2820,12 @@ export default function StatisticsPage() {
                     </GlowingCard>
 
                     <GlowingCard glowColor="52 211 153" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                      <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Daily Operational Uptime</div>
-                      <div className="mb-3 text-xs font-semibold text-slate-500">Operational uptime percentage recorded for each night.</div>
+                      <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Daily Telemetry Reporting Rate</div>
+                      {/* This series is operational_uptime_pct / uptime_pct, which the
+                          backend returns equal to heartbeat_reporting_rate_pct. It has
+                          never been lit time, so it is no longer titled as though it
+                          were, and the bare 95% line no longer implies an uptime SLA. */}
+                      <div className="mb-3 text-xs font-semibold text-slate-500">Share of lanterns that reported telemetry each night. Not a lit rate.</div>
                       {hasHistoricalUptime ? (
                         <div className="h-[300px]">
                           <ResponsiveContainer width="100%" height="100%">
@@ -2821,17 +2835,18 @@ export default function StatisticsPage() {
                               <YAxis domain={[0, 100]} tickFormatter={(value) => `${value}%`} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
                               <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
                               <ReferenceLine y={95} stroke="#f59e0b" strokeDasharray="5 5" />
-                              <Line type="monotone" dataKey="uptime" name="Uptime %" stroke="#34d399" strokeWidth={3} connectNulls={false} dot={{ r: 3, fill: '#34d399' }} activeDot={{ r: 5 }} />
+                              <Line type="monotone" dataKey="uptime" name="Reporting rate %" stroke="#34d399" strokeWidth={3} connectNulls={false} dot={{ r: 3, fill: '#34d399' }} activeDot={{ r: 5 }} />
                             </LineChart>
                           </ResponsiveContainer>
                         </div>
                       ) : (
                         <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/40 px-4 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
-                          No daily uptime history was returned for this period.
+                          No daily reporting history was returned for this period.
                         </div>
                       )}
                     </GlowingCard>
                   </div>
+                  )}
 
                 </Section>
               )}
@@ -2873,7 +2888,7 @@ export default function StatisticsPage() {
                       </GlowingCard>
                     </div>
                   ) : (
-                    <div className="rounded-lg border border-slate-800 bg-slate-900/55 px-4 py-10 text-center text-sm font-bold text-slate-400">
+                    <div className="rounded-lg border border-slate-200 bg-white px-4 py-10 text-center text-sm font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-900/55 dark:text-slate-400">
                       No lantern operation visuals returned for this period.
                     </div>
                   )}

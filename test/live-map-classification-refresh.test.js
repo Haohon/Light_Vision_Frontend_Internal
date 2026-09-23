@@ -6,6 +6,7 @@ import {
   getMapDetailOverviewRefreshInterval,
   LIVE_MAP_OVERVIEW_PARAMS,
   MAP_SCOPED_DETAIL_REFRESH_MS,
+  MAP_UNSCOPED_DETAIL_REFRESH_MS,
   matchesMapDetailClassificationScope,
 } from '../src/features/map/liveMapOverviewQuery.js';
 import { queryKeys } from '../src/query/queryKeys.js';
@@ -32,17 +33,23 @@ test('an update without scope safely invalidates all detail snapshots, not the i
   ), false);
 });
 
-test('only parliament-scoped detail views use the 30-second polling fallback', () => {
+test('both detail views poll, the scoped one faster than the city-wide safety net', () => {
+  // The unscoped fetch used to return `false` -- no poll at all -- and leaned
+  // entirely on the realtime socket push, which defers while the tab is
+  // hidden. A dropped event left city-wide fault status stale indefinitely, so
+  // it now carries a bounded safety-net poll of its own. A scoped view still
+  // refreshes faster, and a blank parliament counts as unscoped.
   assert.equal(
     getMapDetailOverviewRefreshInterval('Parlimen Bandar Tun Razak'),
     MAP_SCOPED_DETAIL_REFRESH_MS
   );
-  assert.equal(getMapDetailOverviewRefreshInterval(), false);
-  assert.equal(getMapDetailOverviewRefreshInterval('  '), false);
+  assert.equal(getMapDetailOverviewRefreshInterval(), MAP_UNSCOPED_DETAIL_REFRESH_MS);
+  assert.equal(getMapDetailOverviewRefreshInterval('  '), MAP_UNSCOPED_DETAIL_REFRESH_MS);
+  assert.ok(MAP_SCOPED_DETAIL_REFRESH_MS < MAP_UNSCOPED_DETAIL_REFRESH_MS);
 });
 
-test('fault issue states include all 8 active categories for 3D pillar presentation', async () => {
-  const { FAULT_ISSUE_STATES, ISSUE_AREA_TYPE_FILTERS } = await import('../src/features/map/mapConstants.js');
+test('fault issue states cover all 8 active categories for 3D pillar presentation', async () => {
+  const { FAULT_ISSUE_STATES } = await import('../src/features/map/mapConstants.js');
   const expectedFaultStates = [
     'CRITICAL',
     'LANTERN_FAULT',
@@ -54,9 +61,46 @@ test('fault issue states include all 8 active categories for 3D pillar presentat
     'ASSET_FAULT',
   ];
   assert.deepEqual([...FAULT_ISSUE_STATES].sort(), [...expectedFaultStates].sort());
-  const filterStates = ISSUE_AREA_TYPE_FILTERS
-    .map((filter) => filter.state)
-    .filter(Boolean);
-  assert.deepEqual([...filterStates].sort(), [...expectedFaultStates].sort());
+});
+
+test('every fault state is either reachable from a filter or a declared diagnostic', async () => {
+  const {
+    FAULT_ISSUE_STATES,
+    ISSUE_AREA_TYPE_FILTERS,
+    LIVE_MAP_DIAGNOSTIC_STATES,
+    LIVE_HEX_COLUMN_STATES,
+  } = await import('../src/features/map/mapConstants.js');
+
+  // The filters are a dispatch grouping, not the classification: the site's
+  // own infrastructure faults collapse into one Site issue row, so a filter's
+  // `states` is what it counts and `state` is only its representative. This
+  // used to assert one filter per fault state, which the grouping broke.
+  const filtered = new Set(
+    ISSUE_AREA_TYPE_FILTERS.flatMap((filter) => filter.states || (filter.state ? [filter.state] : []))
+  );
+  const diagnostics = new Set(LIVE_MAP_DIAGNOSTIC_STATES);
+
+  // What still has to hold: nothing a lantern can be classified as quietly
+  // falls out of the live map. Every fault state is either reachable from a
+  // filter or explicitly declared a diagnostic the map does not dispatch on.
+  const unreachable = FAULT_ISSUE_STATES
+    .filter((state) => !filtered.has(state) && !diagnostics.has(state));
+  assert.deepEqual(unreachable, []);
+
+  // And the reverse: no filter counts a state that is not a fault at all.
+  assert.deepEqual([...filtered].filter((state) => !FAULT_ISSUE_STATES.includes(state)), []);
+  // Diagnostics stay out of the filters rather than being silently counted.
+  assert.deepEqual([...diagnostics].filter((state) => filtered.has(state)), []);
+
+  // A grouped filter's representative must be one its own set contains, or the
+  // hex column it selects would not be the column it counts.
+  ISSUE_AREA_TYPE_FILTERS
+    .filter((filter) => filter.states)
+    .forEach((filter) => assert.ok(
+      filter.states.includes(filter.state),
+      `${filter.key} represents ${filter.state}, which it does not count`
+    ));
+  const siteIssue = ISSUE_AREA_TYPE_FILTERS.find((filter) => filter.key === 'siteIssue');
+  assert.ok(LIVE_HEX_COLUMN_STATES.includes(siteIssue.state));
 });
 

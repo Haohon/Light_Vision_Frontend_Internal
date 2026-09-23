@@ -35,11 +35,134 @@ export const getParliamentColor = (key) => (
   PARLIAMENT_COLORS[key] || PARLIAMENT_COLORS[VALID_PARLIAMENTS[0]]
 );
 
+// ONE Mapbox style for both themes, plus satellite.
+//
+// Light and dark used to be two different Mapbox styles, and switching theme
+// swapped between them. That cannot be made fast: react-map-gl asks for a
+// diffed setStyle, but Mapbox refuses to diff styles whose `sprite` URLs
+// differ (dark-v11 vs light-v11) and falls back to a full reload -- new style
+// JSON, new sprite, new glyphs, every source dropped and re-added, every tile
+// re-rendered. Measured at roughly five seconds on a real connection.
+//
+// So the theme is applied as paint on one style instead (see
+// BASEMAP_PALETTES), which the dark mode already did for most of what you
+// see. A theme change is then a handful of setPaintProperty calls with no
+// fetch and no source re-upload. Satellite is still a real style and still
+// swaps, but that is an explicit choice rather than a toggle.
 export const MAP_STYLES = {
-  dark: 'mapbox://styles/mapbox/dark-v11',
-  light: 'mapbox://styles/mapbox/light-v11',
+  base: 'mapbox://styles/mapbox/dark-v11',
   satellite: 'mapbox://styles/mapbox/satellite-v9',
+  // Standalone maps that never toggle theme (the inventory location picker)
+  // still ask for a plain light style. The Live Map must not: see above.
+  light: 'mapbox://styles/mapbox/light-v11',
 };
+
+// The basemap's own colours, per theme, applied over MAP_STYLES.base.
+//
+// Read against the layer ids the style actually has, taken from the
+// published stylesheet rather than guessed. Guessing is what broke light
+// mode: the ground layer in dark-v11 is a `background` layer whose id is
+// "land", not "background", so painting "background" was a silent no-op and
+// the map stayed dark under the few patches that did repaint.
+//
+// A theme does NOT have to name every layer. The palette pass restores each
+// layer's published paint before applying a theme (see
+// BASEMAP_PAINTED_PROPERTIES), so anything a theme leaves out falls back to
+// the stylesheet's own value instead of keeping the other theme's. That is
+// what lets `dark` list only the handful of overrides it has always applied
+// and still come out pixel-identical, while `light` -- which has to recolour
+// a dark stylesheet end to end -- names everything.
+export const BASEMAP_PALETTES = Object.freeze({
+  dark: Object.freeze({
+    water: '#0d1720',
+    landuse: '#15191f',
+    nationalPark: '#15191f',
+    building: '#111622',
+    buildingOpacity: 0.85,
+    road: '#9ca3af',
+    roadOpacity: ['interpolate', ['linear'], ['zoom'], 10, 0.28, 14, 0.42, 18, 0.62],
+    labelText: '#ffffff',
+    labelHalo: '#000000',
+    labelHaloWidth: 1,
+    labelOpacity: 0.5,
+    fog: '#000000',
+    fogHigh: '#000000',
+  }),
+  light: Object.freeze({
+    ground: '#ffffff',
+    landStructure: '#ffffff',
+    aeroway: '#eef1f4',
+    water: '#d6e6f4',
+    waterway: '#cadcec',
+    landuse: '#f5f7f9',
+    nationalPark: '#edf4ea',
+    building: '#e7ecf1',
+    buildingOpacity: 0.9,
+    road: '#9aa7b5',
+    // Lifted: the curve that reads against a near-black ground disappears
+    // against a white one.
+    roadOpacity: ['interpolate', ['linear'], ['zoom'], 10, 0.42, 14, 0.6, 18, 0.8],
+    // Bridges, tunnels and rail keep the stylesheet's dark greys otherwise,
+    // which on a white ground read as hard black lines.
+    elevatedRoad: '#c3ccd6',
+    rail: '#ccd4dd',
+    /*
+     * Road labels are BACKGROUND here, not content. The constituency names
+     * (parliament-labels in BoundaryLayers) are what the operator navigates
+     * by, and they are near-black at full opacity -- so a road label at
+     * #33415a/0.85 blended to about #525a68 on white and competed with them
+     * head on. Dark mode never had the problem: white at 0.5 over the near
+     * black ground lands around #8a8c8f, comfortably recessive.
+     *
+     * These numbers reproduce that relationship on a white ground: #64748b at
+     * 0.62 blends to roughly #a0a9b6, about the same distance from its ground
+     * as the dark theme's labels are from theirs, and clearly behind the
+     * constituency names. The halo stays -- it does nothing against plain
+     * white but is what keeps a street name readable where it crosses a road
+     * casing or a building.
+     */
+    labelText: '#64748b',
+    labelHalo: '#ffffff',
+    labelHaloWidth: 1.2,
+    labelOpacity: 0.62,
+    fog: 'rgb(240, 245, 250)',
+    fogHigh: 'rgb(180, 200, 230)',
+  }),
+});
+
+// The ground, layer by layer: [layer id, paint property, palette key]. This
+// list is the whole of the basemap's own surface in MAP_STYLES.base --
+// anything missing from it would keep its published colour under a theme
+// that means to repaint it.
+export const BASEMAP_GROUND_LAYERS = Object.freeze([
+  ['land', 'background-color', 'ground'],
+  ['land-structure-polygon', 'fill-color', 'landStructure'],
+  ['aeroway-polygon', 'fill-color', 'aeroway'],
+  ['landuse', 'fill-color', 'landuse'],
+  ['national-park', 'fill-color', 'nationalPark'],
+  ['water', 'fill-color', 'water'],
+  ['waterway', 'line-color', 'waterway'],
+]);
+
+// Every paint property a theme may touch, by layer type. Snapshotted when a
+// style loads and restored before each theme is applied, so a colour one
+// theme sets can never survive into the other.
+export const BASEMAP_PAINTED_PROPERTIES = Object.freeze({
+  background: ['background-color'],
+  fill: ['fill-color', 'fill-opacity'],
+  line: ['line-color', 'line-opacity'],
+  symbol: ['text-color', 'text-halo-color', 'text-halo-width', 'text-opacity'],
+});
+
+// Line layers that are road furniture rather than roads proper. The road
+// rule below matches ids containing "road"; these carry their own ids and
+// would otherwise keep the stylesheet's dark greys.
+export const isElevatedRoadLayer = (layerId) => (
+  layerId.startsWith('bridge-') || layerId.startsWith('tunnel-')
+);
+export const isRailLayer = (layerId) => layerId.endsWith('-rail');
+
+export const BASEMAP_ROAD_WIDTH = ['interpolate', ['linear'], ['zoom'], 10, 0.45, 14, 0.9, 18, 1.5];
 
 export const KL_CENTER = {
   longitude: 101.6869,
@@ -98,7 +221,7 @@ export const SITE_ISSUE_STATES = Object.freeze([
   'CRITICAL', // R12 power loss
   'BLACKOUT', // R13 area blackout
   'ASSET_FAULT', // R14 asset event: impact, free fall, pole leaning
-  'SUPPLY_FAULT', // R10 / R11 under- and over-voltage
+  'SUPPLY_FAULT', // R11 over-voltage, R15 flicker (R10 under-voltage is a warning)
 ]);
 export const SITE_ISSUE_COLOR = '#ff334e';
 export const SITE_ISSUE_LABEL = 'Site issue';

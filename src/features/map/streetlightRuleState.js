@@ -23,15 +23,20 @@ import { STREETLIGHT_RULES } from '../../utils/streetlightRulePresentation.js';
  * downgrading a genuinely still-current fault to OFF/UNKNOWN about a minute
  * after opening, with nothing having actually changed.
  *
- * The fix is to stop using `latest_decision.quality` as a staleness proxy,
- * NOT to stop checking staleness. A lantern that has genuinely gone silent
- * for hours must still read as offline/unknown here -- trust the latch only
- * while `last_source_timestamp` is itself within the same offline window the
- * rest of the app uses, exactly like the backend's own connectivity check.
+ * The fix is to stop using `latest_decision.quality` as a staleness proxy.
+ *
+ * Silence no longer clears the latch either. The lantern's state changes when
+ * a new valid heartbeat is classified, and at no other time: a lantern that
+ * has gone quiet keeps the fault it last held and is reported as stale
+ * (`classification_freshness`), not rewritten to offline/unknown. This
+ * mirrors applyFreshRuleStateOverlay in the API, which retains the same latch
+ * for the same reason, so the drawer and the map cannot disagree about
+ * whether a silent lantern is still faulted.
  */
 
 // Matches LIGHT_VISION_OFFLINE_THRESHOLD_MS (src/utils/lanternStatus.js) and
 // the backend's OFFLINE_THRESHOLD_MS -- one hour, kept in sync deliberately.
+// It marks the decision as stale; it does not discard it.
 const RULE_STATE_OFFLINE_THRESHOLD_MS = 60 * 60 * 1000;
 
 // Identity order used by the overview builder: first row that resolves wins.
@@ -81,21 +86,25 @@ export const projectStreetlightRuleState = (device, stateResponse) => {
   const lastSourceMs = Date.parse(state.last_source_timestamp || '');
   const isRecentEnough = Number.isFinite(lastSourceMs)
     && (Date.now() - lastSourceMs) <= RULE_STATE_OFFLINE_THRESHOLD_MS;
-  const isActiveFault = state.status === 'ACTIVE' && Boolean(activeRuleId) && isRecentEnough;
-  // Once staleness excludes trusting the latch, it must not fall through to
-  // `state.status` below either -- that's the same stale 'ACTIVE' value the
-  // freshness check just rejected trusting.
+  const isActiveFault = state.status === 'ACTIVE' && Boolean(activeRuleId);
+  // A decision the engine could not classify -- no new heartbeat, or one it
+  // could not parse -- is not a state change. The latch above is retained and
+  // the record is marked stale instead, so a lantern that is merely silent
+  // does not fall through to UNKNOWN and lose the fault it is carrying.
+  const hasUnverifiedEvidence = !isRecentEnough
+    || decision.quality?.classifiable !== true
+    || String(decision.quality?.status || '').toUpperCase() !== 'VALID';
   const isUnclassified = !isActiveFault
-    && (!isRecentEnough || (decision.status === 'HELD' && !decision.primary_rule_id));
+    && !hasUnverifiedEvidence
+    && decision.status === 'HELD'
+    && !decision.primary_rule_id;
   const lifecycleStatus = isActiveFault
     ? 'ACTIVE'
-    : !isRecentEnough
-      ? 'UNKNOWN'
-      : state.status === 'CANDIDATE'
-        ? 'NORMAL'
-        : isUnclassified
-          ? 'UNKNOWN'
-          : state.status || decision.lifecycle_status || null;
+    : state.status === 'CANDIDATE'
+      ? 'NORMAL'
+      : isUnclassified
+        ? 'UNKNOWN'
+        : state.status || decision.lifecycle_status || null;
   const normalRuleId = ['R01', 'R02', 'R03'].includes(decision.primary_rule_id)
     ? decision.primary_rule_id
     : null;
@@ -107,6 +116,10 @@ export const projectStreetlightRuleState = (device, stateResponse) => {
     active_rule_id: activeRuleId,
     candidate_rule_id: state.candidate_rule_id || null,
     lifecycle_status: lifecycleStatus,
+    // FRESH when the newest decision was made from a heartbeat the engine
+    // classified; STALE when the decision above is retained evidence. The
+    // state itself is unchanged either way -- this is only how current it is.
+    classification_freshness: hasUnverifiedEvidence ? 'STALE' : 'FRESH',
     rule_version: state.rule_version || decision.engine_version || null,
     config_version: state.config_version || decision.config_version || null,
     rule_category: (isActiveFault

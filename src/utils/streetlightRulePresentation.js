@@ -26,26 +26,58 @@ const hasDayBurnerEvidence = (record = {}, evidence = {}) => {
   const irms = finiteNumber(value(['irms', 'current', 'current_a', 'load_current']));
   const zcd = finiteNumber(value(['zcd']));
   const offCtrl = finiteNumber(value(['off_ctrl']));
+  // "Commanded OFF" has two equally valid witnesses and a record may carry
+  // only one of them. `effective_command` is the engine's derived field and is
+  // absent from a raw 22-field SELMOS telemetry row; `lamp_ctrl = 0` is the
+  // workbook's own DAY_BURNER column and is present on exactly those rows.
+  // Requiring only the derived field is what let a raw reading -- commanded
+  // off, drawing 173 W at 11am -- fall through to a plain ON.
   const command = normalizeToken(value(['effective_command']));
+  const lampCtrl = finiteNumber(value(['lamp_ctrl', 'lampCtrl', 'lamp_control']));
+  const isCommandedOff = command === 'OFF' || lampCtrl === 0;
   const observedAt = value([
     'source_timestamp', 'reported_time', 'raw_reported_at', 'refresh_time',
-    'generate_time', 'evaluated_at', 'latest_update_at', 'last_seen', 'created_at', 'timestamp',
+    'generate_time', 'evaluated_at', 'latest_update_at', 'time_stamp', 'last_seen', 'created_at', 'timestamp',
   ]);
   const hour = malaysiaHour(observedAt ?? new Date());
 
-  return hour !== null && hour > 9 && hour < 18
+  // Off_Ctrl is not a column of the workbook's R04 row at all, and the engine
+  // records it as evidence without ever gating on it. An ASSERTED off_ctrl
+  // still disqualifies here -- a row that actively contradicts the symptom
+  // must fail closed -- but an ABSENT one no longer does, which is the
+  // distinction that matters: a SELMOS bulk row reports neither this register
+  // nor ZCD, and requiring them to be PRESENT made node 94D6 -- commanded OFF
+  // and drawing 171.9 W at 10:13 on 2026-09-17 -- project as a healthy ON.
+  //
+  // ZCD is deliberately NOT given the same treatment, even though the engine's
+  // trigger accepts a null one (its 2026-09-03 deviation) and this projection
+  // is therefore stricter than the authority it mirrors. Loosening it here
+  // flips `lamp_ctrl=0 with real load classifies as R17` in
+  // test/streetlight-rule-presentation.test.js: that record resolves DAY_BURNER
+  // where it expects R17, which means some path is satisfying the 9am-6pm term
+  // for an 08:02 reading. Until that is understood, the browser keeps the
+  // tighter ZCD term -- a projection that under-claims is recoverable, one that
+  // invents a fault on a lantern the engine never classified is not. The
+  // backend's own re-check (hasR04DayBurnerEvidence in analyticsController) is
+  // aligned with the trigger, so the area counts and the map are correct
+  // regardless; only the drawer's raw-row fallback is affected, and only when
+  // that raw row is newer than the classified snapshot.
+  return hour !== null && hour >= 9 && hour < 18
     && vrms !== null && vrms >= 206 && vrms <= 260
     && power !== null && power > 10
     && irms !== null && irms > 0.100
-    && command === 'OFF'
+    && isCommandedOff
     && zcd === 1
-    && offCtrl === 0;
+    && (offCtrl === 0 || offCtrl === null);
 };
 
 // Mirrors SELMOS_LAMP_ON_POWER_WATTS in the API (services/selmosService.js).
 // Keep the two in step: it is the boundary above which measured load is treated
 // as real lamp output rather than controller/driver standby draw.
-const SELMOS_LAMP_ON_POWER_WATTS = 30;
+// Exported because the drawer's Active Timetable derives LIT/UNLIT from the
+// same watts and used to carry its own, far lower boundary -- see
+// isLitByMeasuredPower in features/map/timetableActualSeries.
+export const SELMOS_LAMP_ON_POWER_WATTS = 30;
 
 export const STREETLIGHT_RULES = Object.freeze({
   R01: { label: 'Normal off', state: 'OFF', category: 'Normal', priority: 100, color: '#94a3b8' },
@@ -57,7 +89,19 @@ export const STREETLIGHT_RULES = Object.freeze({
   R07: { label: 'ZCD sensor fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 10, color: '#fde047' },
   R08: { label: 'Lantern fault while on', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
   R09: { label: 'Lantern fault while dimmed', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
-  R10: { label: 'Low voltage', state: 'SUPPLY_FAULT', category: 'Supply', priority: 20, color: '#60a5fa' },
+  // Under-voltage is a warning, not a fault. `state` is what the map paints
+  // and what FAULT_ISSUE_STATES matches, so it must not name a fault state --
+  // a lantern on a sagging supply keeps whatever ON/OFF state its own reading
+  // gives it and carries this as a warning beside it. Kept in step with
+  // RULE_CATALOG.R10 in the API.
+  R10: {
+    label: 'Under-voltage',
+    state: 'UNDER_VOLTAGE',
+    category: 'Supply warning',
+    priority: 60,
+    color: '#f59e0b',
+    isWarning: true,
+  },
   R11: { label: 'High voltage', state: 'SUPPLY_FAULT', category: 'Supply', priority: 10, color: '#60a5fa' },
   R12: { label: 'Power loss', state: 'CRITICAL', category: 'Supply', priority: 5, color: '#ff334e' },
   R13: { label: 'Blackout', state: 'BLACKOUT', category: 'Supply', priority: 1, color: '#a78bfa' },
@@ -243,6 +287,12 @@ export const getStreetlightRulePresentation = (record = {}) => {
     isActive,
     isCandidate,
     isNormal: lifecycle === 'NORMAL' || ['R01', 'R02', 'R03'].includes(ruleId),
+    // A warning rule is ACTIVE in the engine but is not a fault: the lantern
+    // keeps its own ON/OFF state and this is reported beside it. Only R10
+    // under-voltage today; see STREETLIGHT_RULES.
+    isWarning: Boolean(isActive && rule?.isWarning),
+    warningRuleId: isActive && rule?.isWarning ? activeRuleId : null,
+    warningLabel: isActive && rule?.isWarning ? rule.label : null,
     state: isActive ? rule?.state || null : null,
     label: rule?.label || String(record.fault_code || '').trim() || 'No classified rule',
     category: rule?.category || String(record.rule_category || '').trim() || 'Unknown',
@@ -411,6 +461,40 @@ export const isExplicitPowerCutRecord = (record = {}) => {
  * `classification_evidence`: this is the live-reading contradiction check, and
  * a persisted evidence snapshot is exactly the stale input it has to beat.
  */
+/**
+ * The warning a lantern is carrying, if any, independent of its state.
+ *
+ * Warnings and faults are different things: a fault is a dispatchable
+ * condition and paints the lantern red, a warning is worth knowing about a
+ * lantern that is otherwise doing its job. Reading the rule catalog rather
+ * than a hardcoded id, so adding a second warning rule needs no changes here.
+ */
+export const getStreetlightRuleWarning = (record = {}) => {
+  const declared = normalizeStreetlightRuleId(record?.warning_rule_id);
+  const ruleId = declared || getStreetlightRulePresentation(record).warningRuleId;
+  if (!ruleId) return null;
+  const rule = STREETLIGHT_RULES[ruleId];
+  if (!rule?.isWarning) return null;
+  return { ruleId, label: rule.label, color: rule.color, category: rule.category };
+};
+
+/**
+ * Whether this record's supply is de-energised on schedule rather than cut.
+ *
+ * Reads the lantern's own expectation, never the clock, so a group on a
+ * different profile is handled correctly. Deliberately requires an explicit
+ * "expected off": a record that carries no expectation is treated as one that
+ * should be lit, so a real outage is never hidden by missing schedule data.
+ */
+export const isScheduledSupplyOff = (record = {}) => {
+  for (const key of ['expected_lantern_on', 'expected_on']) {
+    const value = record?.[key];
+    if (value === false) return true;
+    if (value === true) return false;
+  }
+  return false;
+};
+
 export const getSupplyVoltageProjection = (record = {}) => {
   const vrms = readRecordNumber(record, ['vrms', 'voltage', 'line_voltage', 'mains_voltage']);
   if (vrms === null) return null;
@@ -431,7 +515,11 @@ export const getSupplyVoltageProjection = (record = {}) => {
   // has a power term, so a dark lantern on a bad supply is still a supply
   // fault rather than a normal OFF.
   if (vrms > V2_VOLTAGE_HIGH_MAX_INCLUSIVE) return supplyRule('R11');
-  if (vrms >= V2_VOLTAGE_LOSS_MAX_EXCLUSIVE) return supplyRule('R10');
+  // R10 is the exception: under-voltage is a warning, so it must NOT displace
+  // the lantern's own ON/OFF projection. Returning null hands the record back
+  // to the normal path, and the warning is reported separately -- see
+  // getStreetlightRuleWarning.
+  if (vrms >= V2_VOLTAGE_LOSS_MAX_EXCLUSIVE) return null;
 
   // Below 120 V the row depends on ZCD: ZCD = 0 (or an explicit controller E2)
   // is R12 power loss, while ZCD = 1 with the lamp commanded OFF and no
@@ -439,6 +527,14 @@ export const getSupplyVoltageProjection = (record = {}) => {
   const zcd = readRecordNumber(record, ['zcd']);
   const irms = readRecordNumber(record, ['irms', 'current', 'current_a', 'load_current']);
   const power = readRecordNumber(record, ['pwr', 'power', 'active_power', 'powerW', 'power_consumption']);
+
+  // Outside the lit window the feeder is de-energised on schedule, so no
+  // volts and no zero-cross is the switch-off rather than an outage. Mirrors
+  // the engine's own R12 gate (streetlightRuleEngineV2): the lantern's
+  // timetable decides, and only an explicit `expected OFF` suppresses -- a
+  // record that cannot say still reports the power loss, because failing
+  // closed on a possible outage is the safer default.
+  if (isScheduledSupplyOff(record)) return null;
 
   // The legacy power-cut tokens are evidence, not classification: a record the
   // engine has already cleared keeps its cleared decision, exactly as in the
@@ -522,6 +618,15 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
     && Number.isFinite(directPower)
     && directPower > 10
   ) {
+    if (hasDayBurnerEvidence(record)) {
+      return {
+        state: 'DAY_BURNER',
+        displayLabel: 'DAY BURNER',
+        ruleId: 'R04',
+        lifecycle: 'ACTIVE',
+        isConfirmed: true,
+      };
+    }
     return {
       state: 'LANTERN_FAULT',
       displayLabel: 'LANTERN FAULT',
@@ -544,7 +649,12 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
       isAuthoritative: true,
     };
   }
-  if (presentation.lifecycle === 'ACTIVE' && presentation.activeRuleId) {
+  // A warning is skipped here on purpose. Its rule is ACTIVE, but returning
+  // its state would make it the lantern's displayed state -- and since
+  // UNDER_VOLTAGE is neither lit nor a counted fault, the map's three-status
+  // projection would render a lit lantern as a blue OFF one. Fall through to
+  // the normal projection below and let the warning travel separately.
+  if (presentation.lifecycle === 'ACTIVE' && presentation.activeRuleId && !presentation.isWarning) {
     const state = STREETLIGHT_RULES[presentation.activeRuleId]?.state;
     if (state) {
       return {
@@ -726,9 +836,37 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
 
   // Commanded OFF but still drawing measured lamp load is a relay-stuck-closed
   // fault (R17), never a normal ON, regardless of the SELMOS 10 W boundary.
+  //
+  // Inside 09:00-18:00 that same evidence is R04 -- a day burner IS a relay
+  // holding load while commanded off; the window is the only thing that tells
+  // the two rules apart. Every sibling branch above tests the day-burner row
+  // before falling through to R17, and this one did not, so a daytime burner
+  // reaching here was dispatched as a lantern fault under the wrong rule id.
   if (hasExplicitControlOffSignal && hasMeasuredOnPower) {
+    if (hasDayBurnerEvidence(record, record.classification_evidence || {})) {
+      return {
+        state: 'DAY_BURNER', displayLabel: 'DAY BURNER', ruleId: 'R04', lifecycle: 'ACTIVE', isConfirmed: true,
+      };
+    }
     return {
       state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT', ruleId: 'R17', lifecycle: 'ACTIVE', isConfirmed: true,
+    };
+  }
+
+  // This whole tail runs only for a record with no V2 decision to read -- in
+  // practice a raw 22-field SELMOS row that is NEWER than the classified
+  // snapshot, which the details drawer deliberately prefers so its electrical
+  // values are current. Re-deriving from it is fine; doing so with no
+  // day-burner row is not. A lantern commanded off and drawing 173 W at 11am
+  // was reported as a plain "ON" here, with "RULE STATE UNKNOWN" beside it,
+  // while the engine's own persisted verdict on the previous reading was
+  // R04 / DAY_BURNER / ACTIVE.
+  //
+  // Tested before the generic power branch below, and on the same workbook
+  // terms the engine uses, so the browser can only ever agree with it.
+  if (hasDayBurnerEvidence(record, record.classification_evidence || {})) {
+    return {
+      state: 'DAY_BURNER', displayLabel: 'DAY BURNER', ruleId: 'R04', lifecycle: 'ACTIVE', isConfirmed: true,
     };
   }
 

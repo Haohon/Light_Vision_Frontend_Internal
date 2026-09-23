@@ -47,7 +47,7 @@ export const getHistoricalRailOffset = (hour, minute = 0) => (
 export const isWithinOperationalWindow = (hour, minute = 0) => (
   getHistoricalRailOffset(hour, minute) < HISTORICAL_OPERATIONAL_WINDOW_MINUTES
 );
-export const HISTORICAL_ISSUE_CACHE_VERSION = 'hourly-telemetry-v4';
+export const HISTORICAL_ISSUE_CACHE_VERSION = 'hourly-v2-heartbeat-v5';
 
 const FAULT_COUNT_KEYS = Object.freeze({
   CRITICAL: 'critical',
@@ -87,6 +87,27 @@ export const getHistoricalPointFaultCount = (point, faultType) => {
   }
   const key = FAULT_COUNT_KEYS[faultType] || String(faultType).toLowerCase();
   const val = point[key];
+  if (val === null) return null;
+  if (val === undefined) return 0;
+  return Number(val);
+};
+
+/**
+ * Tolerant reader for older cached trend payloads. New historical responses
+ * use the fresh-heartbeat series and do not need this carried-forward field.
+ */
+export const getHistoricalPointNewlyConfirmedCount = (point, faultType) => {
+  if (!point) return 0;
+  if (!faultType || faultType === 'ALL_FAULTS') {
+    const val = point.newly_confirmed;
+    if (val === null) return null;
+    if (val === undefined) return 0;
+    return Number(val);
+  }
+  const counts = point.newly_confirmed_counts;
+  if (!counts) return null;
+  const key = FAULT_COUNT_KEYS[faultType] || String(faultType).toLowerCase();
+  const val = counts[key];
   if (val === null) return null;
   if (val === undefined) return 0;
   return Number(val);
@@ -355,41 +376,52 @@ export const isStandingAtHistoricalCursor = (properties, cursorEndMs) => {
 
 /*
 |--------------------------------------------------------------------------
-| Two counts, two questions
+| What an hour counts
 |--------------------------------------------------------------------------
-| The map and the trend chart answer different questions about the same hour,
-| and each endpoint says so in its own `count_semantics` field:
+| The trend chart plots the SAME measure the hourly map draws, so a point on
+| the chart and the map's count for that hour are the same number. Both
+| endpoints declare it in `count_semantics`:
 |
-|   /historical-issue-map    hourly_standing_confirmed_faults
-|   /historical-issue-trend  hourly_discrete_confirmed_outcomes
+|   /historical-issue-map     hourly_v2_standing_or_activated_faults
+|   /historical-issue-trend   hourly_v2_standing_or_activated_faults (series)
+|                             operation_day_unique_lantern_faults    (day total)
 |
-| Measured at 08 Sep 2026 12:00, which is where this surfaced:
+| A lantern counts for an hour when the V2 engine activated a fault on it
+| inside that hour, OR when it was already carrying an unresolved fault and
+| kept reporting inside that hour. The second half is what makes an hour a
+| state of the network rather than a list of the hour's new alarms: an R12
+| power loss that latched at 19:00 and was still being re-confirmed every 15
+| minutes used to appear in the 19:00 bucket and in no bucket after it, so
+| 01:00 read as zero critical faults while the lantern's own card read
+| "R12 - Power loss - ACTIVE, ongoing since 19:00".
 |
-|   map   -> 5  (4 supply faults + 1 day burner STANDING during the hour;
-|                one of them was confirmed at 10:00, two hours earlier)
-|   trend -> 1  (the day burner, the only lantern whose 24-hour outcome is
-|                ATTRIBUTED to this hour)
+| The reporting half is not decoration. A lantern that has gone silent keeps
+| its last fault in the event log forever, and counting that would put a fault
+| on a map for an hour in which nobody observed anything. So a carried-in
+| fault has to be backed by an observation the engine ingested in that hour.
 |
-| Four of those five were confirmed inside hour 12 and still do not appear in
-| the trend's hour 12: the trend counts each lantern once per operational day,
-| at the hour of its defining outcome, which is what makes its 24-hour total a
-| unique-lantern figure rather than a sum of hourly re-confirmations.
+| The day total is the UNION of the hours, not their sum: one lantern carrying
+| one fault through six hours is one lantern in the headline.
 |
-| So the two can never be reconciled by arithmetic, and forcing them equal
-| would break whichever one was changed -- either the map stops showing what
-| was actually standing, or the trend starts double-counting lanterns and no
-| longer sums to its own headline. What was missing was not a calculation but a
-| label: the UI showed 5 next to 1 and left the operator to guess. These are
-| the words for each, kept here so the chart, the panel and the tooltip cannot
-| drift from the semantics the API declares.
+| These are the words for each, kept here so the chart, the panel and the
+| tooltip cannot drift from the semantics the API declares.
 |--------------------------------------------------------------------------
 */
 export const HISTORICAL_COUNT_SEMANTICS = Object.freeze({
-  STANDING: 'hourly_standing_confirmed_faults',
-  DISCRETE: 'hourly_discrete_confirmed_outcomes',
+  V2_STANDING_OR_ACTIVATED: 'hourly_v2_standing_or_activated_faults',
+  // Compatibility names for consumers that have not yet migrated.
+  V2_HEARTBEAT_CLASSIFIED: 'hourly_v2_standing_or_activated_faults',
+  V2_CONFIRMED_STANDING: 'hourly_standing_confirmed_faults',
+  FRESH_HEARTBEAT: 'hourly_latest_telemetry_state',
 });
 
+export const HISTORICAL_HEARTBEAT_LABEL = 'V2 heartbeat-classified issues';
+export const HISTORICAL_HEARTBEAT_HINT = 'Counts a V2 fault that started in this hour, and one already standing that the lantern was still reporting in this hour. A lantern that went silent carries nothing forward. Raw voltage or SELMOS status labels never create a fault.';
+
+// Compatibility exports for older consumers/tests. The historical screen no
+// longer uses these standing/discrete labels; new code should use the
+// fresh-heartbeat names above.
 export const HISTORICAL_STANDING_LABEL = 'Standing at this hour';
-export const HISTORICAL_STANDING_HINT = 'Faults still active during the hour, whenever they were first confirmed';
+export const HISTORICAL_STANDING_HINT = 'Legacy standing-fault measure; not used by the historical screen.';
 export const HISTORICAL_DISCRETE_LABEL = 'Newly confirmed this hour';
-export const HISTORICAL_DISCRETE_HINT = 'Lanterns whose 24-hour outcome is attributed to this hour, counted once per day';
+export const HISTORICAL_DISCRETE_HINT = 'Legacy discrete-confirmation measure; not used by the historical screen.';

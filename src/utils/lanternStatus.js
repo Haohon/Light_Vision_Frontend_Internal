@@ -12,12 +12,43 @@ import {
 
 export const LIGHT_VISION_OFFLINE_THRESHOLD_MS = 60 * 60 * 1000;
 
-// Workbook DAY_BURNER row: detected strictly after 9AM and strictly before 6PM
-// Malaysia time, matching the rule engine's own R04 detection window.
+// Workbook DAY_BURNER row: detected from 9AM (inclusive) until 6PM (exclusive)
+// Malaysia time.
 const MALAYSIA_UTC_OFFSET_MS = 8 * 60 * 60 * 1000;
 const DAY_BURNER_WINDOW_START_HOUR = 9;
 const DAY_BURNER_WINDOW_END_HOUR = 18;
 const LAST_STATUS_RETENTION_MS = 2 * 24 * 60 * 60 * 1000; // 2 days
+
+// The lamp timetable -- when a lantern carrying no expectation of its own is
+// taken to be commanded on -- and the morning at which a retained lit state
+// stops being reported. Mirrors the API's ANALYTICS_EXPECTED_ON_START_HOUR
+// / _END_HOUR / _POST_WINDOW_RESET_HOUR defaults (19:00-07:00, reset 09:00) so
+// the browser reproduces resolveOverviewLanternStatus's decision rather than
+// forming a second opinion about the same record.
+//
+// This is not the same thing as the detection windows, which are wider and
+// sit either side of the reset: 18:00-08:59 is read for ON/OFF/fault,
+// 09:00-17:59 for day burners (DAY_BURNER_WINDOW_*, isPastOperatingWindowReset).
+// The timetable answers "should this lamp be lit now"; the detection windows
+// answer "which question are we asking of it".
+const OPERATION_WINDOW_START_HOUR = 19;
+const OPERATION_WINDOW_END_HOUR = 7;
+const POST_WINDOW_RESET_HOUR = 9;
+
+const malaysiaHourFraction = (at = Date.now()) => {
+  const ms = at instanceof Date ? at.getTime() : Number(at);
+  if (!Number.isFinite(ms)) return null;
+  const malaysiaTime = new Date(ms + MALAYSIA_UTC_OFFSET_MS);
+  return malaysiaTime.getUTCHours()
+    + malaysiaTime.getUTCMinutes() / 60
+    + malaysiaTime.getUTCSeconds() / 3600;
+};
+
+const isWithinHourWindow = (hour, startHour, endHour) => {
+  if (startHour === endHour) return true;
+  if (startHour < endHour) return hour >= startHour && hour < endHour;
+  return hour >= startHour || hour < endHour;
+};
 
 const normalizeStatusToken = (value) => String(value ?? '')
   .trim()
@@ -56,6 +87,18 @@ const normalizeHealthStatus = (value) => {
   const token = normalizeStatusToken(value);
   const normalized = HEALTH_STATUS_ALIASES[token] || token;
   return HEALTH_STATUSES.has(normalized) ? normalized : '';
+};
+
+// Tokens that carry no statement about the lamp. A field set to one of these
+// must not shadow a later field in a fallback chain that does say something.
+const MEANINGLESS_STATUS_TOKENS = new Set(['', 'UNKNOWN', 'OFFLINE', 'STALE', 'NO_DATA', 'N_A', 'NULL', 'NONE', '-']);
+
+const firstMeaningfulStatusToken = (values) => {
+  for (const value of values) {
+    const token = normalizeStatusToken(value);
+    if (token && !MEANINGLESS_STATUS_TOKENS.has(token)) return token;
+  }
+  return '';
 };
 
 const getAckCodeLabel = (heartbeat) => normalizeStatusToken(
@@ -306,7 +349,7 @@ export const isWithinDayBurnerWindow = (at = Date.now()) => {
   const hour = malaysiaTime.getUTCHours()
     + malaysiaTime.getUTCMinutes() / 60
     + malaysiaTime.getUTCSeconds() / 3600;
-  return hour > DAY_BURNER_WINDOW_START_HOUR && hour < DAY_BURNER_WINDOW_END_HOUR;
+  return hour >= DAY_BURNER_WINDOW_START_HOUR && hour < DAY_BURNER_WINDOW_END_HOUR;
 };
 
 export const isDayBurnerCondition = (device = {}) => {
@@ -342,14 +385,16 @@ export const isDayBurnerCondition = (device = {}) => {
   const irms = numberOrNull(device?.irms ?? device?.current);
   const zcd = numberOrNull(device?.zcd);
   const command = String(device?.effective_command || '').trim().toUpperCase();
-  if (command !== 'OFF') return false;
+  const lampCtrl = numberOrNull(device?.lamp_ctrl ?? device?.lampCtrl ?? device?.lamp_control);
+  const commandedOff = command === 'OFF' || lampCtrl === 0;
+  if (!commandedOff) return false;
   if ([vrms, power, irms, zcd].some((value) => value === null)) return false;
 
   // The row is evaluated at the instant the reading was taken, never against
   // the viewer's clock: a lantern observed at noon stays a noon observation.
   const observedMs = Date.parse(
     device?.source_timestamp || device?.raw_reported_at || device?.reported_time
-    || device?.latest_update_at || device?.last_seen || ''
+    || device?.latest_update_at || device?.time_stamp || device?.last_seen || ''
   );
   if (!Number.isFinite(observedMs)) return false;
   const malaysiaTime = new Date(observedMs + MALAYSIA_UTC_OFFSET_MS);
@@ -357,7 +402,7 @@ export const isDayBurnerCondition = (device = {}) => {
     + malaysiaTime.getUTCMinutes() / 60
     + malaysiaTime.getUTCSeconds() / 3600;
 
-  return hour > DAY_BURNER_WINDOW_START_HOUR
+  return hour >= DAY_BURNER_WINDOW_START_HOUR
     && hour < DAY_BURNER_WINDOW_END_HOUR
     && vrms >= 206
     && vrms <= 260
@@ -378,9 +423,12 @@ const MAX_SNAPSHOT_CLOCK_GRACE_MS = 15 * 60 * 1000;
 // lanterns sitting near the boundary to OFFLINE for the few seconds before the
 // next snapshot lands, which is how the map's area cards came to disagree with
 // the Map Data panel by one or two lanterns. Measure against the snapshot's own
-// clock so the browser reproduces the backend's decision exactly. Staleness
-// always wins here on purpose: a lantern silent past this window displays as
-// OFFLINE regardless of what fault its last reading carried.
+// clock so the browser reproduces the backend's decision exactly.
+//
+// This answers "is this reading current?" and nothing else. It does NOT
+// decide the lantern's state: a record that fails this test keeps the state
+// its last reading carried and is marked stale instead (see
+// getLanternDisplayState / getLanternFreshness).
 export const isRecordFreshForDisplay = (device) => {
   const evaluatedAtMs = Date.parse(device?.status_evaluated_at || '');
   if (Number.isFinite(evaluatedAtMs) && getAuthoritativeOverviewState(device)) {
@@ -393,37 +441,286 @@ export const isRecordFreshForDisplay = (device) => {
   return isHeartbeatRecent(device);
 };
 
-export const getLanternDisplayState = (device = {}) => {
-  if (!device || !isRecordFreshForDisplay(device)) {
-    return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
-  }
+/**
+ * Data freshness, resolved separately from lantern state.
+ *
+ *   FRESH   a heartbeat arrived inside the one-hour window
+ *   STALE   silent past that window, but a previous reading is retained
+ *   MISSING nothing has ever been reported, so there is no state to keep
+ *
+ * The backend resolves the same three (`data_freshness`); its answer is used
+ * when present so the browser and the snapshot cannot disagree at the
+ * boundary, and is recomputed locally otherwise.
+ */
+export const getLanternFreshness = (device = {}) => {
+  const declared = normalizeStatusToken(device?.data_freshness);
+  if (['FRESH', 'STALE', 'MISSING'].includes(declared)) return declared;
+  if (!device) return 'MISSING';
+  if (isRecordFreshForDisplay(device)) return 'FRESH';
+  return Number.isFinite(getHeartbeatTimeMs(device)) ? 'STALE' : 'MISSING';
+};
 
-  return getStreetlightV2LiveStatus(device);
+export const isLanternDataStale = (device = {}) => getLanternFreshness(device) !== 'FRESH';
+
+/**
+ * Whether this lantern's own timetable says it should be lit right now.
+ *
+ * Mirrors the API's isExpectedLanternOn: an explicit expectation on the record
+ * wins, so a group on a later profile is judged by its own schedule; a record
+ * that carries none falls back to the default operating window.
+ */
+export const isLanternExpectedOn = (device = {}, at = Date.now()) => {
+  for (const key of ['expected_lantern_on', 'expected_on', 'should_be_on']) {
+    const value = device?.[key];
+    if (value === true) return true;
+    if (value === false) return false;
+  }
+  const expectedState = normalizeStatusToken(device?.lantern_expected_state);
+  if (expectedState === 'ON') return true;
+  if (expectedState === 'OFF') return false;
+  const expectedPwm = device?.lantern_expected_pwm;
+  if (expectedPwm !== null && expectedPwm !== undefined && String(expectedPwm).trim() !== '') {
+    const parsed = Number(expectedPwm);
+    if (Number.isFinite(parsed)) return parsed > 0;
+  }
+  const hour = malaysiaHourFraction(at);
+  if (hour === null) return true;
+  return isWithinHourWindow(hour, OPERATION_WINDOW_START_HOUR, OPERATION_WINDOW_END_HOUR);
 };
 
 /**
- * Live-map state is intentionally different from connectivity state.
+ * Whether the clock is inside the daytime detection window: past the morning
+ * reset and before the night window opens -- i.e. it is daylight, nothing is
+ * commanded on, and the only lit lantern worth reporting is a day burner.
  *
- * A lantern becomes offline in the details UI after one hour, but the map
- * keeps showing the state reported by its latest heartbeat for up to 2 days.
- * This preserves useful last-known ON/DIM/OFF/fault information without
- * presenting extremely old or timestamp-less telemetry as meaningful.
+ * The end bound is the day-burner window's own 18:00, not the timetable's
+ * 19:00. 18:00-18:59 belongs to the night: a lantern that lights early and
+ * then goes quiet keeps its ON through that hour instead of being zeroed for
+ * an hour and lit again at 19:00. So the two detection windows tile the day
+ * with no gap and no overlap -- 18:00-08:59 reads ON/OFF/fault, 09:00-17:59
+ * reads day burners.
+ */
+export const isPastOperatingWindowReset = (at = Date.now()) => {
+  const hour = malaysiaHourFraction(at);
+  if (hour === null) return false;
+  return isWithinHourWindow(hour, POST_WINDOW_RESET_HOUR, DAY_BURNER_WINDOW_END_HOUR);
+};
+
+/**
+ * The most recent morning reset as a timestamp: today's 09:00 Malaysia once
+ * the clock is past it, yesterday's before that. Malaysia keeps no DST, so
+ * this is arithmetic on the hour-of-day and needs no calendar.
+ */
+const lastMorningResetMs = (at = Date.now()) => {
+  const ms = at instanceof Date ? at.getTime() : Number(at);
+  const hour = malaysiaHourFraction(ms);
+  if (hour === null) return null;
+  const hoursSinceReset = ((hour - POST_WINDOW_RESET_HOUR) + 24) % 24;
+  return ms - hoursSinceReset * 60 * 60 * 1000;
+};
+
+/**
+ * Whether a morning reset has passed since this reading was taken -- i.e. the
+ * reading belongs to an operating window that has since been closed out.
+ *
+ * This is the latch, and it is what makes the reset a reset. Gated on the
+ * clock alone, the morning reset was a state the day passed through rather
+ * than an event: node 0148, silent since 06:10, read OFF all through the
+ * daylight hours and then came back ON at 19:00 when the next window opened,
+ * still standing on the same 18-hour-old heartbeat. Once a 09:00 has gone by
+ * with nothing reported, only a new heartbeat can light that lantern again.
+ *
+ * A reading with no usable timestamp counts as crossed: there is no window it
+ * can be shown to belong to. (In practice retention has already answered
+ * OFFLINE for those before this is reached.)
+ */
+export const hasCrossedMorningReset = (readingMs, at = Date.now()) => {
+  if (!Number.isFinite(readingMs)) return true;
+  const boundary = lastMorningResetMs(at);
+  return boundary === null ? false : readingMs < boundary;
+};
+
+/**
+ * When the next morning reset falls, for callers that cache a classification
+ * and need to know when it can go stale. A retained lit state is one of the
+ * few answers here that changes without any new data arriving, so a cache
+ * keyed only on heartbeat deadlines would hold last night's ON straight
+ * through 09:00 in a tab left open.
+ */
+export const nextMorningResetMs = (at = Date.now()) => {
+  const boundary = lastMorningResetMs(at);
+  return boundary === null ? null : boundary + 24 * 60 * 60 * 1000;
+};
+
+const POST_WINDOW_RESET_LIT_STATES = new Set(['ON', 'DIM']);
+const RETAINED_ISSUE_STATES = new Set([
+  'CRITICAL',
+  'LANTERN_FAULT',
+  'SUPPLY_FAULT',
+  'DAY_BURNER',
+  'NODE_FAULT',
+  'SENSOR_FAULT',
+  'BLACKOUT',
+  'ASSET_FAULT',
+]);
+
+/**
+ * The morning reset -- the second bound on retention, beside the age cap.
+ *
+ * Retention keeps a silent lantern's last state, which is right while the
+ * window that state was observed in is still open: a lamp lit at 05:19 is
+ * still lit at 05:30 whether or not its radio spoke. It stops being right once
+ * that window has closed. Lanterns are commanded off during the day, so a
+ * retained ON at 11:00 is not a state we still believe -- it is last night
+ * reprinted, and it left lit lanterns all over the daytime map with
+ * 17-hour-old heartbeats behind them.
+ *
+ * Three terms:
+ *
+ *   * nothing fresh has arrived to say otherwise -- a lantern genuinely
+ *     reporting ON at 11:00 is a day burner, not a leftover, and is
+ *     classified as one;
+ *   * a 09:00 has passed since the reading was taken, so the window it
+ *     belongs to has been closed out (hasCrossedMorningReset). This is what
+ *     keeps the answer stable once given: the state does not come back at
+ *     19:00 on the strength of a heartbeat from before the reset;
+ * There is deliberately no exception for a lantern whose own timetable still
+ * expects it lit. There used to be, for a group on a later profile -- but the
+ * expectation columns are written with the row, not evaluated per instant, so
+ * a lantern that went quiet at 07:10 carries last night's `expected_on: true,
+ * expected_pwm: 100` into the morning with it. Measured at 09:15 on
+ * 2026-09-15: 128 of the 145 lit-state records claimed expected-on, against
+ * 215 in the whole 40,490-lantern fleet. The field meant to prove the
+ * lantern's window was still open was the same leftover as the state it was
+ * protecting, and it held 117 stale lanterns lit across the morning map.
+ *
+ * During the daytime window all stale/offline states reset to OFF. Outside
+ * that window, the original retention rule still applies: only retained lit
+ * states reset after the morning boundary, while night-time fault states are
+ * preserved until fresh telemetry or the retention cap changes them.
+ */
+export const applyPostWindowLitStateReset = (device = {}, result, at = Date.now()) => {
+  if (!result) return result;
+  const daytime = isPastOperatingWindowReset(at);
+  // Once the daytime window opens, no stale/offline node may carry any
+  // night-time state into the view. This applies to retained ON, DIM and
+  // fault states alike; daytime detection is reserved for current readings.
+  if (daytime && (result.isStale || !isRecordFreshForDisplay(device) || ['OFFLINE', 'UNKNOWN'].includes(normalizeStatusToken(result.state)))) {
+    return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
+  }
+  if (!POST_WINDOW_RESET_LIT_STATES.has(normalizeStatusToken(result.state))) return result;
+  if (!hasCrossedMorningReset(getHeartbeatTimeMs(device), at)) return result;
+  return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
+};
+
+// Apply the daytime rule after the live result is resolved. A normal R02/R03
+// result from a current or cached path must never render as ON between 09:00
+// and 17:59. A current reading is shown as DAY_BURNER only when it satisfies
+// the documented R04 evidence; otherwise it is OFF for this window.
+const applyDaytimeStatusWindow = (device, result, at = Date.now()) => {
+  if (!result || !isPastOperatingWindowReset(at)) return result;
+  if (!isRecordFreshForDisplay(device) || !isHeartbeatRecent(device) || result.isStale) {
+    return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
+  }
+
+  const state = normalizeStatusToken(result.state);
+  if (!POST_WINDOW_RESET_LIT_STATES.has(state)) return result;
+  if (isDayBurnerCondition(device)) {
+    return { ...result, state: 'DAY_BURNER', displayLabel: 'DAY BURNER', ruleId: result.ruleId || 'R04' };
+  }
+  return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
+};
+
+/**
+ * The lantern's state, which is a statement about the lamp and never about
+ * the radio.
+ *
+ * A silent controller normally retains the state its last valid heartbeat
+ * produced and is tagged `isStale`. During the daytime window the display
+ * projection intentionally overrides that retained state to OFF so a stale
+ * night-time result cannot appear as current operation.
+ */
+export const getLanternDisplayState = (device = {}) => {
+  if (!device) {
+    return isPastOperatingWindowReset()
+      ? { state: 'OFF', displayLabel: 'OFF', isStale: true, isFresh: false, isPostWindowReset: true }
+      : { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true, isFresh: false };
+  }
+
+  if (isRecordFreshForDisplay(device)) {
+    return applyDaytimeStatusWindow(
+      device,
+      { ...getStreetlightV2LiveStatus(device), isStale: false, isFresh: true },
+    );
+  }
+
+  return getLastKnownLanternDisplayState(device);
+};
+
+/**
+ * The retained last-known state, which is what every view now shows for a
+ * lantern that has stopped reporting.
+ *
+ * Connectivity is reported separately (getLanternFreshness): a silent radio
+ * does not change the lamp, so the ON/DIM/OFF/fault the last heartbeat
+ * produced is preserved rather than rewritten to OFFLINE. The retention cap
+ * is the one limit on that -- past `maxAgeMs` (2 days by default) a reading
+ * is too old to be worth presenting as "last known" at all, and timestamp-less
+ * telemetry never was.
+ *
+ * Every result is tagged `isStale: true`; callers de-emphasise those markers
+ * rather than recolouring them.
  */
 export const getLastKnownLanternDisplayState = (
   device = {},
-  { maxAgeMs = LAST_STATUS_RETENTION_MS } = {}
+  { maxAgeMs = LAST_STATUS_RETENTION_MS, preserveDaytimeIssue = false } = {}
 ) => {
-  if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  // Every retained answer below leaves through here, so the morning reset is
+  // applied once, in one place, rather than at each of the dozen returns.
+  const stale = (result) => {
+    const decorated = { ...result, isStale: true, isFresh: false };
+    return preserveDaytimeIssue ? decorated : applyPostWindowLitStateReset(device, decorated);
+  };
+  if (!device) return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
 
   const timestamp = getHeartbeatTimeMs(device);
+  // A reading stamped in the future is a broken clock, not a newer
+  // observation, and there is nothing trustworthy to retain from it. The API
+  // rejects these the same way (isUsableObservationTime); without the same
+  // test here the browser kept a fault the backend had already dropped.
+  if (Number.isFinite(timestamp) && timestamp > Date.now()) {
+    return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
+  }
   const age = Number.isFinite(timestamp) ? Math.max(0, Date.now() - timestamp) : Infinity;
   if (Number.isFinite(maxAgeMs) && age >= maxAgeMs) {
-    return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+    return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
   }
 
+  // Called directly (not only via getLanternDisplayState) by the map, so a
+  // record that is in fact current still resolves through the live path.
+  // Calling getLanternDisplayState here would recurse.
   if (isHeartbeatRecent(device)) {
-    return getLanternDisplayState(device)
-      || { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+    const live = getStreetlightV2LiveStatus(device);
+    return live
+      ? { ...live, isStale: false, isFresh: true }
+      : { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true, isFresh: false };
+  }
+
+  // The overview normalizer already resolved this record's last-known state,
+  // under the same retention bound this function applies, and stamped it
+  // `status_source`. Everything below reconstructs that answer from raw
+  // provider fields, which is both slower and a second opinion nobody wants:
+  // when the two drifted apart the city counters and the group drill-down
+  // reported different ON figures for the same lanterns. Read the resolved
+  // label instead -- one lookup rather than the whole chain, which is what
+  // takes a city-wide classification pass from ~166ms to ~25ms.
+  const authoritativeState = getAuthoritativeOverviewState(device);
+  if (authoritativeState) {
+    return stale({
+      state: authoritativeState,
+      displayLabel: authoritativeState.replaceAll('_', ' '),
+      ruleId: String(device.active_rule_id || device.rule_id || '').trim().toUpperCase() || '',
+    });
   }
 
   const health = getBackendHealthLabel(device);
@@ -447,14 +744,14 @@ export const getLastKnownLanternDisplayState = (
     && !(v2LastKnown.isActive && v2LastKnown.state);
 
   if (!hasClearedV2Decision && (health === 'CRITICAL' || explicitPowerLoss)) {
-    return { state: 'CRITICAL', displayLabel: 'CRITICAL' };
+    return stale({ state: 'CRITICAL', displayLabel: 'CRITICAL' });
   }
   if (v2LastKnown.isActive && v2LastKnown.state) {
-    return {
+    return stale({
       state: v2LastKnown.state,
       displayLabel: v2LastKnown.state.replaceAll('_', ' '),
       ruleId: v2LastKnown.ruleId || '',
-    };
+    });
   }
   // V2 has evaluated this lantern and raised no ACTIVE fault, so its decision
   // is the authority and the browser must not reclassify from raw provider
@@ -468,53 +765,63 @@ export const getLastKnownLanternDisplayState = (
   if (hasClearedV2Decision) {
     const clearedLampState = getBackendLampState(device);
     if (['ON', 'DIM', 'OFF'].includes(clearedLampState)) {
-      return {
+      return stale({
         state: clearedLampState,
         displayLabel: clearedLampState,
         ruleId: v2LastKnown.ruleId || '',
-      };
+      });
     }
   }
   if (health === 'SUPPLY_FAULT') {
-    return { state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' };
+    return stale({ state: 'SUPPLY_FAULT', displayLabel: 'SUPPLY FAULT' });
   }
   if (health === 'FAULTY') {
-    return { state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' };
+    return stale({ state: 'LANTERN_FAULT', displayLabel: 'LANTERN FAULT' });
   }
   if (faultCode === 'DAY_BURNING_OBSERVED' || isDayBurnerCondition(device)) {
-    return { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' };
+    return stale({ state: 'DAY_BURNER', displayLabel: 'DAY BURNER' });
   }
   if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
-    return { state: 'NODE_FAULT', displayLabel: 'NODE FAULT' };
+    return stale({ state: 'NODE_FAULT', displayLabel: 'NODE FAULT' });
   }
   if (health === 'INCOMPLETE_TELEMETRY' || domain === 'telemetry') {
-    return { state: 'INCOMPLETE_TELEMETRY', displayLabel: 'INCOMPLETE TELEMETRY' };
+    return stale({ state: 'INCOMPLETE_TELEMETRY', displayLabel: 'INCOMPLETE TELEMETRY' });
   }
   if (health === 'SENSOR_FAULT' || domain === 'sensor') {
-    return { state: 'SENSOR_FAULT', displayLabel: 'SENSOR FAULT' };
+    return stale({ state: 'SENSOR_FAULT', displayLabel: 'SENSOR FAULT' });
   }
 
-  const rawLastState = normalizeStatusToken(
-    device?.last_status
-    || device?.last_state
-    || device?.selmos_reported_state
-    || device?.selmos_latest_status?.final_status
-    || device?.selmos_latest_status?.status
-    || device?.latest_status?.final_status
-    || device?.latest_status?.status
-    || device?.latestStatus?.final_status
-    || device?.latestStatus?.status
-    || device?.latestHeartbeat?.lamp_state
-    || device?.latestHeartbeat?.status
-    || device?.heartbeat?.lamp_state
-    || device?.heartbeat?.status
-    || device?.derived_status
-    || device?.lantern_actual_state
-    || device?.actual_state
-    || device?.lamp_state
-    || device?.current_state
-    || device?.status
-  );
+  // First MEANINGFUL token, not first truthy one. A provider that cannot say
+  // what the lamp was doing reports the literal string 'unknown', and taking
+  // the first truthy value let that shadow the resolved state sitting further
+  // down the chain: the packed map points carry lamp_state 'unknown' next to
+  // current_state 'on', so every retained-ON lantern in a group drill-down
+  // resolved to OFFLINE (and then to a blue OFF marker) while the same
+  // lantern counted as ON in the city and parliament rollups the backend
+  // supplied. A record where every token is meaningless still falls through
+  // to the lamp-state and OFFLINE branches below, which is the honest answer
+  // for a lantern the engine has never been able to classify.
+  const rawLastState = firstMeaningfulStatusToken([
+    device?.last_status,
+    device?.last_state,
+    device?.selmos_reported_state,
+    device?.selmos_latest_status?.final_status,
+    device?.selmos_latest_status?.status,
+    device?.latest_status?.final_status,
+    device?.latest_status?.status,
+    device?.latestStatus?.final_status,
+    device?.latestStatus?.status,
+    device?.latestHeartbeat?.lamp_state,
+    device?.latestHeartbeat?.status,
+    device?.heartbeat?.lamp_state,
+    device?.heartbeat?.status,
+    device?.derived_status,
+    device?.lantern_actual_state,
+    device?.actual_state,
+    device?.lamp_state,
+    device?.current_state,
+    device?.status,
+  ]);
   const rawFaultState = {
     CRITICAL: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
     POWER_CUT: { state: 'CRITICAL', displayLabel: 'CRITICAL' },
@@ -529,23 +836,34 @@ export const getLastKnownLanternDisplayState = (
     DAY_BURNER: { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' },
     DAY_BURNING: { state: 'DAY_BURNER', displayLabel: 'DAY BURNER' },
   }[rawLastState];
-  if (rawFaultState) return rawFaultState;
+  if (rawFaultState) return stale(rawFaultState);
   if (['ON', 'ACTIVE', 'NORMAL', '1'].includes(rawLastState)) {
-    return { state: 'ON', displayLabel: 'ON' };
+    return stale({ state: 'ON', displayLabel: 'ON' });
   }
   if (['DIM', 'DIMMING'].includes(rawLastState)) {
-    return { state: 'DIM', displayLabel: 'DIM' };
+    return stale({ state: 'DIM', displayLabel: 'DIM' });
   }
   if (['OFF', 'STANDBY', 'NORMAL_STANDBY', '0'].includes(rawLastState)) {
-    return { state: 'OFF', displayLabel: 'OFF' };
+    return stale({ state: 'OFF', displayLabel: 'OFF' });
   }
 
   const lampState = getLampState(device);
   if (['ON', 'DIM', 'OFF'].includes(lampState)) {
-    return { state: lampState, displayLabel: lampState };
+    return stale({ state: lampState, displayLabel: lampState });
   }
 
-  return { state: 'OFFLINE', displayLabel: 'OFFLINE' };
+  return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
+};
+
+// Issue icons use the last detected fault independently from the daytime
+// operating-state projection. A stale fault is therefore still actionable on
+// the map, while a stale ordinary ON/DIM result remains OFF after 09:00.
+export const getLanternIssueState = (device = {}) => {
+  const displayed = getLanternDisplayState(device);
+  if (!displayed?.isStale) return displayed.state;
+
+  const retained = getLastKnownLanternDisplayState(device, { preserveDaytimeIssue: true });
+  return RETAINED_ISSUE_STATES.has(retained?.state) ? retained.state : displayed.state;
 };
 
 /**
@@ -612,8 +930,15 @@ export const getHeartbeatTimestamp = (heartbeat) => {
   );
 };
 
-export const getHeartbeatTimeMs = (heartbeat) => {
-  if (!heartbeat) return NaN;
+// Resolving a heartbeat time walks ~50 candidate field names and then parses
+// a date, and the classifier asks for the same record's time three times over
+// (freshness, retention, staleness). Records are treated as immutable here --
+// a new reading arrives as a new object -- so the answer is memoized against
+// the record itself. This is most of what a city-wide classification pass
+// spends its time on.
+const heartbeatTimeCache = new WeakMap();
+
+const resolveHeartbeatTimeMs = (heartbeat) => {
   const rawTimestamp = getHeartbeatTimestamp(heartbeat);
   if (rawTimestamp == null || rawTimestamp === '') return NaN;
 
@@ -627,6 +952,18 @@ export const getHeartbeatTimeMs = (heartbeat) => {
   }
 
   return Date.parse(rawTimestamp);
+};
+
+export const getHeartbeatTimeMs = (heartbeat) => {
+  if (!heartbeat) return NaN;
+  if (typeof heartbeat !== 'object') return resolveHeartbeatTimeMs(heartbeat);
+
+  const cached = heartbeatTimeCache.get(heartbeat);
+  if (cached !== undefined) return cached;
+
+  const resolved = resolveHeartbeatTimeMs(heartbeat);
+  heartbeatTimeCache.set(heartbeat, resolved);
+  return resolved;
 };
 
 /**

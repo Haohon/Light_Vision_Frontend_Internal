@@ -55,7 +55,7 @@ function HistoricalTrendChart({
                     contentStyle={{ backgroundColor: 'rgba(15, 23, 42, 0.9)', borderColor: 'rgba(51, 65, 85, 0.5)', borderRadius: '8px', padding: '8px' }}
                     itemStyle={{ fontSize: '12px' }}
                     labelStyle={{ color: '#94a3b8', fontSize: '10px', marginBottom: '4px' }}
-                    labelFormatter={(label) => `${String(label).padStart(2, '0')}:00 · newly confirmed`}
+                    labelFormatter={(label) => `${String(label).padStart(2, '0')}:00 · V2 heartbeat issues`}
                   />
                   <Line
                     type="monotone"

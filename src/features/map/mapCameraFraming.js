@@ -38,7 +38,12 @@ const TOP_INSET_WITH_DATE_BAR = 148;
 // A selection should not sit under the bottom chrome either.
 const BOTTOM_INSET = 132;
 // The historical timeline rail spans the whole bottom of the map.
-const BOTTOM_INSET_WITH_RAIL = 190;
+//
+// Raised with the rail's redesign: the hour stamps went from 8px to 12px, the
+// day labels moved out of the track into their own row, and the track itself
+// grew for a usable drag target -- about 38px taller overall. Left at 190 a
+// selection would frame just under the rail it is meant to be read against.
+const BOTTOM_INSET_WITH_RAIL = 230;
 
 /**
  * The visible map rectangle, as camera padding.

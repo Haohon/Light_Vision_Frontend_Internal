@@ -91,8 +91,6 @@ export default function HistoricalCoverageNavigator({
     isPreviousFetching,
     hasCurrentData,
     maxFaultHour,
-    summary,
-    previousSummary,
     authority,
   } = useHistoricalTrend(
     historicalDate,
@@ -139,36 +137,53 @@ export default function HistoricalCoverageNavigator({
     return null;
   }, [trendData]);
 
-  const totalSelectedObservations = Math.max(
+  // The trend and map both use the persisted V2 replay.
+  // Declared above dailyChange, which reads it: a component-body const
+  // referenced before its declaration is a render-time crash (and a blank
+  // map), not a lint warning.
+  const hourLabel = `${String(historicalHour ?? 0).padStart(2, '0')}:00`;
+
+  const reviewedHourPoint = historicalHour !== undefined && historicalHour !== null
+    ? getHistoricalTrendPoint(trendData, historicalHour)
+    : null;
+  // Falls back to the newest resolved hour so a future/unresolved hour shows
+  // the last real reading rather than a confident zero.
+  const detectedPoint = reviewedHourPoint || latestNonFuturePoint;
+  const detectedCount = Math.max(
     0,
-    Number(getPointFaultCount(summary || latestNonFuturePoint, selectedFaultType) || 0)
+    Number(getPointFaultCount(detectedPoint, selectedFaultType) || 0)
   );
 
-  const previousSelectedObservations = previousSummary || previousTrendData?.at(-1)
-    ? Math.max(0, Number(getPointFaultCount(previousSummary || previousTrendData.at(-1), selectedFaultType) || 0))
+  // Compare the V2-confirmed count with the same hour on the previous day.
+  const previousHourPoint = historicalHour !== undefined && historicalHour !== null
+    ? getHistoricalTrendPoint(previousTrendData, historicalHour)
+    : null;
+  const previousDetectedCount = previousHourPoint
+    ? Math.max(0, Number(getPointFaultCount(previousHourPoint, selectedFaultType) || 0))
     : null;
 
   const dailyChange = (() => {
-    if (!Number.isFinite(previousSelectedObservations)) {
+    const sameHourLabel = `vs ${hourLabel} yesterday`;
+    if (!Number.isFinite(previousDetectedCount)) {
       return { direction: 'pending', label: '—', detail: 'Loading previous day' };
     }
-    if (previousSelectedObservations === 0) {
-      if (totalSelectedObservations === 0) {
-        return { direction: 'flat', label: '0%', detail: 'vs previous day' };
+    if (previousDetectedCount === 0) {
+      if (detectedCount === 0) {
+        return { direction: 'flat', label: '0%', detail: sameHourLabel };
       }
-      return { direction: 'up', label: 'New', detail: 'previous day was zero' };
+      return { direction: 'up', label: 'New', detail: `${hourLabel} yesterday was zero` };
     }
     const percentage = (
-      (totalSelectedObservations - previousSelectedObservations)
-      / previousSelectedObservations
+      (detectedCount - previousDetectedCount)
+      / previousDetectedCount
     ) * 100;
     if (Math.abs(percentage) < 0.05) {
-      return { direction: 'flat', label: '0%', detail: 'vs previous day' };
+      return { direction: 'flat', label: '0%', detail: sameHourLabel };
     }
     return {
       direction: percentage > 0 ? 'up' : 'down',
       label: `${Math.abs(percentage).toFixed(1)}%`,
-      detail: 'vs previous day',
+      detail: sameHourLabel,
     };
   })();
   const DailyChangeIcon = dailyChange.direction === 'up'
@@ -190,14 +205,10 @@ export default function HistoricalCoverageNavigator({
     ? (selectedFaultType === 'ALL_FAULTS' ? 'all_faults' : selectedFaultType.toLowerCase())
     : 'total';
 
-  const currentHourPoint = historicalHour !== undefined && historicalHour !== null
-    ? getHistoricalTrendPoint(trendData, historicalHour)
-    : null;
+  const currentHourPoint = reviewedHourPoint;
   const currentHourCount = currentHourPoint ? getPointFaultCount(currentHourPoint, selectedFaultType) : null;
-
   const maxHourValue = maxFaultHour ? Math.max(0, Number(getPointFaultCount(maxFaultHour, selectedFaultType) || 0)) : 0;
 
-  const hourLabel = `${String(historicalHour ?? 0).padStart(2, '0')}:00`;
   const affectedGroups = groupHierarchy?.groups || [];
   const affectedGroupCount = affectedGroups.length;
   const selectedGroupData = selectedGroup
@@ -339,12 +350,12 @@ export default function HistoricalCoverageNavigator({
                 style={{ backgroundColor: activeColor }}
               />
               <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
-                {selectedFaultType ? `Confirmed ${activeFaultLabel} Outcomes` : 'Confirmed V2 Fault Outcomes'}
+                {`${activeFaultLabel} · V2 heartbeat issues · ${hourLabel}`}
               </div>
               <div className="mt-1 flex flex-wrap items-end gap-x-3 gap-y-1">
                 <strong className={`text-[25px] font-black leading-none tracking-tight tabular-nums ${TEXT_STRONG}`}>
-                  {/* An unresolved day must not render as a confident 0. */}
-                  {hasCurrentData ? totalSelectedObservations.toLocaleString('en-MY') : '—'}
+                  {/* An unresolved hour must not render as a confident 0. */}
+                  {hasCurrentData ? detectedCount.toLocaleString('en-MY') : '—'}
                 </strong>
                 <span className={`inline-flex items-center gap-0.5 text-[11px] font-black ${dailyChangeClass}`}>
                   <DailyChangeIcon className="h-3 w-3 stroke-[2.5]" />
@@ -355,21 +366,17 @@ export default function HistoricalCoverageNavigator({
                 </span>
               </div>
               <div className={`mt-1.5 text-[10px] font-medium ${TEXT_MUTED}`}>
-                Unique lanterns confirmed during the 24-hour period
+                Classified by Streetlight Rule Engine V2
                 {authority === 'streetlight_rule_engine_v2' ? ' · Rule Engine V2' : ''}
               </div>
             </div>
 
             <div className="mb-2 flex items-center justify-between">
               <div className="flex items-center gap-2">
-                {/* "confirmation" is load-bearing: this chart plots each
-                    lantern once per day at the hour its outcome is attributed
-                    to, which is a different count from the faults standing on
-                    the map at that hour. See HISTORICAL_COUNT_SEMANTICS. */}
                 <PanelHeading>
                   {selectedFaultType
-                    ? `${activeFaultLabel} newly confirmed / hour`
-                    : 'Newly confirmed / hour'}
+                    ? `${activeFaultLabel} / V2 heartbeat issues / hour`
+                    : 'V2 heartbeat issues / hour'}
                 </PanelHeading>
                 {(isFetching || isPreviousFetching) && (
                   <span className="flex items-center gap-1.5 rounded-full bg-cyan-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-cyan-600 dark:text-cyan-400">
@@ -408,7 +415,7 @@ export default function HistoricalCoverageNavigator({
             {maxFaultHour && maxHourValue > 0 && (
               <div className={`mt-2 flex items-center gap-2 px-2.5 py-1.5 text-[12px] font-bold ${TEXT_STRONG} ${WELL}`}>
                 <AlertTriangle className="h-3.5 w-3.5" style={{ color: activeColor }} />
-                <span>Peak confirmed at {maxFaultHour.time}: {maxHourValue} {activeFaultLabel.toLowerCase()}</span>
+                <span>Peak V2 heartbeat issues at {maxFaultHour.time}: {maxHourValue.toLocaleString()} {activeFaultLabel.toLowerCase()}</span>
               </div>
             )}
             {!selectedFaultType && (
@@ -437,7 +444,8 @@ export default function HistoricalCoverageNavigator({
               <div className="mt-2 space-y-1.5">
                 {HISTORICAL_FAULT_OPTIONS.map((opt) => {
                   const isSelected = selectedFaultType === opt.key;
-                  const count = getPointFaultCount(summary || latestNonFuturePoint, opt.key);
+                  // These are the same V2-confirmed rows the map filters.
+                  const count = getPointFaultCount(detectedPoint, opt.key);
                   return (
                     <FilterRow
                       key={opt.key}
@@ -458,7 +466,7 @@ export default function HistoricalCoverageNavigator({
               historicalDate={historicalDate}
               historicalHour={historicalHour}
               historicalMinute={historicalMinute}
-              newlyConfirmed={currentHourCount}
+              detectedOnTrend={currentHourCount}
               isPending={isSnapshotPending}
               isFetching={isSnapshotFetching}
               affectedLanterns={affectedLanterns}

@@ -57,7 +57,16 @@ function Brand() {
 }
 
 export default function Header() {
-  const { currentPage, setPage, addToast, theme, themePreference, toggleTheme, accountUser, setAccountSession } = useUiStore();
+  // See App.jsx: select fields individually so unrelated store writes do not
+  // re-render the header on every toast.
+  const currentPage = useUiStore((state) => state.currentPage);
+  const setPage = useUiStore((state) => state.setPage);
+  const addToast = useUiStore((state) => state.addToast);
+  const theme = useUiStore((state) => state.theme);
+  const themePreference = useUiStore((state) => state.themePreference);
+  const toggleTheme = useUiStore((state) => state.toggleTheme);
+  const accountUser = useUiStore((state) => state.accountUser);
+  const setAccountSession = useUiStore((state) => state.setAccountSession);
   const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());

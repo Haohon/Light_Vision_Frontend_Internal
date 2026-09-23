@@ -108,6 +108,22 @@ export const incidentNightStatusMeta = (record) => {
 };
 
 const text = (value) => String(value ?? '').trim();
+
+/*
+ * A usable position.
+ *
+ * Number(null) is 0, not NaN, so a record whose coordinate never arrived would
+ * otherwise pass a plain isFinite check and plot off the west coast of Africa.
+ * Two of 4,470 features in a live night did exactly that. Zero is not a valid
+ * position for a Kuala Lumpur lantern, which is the same rule getLanternPosition
+ * and lanternPositionCache already apply.
+ */
+export const hasUsableIncidentCoordinates = (record) => (
+  Number.isFinite(record?.lon)
+  && Number.isFinite(record?.lat)
+  && record.lon !== 0
+  && record.lat !== 0
+);
 const lower = (value) => text(value).toLowerCase();
 
 export const normalizeIncidentNightResponse = (response) => {
@@ -274,7 +290,7 @@ export const buildIncidentNightHierarchy = (records) => {
 export const incidentNightGeoJson = (records, selectedId = null) => ({
   type: 'FeatureCollection',
   features: records
-    .filter((record) => Number.isFinite(record.lon) && Number.isFinite(record.lat))
+    .filter(hasUsableIncidentCoordinates)
     .map((record) => ({
       type: 'Feature',
       id: undefined,
@@ -308,9 +324,7 @@ export const incidentNightGeoJson = (records, selectedId = null) => ({
 });
 
 export const incidentNightBounds = (records) => {
-  const points = records.filter((record) => (
-    Number.isFinite(record.lon) && Number.isFinite(record.lat)
-  ));
+  const points = records.filter(hasUsableIncidentCoordinates);
   if (!points.length) return null;
   return points.reduce((bounds, record) => ({
     west: Math.min(bounds.west, record.lon),

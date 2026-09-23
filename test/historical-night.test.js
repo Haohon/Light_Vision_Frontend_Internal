@@ -14,8 +14,8 @@ import {
   getHistoricalTrendPoint,
   isWithinOperationalWindow,
   HISTORICAL_COUNT_SEMANTICS,
-  HISTORICAL_DISCRETE_LABEL,
-  HISTORICAL_STANDING_LABEL,
+  HISTORICAL_HEARTBEAT_LABEL,
+  HISTORICAL_HEARTBEAT_HINT,
   getHistoricalCursorWindowEnd,
   isStandingAtHistoricalCursor,
   resolveHistoricalCalendarDate,
@@ -27,7 +27,7 @@ import {
 } from '../src/features/map/hooks/useHistoricalTrend.js';
 
 test('the historical rail is one operational day, 18:00 to 18:00', () => {
-  assert.equal(HISTORICAL_ISSUE_CACHE_VERSION, 'hourly-telemetry-v4');
+  assert.equal(HISTORICAL_ISSUE_CACHE_VERSION, 'hourly-v2-heartbeat-v5');
   assert.equal(HISTORICAL_NIGHT_HOURS.length, 24);
   // Rail order, not clock order: it walks forward in real time from 18:00, so
   // a night is contiguous instead of split across the two ends.
@@ -246,11 +246,15 @@ test('the two hourly counts are named after the semantics the API declares', () 
   // Both endpoints return a count_semantics field, and these are the exact
   // values observed. If either ever changes, the labels below are describing
   // something the API is no longer doing.
-  assert.equal(HISTORICAL_COUNT_SEMANTICS.STANDING, 'hourly_standing_confirmed_faults');
-  assert.equal(HISTORICAL_COUNT_SEMANTICS.DISCRETE, 'hourly_discrete_confirmed_outcomes');
+  assert.equal(HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED, 'hourly_v2_standing_or_activated_faults');
+  // The old name is kept as an alias so a consumer that has not migrated
+  // still points at the measure the API actually serves.
+  assert.equal(
+    HISTORICAL_COUNT_SEMANTICS.V2_HEARTBEAT_CLASSIFIED,
+    HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED,
+  );
 
   // The labels have to distinguish the questions, not restate "faults".
-  assert.match(HISTORICAL_STANDING_LABEL, /standing/i);
-  assert.match(HISTORICAL_DISCRETE_LABEL, /newly confirmed/i);
-  assert.notEqual(HISTORICAL_STANDING_LABEL, HISTORICAL_DISCRETE_LABEL);
+  assert.match(HISTORICAL_HEARTBEAT_LABEL, /V2 heartbeat/i);
+  assert.match(HISTORICAL_HEARTBEAT_HINT, /V2/i);
 });

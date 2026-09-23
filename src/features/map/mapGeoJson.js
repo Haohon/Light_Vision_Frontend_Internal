@@ -14,10 +14,92 @@ export const getLanternPointFeatureId = (device = {}, fallbackIndex = 0) => Stri
 const lanternPointFeatureCache = new WeakMap();
 const lanternCollectionCache = new WeakMap();
 
+export const EMPTY_LANTERN_COLLECTION = Object.freeze({
+  type: 'FeatureCollection',
+  features: Object.freeze([]),
+});
+
+/**
+ * Which collection the live lantern layer paints.
+ *
+ * Three feed it: `scoped`, the classified points for the selected area;
+ * `provisional`, the placeholders rebuilt from the position index while the
+ * scoped snapshot is in flight; and `issueFallback`, the issue-only bootstrap
+ * that is all the map has before either arrives.
+ *
+ * The rule that matters is what an EMPTY `scoped` means, because it means two
+ * opposite things: the snapshot has not arrived yet, or the operator's filter
+ * matched nothing. The two stand-ins answer the first and are exactly wrong
+ * for the second -- both are unfiltered by construction. `issueFallback` is
+ * every fault in the area, and a provisional point carries a stored status
+ * hint rather than a classified state, so neither can honour a filter. Handed
+ * one anyway they turn "nothing matches" into a map full of lanterns that do
+ * not match: pressing Site issue in SETIAWANGSA, which has 0 of them, painted
+ * all 399 of its lantern faults instead of clearing the map. With no filter,
+ * an in-flight snapshot now combines the issue bootstrap with placeholders,
+ * so the latter cannot hide the only points that carry fault icons.
+ *
+ * So while any filter is applied the scoped collection is the only answer,
+ * and empty is a legitimate one.
+ */
+export function selectLiveLanternCollection({
+  scoped,
+  provisional,
+  issueFallback,
+  hasFilters = false,
+  empty = EMPTY_LANTERN_COLLECTION,
+}) {
+  const scopedPoints = scoped?.features?.length ? scoped : null;
+  if (hasFilters) return scopedPoints || empty;
+
+  const provisionalPoints = provisional?.features?.length ? provisional : null;
+  const issuePoints = issueFallback?.features?.length ? issueFallback : null;
+  if (!provisionalPoints) return scopedPoints || issuePoints || empty;
+  if (!scopedPoints) {
+    if (!issuePoints) return provisionalPoints;
+
+    // Keep the real issue points in front of the cached position placeholders.
+    // The placeholders deliberately have no issue category, so choosing them
+    // alone makes the map look healthy while a scoped request is in flight.
+    // Skip a placeholder at an identical coordinate to avoid painting the
+    // same pole twice; the issue feature wins and remains icon-bearing.
+    const issuePositions = new Set(issuePoints.features.map((feature) => {
+      const coordinates = feature?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
+      const longitude = Number(coordinates[0]);
+      const latitude = Number(coordinates[1]);
+      return Number.isFinite(longitude) && Number.isFinite(latitude)
+        ? `${latitude.toFixed(6)},${longitude.toFixed(6)}`
+        : null;
+    }).filter(Boolean));
+    const placeholders = provisionalPoints.features.filter((feature) => {
+      const coordinates = feature?.geometry?.coordinates;
+      if (!Array.isArray(coordinates) || coordinates.length < 2) return true;
+      const longitude = Number(coordinates[0]);
+      const latitude = Number(coordinates[1]);
+      if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return true;
+      return !issuePositions.has(`${latitude.toFixed(6)},${longitude.toFixed(6)}`);
+    });
+    return {
+      type: 'FeatureCollection',
+      features: [...issuePoints.features, ...placeholders],
+    };
+  }
+  return {
+    type: 'FeatureCollection',
+    features: [...provisionalPoints.features, ...scopedPoints.features],
+  };
+}
+
 export function buildLanternPointsGeoJson({
   devices,
   getLanternPosition,
   getLanternState,
+  getLanternIssueState,
+  // True when this lantern's mark was moved off the pole centre because it
+  // shares that spot -- the disc layers draw those at a ground-locked size so
+  // several marks on one pole stay separable (SHARED_MARK_* in LanternLayers).
+  isSharedPoleMark,
 }) {
   if (!devices || !devices.length) {
     return { type: 'FeatureCollection', features: [] };
@@ -35,13 +117,15 @@ export function buildLanternPointsGeoJson({
       continue;
     }
     const state = getLanternState(device);
-    // The Operational Map's three-status projection. Carried alongside the raw
-    // state, which the fault-sprite and hex-column filters still need, so the
-    // colour expressions can be three-way without losing the fault category.
+    // The Operational Map's three-status projection. `issueState` is carried
+    // separately because daytime stale nodes render as OFF while their last
+    // detected fault still needs to feed the issue icon and hex columns.
     const status = toOperationalStatus(state);
+    const issueState = getLanternIssueState?.(device) || state;
     const featureId = getLanternPointFeatureId(device, index);
     const hasStableIdentity = getLanternStableIdentity(device) !== undefined;
     const stale = device.__mapStale === true;
+    const sharedPole = isSharedPoleMark?.(device) === true;
     const label = device.eui64
       ? device.eui64.substring(0, 6)
       : (device.node_id || 'NODE');
@@ -55,8 +139,10 @@ export function buildLanternPointsGeoJson({
       && cached.lng === position[0]
       && cached.lat === position[1]
       && cached.state === state
+      && cached.issueState === issueState
       && cached.status === status
       && cached.stale === stale
+      && cached.sharedPole === sharedPole
       && cached.label === label
     ) {
       features.push(cached.feature);
@@ -72,8 +158,12 @@ export function buildLanternPointsGeoJson({
         ...(hasStableIdentity ? {} : { array_index: index }),
         identity: featureId,
         state,
+        issueState,
         status,
         stale,
+        // Only carried when true: an extra `false` on every one of ~40k
+        // features is pure payload for the common case.
+        ...(sharedPole ? { shared_pole: true } : {}),
         label,
       },
     };
@@ -86,7 +176,9 @@ export function buildLanternPointsGeoJson({
         lat: position[1],
         lng: position[0],
         stale,
+        sharedPole,
         state,
+        issueState,
         status,
       });
     }
@@ -265,7 +357,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
   const hasBaselineTotals = Boolean(baselineBins);
 
   lanternsGeoJson.features.forEach((feature) => {
-    const state = feature.properties?.state;
+    const state = feature.properties?.issueState || feature.properties?.state;
     if (!allowedStateSet.has(state)) return;
     const coordinates = feature.geometry?.coordinates;
     if (!Array.isArray(coordinates)) return;

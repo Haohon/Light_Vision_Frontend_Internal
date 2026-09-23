@@ -85,6 +85,25 @@ export const historicalIssueColor = (state) => (
   HISTORICAL_ISSUE_COLORS[String(state || '').toUpperCase()] || '#f97316'
 );
 
+// A fault the lantern was still latched into while sending nothing in the
+// reviewed hour. Silence does not clear a fault, so the marker stays on the
+// map in its own fault colour -- mixed toward the basemap so an operator can
+// see at a glance which faults were observed in that hour and which are
+// carried over. Same treatment the live map gives a stale lantern.
+const RETAINED_MIX = 0.55;
+const RETAINED_TOWARD = [71, 85, 105]; // slate-600, the panel's muted ground
+
+export const historicalRetainedColor = (color) => {
+  const hex = String(color || '').trim().replace('#', '');
+  const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+  if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#64748b';
+  const mixed = [0, 1, 2].map((index) => {
+    const channel = parseInt(full.slice(index * 2, index * 2 + 2), 16);
+    return Math.round(channel * (1 - RETAINED_MIX) + RETAINED_TOWARD[index] * RETAINED_MIX);
+  });
+  return `#${mixed.map((v) => v.toString(16).padStart(2, '0')).join('')}`;
+};
+
 /** The state a feature is counted under, however the backend spelled it. */
 export const historicalFeatureState = (properties = {}) => String(
   properties.state || historicalStatusToLanternState(properties.status || properties.final_status)

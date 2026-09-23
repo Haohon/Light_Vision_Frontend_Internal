@@ -1,371 +1,428 @@
-# S5 IoT Lighting System - Frontend v2
-
-A modern, high-performance React application for managing S5 IoT street lighting systems.
-
-## 🎯 Overview
-
-This is a complete rewrite of the S5 frontend with:
-- **Modern UI** - Beautiful Tailwind CSS design with dark mode support
-- **Real-time Updates** - Socket.IO integration for live data
-- **Responsive Design** - Works seamlessly on desktop, tablet, and mobile
-- **State Management** - Zustand for efficient state handling
-- **Charts & Analytics** - Recharts for data visualization
-- **Interactive Maps** - Mapbox integration (ready to implement)
-
-## 📁 Project Structure
-
-```
-src/
-├── services/
-│   ├── api.js              # API calls to s5-main-server
-│   └── realtime.js         # Socket.IO real-time updates
-├── store/
-│   └── index.js            # Zustand stores (state management)
-├── utils/
-│   └── formatters.js       # Utility functions for formatting data
-├── components/
-│   ├── Header.jsx          # Top navigation bar
-│   ├── Sidebar.jsx         # Left sidebar navigation
-│   ├── Dashboard.jsx       # Main dashboard with analytics
-│   ├── Lanterns.jsx        # Lantern management table
-│   ├── MapView.jsx         # Map visualization
-│   └── PlaceholderPages.jsx # Future features (groups, schedules, etc.)
-├── pages/
-│   └── (implicitly handled by App.jsx routing)
-├── App.jsx                 # Main app component with routing
-├── App.css                 # App-specific styles
-├── index.css               # Global Tailwind + base styles
-├── main.jsx                # Entry point
-└── lanternStore.js         # (Legacy, can be removed)
-```
-
-## 🚀 Getting Started
-
-### Prerequisites
-- Node.js 18+ 
-- npm or yarn
-- S5 Backend running on port 8081
-
-### Installation
-
-1. **Install dependencies**
-   ```bash
-   cd /opt/s5/my-react-project
-   npm install
-   ```
-
-2. **Start development server**
-   ```bash
-   npm run dev -- --host 0.0.0.0 --port 5174
-   ```
-
-3. **Access the application**
-   - Local: http://localhost:5174/v2/
-   - Network: http://192.168.1.210:5174/v2/
-
-### Build for Production
-
-```bash
-npm run build
-npm run preview
-```
-
-## 🏗️ Architecture
-
-### API Service (`services/api.js`)
-
-Centralized API communication with the S5 backend. All API calls are wrapped with:
-- Automatic timeout handling
-- Error handling and logging
-- Default values on failure
-
-**Main API groups:**
-- `deviceApi` - Device/lantern operations
-- `lanternApi` - Lantern-specific operations
-- `analyticsApi` - Dashboard analytics
-- `lampControlApi` - Send control commands
-- `groupApi` - Manage lantern groups
-- `profileApi`, `alertApi`, `kwhApi` - Additional features
-
-### State Management (`store/index.js`)
-
-Zustand stores for managing global state:
-
-1. **useLanternStore**
-   - `lanterns` - Array of all devices
-   - `selectedLantern` - Currently selected device
-   - `fetchLanterns()` - Load all devices
-   - `updateLantern(id, data)` - Update device data
-
-2. **useAnalyticsStore**
-   - `dashboardSummary` - Dashboard KPIs
-   - `networkHealth` - System health status
-   - `fetchDashboardSummary()` - Load analytics
-   - `updateSummary(data)` - Update summary data
-
-3. **useUiStore**
-   - `currentPage` - Navigation state
-   - `toasts` - Notification queue
-   - `addToast(message, type)` - Show notification
-   - `setPage(page)` - Change current page
-
-4. **useControlStore**
-   - `commands` - Command history
-   - `pending` - Pending commands
-   - `addCommand(deviceId, command)` - Track new command
-
-5. **useMapStore**
-   - `center` - Map center coordinates
-   - `heatmapType` - Active heatmap visualization
-
-6. **useGroupStore**
-   - `groups` - User groups
-   - `addGroup(group)` - Create new group
-
-### Real-time Updates (`services/realtime.js`)
-
-Socket.IO integration for live updates:
-- Automatic reconnection with exponential backoff
-- Event-based updates for lantern status
-- Batch updates for efficiency
-- Command execution feedback
-
-**Socket events:**
-```javascript
-// From server
-socket.on('lantern:status-update', data)       // Single device update
-socket.on('lantern:batch-update', data)        // Multiple updates
-socket.on('analytics:update', data)            // Dashboard data
-socket.on('command:executed', data)            // Command result
-
-// To server
-socket.emit('lanterns:subscribe-real-time', lanternIds)
-socket.emit('command:execute', {targetType, targetId, action, params})
-```
-
-## 🎨 UI Components
-
-### Dashboard
-- **Stat Cards** - KPIs with trend indicators
-- **Energy Chart** - 24-hour consumption graph
-- **Status Distribution** - Online/offline pie chart
-- **Brightness Distribution** - Bar chart
-- **Recent Activities** - Activity log
-
-### Lantern Management
-- **Lantern List** - Sortable, filterable table
-- **Inline Controls** - ON/OFF/DIM buttons
-- **Detail Modal** - Full device information
-- **Command History** - Track executed commands
-
-### Map View
-- Placeholder for Mapbox integration
-- Heatmap types: status, brightness, power
-- Location data visualization
-
-### Additional Pages
-- **Groups** - Lantern grouping
-- **Schedules** - Time-based automation
-- **Alerts** - System notifications
-- **Reports** - Analytics and history
-- **Settings** - User preferences
-
-## 🔌 API Endpoints Used
-
-```
-GET  /api/devices                    # List all devices
-GET  /api/devices/:id               # Get device details
-POST /api/devices/:id/command       # Send command
-GET  /api/devices/nodes_locations   # Get locations
-GET  /api/devices/latest-heartbeats # Get latest data
-
-GET  /api/lanterns                  # List lanterns
-GET  /api/lanterns/:id              # Get lantern
-GET  /api/lanterns/by-eui64/:eui64 # Get by EUI64
-
-GET  /api/analytics/dashboard-summary
-GET  /api/analytics/network-health
-GET  /api/analytics/kwh/lantern-history
-
-POST /api/lamp_control/send         # Send control command
-
-GET  /api/groups                    # List groups
-POST /api/groups                    # Create group
-```
-
-## 📊 Data Flow
-
-```
-┌─────────────────────────────────────────────────────────────┐
-│  React Components (Dashboard, Lanterns, Map)                 │
-└──────────────────────┬──────────────────────────────────────┘
-                       │ (read/update)
-                       ▼
-┌─────────────────────────────────────────────────────────────┐
-│  Zustand Stores (useLanternStore, useAnalyticsStore, etc.)   │
-└──────────────────────┬──────────────────────────────────────┘
-                       │ (fetch/post)
-         ┌─────────────┴──────────────┐
-         ▼                            ▼
-    ┌────────────┐            ┌──────────────────┐
-    │ api.js     │            │ realtime.js      │
-    │ (HTTP)     │            │ (WebSocket)      │
-    └──────┬─────┘            └────────┬─────────┘
-           │                          │
-           │ REST API                 │ Socket.IO
-           ▼                          ▼
-    ┌──────────────────────────────────────────┐
-    │  S5 Backend (Port 8081)                  │
-    └──────────────────────────────────────────┘
-           │
-           ▼
-    ┌──────────────────────────────────────────┐
-    │  PostgreSQL Database                     │
-    │  Kafka (Events)                          │
-    │  MQTT (Device Communication)             │
-    └──────────────────────────────────────────┘
-```
-
-## 🛠️ Development Tips
-
-### Adding a New Page
-
-1. Create component in `src/components/`
-2. Add import in `App.jsx`
-3. Add case in `renderPage()` function
-4. Add menu item in `Sidebar.jsx`
-
-### Creating a New Store
-
-```javascript
-// In store/index.js
-export const useMyStore = create((set, get) => ({
-  data: [],
-  fetchData: async () => {
-    const result = await api.getData();
-    set({ data: result });
-  }
-}));
-
-// In component
-import { useMyStore } from '../store';
-
-function MyComponent() {
-  const { data, fetchData } = useMyStore();
-  
-  useEffect(() => {
-    fetchData();
-  }, []);
-  
-  return <div>{/* use data */}</div>;
-}
-```
-
-### Making API Calls
-
-```javascript
-import { deviceApi } from '../services/api';
-
-// In component or store
-const devices = await deviceApi.listAll();
-const result = await deviceApi.sendCommand(id, 'ON');
-```
-
-### Using Real-time Updates
-
-```javascript
-import { subscribeLanterns } from '../services/realtime';
-
-useEffect(() => {
-  // Subscribe to updates for specific lanterns
-  subscribeLanterns([1, 2, 3]);
-  
-  // Updates trigger Zustand store updates automatically
-}, []);
-```
-
-## 🎯 Current Status
-
-✅ **Completed**
-- API service layer with all endpoints
-- Zustand store setup
-- Dashboard with analytics charts
-- Lantern management table
-- Real-time Socket.IO integration
-- Beautiful UI with Tailwind CSS
-- Responsive design
-- Toast notifications
-
-⏳ **Ready to Implement**
-- Mapbox map visualization
-- Group management interface
-- Lighting schedule builder
-- Alert rules configuration
-- Energy reports and export
-- User authentication
-
-## 🔐 Security Considerations
-
-- API calls include timeout protection
-- Error handling to prevent information leaks
-- CORS already configured in backend
-- Consider adding:
-  - JWT authentication
-  - Rate limiting
-  - Input validation
-  - XSS protection
-
-## 📈 Performance Optimizations
-
-- Automatic data refresh every 30 seconds
-- Efficient re-rendering with Zustand
-- Lazy component loading
-- Chart data aggregation
-- Debounced real-time updates
-- Request cancellation on unmount
-
-## 🐛 Troubleshooting
-
-**API calls fail:**
-- Ensure backend is running on port 8081
-- Check CORS settings in backend
-- Verify API_BASE URL in `services/api.js`
-
-**Real-time updates not working:**
-- Backend may not have Socket.IO enabled
-- Check browser console for connection errors
-- Fallback to polling is automatic
-
-**Components not rendering:**
-- Check browser console for errors
-- Verify all imports are correct
-- Ensure Tailwind CSS is loaded
-
-## 📝 Future Enhancements
-
-1. **Mapbox Integration** - Full map visualization with clustering
-2. **Advanced Analytics** - Historical data and trend analysis
-3. **User Authentication** - JWT tokens and role-based access
-4. **Mobile App** - React Native version
-5. **Advanced Scheduling** - Complex time profiles
-6. **Predictive Analytics** - ML-based anomaly detection
-7. **API Documentation** - Swagger/OpenAPI integration
-8. **Performance Monitoring** - Real-time metrics dashboard
-
-## 📞 Support
-
-For issues or questions:
-1. Check the browser console for errors
-2. Review API responses in Network tab
-3. Verify backend connectivity
-4. Check logs in S5 backend
-
-## 📄 License
-
-Internal S5 Project - All Rights Reserved
+# S5 IoT Lighting System — Frontend v2 & Staging
+
+Operations and development reference for the **v2 React frontend**
+(`/opt/s5/my-react-project`) and the **staging stack** it runs against
+(`/opt/s5/staging`).
+
+> Scope: this document covers the v2 frontend and the parts of staging a
+> frontend change touches. The API's internal design lives with the API source
+> in `/opt/s5/source/s5_main_server/s5-api`.
 
 ---
 
-**Last Updated**: May 28, 2026  
-**Version**: 2.0.0  
-**Status**: Production Ready
+## 1. System topology
+
+Public entry is **Nginx on port 5174**, which fans out to three backends.
+
+```
+                       http://<host>:5174
+                              │
+              ┌───────────────┼────────────────────┬──────────────────┐
+              │               │                    │                  │
+          /v2/            /api/             /socket.io/               /
+              │               │                    │                  │
+              ▼               ▼                    ▼                  ▼
+    127.0.0.1:4200    127.0.0.1:8181       127.0.0.1:8181     127.0.0.1:4100
+     s5-web-v2          s5-api                s5-api             s5-web
+    (this repo)      (Express+Socket.IO)                       (legacy V1)
+                              │
+                    ┌─────────┴──────────┬────────────────┐
+                    ▼                    ▼                ▼
+              postgres:16            Kafka 3.9.1     SELMOS vendor feed
+           127.0.0.1:5434:5432    192.168.18.253:9092  175.139.231.133:8096
+```
+
+### Containers
+
+| Container | Image | Port mapping | Role |
+|---|---|---|---|
+| `s5-web-v2` | `node:20-alpine` | host network, :4200 | **This repo.** Vite build + preview |
+| `s5_staging-s5-api-1` | `s5_staging-s5-api` | `127.0.0.1:8181→8081` | REST API + Socket.IO |
+| `s5_staging-s5-web-1` | `s5_staging-s5-web` | `127.0.0.1:4100→4000` | Legacy V1 frontend |
+| `s5_staging-postgres-1` | `postgres:16` | `127.0.0.1:5434→5432` | Primary database |
+| `s5_staging-kafka-1` | `apache/kafka:3.9.1` | `192.168.18.253:9092` | Event bus |
+
+Compose files:
+
+- `/opt/s5/source/s5_main_server/docker-compose.yml` — base definitions
+- `/opt/s5/staging/docker-compose.staging.yml` — staging overrides (ports, SELMOS tuning)
+- `/opt/s5/my-react-project/docker-compose-v2.yml` — **v2 frontend, deployed separately**
+
+`/opt/s5/staging/app` is a symlink to `/opt/s5/source/s5_main_server`.
+
+> **Never copy v2 `dist/` output into `app/s5-web`.** That directory is V1.
+> The v2 frontend is routed by Nginx under `/v2/` and is deployed on its own.
+
+---
+
+## 2. Deploying the v2 frontend
+
+### The one thing that catches everyone
+
+`s5-web-v2` runs `npm ci && npm run build && npm run preview` **at container
+start**. The bundle it serves is the one built at that moment. Editing source
+on the host changes nothing that a browser can see.
+
+After any change you want visible at `/v2/`:
+
+```bash
+cd /opt/s5/my-react-project
+npm run build                       # rm -rf dist; vite build
+# then confirm the browser is actually being served the new bundle:
+curl -s http://127.0.0.1:4200/v2/ | grep -o 'assets/index-[A-Za-z0-9_-]*\.js'
+ls dist/assets/index-*.js
+```
+
+Those two hashes must match. If they don't, the preview server is still
+holding the previous build — restart it:
+
+```bash
+docker restart s5-web-v2
+```
+
+`npm run build` begins with `rm -rf dist`, so the `/v2/` route is briefly
+empty while it runs. Prefer a quiet window; the control-room display is a live
+consumer.
+
+`vite.config.js` sets `emptyOutDir: false` deliberately so an interrupted or
+overlapping build leaves the previous hashed assets in place rather than
+turning `/v2/` into a 404.
+
+### Environment
+
+`docker-compose-v2.yml` supplies these to the container:
+
+| Variable | Staging value | Meaning |
+|---|---|---|
+| `VITE_API_BASE` | `/api` | REST prefix (same-origin via Nginx) |
+| `VITE_SOCKET_URL` | `/` | Socket.IO origin |
+| `VITE_API_PROXY_TARGET` | `http://127.0.0.1:8181` | Dev-server proxy target |
+| `VITE_DEV_SERVER_PORT` | `4200` | Must match the Nginx `/v2/` upstream |
+| `VITE_DISABLE_HMR` | `"true"` | HMR off in the container |
+| `VITE_MAPBOX_TOKEN` | *(unset)* | Falls back to a hardcoded token — see §10 |
+
+`.env` is **not** committed (see §10). Copy `.env.example` to start.
+
+---
+
+## 3. Local development
+
+Requires Node 20+ and a reachable `s5-api` on `127.0.0.1:8181`.
+
+```bash
+cd /opt/s5/my-react-project
+npm install
+npm run dev                    # host/port come from VITE_DEV_SERVER_* (default 0.0.0.0:4200)
+```
+
+Open **http://localhost:4200/v2/** — the `/v2/` suffix is required, since
+`vite.config.js` sets `base: '/v2/'`.
+
+The dev server proxies `/api` and `/socket.io` to `VITE_API_PROXY_TARGET`, so
+no CORS configuration is needed locally.
+
+### Scripts
+
+| Command | Purpose |
+|---|---|
+| `npm run dev` | Vite dev server |
+| `npm run build` | Production build into `dist/` |
+| `npm run build:analyze` | Build with `rollup-plugin-visualizer` |
+| `npm run lint` | ESLint, `--max-warnings 0` |
+| `npm test` | `node --test test/*.test.js` |
+| `npm run verify` | lint → test → build (what CI runs) |
+| `npm run preview` | Serve `dist/` as the container does |
+
+---
+
+## 4. Repository layout
+
+```
+src/
+├── api/                    REST clients, one module per domain
+│   ├── client.js           apiFetch + ApiError + route circuit breaker
+│   ├── index.js            barrel: devicesApi, alertsApi, analyticsApi, ...
+│   ├── analytics.js  devices.js  alerts.js  incidents.js  maintenance.js
+│   ├── inventory.js  lanterns.js  selmos.js  otbr.js  account.js
+│   └── socket.js  timeProfiles.js  streetlightHealth.js
+├── query/
+│   ├── queryClient.js      TanStack Query defaults (retry, staleTime, gcTime)
+│   └── queryKeys.js        every cache key in one place
+├── services/
+│   ├── realtime.js         Socket.IO → query-cache patching
+│   └── notifications.js
+├── store/
+│   └── index.js            useUiStore — client-only UI state (see §6)
+├── features/               feature-sliced domains
+│   ├── map/                the largest subsystem (see §8)
+│   │   ├── geometry/       coordinates, lanternPosition, roadSegments
+│   │   ├── components/     LanternLayers, IncidentMapTooltip
+│   │   ├── hooks/          useHistoricalTrend, useIncidentNightMap
+│   │   ├── lanternPaint.js mapConstants.js  mapGeoJson.js
+│   │   └── historicalNight.js  mapCameraFraming.js  lanternPositionCache.js
+│   ├── incidents/  statistics/  maintenance/  inventory/
+│   ├── account/            accountPermissions.js, useAccountSession
+│   └── notifications/  lanterns/
+├── components/             page-level components + shared UI
+│   ├── MapView.jsx         Live Map (see §8 and §10)
+│   ├── StatisticsPage.jsx  Lanterns.jsx  MaintenancePage.jsx
+│   ├── ReportsPage.jsx     NotificationsCenter.jsx  AccountSettingsPage.jsx
+│   ├── LoginPage.jsx  Header.jsx  IncidentModule.jsx
+│   ├── common/             AppErrorBoundary, GlowingBadge, StatusCard, ...
+│   └── map/                map panels, drawers, historical timeline controls
+├── utils/                  lanternStatus, streetlightRulePresentation,
+│                           incidentSeverity, parliamentUptime, pageRoutes, ...
+├── bootstrap/mapboxTelemetry.js
+├── App.jsx                 session gate + page switch
+└── main.jsx                entry: error boundary, QueryClient, socket init
+test/                       node:test suites (see §9)
+```
+
+---
+
+## 5. Data layer
+
+**All server data goes through TanStack Query. None of it goes in Zustand.**
+
+`src/api/client.js` provides `apiFetch` and the `apiGet/apiPost/apiPatch/apiDelete`
+wrappers, plus:
+
+- **Timeouts** — 10s default, per-call override, via `AbortController`; composes
+  with a caller-supplied `signal`.
+- **`ApiError`** — carries `status`, `path`, `body`.
+- **HTML-response detection** — a proxy returning the SPA index instead of JSON
+  is reported as *"API route is unavailable"* rather than a JSON parse crash.
+- **`apiGetOptional(path, { fallback })`** — returns `fallback` instead of
+  throwing when a route is unavailable. Most `analytics` calls use this.
+- **`asArray(value)`** — normalises the several list envelopes the API returns
+  (`items` / `data` / `rows` / `devices` / `heartbeats`).
+
+### Route availability
+
+Two separate mechanisms, deliberately not merged:
+
+| | Behaviour |
+|---|---|
+| `UNIMPLEMENTED_ROUTES` | `/incidents`, `/parlimens`, `/maintenance` — **permanent**. These are synthesised client-side from `/alerts` and `/devices`; the API has never served them. |
+| Route cooldown | A **runtime** 404 suppresses that path for `ROUTE_COOLDOWN_MS` (60s), then probes the network again. Shields the API from request storms without going permanently blind after a rolling restart. |
+
+`clearRouteCooldowns()` resets the second for tests or an explicit retry.
+
+### Query defaults (`src/query/queryClient.js`)
+
+```js
+staleTime: 30_000        gcTime: 600_000
+refetchOnReconnect: true refetchOnWindowFocus: true
+retry: ≤2, and only for status 0 or ≥500   // never retry a 4xx
+mutations: retry false
+```
+
+### Realtime (`src/services/realtime.js`)
+
+Socket.IO events **patch the query cache in place** rather than triggering
+refetches. Events handled:
+
+```
+connect  disconnect  error
+heartbeat
+lantern:status-update      lantern:batch-update
+selmos:status-update       streetlight:classification-update
+analytics:update           command:executed
+```
+
+Heartbeats are batched (500ms) and applied through a `WeakMap` identity index,
+so a burst patches only changed rows instead of rescanning ~38k records.
+Overview invalidation is debounced (500ms) and rate-limited (25s minimum).
+
+---
+
+## 6. Client state — `useUiStore`
+
+There is **exactly one Zustand store**, and it holds no server data.
+
+```
+state    currentPage  mapFocus  theme  themePreference
+         notifications  toasts  accountUser  accountReady  canManageUsers
+
+actions  setPage  setMapFocus  clearMapFocus  setAccountSession
+         setTheme  toggleTheme  syncAutoTheme
+         addNotification  removeNotification  addToast  removeToast
+```
+
+**Always select individual fields.** A bare `useUiStore()` compares the whole
+store by reference, so any write — an `addToast` from a drawer — re-renders the
+subscriber and everything under it.
+
+```js
+// Good
+const currentPage = useUiStore((state) => state.currentPage);
+const addToast = useUiStore((state) => state.addToast);   // actions are stable
+
+// Bad: re-renders on every unrelated store write
+const { currentPage, addToast } = useUiStore();
+```
+
+Theme defaults to `auto`: dark during operational hours (19:00–06:59), light
+otherwise, re-evaluated every minute. The session snapshot is cached in
+`sessionStorage` for 24h so a reload does not flash the login screen.
+
+---
+
+## 7. Routing, auth and permissions
+
+Routing is a `switch` in `App.jsx` over `useUiStore().currentPage` plus
+`history.pushState` — there is no router library. `popstate` is handled.
+
+| Page id | URL (`/v2/…`) | Title | Permission |
+|---|---|---|---|
+| `map` | `map` *(default)* | Live Map | `map.view` |
+| `dashboard` | `statistic` | Statistic | `statistics.view` |
+| `lanterns` | `assets` | Assets | `assets.view` |
+| `groups` | `maintenance` | Maintenance | `maintenance.view` |
+| `schedules` | `schedules` | Schedules | `schedules.view` |
+| `alerts` | `incidents` | Incidents | `incidents.view` |
+| `reports` | `reports` | Reports | `reports.view` |
+| `account` | `account-settings` | Account Settings | `account.view` |
+
+Every page is `React.lazy`, and the current route's chunk begins downloading
+before session validation completes.
+
+Session comes from `useAccountSession`; unauthenticated users get `LoginPage`.
+Roles: `admin`, `manager`, `operator`, `control_room`, `viewer`.
+`hasPermission(user, permission)` requires `status === 'active'` and matches
+`effective_permissions` (`*` is a wildcard).
+
+> **Client-side permissions are UX, not security.** They decide what renders.
+> Every permission must also be enforced per-endpoint on the API.
+
+---
+
+## 8. The map subsystem
+
+The Live Map is the largest and most performance-sensitive part of the app.
+A parliament is 6–7k lanterns; the fleet is ~40k.
+
+- **Status is three-way** — `ON` / `OFF` / `FAULT`, the `status` projection from
+  `toOperationalStatus`. Raw `state` stays on the feature for fault-sprite and
+  hex-column filters. **DIM is not a separate status** — a dimmed lantern is lit
+  and counts as ON.
+- **Paint expressions** live in `features/map/lanternPaint.js` so the map and the
+  sidebars read the same colours and cannot drift.
+- **Lanterns draw as one disc plus a core**, not a bloom stack. The earlier glow
+  stack was removed for fill rate: wide blurred layers multiply by lanterns on
+  screen. ON gets a *slight* glow by scaling the disc it already draws
+  (`ON_GLOW_*` in `LanternLayers.jsx`) — no extra layer.
+- **Geometry is extracted and tested** — `features/map/geometry/`:
+  `coordinates.js` (metre↔degree, bearings, polygons), `lanternPosition.js`
+  (coordinate resolution across the ~12 field names the backends emit, WeakMap
+  memoised), `roadSegments.js` (spatial grid index, road-facing bearing).
+- **Position is cached in `localStorage`** (`lanternPositionCache.js`) because
+  poles do not move. A parliament opened once repaints instantly on later visits
+  while the live snapshot revalidates.
+- **Mapbox zoom expressions** may only appear as the input to a top-level
+  `step`/`interpolate`. A `["zoom"]` inside a filter makes Mapbox reject the
+  filter and drop the **whole layer silently** — no error, just nothing drawn.
+  Use layer-level `minzoom`/`maxzoom` instead.
+- **3D lantern models** require `mapType` `'3d'` or `'sat'`. Camera pitch alone
+  does not enable them.
+- **Historical map vs trend chart differ by design** — the map shows faults
+  *active during* the selected hour; the trend shows *new activations per* hour.
+
+---
+
+## 9. Verification
+
+```bash
+npm run verify        # lint → test → build
+```
+
+CI (`.github/workflows/ci.yml`) runs the same three steps on Node 20 for every
+push to `main` and every pull request.
+
+Tests are `node:test`, no browser, no framework. Two established idioms:
+
+1. **Pure-module tests** — import the module and assert (`map-geometry`,
+   `parliament-uptime`, `incident-severity`, `api-route-cooldown`).
+2. **Source-text assertions** — for logic inside `.jsx` that cannot be imported
+   (`operational-map-status`, `map-render-order`, `lantern-on-glow`).
+
+`map-render-order.test.js` is a guard against a real outage: a `const` read
+before its declaration inside a component body passes lint and passes the
+build, then throws on first render.
+
+Several suites pin arithmetic against **captured live API responses** rather
+than invented fixtures. Keep that habit.
+
+---
+
+## 10. Known issues
+
+**Committed secrets.** `.env` was tracked until 2026-09-09 and remains in git
+history at commit `2ae8d4f`, including `DB_PASS`. **The Postgres credential
+still needs rotating** — untracking the file does not remove it from history.
+Separately, `Lanterns.jsx` and `mapConstants.js` carry a hardcoded Mapbox token
+as a fallback when `VITE_MAPBOX_TOKEN` is unset; it should move to the
+environment.
+
+**Four failing tests.** In `live-map-classification-refresh` (polling fallback,
+fault-category set), `streetlight-rule-presentation` (power-boundary
+precedence) and `streetlight-rule-state-projection` (latched-rule lifecycle).
+These are genuine disagreements between the tests and the classification code,
+not broken plumbing — they need a domain decision, and CI is red until then.
+
+**`MapView.jsx` is ~7,600 lines**, of which one function is ~5,400 with ~250
+hooks. Pure helpers have been extracted to `features/map/geometry/`; the state
+machine and the ~1,000-line JSX return have not been split yet.
+
+**`s5_staging-s5-web-1` is in a restart loop** (legacy V1 frontend). It does not
+affect `/v2/`, but `/` on port 5174 is down while it is.
+
+**No error reporting.** A production crash leaves only browser-console output.
+`AppErrorBoundary` catches render failures and logs a structured message, but
+nothing is sent anywhere.
+
+---
+
+## 11. Troubleshooting
+
+**Changes don't appear at `/v2/`** — the container serves the bundle built at
+its start. Rebuild and compare the served hash against `dist/`; see §2.
+
+**A whole feature's data is missing** — check whether its route is in a cooldown
+(`isRouteKnownUnavailable`) or is one of the three permanently-unimplemented
+routes. Incidents and maintenance are *synthesised* from `/alerts`; a change in
+alert shape can empty them.
+
+**Blank page after a deploy** — a tab open across a deploy requests an old lazy
+chunk. `main.jsx` handles `vite:preloadError` with a one-shot reload guarded to
+once per 30s. A persistent blank screen is a different bug; check the console
+for the `[AppErrorBoundary]` entry.
+
+**A map layer draws nothing, with no error** — almost always a rejected Mapbox
+expression, usually `["zoom"]` somewhere it is not allowed. See §8.
+
+**Realtime not updating** — confirm Socket.IO is reaching `8181` through the
+Nginx `/socket.io/` location. The app degrades to polling and logs
+*"Real-time updates unavailable"*.
+
+**API returns HTML** — Nginx matched `/` (legacy V1) instead of `/api/`.
+`apiFetch` reports this as an unavailable route rather than a parse error.
+
+### Useful commands
+
+```bash
+docker logs -f s5-web-v2                    # frontend build/preview output
+docker logs -f s5_staging-s5-api-1          # API + Socket.IO
+docker restart s5-web-v2                    # after a rebuild
+
+# The API image is baked — /opt/s5/source is NOT mounted into the container.
+# Run its tests in a throwaway container, not against the running one.
+
+psql -h 127.0.0.1 -p 5434 -U postgres -d s5db
+curl -s http://127.0.0.1:8181/api/health
+```
+
+---
+
+**Last updated:** 2026-09-09 · **Frontend:** React 18 · Vite 5 · TanStack Query 5 ·
+Zustand 5 · Mapbox GL 3 · Tailwind 3

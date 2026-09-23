@@ -46,6 +46,11 @@ import {
 } from '../utils/lanternOrientation';
 import { downloadSectionedXlsx } from '../utils/excelExport';
 import InventoryDashboard from '../features/inventory/InventoryDashboard';
+import {
+  circlePolygonMeters,
+  metersToLngLatByBearing,
+  rectanglePolygonMeters,
+} from '../features/map/geometry/index.js';
 
 const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 const LANTERN_STATUS_PAGE_SIZE = 100;
@@ -61,56 +66,9 @@ const optionCount = (item) => (
   typeof item === 'object' && item !== null && item.count !== undefined ? Number(item.count) : null
 );
 
-const metersToLngLat = ([lng, lat], dxMeters = 0, dyMeters = 0) => {
-  const latOffset = dyMeters / 111320;
-  const lngOffset = dxMeters / (111320 * Math.cos((lat * Math.PI) / 180));
-  return [lng + lngOffset, lat + latOffset];
-};
 
-const metersToLngLatByBearing = (center, distanceMetersValue = 0, bearingDeg = 90) => {
-  const angle = (bearingDeg * Math.PI) / 180;
-  return metersToLngLat(
-    center,
-    Math.sin(angle) * distanceMetersValue,
-    Math.cos(angle) * distanceMetersValue
-  );
-};
 
-const circlePolygonMeters = (center, radiusMeters = 0.25, points = 12) => {
-  const coords = [];
 
-  for (let i = 0; i <= points; i += 1) {
-    const angle = (i / points) * Math.PI * 2;
-    coords.push(metersToLngLat(center, Math.cos(angle) * radiusMeters, Math.sin(angle) * radiusMeters));
-  }
-
-  return [coords];
-};
-
-const rectanglePolygonMeters = (center, lengthMeters = 1, widthMeters = 0.25, bearingDeg = 90) => {
-  const angle = (bearingDeg * Math.PI) / 180;
-  const ux = Math.sin(angle);
-  const uy = Math.cos(angle);
-  const vx = Math.sin(angle + Math.PI / 2);
-  const vy = Math.cos(angle + Math.PI / 2);
-  const halfLength = lengthMeters / 2;
-  const halfWidth = widthMeters / 2;
-  const corners = [
-    [-halfLength, -halfWidth],
-    [halfLength, -halfWidth],
-    [halfLength, halfWidth],
-    [-halfLength, halfWidth],
-    [-halfLength, -halfWidth],
-  ];
-
-  return [
-    corners.map(([length, width]) => metersToLngLat(
-      center,
-      ux * length + vx * width,
-      uy * length + vy * width
-    )),
-  ];
-};
 
 const getNodeKey = (row) => row?.node_id || row?.eui64 || row?.device_eui64 || row?.lantern_id || row?.id;
 const getGroupLabel = (row) => row?.group_id || row?.group_name || row?.jalan_id || row?.jalan || row?.zone_name || '-';

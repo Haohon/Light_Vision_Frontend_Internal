@@ -60,7 +60,19 @@ function SessionLoadingState() {
 }
 
 export default function App() {
-  const { currentPage, setPage, toasts, removeToast, theme, themePreference, syncAutoTheme, accountUser, accountReady } = useUiStore();
+  // Atomic selectors: a bare useUiStore() compares the whole store by
+  // reference, so any write (an addToast from a drawer, for example) re-rendered
+  // App and the entire lazy page tree beneath it. Action identities are stable,
+  // so selecting them never triggers a render.
+  const currentPage = useUiStore((state) => state.currentPage);
+  const setPage = useUiStore((state) => state.setPage);
+  const toasts = useUiStore((state) => state.toasts);
+  const removeToast = useUiStore((state) => state.removeToast);
+  const theme = useUiStore((state) => state.theme);
+  const themePreference = useUiStore((state) => state.themePreference);
+  const syncAutoTheme = useUiStore((state) => state.syncAutoTheme);
+  const accountUser = useUiStore((state) => state.accountUser);
+  const accountReady = useUiStore((state) => state.accountReady);
   const isMapPage = currentPage === 'map';
   const sessionQuery = useAccountSession();
 

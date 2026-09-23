@@ -2,6 +2,7 @@
 import { memo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
 import { LIVE_3D_LANTERN_MIN_ZOOM } from '../mapConstants';
+import { sharedAwareRadius } from '../lanternMarkRadius';
 import {
   LANTERN_3D_GLASS_COLOR,
   LANTERN_3D_HEAD_COLOR,
@@ -156,9 +157,13 @@ const POOL_OPACITY = [
 // pinprick in the middle of the widened disc rather than as the pole.
 const CORE_RADIUS = [
   'interpolate', ['exponential', 1.5], ['zoom'],
-  8, 0.8,
-  10, 1.3,
-  12, 2.1,
+  // The overview stops carry a whole parliament at once -- 4-7k poles seen
+  // from 11-12 -- and at 0.8-2.1px the network read as empty ground next to
+  // the fault sprites, which are solid icons ten times that size. Lifted here
+  // only; 14 and up are untouched, so the close-up look is unchanged.
+  8, 1.2,
+  10, 1.9,
+  12, 2.8,
   14, 3.1,
   16, 6,
   18, 11,
@@ -181,9 +186,104 @@ const CORE_OPACITY = [
 // faulty lantern the thing that stands out, not enough to hide coverage.
 const OFF_SHADOW_RADIUS_FACTOR = 0.88;
 const OFF_SHADOW_OPACITY_FACTOR = 0.8;
-const offShadowScale = (base, factor) => [
-  '*', base, ['match', ['get', 'status'], 'OFF', factor, 1],
-];
+
+// ON gets a slight glow: a lit lantern should read as emitting, not just as a
+// darker patch of ground in a warmer hue.
+//
+// This is done by nudging the disc a lantern ALREADY draws rather than by
+// adding a bloom layer on top of it. That distinction is the whole reason the
+// glow stack was removed (see the note above the shadow constants): extra wide
+// blurred layers multiply fill rate by the number of lanterns on screen, and a
+// parliament is 6-7k of them. A wider, softer, slightly stronger version of an
+// existing disc costs one more `match` on a property the expression already
+// reads -- no new layer, no new draw call, no additional overdraw beyond the
+// ~10% of radius added here.
+//
+// Kept deliberately small. Past roughly 1.2x radius the discs on a dense
+// street stop reading as individual lanterns and merge into the blanket the
+// current numbers were tuned to avoid.
+const ON_GLOW_RADIUS_FACTOR = 1.1;
+const ON_GLOW_OPACITY_FACTOR = 1.3;
+// The soft edge is what actually sells it. A glow bleeds past its own radius;
+// a shadow holds an edge. This stays under the point where the disc loses its
+// centre and turns into haze.
+const ON_GLOW_BLUR_FACTOR = 1.15;
+
+/**
+ * Scale a paint expression per operational status.
+ *
+ * `status` is the ON/OFF/FAULT projection already on every feature, so this
+ * adds no new data requirement. FAULT and any stale status keep the base value.
+ *
+ * The scaling is folded into each interpolate STOP rather than multiplying the
+ * whole curve. Mapbox permits `["zoom"]` only as the direct input of a
+ * top-level "step"/"interpolate", so
+ *
+ *     ["*", ["interpolate", ..., ["zoom"], ...], ["match", ...]]
+ *
+ * puts the interpolate one level down and the property is rejected -- which
+ * silently drops the entire layer, exactly the failure this file warns about
+ * above HIDE_FAULT_OVERVIEW_STATES_FILTER. Multiplying per stop keeps the
+ * interpolate top-level and the zoom curve identical, and the per-stop values
+ * are ordinary data expressions, which paint properties do allow.
+ */
+const scaleStatusValue = (value, on, off) => (
+  ['match', ['get', 'status'], 'ON', value * on, 'OFF', value * off, value]
+);
+
+const statusShadowScale = (base, { on = 1, off = 1 } = {}) => {
+  if (on === 1 && off === 1) return base;
+  if (typeof base === 'number') return scaleStatusValue(base, on, off);
+
+  // ["interpolate", <interpolation>, ["zoom"], stop, value, stop, value, ...]
+  if (Array.isArray(base) && base[0] === 'interpolate') {
+    const scaled = base.slice(0, 3);
+    for (let index = 3; index < base.length; index += 2) {
+      scaled.push(base[index], scaleStatusValue(base[index + 1], on, off));
+    }
+    return scaled;
+  }
+
+  return base;
+};
+
+const shadowOpacity = (base) => statusShadowScale(base, {
+  on: ON_GLOW_OPACITY_FACTOR,
+  off: OFF_SHADOW_OPACITY_FACTOR,
+});
+
+const shadowBlur = (base) => statusShadowScale(base, { on: ON_GLOW_BLUR_FACTOR });
+
+// A lantern that has stopped reporting is faded as a non-current observation.
+// During daytime its displayed operating state is OFF, but `issueState` still
+// carries a previously detected fault so the issue icon remains visible.
+// `stale` is set per feature by buildLanternPointsGeoJson.
+//
+// Folded into each interpolate stop for the same reason statusShadowScale
+// does it: Mapbox only accepts ["zoom"] as the direct input of a top-level
+// interpolate/step, and wrapping the whole curve in an outer expression
+// silently drops the layer.
+// Keep stale operating markers visibly subdued while the separate issue icon
+// remains legible for a stale fault.
+const STALE_OPACITY_FACTOR = 0.7;
+
+const scaleStaleValue = (value) => (
+  typeof value === 'number'
+    ? ['case', ['get', 'stale'], value * STALE_OPACITY_FACTOR, value]
+    : ['case', ['get', 'stale'], ['*', value, STALE_OPACITY_FACTOR], value]
+);
+
+const staleOpacity = (base) => {
+  if (typeof base === 'number') return scaleStaleValue(base);
+  if (Array.isArray(base) && base[0] === 'interpolate') {
+    const scaled = base.slice(0, 3);
+    for (let index = 3; index < base.length; index += 2) {
+      scaled.push(base[index], scaleStaleValue(base[index + 1]));
+    }
+    return scaled;
+  }
+  return scaleStaleValue(base);
+};
 
 // Parliament-view overview: Site issue / Lantern fault / Day burner drop their
 // shadow so the solid icon marker from faultOverviewIcons reads cleanly,
@@ -206,7 +306,7 @@ const FAULT_OVERVIEW_MAX_ZOOM = 16.5;
 //   close     everything, because past the threshold no sprite is drawn
 const HIDE_FAULT_OVERVIEW_STATES_FILTER = [
   '!',
-  ['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]],
+  ['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_STATES]],
 ];
 
 // Solid overview fault icon, sized to stay legible in dense multi-fault
@@ -264,9 +364,11 @@ function LanternLayers({
           layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
           paint={{
             'circle-color': LANTERN_SHADOW_COLOR,
-            'circle-radius': POOL_RADIUS,
-            'circle-blur': 0.55,
-            'circle-opacity': offShadowScale(POOL_OPACITY, OFF_SHADOW_OPACITY_FACTOR),
+            // Pool radius was never OFF-scaled; keep it that way and add
+            // only the ON glow.
+            'circle-radius': sharedAwareRadius(POOL_RADIUS, 3.3, { on: ON_GLOW_RADIUS_FACTOR }),
+            'circle-blur': shadowBlur(0.55),
+            'circle-opacity': staleOpacity(shadowOpacity(POOL_OPACITY)),
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
           }}
@@ -286,9 +388,12 @@ function LanternLayers({
           layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
           paint={{
             'circle-color': LANTERN_SHADOW_COLOR,
-            'circle-radius': offShadowScale(SHADOW_RADIUS, OFF_SHADOW_RADIUS_FACTOR),
-            'circle-blur': SHADOW_BLUR,
-            'circle-opacity': offShadowScale(SHADOW_OPACITY, OFF_SHADOW_OPACITY_FACTOR),
+            'circle-radius': sharedAwareRadius(SHADOW_RADIUS, 2.4, {
+              on: ON_GLOW_RADIUS_FACTOR,
+              off: OFF_SHADOW_RADIUS_FACTOR,
+            }),
+            'circle-blur': shadowBlur(SHADOW_BLUR),
+            'circle-opacity': staleOpacity(shadowOpacity(SHADOW_OPACITY)),
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
           }}
@@ -303,9 +408,12 @@ function LanternLayers({
           layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
           paint={{
             'circle-color': LANTERN_SHADOW_COLOR,
-            'circle-radius': offShadowScale(SHADOW_RADIUS, OFF_SHADOW_RADIUS_FACTOR),
-            'circle-blur': SHADOW_BLUR,
-            'circle-opacity': offShadowScale(SHADOW_OPACITY, OFF_SHADOW_OPACITY_FACTOR),
+            'circle-radius': sharedAwareRadius(SHADOW_RADIUS, 2.4, {
+              on: ON_GLOW_RADIUS_FACTOR,
+              off: OFF_SHADOW_RADIUS_FACTOR,
+            }),
+            'circle-blur': shadowBlur(SHADOW_BLUR),
+            'circle-opacity': staleOpacity(shadowOpacity(SHADOW_OPACITY)),
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
           }}
@@ -321,8 +429,17 @@ function LanternLayers({
           layout={{ visibility: lanternLayerVisibility() }}
           paint={{
             'circle-color': LANTERN_CORE_COLOR,
-            'circle-radius': CORE_RADIUS,
+            'circle-radius': sharedAwareRadius(CORE_RADIUS, 1.4),
             'circle-blur': 0.15,
+            // Deliberately NOT stale-aware, unlike every other disc here.
+            // This dot says "there is a pole at this coordinate", which no
+            // amount of radio silence makes less true; the shadow under it is
+            // what expresses the state, and that still fades. While staleness
+            // was rare the distinction did not matter. Now that it is the
+            // normal condition, fading the core meant an operator opening a
+            // parliament in daylight saw its faults floating on bare ground:
+            // 4137 OFF lanterns painted at 0.365 opacity in a 1.8px dot,
+            // against full-opacity fault sprites.
             'circle-opacity': CORE_OPACITY,
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
@@ -331,13 +448,24 @@ function LanternLayers({
 
         {/* Parliament-view fault markers: solid, no blur, with an icon for
             the issue type. Stops at FAULT_OVERVIEW_MAX_ZOOM, past which the
-            fault's own shadow and the 3D model carry it instead. */}
+            fault's own shadow and the 3D model carry it instead.
+
+            EVERY fault draws its marker: allow-overlap with placement
+            ignored, so Mapbox never culls one for landing on another. This
+            was briefly made collision-managed to cut overdraw once retained
+            faults took the population from a couple of hundred to 5,000+,
+            and it was wrong -- an operator reads this layer as "where the
+            faults are", and silently dropping the ones in the densest
+            streets hides exactly the places that need attention most. Fill
+            rate is the cheaper thing to spend here. Do not re-add collision;
+            if this layer has to get cheaper, aggregate the faults at
+            overview zoom rather than hiding an arbitrary subset of them. */}
         <Layer
           id="lantern-fault-overview-icon"
           type="symbol"
           minzoom={pointLayerMinZoom}
           maxzoom={FAULT_OVERVIEW_MAX_ZOOM}
-          filter={['in', ['get', 'state'], ['literal', FAULT_OVERVIEW_STATES]]}
+          filter={['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_STATES]]}
           layout={{
             visibility: lanternLayerVisibility(),
             'icon-image': FAULT_OVERVIEW_ICON_IMAGE,

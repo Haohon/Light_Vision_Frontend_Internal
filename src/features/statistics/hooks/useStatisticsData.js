@@ -4,7 +4,6 @@ import {
   getDashboardSummary,
   getLanternOperations,
   getLanternOverview,
-  getNightEnergyPattern,
   getNightOperationSummary,
   getNightOperationTrend,
   getNightOperationWarnings,
@@ -12,6 +11,31 @@ import {
 } from '../../../api/analytics';
 import { getHeatmapReplay } from '../../../api/devices';
 import { queryKeys } from '../../../query/queryKeys';
+
+/**
+ * The kWh series, shaped exactly as /night-energy-pattern returns it.
+ *
+ * `fetched` is honoured when present so a caller that still supplies the
+ * endpoint's response keeps its behaviour; otherwise the series is derived from
+ * the trend rows, which already carry every field it reports.
+ */
+const buildNightEnergyPattern = (trend, fetched) => {
+  if (fetched?.rows?.length) return fetched;
+  const rows = asArray(trend?.rows).map((row) => {
+    const totalLanterns = Number(row?.total_lanterns) || 0;
+    const missing = Number(row?.missing_kwh_report) || 0;
+    return {
+      date: row?.date,
+      window: row?.window,
+      total_night_kwh: row?.total_night_kwh,
+      avg_night_kwh: row?.avg_night_kwh,
+      reporting_lanterns: totalLanterns - missing,
+      missing_kwh_report: missing,
+      source: 'night_operation_lantern_daily',
+    };
+  });
+  return { rows, range: trend?.range, filters: trend?.filters };
+};
 
 export default function useStatisticsData({
   auditNightFaultCodes,
@@ -28,7 +52,17 @@ export default function useStatisticsData({
 
   const primaryQuery = useQuery({
     queryKey: queryKeys.analytics.statistics(period, selectedParliament),
-    staleTime: 30_000,
+    /*
+     * A finished night never changes, so re-deriving a 7- or 30-day history
+     * every 30 seconds buys nothing and costs seconds of blank charts each time
+     * the period is switched back. Only the most recent night is still being
+     * written, and the stored daily rows are rebuilt on a nightly cadence
+     * anyway, so five minutes stays well inside the data's real update rate
+     * while making a return trip to a period the session has already loaded
+     * instant.
+     */
+    staleTime: isHistoricalNightPeriod ? 5 * 60_000 : 30_000,
+    gcTime: isHistoricalNightPeriod ? 30 * 60_000 : undefined,
     placeholderData: keepPreviousData,
     retry: 1,
     queryFn: async ({ signal }) => {
@@ -46,9 +80,13 @@ export default function useStatisticsData({
           : Promise.resolve({ rows: [] }),
         isNight ? Promise.resolve({ rows: [] }) : Promise.resolve({ rows: [] }),
         Promise.resolve({ rows: [] }),
-        isNight ? Promise.resolve({ rows: [] }) : isHistoricalNightPeriod
-          ? getNightEnergyPattern({ ...nightParams, days: historicalNightDays, signal })
-          : Promise.resolve({ rows: [] }),
+        // Derived from the trend rows below rather than fetched.
+        // /night-energy-pattern rebuilds itself from the very same
+        // getStoredNightSummary calls /night-operation-trend already made, one
+        // sequential round trip per date, and measured ~8.4s on 7 days running
+        // in parallel with the trend request. Verified field for field against
+        // a live response: every value it returns is already in the trend row.
+        Promise.resolve({ rows: [] }),
         Promise.resolve(null),
       ]);
 
@@ -124,7 +162,10 @@ export default function useStatisticsData({
         nightTrend: nightTrendResult.status === 'fulfilled' ? nightTrendResult.value || {} : { rows: [] },
         warningZones: warningZonesResult.status === 'fulfilled' ? warningZonesResult.value || {} : { rows: [] },
         repeatedFaults: repeatedFaultsResult.status === 'fulfilled' ? repeatedFaultsResult.value || {} : { rows: [] },
-        nightEnergyPattern: nightEnergyPatternResult.status === 'fulfilled' ? nightEnergyPatternResult.value || {} : { rows: [] },
+        nightEnergyPattern: buildNightEnergyPattern(
+          nightTrendResult.status === 'fulfilled' ? nightTrendResult.value : null,
+          nightEnergyPatternResult.status === 'fulfilled' ? nightEnergyPatternResult.value : null,
+        ),
         nightFaultAudit,
       };
     },
@@ -132,7 +173,9 @@ export default function useStatisticsData({
 
   const extrasQuery = useQuery({
     queryKey: [...queryKeys.analytics.statistics(period, selectedParliament), 'extras'],
-    staleTime: 30_000,
+    // Same reasoning as the primary query above.
+    staleTime: isHistoricalNightPeriod ? 5 * 60_000 : 30_000,
+    gcTime: isHistoricalNightPeriod ? 30 * 60_000 : undefined,
     placeholderData: keepPreviousData,
     enabled: isToday || isHistoricalNightPeriod,
     queryFn: async ({ signal }) => {

@@ -89,8 +89,33 @@ export const readCachedLiveMapOverview = () => {
   }
 };
 
-export const persistLiveMapOverview = (payload) => {
-  if (typeof window === 'undefined' || !payload || typeof payload !== 'object') return;
+/*
+|--------------------------------------------------------------------------
+| Writing the first-paint slot is idle work, never response-frame work
+|--------------------------------------------------------------------------
+| Compacting this payload and writing it out is not cheap and it is not
+| urgent. Measured against the staging overview (4.27 MB, 5,675 issue points)
+| it is ~80-130 ms of JSON work that produces a 2.43 MB string, and
+| `sessionStorage.setItem` then writes that string to disk SYNCHRONOUSLY --
+| the main thread is blocked for the whole write, and nothing else runs:
+| not a click, not a pan, not a paint.
+|
+| It used to run inline, on the exact frame the overview response was handed
+| to React -- which is the frame the operator is most likely to be clicking
+| on, right after a reload, and precisely when the map appeared to freeze.
+| And it ran TWICE per fetch: once inside fetchLiveMapOverview below, and
+| once again from the useMapData effect that exists to catch the HMR /
+| already-in-memory case where no fetch happened at all.
+|
+| So: both call sites stay (each covers a case the other does not), but the
+| work is deduped on the payload and deferred to an idle frame. The slot is a
+| first-paint fallback for the NEXT load; it has never had a reason to be
+| written before this one has finished painting.
+*/
+let pendingOverviewPersist = null;
+let lastPersistedOverview = null;
+
+const writeFirstPaintOverview = (payload) => {
   try {
     window.sessionStorage.setItem(LIVE_MAP_OVERVIEW_SESSION_KEY, JSON.stringify({
       cached_at: Date.now(),
@@ -99,6 +124,22 @@ export const persistLiveMapOverview = (payload) => {
   } catch {
     // A large browser storage payload should never block live data rendering.
   }
+};
+
+export const persistLiveMapOverview = (payload) => {
+  if (typeof window === 'undefined' || !payload || typeof payload !== 'object') return;
+  // Same response object as the write already queued or already done: the
+  // second caller for this fetch has nothing to add.
+  if (payload === lastPersistedOverview || payload === pendingOverviewPersist) return;
+  pendingOverviewPersist = payload;
+  runWhenIdle(() => {
+    // A newer response overtook this one while it waited. Writing the older
+    // snapshot now would leave the slot behind the live data on purpose.
+    if (pendingOverviewPersist !== payload) return;
+    pendingOverviewPersist = null;
+    lastPersistedOverview = payload;
+    writeFirstPaintOverview(payload);
+  });
 };
 
 // The bootstrap above carries ONLY issue points (points_scope=issues), so on a
@@ -135,9 +176,7 @@ export const readCachedMapDetailOverview = (parliament) => {
   }
 };
 
-export const persistMapDetailOverview = (parliament, payload) => {
-  if (typeof window === 'undefined' || !parliament) return;
-  if (!payload || typeof payload !== 'object' || !payload.points?.length) return;
+const writeMapDetailOverview = (parliament, payload) => {
   try {
     window.sessionStorage.setItem(MAP_DETAIL_SESSION_KEY, JSON.stringify({
       cached_at: Date.now(),
@@ -153,6 +192,26 @@ export const persistMapDetailOverview = (parliament, payload) => {
       // Nothing further to do; first paint falls back to the network.
     }
   }
+};
+
+// Same reasoning as persistLiveMapOverview above -- and this slot is the
+// bigger of the two, since a parliament's points are the full network rather
+// than just its faults. It is written from an effect that fires on every
+// scoped response, so before this it put a synchronous multi-hundred-KB
+// storage write on the frame that committed the parliament the operator had
+// just clicked into.
+let pendingDetailPersist = null;
+
+export const persistMapDetailOverview = (parliament, payload) => {
+  if (typeof window === 'undefined' || !parliament) return;
+  if (!payload || typeof payload !== 'object' || !payload.points?.length) return;
+  if (pendingDetailPersist === payload) return;
+  pendingDetailPersist = payload;
+  runWhenIdle(() => {
+    if (pendingDetailPersist !== payload) return;
+    pendingDetailPersist = null;
+    writeMapDetailOverview(parliament, payload);
+  });
 };
 
 const normalizeParliament = (value) => String(value || '').trim().toUpperCase();

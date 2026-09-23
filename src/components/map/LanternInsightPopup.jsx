@@ -33,8 +33,9 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
   const rule = getRuleStatePresentation(hoveredNode, stateInfo);
   const hasV2 = hasExplicitStreetlightV2Authority(hoveredNode);
   const electrical = getElectricalTelemetry(hoveredNode);
-  // Connectivity is no longer a map status -- a silent lantern is drawn as OFF
-  // -- so this popup states it alongside the last-seen age it is derived from.
+  // Connectivity is not a map status. A silent lantern keeps the state above
+  // and is drawn faded, so this popup states the radio's condition separately,
+  // alongside the last-seen age it is derived from.
   const isNodeOnline = isRecordFreshForDisplay(hoveredNode);
   const powerFactorLabel = electrical.powerFactorSource.startsWith('derived_')
     ? 'Power Factor (Derived)'
@@ -77,6 +78,11 @@ export default function LanternInsightPopup({ hoveredNode, helpers, onOpenDetail
             >
               {stateInfo.displayLabel}
             </GlowingBadge>
+            {!isNodeOnline && (
+              <div className="mt-1 text-[9px] font-bold uppercase tracking-wider text-slate-400">
+                Last known · node not reporting
+              </div>
+            )}
         </div>
 
         {hasV2 && (
