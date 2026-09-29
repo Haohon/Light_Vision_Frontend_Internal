@@ -109,6 +109,10 @@ export const STREETLIGHT_RULES = Object.freeze({
   R15: { label: 'AC unstable / flicker', state: 'SUPPLY_FAULT', category: 'Power quality', priority: 20, color: '#60a5fa' },
   R16: { label: 'Incomplete telemetry', state: 'INCOMPLETE_TELEMETRY', category: 'Telemetry', priority: 40, color: '#9ca3af' },
   R17: { label: 'Relay stuck closed', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
+  // Commanded ON and dark, with the node reporting its OFF output held and
+  // neither ON nor DIM driven: the controller never switched the lamp, so it
+  // is a node fault, not a lantern one. Kept in step with RULE_CATALOG.R18.
+  R18: { label: 'Controller not switching on', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
 });
 
 export const normalizeStreetlightRuleId = (value) => {

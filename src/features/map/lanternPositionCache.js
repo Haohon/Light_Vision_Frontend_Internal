@@ -363,4 +363,50 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
   return { type: 'FeatureCollection', features };
 };
 
+/**
+ * The same placeholders as lantern-shaped records, so the 3D pole builder can
+ * stand a pole on each one.
+ *
+ * The collection above was only half the paint. At pole zoom the map draws a
+ * pole for every lantern RECORD in view, and a placeholder is not a record --
+ * so while an area's snapshot was in flight the ground filled with remembered
+ * discs and only the few faults the city bootstrap carries got a pole. On a
+ * slow response, or a timed-out one that waits for the next refetch, that was
+ * the whole close-up: a field of flat marks with one pole standing among them.
+ *
+ * Only what the builder and the pole paint read: a position, the display
+ * `state` and `status`, and staleness (the dot is faded for the same reason).
+ * No identity and no pole/arm/street fields, so nothing can resolve one of
+ * these to a device, and placeholders on one pole still merge into a multi-arm
+ * structure by proximity, as the real records do.
+ *
+ * @param {Array} features       Map features; only `provisional` ones are used.
+ * @param {Array} bounds         Optional `[west, south, east, north]` box.
+ * @param {Set}   skipPositions  lanternPositionKey()s a real record already
+ *                               stands on -- that pole is built from the record.
+ */
+export const buildProvisionalPoleLanterns = (features, { bounds = null, skipPositions = null } = {}) => {
+  const lanterns = [];
+  (features || []).forEach((feature) => {
+    if (feature?.properties?.provisional !== true) return;
+    const [lon, lat] = feature.geometry?.coordinates || [];
+    const key = lanternPositionKey(lon, lat);
+    if (!key || skipPositions?.has(key)) return;
+    if (bounds) {
+      const [west, south, east, north] = bounds;
+      if (lon < west || lon > east || lat < south || lat > north) return;
+    }
+    const state = feature.properties.state || 'OFF';
+    lanterns.push({
+      latitude: Number(lat),
+      longitude: Number(lon),
+      state,
+      status: feature.properties.status || toOperationalStatus(state),
+      __provisional: true,
+      __mapStale: true,
+    });
+  });
+  return lanterns;
+};
+
 export default readLanternPositions;

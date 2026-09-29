@@ -156,7 +156,12 @@ export async function apiFetch(path, options = {}) {
     return data;
   } catch (error) {
     if (error.name === 'AbortError') {
-      throw new ApiError(`API timeout: ${path}`, { path });
+      // Tagged so the query client does not retry it: the server finishes an
+      // abandoned request regardless, so a retry after a timeout only stacks a
+      // second and third copy of the same slow query behind the first.
+      const abortError = new ApiError(`API timeout: ${path}`, { path });
+      abortError.code = externalSignal?.aborted ? 'ABORTED' : 'TIMEOUT';
+      throw abortError;
     }
     throw error;
   } finally {

@@ -275,6 +275,10 @@ export default function HistoricalStatusTimeline({
   isLoading = false,
   error = null,
   truncated = false,
+  // False while the drawer shows another tab over this one. The heartbeat card
+  // is portalled out of the drawer, so hiding the drawer's column does not
+  // hide it; nothing may be hovered or pinned while this view is not showing.
+  interactive = true,
 }) {
   const trackRef = useRef(null);
   const trackObserverRef = useRef(null);
@@ -335,7 +339,13 @@ export default function HistoricalStatusTimeline({
     return findNearestPointIndex(timeline.points, ratio);
   }, [timeline.points]);
 
-  const activeIndex = pinnedIndex >= 0 ? pinnedIndex : hoveredIndex;
+  useEffect(() => {
+    if (interactive) return;
+    setPinnedIndex(-1);
+    setHoveredIndex(-1);
+  }, [interactive]);
+
+  const activeIndex = !interactive ? -1 : (pinnedIndex >= 0 ? pinnedIndex : hoveredIndex);
   const activePoint = activeIndex >= 0 ? timeline.points[activeIndex] : null;
 
   /*

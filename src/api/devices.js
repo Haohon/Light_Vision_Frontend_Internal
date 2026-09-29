@@ -8,13 +8,16 @@ export const deleteDevice = (id) => apiDelete(`/devices/${encodeURIComponent(id)
 
 export const getNodeLocations = (options) => apiGet('/devices/nodes_locations', options);
 export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats', { timeout: 30000 });
-export const getHeartbeatHistory = (params = {}) => {
+// `signal` is a fetch option, not a filter: left in `params` it was serialised
+// into the URL as "signal=[object AbortSignal]" and the request could never be
+// cancelled.
+export const getHeartbeatHistory = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`);
+  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`, { signal });
 };
-export const getHeatmapReplay = (params = {}) => {
+export const getHeatmapReplay = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`);
+  return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`, { signal });
 };
 
 export const searchFtds = (params = {}) => {

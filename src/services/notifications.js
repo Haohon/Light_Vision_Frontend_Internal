@@ -490,7 +490,7 @@ function scheduleSocketQueryRefresh(queryKey) {
     socketQueryRefreshTimers.delete(cacheKey);
     if (document.hidden) return;
     socketQueryLastRefreshedAt.set(cacheKey, Date.now());
-    queryClient.invalidateQueries({ queryKey, refetchType: 'active' });
+    queryClient.invalidateQueries({ queryKey, refetchType: 'active' }, { cancelRefetch: false });
   }, delay);
   socketQueryRefreshTimers.set(cacheKey, timer);
 }
@@ -525,8 +525,10 @@ export async function loadNotifications({ force = false } = {}) {
           ? fetchLiveMapOverview()
           : getLanternOverview({ include_points: false })),
         // A notification refresh must not immediately repeat a Live Map
-        // bootstrap query that completed within this refresh window.
-        staleTime: isLiveMapRoute ? 25_000 : (force ? 0 : 25_000),
+        // bootstrap query that completed within this refresh window. The
+        // server only re-evaluates the overview once a minute, so a forced
+        // tick on other pages gains nothing by bypassing that either.
+        staleTime: 55_000,
       }),
       queryClient.fetchQuery({
         queryKey: queryKeys.alerts.list(BLACKOUT_INCIDENT_PARAMS),
@@ -603,7 +605,9 @@ export function subscribeNotifications(listener) {
     const refreshWhenVisible = () => {
       if (!document.hidden) loadNotifications({ force: true });
     };
-    refreshTimer = window.setInterval(refreshWhenVisible, 30_000);
+    // Alerts and events also arrive by socket push (scheduleSocketQueryRefresh);
+    // this timer is the safety net for a missed push, not the primary path.
+    refreshTimer = window.setInterval(refreshWhenVisible, 60_000);
     const handleVisibilityChange = () => {
       if (!document.hidden) loadNotifications({ force: true });
     };

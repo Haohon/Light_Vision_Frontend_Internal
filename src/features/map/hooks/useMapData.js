@@ -17,7 +17,10 @@ import {
   MAP_DETAIL_OVERVIEW_STALE_MS,
 } from '../liveMapOverviewQuery';
 
-const LIVE_REFRESH_INTERVAL_MS = 30_000;
+// The server bumps the overview revision at most once a minute
+// (LANTERN_OVERVIEW_INVALIDATE_THROTTLE_MS); polling faster only returns 304s
+// that still cost it a full serialize of the snapshot.
+const LIVE_REFRESH_INTERVAL_MS = 60_000;
 
 export default function useMapData({
   detailParliament = null,
@@ -92,7 +95,9 @@ export default function useMapData({
       ? MAP_SCOPED_DETAIL_STALE_MS
       : MAP_DETAIL_OVERVIEW_STALE_MS,
     gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
-    refetchOnWindowFocus: 'always',
+    // Focus refetches only once the snapshot is stale; 'always' re-sent the
+    // (up to 4.5MB) area snapshot on every alt-tab.
+    refetchOnWindowFocus: true,
   });
   const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
 

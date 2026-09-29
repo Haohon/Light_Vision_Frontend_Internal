@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { Component, useEffect, useMemo, useRef, useState } from 'react';
+import { Component, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
   CalendarDays,
@@ -40,6 +40,7 @@ import {
   shouldUseDerivedDutySeries,
   toOutputPercent,
 } from '../../features/map/timetableActualSeries';
+import { buildTelemetryTableRows } from '../../features/map/lanternTelemetryTable';
 import { asArray } from '../../api/client';
 import HistoricalStatusTimeline from './HistoricalStatusTimeline';
 import { TIMELINE_CARRY_MS } from '../../features/map/historicalStatusTimeline';
@@ -75,7 +76,7 @@ class DrawerErrorBoundary extends Component {
     if (this.state.error) {
       return (
         <div className="rounded-lg border border-rose-400/40 bg-rose-50/90 px-3 py-2 text-[11px] font-bold text-rose-700 dark:border-rose-500/40 dark:bg-rose-950/40 dark:text-rose-200">
-          Unable to render lantern details for this record.
+          {this.props.message || 'Unable to render lantern details for this record.'}
         </div>
       );
     }
@@ -83,6 +84,63 @@ class DrawerErrorBoundary extends Component {
     return this.props.children;
   }
 }
+
+/*
+ * The right-hand column's three views. The Lantern Details card on the left
+ * never changes with them; only this column does.
+ */
+const DETAIL_TAB_PRIMARY = 'primary';
+const DETAIL_TAB_HISTORY = 'history';
+const DETAIL_TAB_TELEMETRY = 'telemetry';
+
+// Title and subtitle on the left, badges or controls on the right: the same
+// header for all three views, so switching tabs never moves the chart.
+const DetailPanelHeader = ({ title, subtitle, subtitleTitle, children }) => (
+  <div className="mb-1.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
+    <div className="min-w-0 flex-1">
+      <h3 className="text-xs sm:text-sm font-black leading-tight text-slate-900 dark:text-white">{title}</h3>
+      {subtitle && (
+        <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400" title={subtitleTitle || subtitle}>
+          {subtitle}
+        </p>
+      )}
+    </div>
+    {children && (
+      <div className="flex shrink-0 flex-wrap items-center justify-end gap-1.5">{children}</div>
+    )}
+  </div>
+);
+
+const TELEMETRY_STATUS_TONE_CLASS = {
+  ok: 'text-emerald-600 dark:text-emerald-300',
+  warn: 'text-amber-600 dark:text-amber-300',
+  bad: 'text-rose-600 dark:text-rose-300',
+};
+
+// One line per field where the width allows: the plain name, then the raw
+// field name it came from, muted, for whoever needs to match it to the feed.
+const TelemetryTableRow = ({ row, known }) => (
+  <tr className="text-[11px] leading-tight">
+    <td className="px-2 py-[3px] align-top [overflow-wrap:anywhere]">
+      <span className={`font-black text-slate-800 dark:text-slate-100 ${known ? '' : 'font-mono text-[10px]'}`}>
+        {row.label}
+      </span>
+      {known && row.field !== row.label && (
+        <span className="ml-1.5 font-mono text-[9px] font-bold text-slate-400 dark:text-slate-500">{row.field}</span>
+      )}
+    </td>
+    <td
+      className="px-2 py-[3px] text-right align-top font-mono font-bold text-slate-900 [overflow-wrap:anywhere] dark:text-white"
+      title={row.empty ? 'No value in this record' : row.value}
+    >
+      {row.empty ? <span className="text-slate-400 dark:text-slate-500">—</span> : row.value}
+    </td>
+    <td className="px-2 py-[3px] align-top font-bold text-slate-500 dark:text-slate-400">{row.unit || '—'}</td>
+    <td className={`px-2 py-[3px] align-top font-black [overflow-wrap:anywhere] ${row.status ? (TELEMETRY_STATUS_TONE_CLASS[row.tone] || 'text-slate-700 dark:text-slate-200') : 'text-slate-400 dark:text-slate-500'}`}>
+      {row.status || '—'}
+    </td>
+  </tr>
+);
 
 const parseTimeMinutes = (value = '') => {
   const match = String(value).match(/(\d{1,2}):(\d{2})/);
@@ -323,6 +381,15 @@ const getChartDomain = (values, { includeZero = false, floor = null } = {}) => {
   return [floor === null ? low : Math.max(floor, low), max + spread * 0.08];
 };
 
+// Enough decimals that neighbouring ticks never print the same label. A lantern
+// switched off for the day reads a fraction of a volt and draws ~0 W, and
+// whole-number ticks printed "0V 0V 1V 1V" down the axis.
+const axisTickDecimals = ([low, high] = []) => {
+  const span = Math.abs(Number(high) - Number(low));
+  if (!Number.isFinite(span) || span >= 20) return 0;
+  return span >= 2 ? 1 : 2;
+};
+
 const normalizeElectricalHistoryRows = (rows = []) => rows
   .map((row, index) => {
     const timestamp = getRowTimestamp(row);
@@ -485,7 +552,7 @@ function ElectricalHistoryChart({
 
   if (!chartRows.length) {
     return (
-      <div className="grid min-h-[100px] flex-1 place-items-center rounded-lg border border-cyan-400/20 bg-slate-950/30 px-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+      <div className="grid min-h-[100px] flex-1 place-items-center rounded-lg border border-slate-200/70 bg-slate-50/60 px-3 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
         No electrical readings were recorded in this 18:00 to 18:00 window.
       </div>
     );
@@ -495,6 +562,8 @@ function ElectricalHistoryChart({
   const windowEnd = windowStart + NIGHT_WINDOW_MS;
   const voltageDomain = getChartDomain(chartRows.map((row) => row.voltage), { floor: 0 });
   const powerDomain = getChartDomain(chartRows.map((row) => row.power), { includeZero: true, floor: 0 });
+  const voltageTickDecimals = axisTickDecimals(voltageDomain);
+  const powerTickDecimals = axisTickDecimals(powerDomain);
   // Nine ticks, three hours apart: 18, 21, 00, 03, 06, 09, 12, 15, 18.
   const timeTicks = Number.isFinite(windowStart)
     ? Array.from({ length: 9 }, (_, index) => windowStart + index * 3 * 60 * 60 * 1000)
@@ -504,13 +573,19 @@ function ElectricalHistoryChart({
     : { on: null, off: null };
 
   return (
-    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-cyan-400/20 bg-slate-950/25 px-1 pt-1">
+    // Same card as the Active Timetable's chart, so the two read as one family
+    // when the tabs are switched: same frame, same 18:00-to-18:00 axis, same
+    // legend strip along the bottom.
+    <div className="flex min-h-0 flex-1 flex-col overflow-hidden rounded-lg border border-amber-400/25 bg-slate-50/80 px-1 pt-1 dark:bg-slate-950/45">
       {/* The plot takes whatever height is left after the header, the date row
           and the legend, so the panel never scrolls: a fixed height here is
           what pushed the legend below the fold. min-h keeps it readable if the
           drawer is ever made very short. */}
       <div className="min-h-[100px] w-full flex-1">
-        <ResponsiveContainer width="100%" height="100%">
+        {/* A positive initial size: the default (-1 x -1) makes Recharts log a
+            "width(-1) and height(-1)" warning on every mount before it has
+            measured the box. */}
+        <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
           <LineChart data={chartRows} margin={{ top: 20, right: 6, bottom: 8, left: 6 }}>
             <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
             <XAxis
@@ -535,7 +610,7 @@ function ElectricalHistoryChart({
               yAxisId="voltage"
               orientation="left"
               domain={voltageDomain}
-              tickFormatter={(value) => `${Number(value).toFixed(0)}V`}
+              tickFormatter={(value) => `${Number(value).toFixed(voltageTickDecimals)}V`}
               tick={{ fill: '#38bdf8', fontSize: 10, fontWeight: 800 }}
               axisLine={{ stroke: '#38bdf8', strokeOpacity: 0.5 }}
               tickLine={false}
@@ -552,7 +627,7 @@ function ElectricalHistoryChart({
               yAxisId="power"
               orientation="right"
               domain={powerDomain}
-              tickFormatter={(value) => `${Number(value).toFixed(0)}W`}
+              tickFormatter={(value) => `${Number(value).toFixed(powerTickDecimals)}W`}
               tick={{ fill: '#f59e0b', fontSize: 10, fontWeight: 800 }}
               axisLine={{ stroke: '#f59e0b', strokeOpacity: 0.5 }}
               tickLine={false}
@@ -613,15 +688,15 @@ function ElectricalHistoryChart({
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-800 px-2 py-1.5 text-[9px] font-black uppercase tracking-[0.06em] text-slate-400">
-        {[['Voltage', '#38bdf8'], ['Power', '#f59e0b']].map(([label, color]) => (
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200/70 px-2 py-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-500 dark:border-slate-800 dark:text-slate-400">
+        {[['Voltage (V)', '#38bdf8'], ['Power (W)', '#f59e0b']].map(([label, color]) => (
           <span key={label} className="inline-flex items-center gap-1.5">
-            <span className="h-1.5 w-1.5 rounded-full" style={{ backgroundColor: color }} />
+            <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
             {label}
           </span>
         ))}
-        <span className="text-slate-500">Hover: current + PF</span>
-        <span className="ml-auto normal-case tracking-normal text-slate-500">{chartRows.length} heartbeat{chartRows.length === 1 ? '' : 's'}</span>
+        <span className="normal-case tracking-normal text-slate-400 dark:text-slate-500">Hover a point for current and power factor</span>
+        <span className="ml-auto normal-case tracking-normal text-slate-400 dark:text-slate-500">{chartRows.length} heartbeat{chartRows.length === 1 ? '' : 's'}</span>
       </div>
     </div>
   );
@@ -1151,22 +1226,27 @@ function TimetableChart({
           })()
         )}
       </svg>
-      <div className="flex flex-wrap items-center gap-x-2 gap-y-0.5 border-t border-slate-200/70 px-2 py-0.5 text-[7px] font-black uppercase tracking-wide text-slate-500 dark:border-slate-800 dark:text-slate-400">
+      <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-0.5 border-t border-slate-200/70 px-2 py-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-500 dark:border-slate-800 dark:text-slate-400">
         <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-5 rounded-full bg-cyan-400" />
-          Expected 24h
+          <span className="h-2 w-2 shrink-0 rounded-full bg-cyan-400" />
+          Expected dim
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-0.5 w-5 rounded-full bg-amber-500" />
-          {derivedAsStrip ? (
-            <>
-              {seriesLabel} {stripPoints.length} point{stripPoints.length === 1 ? '' : 's'} · no 100% reading to scale by{latestStrip ? ` · latest ${latestStrip.lit ? 'lit' : 'unlit'} @ ${latestStrip.dateLabel ? `${latestStrip.dateLabel} ` : ''}${latestStrip.time}` : ''}
-            </>
-          ) : (
-            <>
-              {seriesLabel} {actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.dateLabel ? `${latestActual.dateLabel} ` : ''}${latestActual.time}` : ''}
-            </>
-          )}
+        <span className="inline-flex min-w-0 items-center gap-1.5">
+          <span className="h-2 w-2 shrink-0 rounded-full bg-amber-500" />
+          <span className="min-w-0">
+            {seriesLabel}
+            <span className="normal-case tracking-normal text-slate-400 dark:text-slate-500">
+              {derivedAsStrip ? (
+                <>
+                  {' · '}{stripPoints.length} point{stripPoints.length === 1 ? '' : 's'} · no 100% reading to scale by{latestStrip ? ` · latest ${latestStrip.lit ? 'lit' : 'unlit'} @ ${latestStrip.dateLabel ? `${latestStrip.dateLabel} ` : ''}${latestStrip.time}` : ''}
+                </>
+              ) : (
+                <>
+                  {' · '}{actualPoints.length ? `${actualPoints.length} point${actualPoints.length === 1 ? '' : 's'}` : '--'}{latestActual ? ` · latest ${latestActual.value}% @ ${latestActual.dateLabel ? `${latestActual.dateLabel} ` : ''}${latestActual.time}` : ''}
+                </>
+              )}
+            </span>
+          </span>
         </span>
       </div>
     </div>
@@ -1198,8 +1278,11 @@ export default function LanternDetailsDrawer({
   const [latestHeartbeat, setLatestHeartbeat] = useState(null);
   const [latestHeartbeatLoading, setLatestHeartbeatLoading] = useState(false);
   const [latestHeartbeatError, setLatestHeartbeatError] = useState(null);
-  const [showRawTelemetry, setShowRawTelemetry] = useState(false);
-  const [showHeartbeatHistory, setShowHeartbeatHistory] = useState(false);
+  // Which view the right-hand column shows. The Lantern Details card on the
+  // left is the same whichever one is selected.
+  const [activeDetailTab, setActiveDetailTab] = useState(DETAIL_TAB_PRIMARY);
+  const detailTabIdPrefix = useId();
+  const showHeartbeatHistory = activeDetailTab === DETAIL_TAB_HISTORY;
   const [heartbeatHistoryDate, setHeartbeatHistoryDate] = useState('');
 
   const {
@@ -1401,10 +1484,6 @@ export default function LanternDetailsDrawer({
   const heartbeatHistoryDates = useMemo(() => (
     [...new Set(electricalHistoryRows.map((row) => row.nightKey))].sort().reverse()
   ), [electricalHistoryRows]);
-  const selectedElectricalHistoryRows = useMemo(
-    () => electricalHistoryRows.filter((row) => !heartbeatHistoryDate || row.nightKey === heartbeatHistoryDate),
-    [electricalHistoryRows, heartbeatHistoryDate]
-  );
 
   useEffect(() => {
     if (!heartbeatHistoryDate && heartbeatHistoryDates.length) {
@@ -1465,9 +1544,10 @@ export default function LanternDetailsDrawer({
     };
   }, [historyContext, isSelmosNode, selectedNode]);
 
+  // A newly selected lantern opens on the default view, as it did when History
+  // and Telemetry were overlays that closed on selection.
   useEffect(() => {
-    setShowRawTelemetry(false);
-    setShowHeartbeatHistory(false);
+    setActiveDetailTab(DETAIL_TAB_PRIMARY);
     setHeartbeatHistoryDate('');
   }, [selectedNodeKey]);
   useEffect(() => {
@@ -1485,12 +1565,13 @@ export default function LanternDetailsDrawer({
     ? 'grid-cols-1 auto-rows-auto'
     : 'grid-cols-[minmax(320px,0.92fr)_minmax(380px,1.18fr)]';
   // The Historical column carries a 24-hour band, its transition callouts and
-  // a summary row, which do not fit the live drawer's height.
+  // a summary row, which do not fit the live drawer's height. Every cap also
+  // carries the right column's tab bar on top of what that column held before.
   const drawerHeightClass = isCompactDrawer
-    ? 'h-auto max-h-[min(85vh,560px)] min-h-[220px]'
+    ? 'h-auto max-h-[min(85vh,600px)] min-h-[220px]'
     : historyContext
-      ? 'h-auto max-h-[min(85vh,440px)] min-h-[260px]'
-      : 'h-auto max-h-[min(85vh,340px)] min-h-[220px]';
+      ? 'h-auto max-h-[min(85vh,480px)] min-h-[260px]'
+      : 'h-auto max-h-[min(85vh,380px)] min-h-[220px]';
 
   if (!selectedNode) {
     return (
@@ -1715,10 +1796,74 @@ export default function LanternDetailsDrawer({
   const scheduledOnMinutes = getScheduledStageMinutes('t_on');
   const scheduledOffMinutes = getScheduledStageMinutes('t_off');
 
+  /*
+   * The right-hand column's tabs. The first one is whatever this column showed
+   * before it had tabs -- the Active Timetable live, the 24-hour timeline on
+   * the Historical page -- and stays mounted when another tab is on top, so it
+   * keeps holding the column's height: switching tabs never resizes the
+   * drawer or moves the Lantern Details card.
+   */
+  const detailTabs = [
+    {
+      id: DETAIL_TAB_PRIMARY,
+      label: historyContext
+        ? (isNarrowDrawer ? 'Timeline' : 'Status Timeline')
+        : (isNarrowDrawer ? 'Timetable' : 'Active Timetable'),
+    },
+    { id: DETAIL_TAB_HISTORY, label: 'History' },
+    { id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' },
+  ];
+  const detailTabDomId = (tabId) => `${detailTabIdPrefix}-tab-${tabId}`;
+  const detailPanelDomId = (tabId) => `${detailTabIdPrefix}-panel-${tabId}`;
+  const isPrimaryTabActive = activeDetailTab === DETAIL_TAB_PRIMARY;
+  const onDetailTabKeyDown = (event) => {
+    const index = detailTabs.findIndex((tab) => tab.id === activeDetailTab);
+    const nextIndex = {
+      ArrowRight: (index + 1) % detailTabs.length,
+      ArrowLeft: (index - 1 + detailTabs.length) % detailTabs.length,
+      Home: 0,
+      End: detailTabs.length - 1,
+    }[event.key];
+    if (nextIndex === undefined) return;
+    event.preventDefault();
+    const nextTab = detailTabs[nextIndex];
+    setActiveDetailTab(nextTab.id);
+    document.getElementById(detailTabDomId(nextTab.id))?.focus();
+  };
+  // Built only while its tab is open: it is the one view that walks every field.
+  const telemetryTable = activeDetailTab === DETAIL_TAB_TELEMETRY
+    ? buildTelemetryTableRows(rawTelemetryEntries, {
+      powerFactorSource: rawTelemetry?.power_factor_source ?? rawTelemetry?.pf_source ?? null,
+      formatTimestamp: (value) => {
+        const timestampMs = parseHistoryTimestamp(value);
+        return Number.isFinite(timestampMs) ? formatLanternLastSeen(timestampMs) : null;
+      },
+    })
+    : null;
+  const heartbeatHistoryNightLabel = formatNightWindowLabel(heartbeatHistoryDate, { compact: true });
+  const heartbeatHistorySubtitle = [
+    'Voltage and power from each heartbeat',
+    heartbeatHistoryNightLabel || '18:00 to 18:00 next day',
+    heartbeatHistoryQuery.data?.truncated ? 'older not shown' : null,
+  ].filter(Boolean).join(' · ');
+  // In the wide layout the close button sits at the end of the tab row. In
+  // the single-column layout the tabs are below the fold of the card, so it
+  // stays pinned to the drawer's top-right corner.
+  const renderCloseButton = (positionClass) => (
+    <button
+      type="button"
+      onClick={onClose}
+      className={`${positionClass} grid h-8 w-8 shrink-0 place-items-center rounded-full border border-slate-200/60 bg-white/85 text-slate-600 shadow-lg shadow-slate-950/10 transition-all hover:bg-slate-100 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800`}
+      aria-label="Close lantern details"
+    >
+      <X className="h-4 w-4" />
+    </button>
+  );
+
   return (
     <section
       ref={drawerRef}
-      className={`pointer-events-auto absolute z-30 mx-auto w-auto max-w-[1480px] ${drawerHeightClass} overflow-hidden rounded-2xl border border-cyan-400/25 bg-white/[0.98] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-[transform,opacity,left,right,bottom,height,max-height] duration-300 ease-out dark:border-cyan-400/25 dark:bg-slate-950/[0.98] dark:text-white ${mapPanelInsetClass(leftPanelOpen, rightPanelOpen)}
+      className={`pointer-events-auto absolute z-30 mx-auto flex w-auto max-w-[1480px] flex-col ${drawerHeightClass} overflow-hidden rounded-2xl border border-cyan-400/25 bg-white/[0.98] text-slate-900 shadow-[0_24px_80px_-24px_rgba(8,145,178,0.45)] backdrop-blur-xl transition-[transform,opacity,left,right,bottom,height,max-height] duration-300 ease-out dark:border-cyan-400/25 dark:bg-slate-950/[0.98] dark:text-white ${mapPanelInsetClass(leftPanelOpen, rightPanelOpen)}
         ${isOpen ? 'translate-y-0 opacity-100' : 'translate-y-[120%] opacity-0 pointer-events-none'}`}
       style={{ bottom: bottomOffset }}
       role="dialog"
@@ -1729,15 +1874,11 @@ export default function LanternDetailsDrawer({
           <div className="absolute left-8 right-8 top-0 z-20 flex h-3 items-start justify-center pt-1" aria-hidden="true">
             <span className="h-1 w-16 rounded-full bg-cyan-400/45 shadow-sm shadow-cyan-950/20 dark:bg-cyan-300/45" />
           </div>
-          <button
-            onClick={onClose}
-            className="absolute right-3 top-3 z-10 grid h-8 w-8 shrink-0 place-items-center rounded-full border border-slate-200/60 bg-white/85 text-slate-600 shadow-lg shadow-slate-950/10 transition-all hover:bg-slate-100 active:scale-90 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-amber-400 focus-visible:ring-offset-2 focus-visible:ring-offset-slate-950 dark:border-slate-700/70 dark:bg-slate-900/90 dark:text-slate-300 dark:hover:bg-slate-800"
-            aria-label="Close lantern details"
-          >
-            <X className="h-4 w-4" />
-          </button>
+          {isCompactDrawer && renderCloseButton('absolute right-3 top-3 z-10')}
 
-          <div className="h-full max-h-full overflow-y-auto custom-scrollbar p-2.5 pr-11 sm:p-3 sm:pr-12">
+          {/* min-h-0 lets this shrink to the drawer's max height and scroll;
+              as a plain block it grew past the cap and the bottom was clipped. */}
+          <div className={`min-h-0 overflow-y-auto custom-scrollbar p-2.5 sm:p-3 ${isCompactDrawer ? 'pr-11 sm:pr-12' : ''}`}>
             <DrawerErrorBoundary resetKey={selectedNode?.eui64 || selectedNode?.node_id || selectedNode?.id}>
               <div className="h-full min-w-0">
                 <div className={`grid ${isCompactDrawer ? '' : 'h-full'} min-w-0 gap-2.5 ${primaryGridClass}`}>
@@ -1771,15 +1912,15 @@ export default function LanternDetailsDrawer({
                             Last known
                           </span>
                         )}
+                        {/* Shortcuts to the right-hand tabs of the same name.
+                            They used to open an overlay on top of this card;
+                            now only the right-hand column changes. */}
                         <button
                           type="button"
-                          onClick={() => {
-                            setShowHeartbeatHistory(false);
-                            setShowRawTelemetry(true);
-                          }}
-                          aria-expanded={showRawTelemetry}
-                          className="ml-auto relative z-10 cursor-pointer rounded-lg border border-violet-400/35 bg-violet-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/25 active:scale-95 dark:text-violet-200"
-                          title={`View all fields from ${rawTelemetrySourceLabel}`}
+                          onClick={() => setActiveDetailTab(DETAIL_TAB_TELEMETRY)}
+                          aria-controls={detailPanelDomId(DETAIL_TAB_TELEMETRY)}
+                          className={`ml-auto relative z-10 cursor-pointer rounded-lg border border-violet-400/35 bg-violet-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/25 active:scale-95 dark:text-violet-200 ${activeDetailTab === DETAIL_TAB_TELEMETRY ? 'ring-2 ring-violet-400/60' : ''}`}
+                          title={`Show all fields from ${rawTelemetrySourceLabel}`}
                         >
                           {rawTelemetryLoading
                             ? 'Telemetry…'
@@ -1787,13 +1928,10 @@ export default function LanternDetailsDrawer({
                         </button>
                         <button
                           type="button"
-                          onClick={() => {
-                            setShowRawTelemetry(false);
-                            setShowHeartbeatHistory(true);
-                          }}
-                          aria-expanded={showHeartbeatHistory}
-                          className="relative z-10 flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-cyan-700 transition hover:bg-cyan-500/25 active:scale-95 dark:text-cyan-200"
-                          title="View when this lantern has reported a heartbeat"
+                          onClick={() => setActiveDetailTab(DETAIL_TAB_HISTORY)}
+                          aria-controls={detailPanelDomId(DETAIL_TAB_HISTORY)}
+                          className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-cyan-700 transition hover:bg-cyan-500/25 active:scale-95 dark:text-cyan-200 ${activeDetailTab === DETAIL_TAB_HISTORY ? 'ring-2 ring-cyan-400/60' : ''}`}
+                          title="Show this lantern's heartbeat history"
                         >
                           <History className="h-3 w-3" />
                           History
@@ -1882,203 +2020,301 @@ export default function LanternDetailsDrawer({
                     </div>
                     {selectedNodeProfileError && <div className="mt-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-bold text-amber-600 dark:text-amber-300">{selectedNodeProfileError}</div>}
 
-                    {showRawTelemetry && (
-                      <div className="absolute inset-1 z-40 flex min-h-0 flex-col overflow-hidden rounded-xl border border-violet-400/40 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-slate-950/95">
-                        <div className="flex shrink-0 items-center justify-between gap-2 border-b border-violet-400/25 px-3 py-1.5 bg-violet-500/10">
-                          <div className="min-w-0">
-                            <div className="truncate text-xs font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">
-                              All Telemetry Fields ({rawTelemetryEntries.length})
-                            </div>
-                            <div className="truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                              {rawTelemetrySourceLabel}
-                            </div>
-                            {rawTelemetryStaleNote && (
-                              <div className="truncate text-[10px] font-bold text-amber-600 dark:text-amber-300">
-                                {rawTelemetryStaleNote}
-                              </div>
-                            )}
-                          </div>
-                          <button
-                            type="button"
-                            onClick={() => setShowRawTelemetry(false)}
-                            className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-slate-300 text-sm font-black text-slate-600 hover:bg-slate-200 active:scale-95 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-                            aria-label="Close all telemetry fields"
-                          >
-                            ×
-                          </button>
-                        </div>
-                        <div className="min-h-0 flex-1 overflow-y-auto p-2.5">
-                          {rawTelemetryLoading && !rawTelemetryEntries.length && (
-                            <div className="grid h-full place-items-center text-xs font-bold text-violet-600 dark:text-violet-300">
-                              Loading telemetry…
-                            </div>
-                          )}
-                          {rawTelemetryLoading && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-2 rounded-lg border border-cyan-400/30 bg-cyan-500/10 p-2 text-xs font-bold text-cyan-700 dark:text-cyan-200">
-                              Refreshing live SELMOS telemetry. Keeping the last telemetry record on screen until the refresh finishes.
-                            </div>
-                          )}
-                          {!rawTelemetryLoading && rawTelemetryError && !rawTelemetryEntries.length && (
-                            <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                              {rawTelemetryError}
-                            </div>
-                          )}
-                          {!rawTelemetryLoading && rawTelemetryError && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2 text-xs font-bold text-amber-700 dark:text-amber-200">
-                              Live SELMOS raw telemetry is temporarily unavailable. Showing the latest stored lantern telemetry.
-                            </div>
-                          )}
-                          {!rawTelemetryLoading && !rawTelemetryError && isSelmosFallback && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-2 rounded-lg border border-amber-400/30 bg-amber-500/10 p-2 text-xs font-bold text-amber-700 dark:text-amber-200">
-                              SELMOS status-history was unavailable for this refresh. Values supplied by the live or stored bulk fallback are shown; fields that endpoint does not provide remain null.
-                            </div>
-                          )}
-                          {!rawTelemetryLoading && !rawTelemetryError && selmosTelemetryMeta.providerPlaceholder && rawTelemetryEntries.length > 0 && (
-                            <div className="mb-2 rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                              SELMOS status-history returned ack_code FAKE for this node. The null fields below are present in the provider response and were not generated by this application.
-                            </div>
-                          )}
-                          {!rawTelemetryLoading && !rawTelemetryEntries.length && (
-                            <div className="grid h-full place-items-center text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                              No raw telemetry is available for this lantern.
-                            </div>
-                          )}
-                          {rawTelemetryEntries.length > 0 && (
-                            <div className="divide-y divide-slate-200/80 dark:divide-slate-800">
-                              {rawTelemetryEntries.map(([field, value], index) => (
-                                <div key={`${field}-${index}`} className="grid grid-cols-[minmax(120px,0.85fr)_minmax(0,1.15fr)] gap-2 py-1 text-xs">
-                                  <div className="break-all font-black text-violet-700 dark:text-violet-300">{field}</div>
-                                  <div className="break-all text-right font-mono font-bold text-slate-800 dark:text-slate-200" title={value}>{value}</div>
-                                </div>
-                              ))}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
-                    {showHeartbeatHistory && (
-                      <div className="absolute inset-1 z-40 flex min-h-0 flex-col overflow-hidden rounded-xl border border-cyan-400/40 bg-white/95 shadow-2xl backdrop-blur-xl dark:bg-slate-950/95">
-                        <div className="flex shrink-0 flex-wrap items-center justify-between gap-2 border-b border-cyan-400/25 bg-cyan-500/10 px-2.5 py-1">
-                          <div className="min-w-0 flex-1">
-                            <div className="truncate text-xs font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
-                              Heartbeat History{selectedElectricalHistoryRows.length ? ` (${selectedElectricalHistoryRows.length})` : ''}
-                            </div>
-                            <div className="truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                              {formatNightWindowLabel(heartbeatHistoryDate, { compact: true })
-                                || '24-hour window, 18:00 to 18:00 next day'}
-                              {heartbeatHistoryQuery.data?.truncated ? ' \u00b7 older not shown' : ''}
-                            </div>
-                          </div>
-                          <div className="flex shrink-0 items-center gap-1.5">
-                            <label className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">
-                              <CalendarDays className="h-3.5 w-3.5" />
-                              <span className="sr-only">Select the night window start date</span>
-                              <input
-                                type="date"
-                                value={heartbeatHistoryDate}
-                                min={heartbeatHistoryDates[heartbeatHistoryDates.length - 1] || undefined}
-                                max={heartbeatHistoryDates[0] || undefined}
-                                onChange={(event) => setHeartbeatHistoryDate(event.target.value)}
-                                className="rounded-md border border-cyan-400/35 bg-white/80 px-1.5 py-1 text-[10px] font-black normal-case tracking-normal text-slate-800 outline-none focus:ring-2 focus:ring-cyan-400/50 dark:bg-slate-950/70 dark:text-slate-100"
-                                aria-label="Select the night window start date"
-                                title="The chart runs 18:00 on this date to 18:00 the next day"
-                              />
-                            </label>
-                            <button
-                              type="button"
-                              onClick={() => setShowHeartbeatHistory(false)}
-                              className="grid h-6 w-6 shrink-0 place-items-center rounded-md border border-slate-300 text-sm font-black text-slate-600 hover:bg-slate-200 active:scale-95 dark:border-slate-700 dark:text-slate-200 dark:hover:bg-slate-800 cursor-pointer"
-                              aria-label="Close heartbeat history"
-                            >
-                              ×
-                            </button>
-                          </div>
-                        </div>
-                        <div className="flex min-h-0 flex-1 flex-col overflow-hidden p-1.5">
-                          {heartbeatHistoryQuery.isLoading && (
-                            <div className="grid h-full place-items-center text-xs font-bold text-cyan-600 dark:text-cyan-300">
-                              Loading heartbeat history…
-                            </div>
-                          )}
-                          {heartbeatHistoryQuery.isError && (
-                            <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                              {heartbeatHistoryQuery.error?.message || 'Heartbeat history is unavailable.'}
-                            </div>
-                          )}
-                          {!heartbeatHistoryQuery.isLoading && !heartbeatHistoryQuery.isError && !heartbeatHistoryRows.length && (
-                            <div className="grid h-full place-items-center text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                              No stored heartbeats for this lantern in the last 30 days.
-                            </div>
-                          )}
-                          {heartbeatHistoryRows.length > 0 && (
-                            <div className="flex min-h-0 flex-1 flex-col">
-                              <ElectricalHistoryChart
-                                rows={electricalHistoryRows}
-                                selectedNight={heartbeatHistoryDate}
-                                scheduleOnMinutes={scheduledOnMinutes}
-                                scheduleOffMinutes={scheduledOffMinutes}
-                              />
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                    )}
                   </div>
 
-                  {/* On the Historical page this column answers a different
+                  {/* The right-hand column: three views behind tabs. Picking a
+                      tab changes only this column; the Lantern Details card
+                      beside it stays exactly as it is.
+
+                      On the Historical page the first view answers a different
                       question. The Active Timetable is about what this lantern
                       is SCHEDULED to do, which is a statement about now; a
                       review of a past night is about what it actually did,
                       hour by hour, and that is the timeline. */}
-                  {historyContext ? (
-                    <div className="flex min-h-0 min-w-0 flex-col rounded-xl border border-cyan-400/25 bg-cyan-50/25 p-2.5 shadow-sm shadow-cyan-950/5 dark:border-cyan-400/20 dark:bg-slate-900/45">
-                      <HistoricalStatusTimeline
-                        rows={heartbeatHistoryRows}
-                        ruleIntervals={ruleTimelineIntervals}
-                        ruleIntervalsLoading={ruleTimelineQuery.isLoading || ruleTimelineQuery.isFetching}
-                        windowStartMs={historicalWindow?.startMs}
-                        windowEndMs={historicalWindow?.endMs}
-                        cursorMs={historyContext.cursorMs}
-                        isLoading={heartbeatHistoryQuery.isLoading}
-                        error={heartbeatHistoryQuery.isError
-                          ? (heartbeatHistoryQuery.error?.message || 'Heartbeat history is unavailable.')
-                          : null}
-                        truncated={Boolean(heartbeatHistoryQuery.data?.truncated)}
-                      />
+                  <div
+                    className={`flex min-h-0 min-w-0 flex-col rounded-xl border p-2.5 shadow-sm ${historyContext
+                      ? 'border-cyan-400/25 bg-cyan-50/25 shadow-cyan-950/5 dark:border-cyan-400/20 dark:bg-slate-900/45'
+                      : 'border-amber-400/25 bg-amber-50/35 shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45'}`}
+                  >
+                    <div className="mb-2 flex min-w-0 items-center gap-2">
+                      <div
+                        role="tablist"
+                        aria-label="Lantern detail views"
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1"
+                      >
+                        {detailTabs.map((tab) => {
+                          const selected = activeDetailTab === tab.id;
+                          return (
+                            <button
+                              key={tab.id}
+                              type="button"
+                              role="tab"
+                              id={detailTabDomId(tab.id)}
+                              aria-selected={selected}
+                              aria-controls={detailPanelDomId(tab.id)}
+                              tabIndex={selected ? 0 : -1}
+                              onClick={() => setActiveDetailTab(tab.id)}
+                              onKeyDown={onDetailTabKeyDown}
+                              className={`min-w-0 truncate rounded-lg border px-2 py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 active:scale-[0.98] ${selected
+                                ? 'border-sky-500 bg-sky-600 text-white shadow-[0_0_16px_-4px_rgba(56,189,248,0.85)] dark:border-sky-300/70 dark:bg-sky-500 dark:text-slate-950'
+                                : 'cursor-pointer border-slate-200/80 bg-white/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/70 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'}`}
+                            >
+                              {tab.label}
+                            </button>
+                          );
+                        })}
+                      </div>
+                      {!isCompactDrawer && renderCloseButton('relative')}
                     </div>
-                  ) : (
-                  <div className="flex flex-col justify-between min-h-0 min-w-0 rounded-xl border border-amber-400/25 bg-amber-50/35 p-2.5 shadow-sm shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45">
-                    <div className="mb-1.5 flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
-                      <h3 className="text-xs sm:text-sm font-black text-slate-900 dark:text-white">Active Timetable</h3>
-                      {profile && (
-                        <div className="flex flex-wrap items-center justify-end gap-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                          <span>Profile <span className="text-slate-950 dark:text-white font-black">P{profileId}</span></span>
-                          <GlowingBadge status="ACTIVE" pulse={false} className="text-[10px] px-2 py-0.5">
-                            Active
-                          </GlowingBadge>
-                          <span>Expected <span className="text-slate-950 dark:text-white font-black">{expectedNow}</span></span>
-                          <GlowingBadge status="ACTIVE" pulse={false} className="text-[10px] px-2 py-0.5">Group active</GlowingBadge>
+
+                    {/* The first view stays mounted underneath the other two
+                        so the column keeps its height; they are laid over it.
+                        min-h keeps History and Telemetry usable when the first
+                        view is only a one-line "no profile" note. */}
+                    <div className="relative flex min-h-[200px] min-w-0 flex-1 flex-col">
+                      <div
+                        id={detailPanelDomId(DETAIL_TAB_PRIMARY)}
+                        role="tabpanel"
+                        aria-labelledby={detailTabDomId(DETAIL_TAB_PRIMARY)}
+                        aria-hidden={!isPrimaryTabActive}
+                        className={`flex min-h-0 min-w-0 flex-1 flex-col ${isPrimaryTabActive ? '' : 'invisible'}`}
+                      >
+                        <DrawerErrorBoundary
+                          resetKey={`${selectedNodeKey}:${activeDetailTab}`}
+                          message="Unable to show this view for this lantern."
+                        >
+                          {historyContext ? (
+                            <HistoricalStatusTimeline
+                              rows={heartbeatHistoryRows}
+                              ruleIntervals={ruleTimelineIntervals}
+                              ruleIntervalsLoading={ruleTimelineQuery.isLoading || ruleTimelineQuery.isFetching}
+                              windowStartMs={historicalWindow?.startMs}
+                              windowEndMs={historicalWindow?.endMs}
+                              cursorMs={historyContext.cursorMs}
+                              isLoading={heartbeatHistoryQuery.isLoading}
+                              error={heartbeatHistoryQuery.isError
+                                ? (heartbeatHistoryQuery.error?.message || 'Heartbeat history is unavailable.')
+                                : null}
+                              truncated={Boolean(heartbeatHistoryQuery.data?.truncated)}
+                              /* Its pinned heartbeat card is portalled outside
+                                 this column, so hiding the column alone would
+                                 leave it floating over the other tabs. */
+                              interactive={isPrimaryTabActive}
+                            />
+                          ) : (
+                            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
+                              <DetailPanelHeader
+                                title="Active Timetable"
+                                subtitle="Scheduled profile versus actual execution"
+                              >
+                                {profile && (
+                                  <>
+                                    <span className="rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-200">
+                                      Profile P{profileId}
+                                    </span>
+                                    <span className="rounded-md border border-slate-300/70 bg-white/60 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-slate-500 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-400">
+                                      Expected <span className="text-slate-950 dark:text-white">{expectedNow}</span>
+                                    </span>
+                                    <GlowingBadge status="ACTIVE" pulse={false} className="text-[10px] px-2 py-0.5">
+                                      Group active
+                                    </GlowingBadge>
+                                  </>
+                                )}
+                              </DetailPanelHeader>
+                              {profile ? (
+                                <TimetableChart
+                                  stages={timetableStages}
+                                  actualHistory={selectedNodeHistory}
+                                  actualNode={isSelmosNode && selmosRawTelemetry ? selmosRawTelemetry : selectedNode}
+                                  actualAt={lastSeenRaw}
+                                  actualSeriesLabel={isSelmosNode ? 'Commanded dim' : 'Reported dim'}
+                                  dutyHistoryRows={heartbeatHistoryRows}
+                                  isNarrow={isNarrowDrawer}
+                                />
+                              ) : (
+                                <div className="grid flex-1 place-items-center rounded-md border border-slate-200/70 bg-slate-50/50 px-2.5 py-5 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-400">
+                                  No timetable profile available.
+                                </div>
+                              )}
+                            </div>
+                          )}
+                        </DrawerErrorBoundary>
+                      </div>
+
+                      {activeDetailTab === DETAIL_TAB_HISTORY && (
+                        <div
+                          id={detailPanelDomId(DETAIL_TAB_HISTORY)}
+                          role="tabpanel"
+                          aria-labelledby={detailTabDomId(DETAIL_TAB_HISTORY)}
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
+                        >
+                          <DrawerErrorBoundary
+                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
+                            message="Unable to show the heartbeat history for this lantern."
+                          >
+                            <DetailPanelHeader
+                              title="Heartbeat History"
+                              subtitle={heartbeatHistorySubtitle}
+                              subtitleTitle={formatNightWindowLabel(heartbeatHistoryDate) || heartbeatHistorySubtitle}
+                            >
+                              <label className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">
+                                <CalendarDays className="h-3.5 w-3.5" />
+                                <span className="sr-only">Select the night window start date</span>
+                                <input
+                                  type="date"
+                                  value={heartbeatHistoryDate}
+                                  min={heartbeatHistoryDates[heartbeatHistoryDates.length - 1] || undefined}
+                                  max={heartbeatHistoryDates[0] || undefined}
+                                  onChange={(event) => setHeartbeatHistoryDate(event.target.value)}
+                                  className="rounded-md border border-cyan-400/35 bg-white/80 px-1.5 py-1 text-[10px] font-black normal-case tracking-normal text-slate-800 outline-none focus:ring-2 focus:ring-cyan-400/50 dark:bg-slate-950/70 dark:text-slate-100"
+                                  aria-label="Select the night window start date"
+                                  title="The chart runs 18:00 on this date to 18:00 the next day"
+                                />
+                              </label>
+                            </DetailPanelHeader>
+                            <div className="flex min-h-0 flex-1 flex-col">
+                              {heartbeatHistoryQuery.isLoading && (
+                                <div className="grid flex-1 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-500/5 text-xs font-bold text-cyan-600 dark:text-cyan-300">
+                                  Loading heartbeat history…
+                                </div>
+                              )}
+                              {heartbeatHistoryQuery.isError && (
+                                <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
+                                  {heartbeatHistoryQuery.error?.message || 'Heartbeat history is unavailable.'}
+                                </div>
+                              )}
+                              {!heartbeatHistoryQuery.isLoading && !heartbeatHistoryQuery.isError && !heartbeatHistoryRows.length && (
+                                <div className="grid flex-1 place-items-center rounded-lg border border-slate-200/70 bg-slate-50/60 px-3 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
+                                  {historyContext
+                                    ? 'No stored heartbeats for this lantern in the reviewed window.'
+                                    : 'No stored heartbeats for this lantern in the last 30 days.'}
+                                </div>
+                              )}
+                              {heartbeatHistoryRows.length > 0 && (
+                                <ElectricalHistoryChart
+                                  rows={electricalHistoryRows}
+                                  selectedNight={heartbeatHistoryDate}
+                                  scheduleOnMinutes={scheduledOnMinutes}
+                                  scheduleOffMinutes={scheduledOffMinutes}
+                                />
+                              )}
+                            </div>
+                          </DrawerErrorBoundary>
+                        </div>
+                      )}
+
+                      {activeDetailTab === DETAIL_TAB_TELEMETRY && (
+                        <div
+                          id={detailPanelDomId(DETAIL_TAB_TELEMETRY)}
+                          role="tabpanel"
+                          aria-labelledby={detailTabDomId(DETAIL_TAB_TELEMETRY)}
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
+                        >
+                          <DrawerErrorBoundary
+                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
+                            message="Unable to show the telemetry for this lantern."
+                          >
+                            <DetailPanelHeader
+                              title="Latest Telemetry"
+                              subtitle={`Most recent values from this lantern · ${rawTelemetrySourceLabel}`}
+                            >
+                              {rawTelemetryEntries.length > 0 && (
+                                <span className="rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-200">
+                                  {rawTelemetryEntries.length} field{rawTelemetryEntries.length === 1 ? '' : 's'}
+                                </span>
+                              )}
+                            </DetailPanelHeader>
+                            {rawTelemetryStaleNote && (
+                              <div className="mb-1 truncate text-[10px] font-bold text-amber-600 dark:text-amber-300" title={rawTelemetryStaleNote}>
+                                {rawTelemetryStaleNote}
+                              </div>
+                            )}
+                            {rawTelemetryLoading && rawTelemetryEntries.length > 0 && (
+                              <div className="mb-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-200">
+                                Refreshing telemetry. The last record stays on screen until the refresh finishes.
+                              </div>
+                            )}
+                            {!rawTelemetryLoading && rawTelemetryError && !rawTelemetryEntries.length && (
+                              <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+                                {rawTelemetryError}
+                              </div>
+                            )}
+                            {!rawTelemetryLoading && rawTelemetryError && rawTelemetryEntries.length > 0 && (
+                              <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-200">
+                                {isSelmosNode
+                                  ? 'Live SELMOS raw telemetry is temporarily unavailable. Showing the latest stored lantern telemetry.'
+                                  : 'The latest heartbeat could not be fetched. Showing the telemetry stored with this lantern.'}
+                              </div>
+                            )}
+                            {!rawTelemetryLoading && !rawTelemetryError && isSelmosFallback && rawTelemetryEntries.length > 0 && (
+                              <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-200">
+                                SELMOS status-history was unavailable for this refresh. Values supplied by the live or stored bulk fallback are shown; fields that endpoint does not provide are shown as —.
+                              </div>
+                            )}
+                            {!rawTelemetryLoading && !rawTelemetryError && selmosTelemetryMeta.providerPlaceholder && rawTelemetryEntries.length > 0 && (
+                              <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-200">
+                                SELMOS status-history returned ack_code FAKE for this node. Fields shown as — are empty in the provider response; they were not generated by this application.
+                              </div>
+                            )}
+                            <div className="min-h-0 flex-1 overflow-auto custom-scrollbar rounded-lg border border-violet-400/25 bg-white/70 dark:bg-slate-950/45">
+                              {rawTelemetryLoading && !rawTelemetryEntries.length && (
+                                <div className="grid h-full min-h-[80px] place-items-center text-xs font-bold text-violet-600 dark:text-violet-300">
+                                  Loading telemetry…
+                                </div>
+                              )}
+                              {!rawTelemetryLoading && !rawTelemetryEntries.length && (
+                                <div className="grid h-full min-h-[80px] place-items-center px-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
+                                  No raw telemetry is available for this lantern.
+                                </div>
+                              )}
+                              {telemetryTable && rawTelemetryEntries.length > 0 && (
+                                <table className="w-full table-fixed border-collapse text-left">
+                                  <colgroup>
+                                    <col className="w-[36%]" />
+                                    <col className="w-[28%]" />
+                                    <col className="w-[12%]" />
+                                    <col className="w-[24%]" />
+                                  </colgroup>
+                                  <thead>
+                                    <tr className="text-[9px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-300">
+                                      {['Parameter', 'Value', 'Unit', 'Status'].map((heading) => (
+                                        <th
+                                          key={heading}
+                                          scope="col"
+                                          className={`sticky top-0 z-10 border-b border-violet-400/25 bg-violet-50 px-2 py-1.5 dark:bg-slate-900 ${heading === 'Value' ? 'text-right' : ''}`}
+                                        >
+                                          {heading}
+                                        </th>
+                                      ))}
+                                    </tr>
+                                  </thead>
+                                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
+                                    {telemetryTable.readings.map((row) => (
+                                      <TelemetryTableRow key={row.key} row={row} known />
+                                    ))}
+                                    {telemetryTable.others.length > 0 && (
+                                      <tr>
+                                        <th
+                                          scope="rowgroup"
+                                          colSpan={4}
+                                          className="bg-slate-100/90 px-2 py-1 text-left text-[9px] font-black uppercase tracking-[0.08em] text-slate-500 dark:bg-slate-900/80 dark:text-slate-400"
+                                        >
+                                          Other fields ({telemetryTable.others.length})
+                                        </th>
+                                      </tr>
+                                    )}
+                                    {telemetryTable.others.map((row) => (
+                                      <TelemetryTableRow key={row.key} row={row} known={false} />
+                                    ))}
+                                  </tbody>
+                                </table>
+                              )}
+                            </div>
+                          </DrawerErrorBoundary>
                         </div>
                       )}
                     </div>
-
-                    {profile ? (
-                      <TimetableChart
-                        stages={timetableStages}
-                        actualHistory={selectedNodeHistory}
-                        actualNode={isSelmosNode && selmosRawTelemetry ? selmosRawTelemetry : selectedNode}
-                        actualAt={lastSeenRaw}
-                        actualSeriesLabel={isSelmosNode ? 'Commanded dim' : 'Reported dim'}
-                        dutyHistoryRows={heartbeatHistoryRows}
-                        isNarrow={isNarrowDrawer}
-                      />
-                    ) : (
-                      <div className="rounded-md border border-slate-200/70 bg-slate-50/50 px-2.5 py-5 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-400">
-                        No timetable profile available.
-                      </div>
-                    )}
                   </div>
-                  )}
 
                 </div>
               </div>

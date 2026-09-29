@@ -91,6 +91,25 @@ export const SummaryTile = memo(function SummaryTile({
  * count says how much of it there is, and clicking narrows the map — one row
  * doing all three is what keeps the right-hand panels short.
  */
+const formatCount = (count) => (typeof count === 'number' ? count.toLocaleString() : count);
+
+function FilterRowContent({ swatch, label, hint, count, countTone }) {
+  return (
+    <>
+      {swatch}
+      <span className="min-w-0 flex-1">
+        <span className={`block truncate text-[12px] font-bold ${TEXT_STRONG}`}>{label}</span>
+        {hint && <span className={`block truncate text-[10px] ${TEXT_MUTED}`}>{hint}</span>}
+      </span>
+      {count !== null && count !== undefined && (
+        <span className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
+          {formatCount(count)}
+        </span>
+      )}
+    </>
+  );
+}
+
 export const FilterRow = memo(function FilterRow({
   swatch,
   label,
@@ -109,16 +128,129 @@ export const FilterRow = memo(function FilterRow({
       title={title}
       className={`flex w-full items-center gap-2.5 px-2.5 py-2 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
-      {swatch}
+      <FilterRowContent swatch={swatch} label={label} hint={hint} count={count} countTone={countTone} />
+    </button>
+  );
+});
+
+/**
+ * A FilterRow with a breakdown folded under it. The row still filters when
+ * pressed; the chevron is its own button, so opening the breakdown never
+ * changes what the map shows. The children are FilterSubRows, hung off a
+ * guide line that starts under the row's swatch.
+ */
+export const ExpandableFilterRow = memo(function ExpandableFilterRow({
+  swatch,
+  label,
+  hint,
+  count,
+  countTone = 'muted',
+  isActive = false,
+  onSelect,
+  title,
+  isExpanded = false,
+  onToggleExpanded,
+  expandTitle,
+  children,
+}) {
+  return (
+    <div>
+      <div
+        className={`flex items-stretch overflow-hidden transition-colors ${isActive
+          ? CARD_SELECTED
+          : `${CARD} hover:border-slate-300 dark:hover:border-white/25`}`}
+      >
+        <button
+          type="button"
+          onClick={onSelect}
+          aria-pressed={isActive}
+          title={title}
+          className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.06]"
+        >
+          <FilterRowContent swatch={swatch} label={label} hint={hint} count={count} countTone={countTone} />
+        </button>
+        <button
+          type="button"
+          onClick={onToggleExpanded}
+          aria-expanded={isExpanded}
+          aria-label={expandTitle}
+          title={expandTitle}
+          className="flex w-9 shrink-0 items-center justify-center border-l border-slate-200 transition-colors hover:bg-black/[0.03] dark:border-white/10 dark:hover:bg-white/[0.06]"
+        >
+          <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform duration-300 dark:text-slate-300 ${isExpanded ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      <div className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+        <div className="overflow-hidden">
+          <div className="ml-[14px] mt-1.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-white/10">
+            {children}
+          </div>
+        </div>
+      </div>
+    </div>
+  );
+});
+
+/**
+ * One line of an ExpandableFilterRow's breakdown. Lighter than a FilterRow --
+ * no card of its own -- so it reads as part of the row above it. Without
+ * `onSelect` it is a plain readout: used for rows that explain but cannot
+ * filter, such as categories nothing records yet.
+ */
+export const FilterSubRow = memo(function FilterSubRow({
+  icon: Icon,
+  color = '#94a3b8',
+  label,
+  hint,
+  badge,
+  count,
+  countTone = 'muted',
+  isActive = false,
+  onSelect,
+  title,
+}) {
+  const content = (
+    <>
+      <span
+        aria-hidden="true"
+        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
+        style={{ backgroundColor: `${color}1f`, color }}
+      >
+        {Icon && <Icon className="h-3 w-3" strokeWidth={2.5} />}
+      </span>
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[12px] font-bold ${TEXT_STRONG}`}>{label}</span>
-        {hint && <span className={`block truncate text-[10px] ${TEXT_MUTED}`}>{hint}</span>}
+        <span className="flex min-w-0 items-center gap-1.5">
+          <span className={`truncate text-[11.5px] font-bold ${onSelect ? TEXT_STRONG : TEXT_MUTED}`}>{label}</span>
+          {badge && (
+            <span className="shrink-0 rounded-full border border-slate-300 px-1.5 text-[9px] font-black uppercase leading-[14px] tracking-wide text-slate-500 dark:border-white/15 dark:text-slate-400">
+              {badge}
+            </span>
+          )}
+        </span>
+        {hint && <span className={`block text-[10px] leading-snug ${TEXT_MUTED}`}>{hint}</span>}
       </span>
       {count !== null && count !== undefined && (
-        <span className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
-          {typeof count === 'number' ? count.toLocaleString() : count}
+        <span className={`shrink-0 text-[12px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
+          {formatCount(count)}
         </span>
       )}
+    </>
+  );
+  const layout = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left';
+
+  if (!onSelect) return <div className={layout} title={title}>{content}</div>;
+
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      aria-pressed={isActive}
+      title={title}
+      className={`${layout} transition-colors ${isActive
+        ? 'bg-sky-50 ring-1 ring-sky-400/60 dark:bg-sky-400/10'
+        : 'hover:bg-slate-100 dark:hover:bg-white/[0.05]'}`}
+    >
+      {content}
     </button>
   );
 });
@@ -359,6 +491,8 @@ export default {
   CountLegend,
   SummaryTile,
   FilterRow,
+  ExpandableFilterRow,
+  FilterSubRow,
   MarkerSwatch,
   GlyphTile,
   StatusDot,

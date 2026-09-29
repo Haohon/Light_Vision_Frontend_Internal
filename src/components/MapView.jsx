@@ -65,7 +65,16 @@ import {
   getParliamentColor,
 } from '../features/map/mapConstants';
 import {
+  OFF_REASON_LABELS,
+  OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_SCHEDULED,
+  getLanternOffReason,
+  readOffReasonCounts,
+  splitOperationalOff,
+} from '../features/map/offReasons';
+import {
   buildProvisionalLanternGeoJson,
+  buildProvisionalPoleLanterns,
   lanternPositionKey,
   readLanternPositions,
   rememberLanternPositions,
@@ -1730,6 +1739,13 @@ const LANTERN_SPATIAL_INDEX_CELL_DEGREES = 0.01;
  * covers a normal scrub entirely from cache.
  */
 const HISTORICAL_PREFETCH_RADIUS_HOURS = 3;
+// Longest the idle Historical/Incidents warm-up waits for the live map's own
+// data before starting anyway.
+const LIVE_WARMUP_MAX_WAIT_MS = 30_000;
+// The open drawer's live SELMOS poll. Each poll makes the API call the vendor
+// gateway and broadcast the result to every client; SELMOS nodes report every
+// ~15 minutes, so 30s bought nothing but load.
+const SELMOS_DRAWER_POLL_MS = 60_000;
 
 const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;
 const HISTORICAL_CACHE_GC_MS = 2 * 60 * 60_000;
@@ -2072,9 +2088,11 @@ const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ enabled = tr
     // withholds the network call, so gating it costs the map nothing on the
     // first frame and keeps a 38k-row parse off it. See useDeferredUntilIdle.
     enabled,
-    refetchInterval: 30_000,
+    // A safety net only: the socket 'heartbeat' push patches this cache as
+    // readings arrive (realtime.js). Each poll is a 38k-row response.
+    refetchInterval: 60_000,
     refetchIntervalInBackground: false,
-    staleTime: 25_000,
+    staleTime: 55_000,
     placeholderData: keepPreviousData,
     // Realtime patches already preserve unchanged row references. Avoid
     // TanStack's additional deep 38k-row structural-sharing traversal.
@@ -2097,9 +2115,13 @@ const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({ enable
     queryKey: queryKeys.selmos.rawTelemetryBulk,
     queryFn: () => getStoredSelmosRawTelemetryBulk(),
     enabled,
-    refetchInterval: 60_000,
+    // The whole 40k-node table per call, and nodes report every ~15 minutes
+    // (SELMOS_RAW_REFRESH_MINUTES); an open drawer fetches its own lantern
+    // live, so this only has to seed first paint.
+    refetchInterval: 5 * 60_000,
     refetchIntervalInBackground: false,
-    staleTime: 55_000,
+    refetchOnWindowFocus: false,
+    staleTime: 5 * 60_000 - 10_000,
     placeholderData: keepPreviousData,
     structuralSharing: false,
   });
@@ -2309,6 +2331,10 @@ function MapView() {
   // without being taken out of the state it actually holds. Holds the rule id
   // (R10 today) so a second warning needs no new plumbing.
   const [selectedWarning, setSelectedWarning] = useState(null);
+  // Why an OFF lantern is off. A refinement of the OFF status rather than an
+  // axis of its own: it applies only while OFF is the one status selected
+  // (see activeOffReason), and the panel clears it on any other status row.
+  const [selectedOffReason, setSelectedOffReason] = useState(null);
 
 
   const [activeIssueFilter, setActiveIssueFilter] = useState('all');
@@ -2744,7 +2770,11 @@ function MapView() {
   const historicalMapQuery = useQuery({
     queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, historicalMapParams],
     enabled: isHistoricalMode && Boolean(historicalMapParams),
-    queryFn: ({ signal }) => getHistoricalIssueMap({ ...historicalMapParams, signal }),
+    // No abort signal. Moving off an hour used to abort its request, the
+    // server finished it anyway, and the next step or prefetch asked for the
+    // same finished hour again -- on 2026-09-25 four hours were requested 24
+    // times in one hour. Completed, it lands in the cache instead.
+    queryFn: () => getHistoricalIssueMap(historicalMapParams),
     select: normalizeHistoricalSnapshot,
     staleTime: HISTORICAL_CACHE_STALE_MS,
     gcTime: HISTORICAL_CACHE_GC_MS,
@@ -2800,8 +2830,16 @@ function MapView() {
 
   // Deliberately not gated on the current mode: this is also used to warm the
   // Historical tab from Live, before the operator has switched.
+  //
+  // One hour at a time, nearest first, and a newer call supersedes an older
+  // chain between requests. The site is served over HTTP/1.1: seven parallel
+  // hours took every browser connection to the API, and since these requests
+  // are no longer aborted, a scrub that started a parallel burst on every step
+  // would stack them. A superseded chain only finishes the hour already in
+  // flight.
+  const historicalPrefetchGenerationRef = useRef(0);
   const prefetchHistoricalHours = useCallback((centerHour = historicalHour) => {
-    if (!historicalMapBaseParams) return;
+    if (!historicalMapBaseParams) return Promise.resolve();
     const now = new Date();
 
     const centerIndex = getHistoricalHourIndex(centerHour);
@@ -2817,20 +2855,26 @@ function MapView() {
         - Math.abs(getHistoricalHourIndex(hourB) - centerIndex)
       ));
 
-    hours.forEach((hour) => {
+    const prefetchHour = (hour) => {
       const params = {
         ...historicalMapBaseParams,
         date: resolveHistoricalRequestDate(historicalDate, hour),
         hour,
       };
-      queryClient.prefetchQuery({
+      return queryClient.prefetchQuery({
         queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
-        queryFn: ({ signal }) => getHistoricalIssueMap({ ...params, signal }),
+        queryFn: () => getHistoricalIssueMap(params),
         staleTime: HISTORICAL_CACHE_STALE_MS,
         gcTime: HISTORICAL_CACHE_GC_MS,
         structuralSharing: false,
       });
-    });
+    };
+
+    const generation = historicalPrefetchGenerationRef.current + 1;
+    historicalPrefetchGenerationRef.current = generation;
+    return hours.reduce((chain, hour) => chain.then(() => (
+      generation === historicalPrefetchGenerationRef.current ? prefetchHour(hour) : undefined
+    )), Promise.resolve());
   }, [historicalDate, historicalHour, historicalMapBaseParams, queryClient]);
 
   // A rail can extend past "now" -- tonight's does, and so does any date whose
@@ -3522,6 +3566,11 @@ function MapView() {
         offline: 0,
         unknown: 0,
         issues: 0,
+        // Why the OFF lanterns are off (see offReasons.js). Only the canonical
+        // breakdown below carries them; without it they stay unknown.
+        offScheduled: 0,
+        offManualOverride: 0,
+        offReasonsKnown: false,
       };
       let online = 0;
       let issues = 0;
@@ -3677,6 +3726,8 @@ function MapView() {
           + operationalStats.sensorFault
           + operationalStats.assetFault
         ));
+        const offReasons = readOffReasonCounts(canonical.off_reason_counts);
+        if (offReasons) Object.assign(operationalStats, offReasons, { offReasonsKnown: true });
         online = operationalStats.on;
         offline = operationalStats.offline;
         issues = operationalStats.issues;
@@ -4357,6 +4408,15 @@ function MapView() {
     return getStreetlightRuleWarning(device)?.ruleId === selectedWarning;
   }, [selectedWarning]);
 
+  // The same getLanternOffReason the group counts use, for the same reason as
+  // the warning filter above: the row's number and the map are one set.
+  const activeOffReason = selectedMapStatuses.length === 1 && selectedMapStatuses[0] === 'OFF'
+    ? selectedOffReason
+    : null;
+  const matchesSelectedOffReason = useCallback((device) => (
+    !activeOffReason || getLanternOffReason(device) === activeOffReason
+  ), [activeOffReason]);
+
   // The three axes compose: ON + Fresh + Under-voltage shows lanterns that are
   // all three.
   const hasMapFilters = Boolean(selectedMapStatuses.length)
@@ -4366,7 +4426,8 @@ function MapView() {
     matchesSelectedMapStatuses(device)
     && matchesSelectedFreshness(device)
     && matchesSelectedWarning(device)
-  ), [matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedWarning]);
+    && matchesSelectedOffReason(device)
+  ), [matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedOffReason, matchesSelectedWarning]);
 
   const getRawMapLanternState = useCallback(
     (device) => mapLanternStates.raw.get(device) || getLanternStateInfo(device).state,
@@ -4826,17 +4887,25 @@ function MapView() {
         acc.pendingConfirmation += Number(p.operationalStats?.pendingConfirmation || 0);
         acc.unclassified += Number(p.operationalStats?.unclassified || 0);
         acc.freshTelemetry += Number(p.operationalStats?.freshTelemetry || 0);
+        acc.offScheduled += Number(p.operationalStats?.offScheduled || 0);
+        acc.offManualOverride += Number(p.operationalStats?.offManualOverride || 0);
         return acc;
       }, {
         total: 0, on: 0, off: 0, issues: 0, offline: 0,
         critical: 0, lanternFault: 0, supplyFault: 0, underVoltage: 0, dayBurner: 0,
         nodeFault: 0, sensorFault: 0, assetFault: 0, blackoutLanterns: 0,
         pendingConfirmation: 0, unclassified: 0, freshTelemetry: 0,
+        offScheduled: 0, offManualOverride: 0,
       });
 
       const blackout = liveGroupSnapshots.filter((group) => group.blackout > 0).length;
       return {
         ...agg,
+        // A city sum missing one area's reasons would be a wrong number, not
+        // a partial one, so every area holding lanterns has to report them.
+        offReasonsKnown: parliaments
+          .filter((p) => Number(p.operationalStats?.total || 0) > 0)
+          .every((p) => p.operationalStats.offReasonsKnown),
         blackout,
         noRecentHeartbeat: agg.offline,
         unknown: 0,
@@ -4867,6 +4936,8 @@ function MapView() {
         blackoutLanterns: Number(canonical.blackout || 0),
         pendingConfirmation: Number(canonical.pending_confirmation || 0),
         unclassified: Number(canonical.unclassified || 0),
+        ...(readOffReasonCounts(overviewSummary.off_reason_counts) || {}),
+        offReasonsKnown: Boolean(readOffReasonCounts(overviewSummary.off_reason_counts)),
         blackout: liveGroupSnapshots.filter((group) => group.blackout > 0).length,
         freshTelemetry,
         noRecentHeartbeat: Math.max(0, cityTotal - freshTelemetry),
@@ -4924,9 +4995,19 @@ function MapView() {
       offline: 0,
       unknown: 0,
       issues: 0,
+      offScheduled: 0,
+      offManualOverride: 0,
+      // The rows carry off_reason only from an API that also sends the
+      // counts, and the unpacker drops the nulls, so the rows cannot say.
+      offReasonsKnown: Boolean(readOffReasonCounts(overviewSummary?.off_reason_counts)),
     };
     selectedGroupLanterns.forEach((lantern) => {
       const state = getLanternStateInfo(lantern).state;
+      if (toOperationalStatus(state) === 'OFF') {
+        const offReason = getLanternOffReason(lantern);
+        if (offReason === OFF_REASON_SCHEDULED) counts.offScheduled += 1;
+        else if (offReason === OFF_REASON_MANUAL_OVERRIDE) counts.offManualOverride += 1;
+      }
       if (['ON', 'DIM'].includes(state)) counts.on += 1;
       else if (state === 'OFF') counts.off += 1;
       else if (state === 'CRITICAL') counts.critical += 1;
@@ -4961,7 +5042,16 @@ function MapView() {
       const projected = isWithinDayBurnerWindow()
         ? { ...rawStats, on: 0 }
         : rawStats;
-      return { ...projected, off: countOperationalOff(projected) };
+      const off = countOperationalOff(projected);
+      return {
+        ...projected,
+        off,
+        // Split after the projection, because the lanterns it just moved into
+        // OFF need a reason too. Null leaves the OFF rows showing a dash.
+        offBreakdown: projected.offReasonsKnown
+          ? splitOperationalOff({ ...projected, off })
+          : null,
+      };
     },
     [rawStats]
   );
@@ -5512,6 +5602,53 @@ function MapView() {
     lanternHexScope,
   ]);
 
+  /*
+   * 3D poles for the placeholders.
+   *
+   * The pole pipeline (detailedMapLanterns -> lanternStructures) is built from
+   * device RECORDS, and a placeholder is not one -- so while an area's snapshot
+   * was in flight, pole zoom showed every remembered lantern as a flat disc and
+   * stood a pole only on the few faults the city bootstrap carries for the
+   * area. Measured on SEGAMBUT with the scoped response held for 5s: 4,123
+   * placeholder discs and 3 poles city-wide, none of them on screen, and the
+   * full 132 appearing only once the snapshot landed. A slow API, or a request
+   * that times out and waits for the next 30s refetch, made that the view the
+   * operator was left with.
+   *
+   * Taken from `liveLanternsGeoJson` rather than the raw index so the hex scope
+   * and the filters (under which no placeholder is shown at all) apply exactly
+   * as they do to the discs, and kept to the same padded viewport box as the
+   * real poles. A position a real record stands on is skipped: that pole is
+   * built from the record, with its live state.
+   */
+  const provisionalLanternPoles = useMemo(() => {
+    if (!shouldBuildDetailedLanterns || !provisionalLanternsGeoJson.features.length) {
+      return { devices: [], structures: [] };
+    }
+    const recordPositions = new Set();
+    detailedMapLanterns.forEach((device) => {
+      const position = getLanternPosition(device);
+      const key = position ? lanternPositionKey(position[0], position[1]) : null;
+      if (key) recordPositions.add(key);
+    });
+    const devices = buildProvisionalPoleLanterns(liveLanternsGeoJson.features, {
+      bounds: detailedViewportBounds,
+      skipPositions: recordPositions,
+    });
+    if (!devices.length) return { devices: [], structures: [] };
+    const segments = roadsGeoJson
+      ? buildRoadSegments(roadsGeoJson, getDeviceBounds(devices))
+      : [];
+    return { devices, structures: buildLanternStructures(devices, segments) };
+  }, [
+    detailedMapLanterns,
+    detailedViewportBounds,
+    liveLanternsGeoJson,
+    provisionalLanternsGeoJson,
+    roadsGeoJson,
+    shouldBuildDetailedLanterns,
+  ]);
+
   // While a parliament's scoped snapshot is in flight the map is NOT showing
   // that parliament's network -- it is showing the issue-only bootstrap
   // (points_scope=issues), plus whatever the position index can fill in. On
@@ -5696,7 +5833,10 @@ function MapView() {
   const structurePartsCacheRef = useRef(new WeakMap());
 
   const builtLantern3dPartsGeoJson = useMemo(() => {
-    if (!shouldRenderDetailedLanterns || !lanternStructures.length) {
+    if (
+      !shouldRenderDetailedLanterns
+      || (!lanternStructures.length && !provisionalLanternPoles.structures.length)
+    ) {
       return emptyFeatureCollection;
     }
     const cache = structurePartsCacheRef.current;
@@ -5751,11 +5891,45 @@ function MapView() {
       return parts;
     });
 
+    // Placeholder poles (see provisionalLanternPoles), faded like their discs.
+    // array_index -1 resolves to no record, so nothing can open one as a lantern.
+    provisionalLanternPoles.structures.forEach((structure) => {
+      const primary = provisionalLanternPoles.devices[structure.primaryIndex];
+      features.push(...buildLanternStructureParts(
+        structure,
+        {
+          array_index: -1,
+          state: primary?.state || 'OFF',
+          status: primary?.status || 'OFF',
+          stale: true,
+          provisional: true,
+          pole_id: '',
+          structure_type: structure.type,
+        },
+        ({ device }) => ({
+          array_index: -1,
+          state: device?.state || 'OFF',
+          status: device?.status || 'OFF',
+          stale: true,
+          provisional: true,
+          pole_id: '',
+          arm_slot: null,
+          structure_type: structure.type,
+        })
+      ));
+    });
+
     return {
       type: 'FeatureCollection',
       features,
     };
-  }, [displayedMapLanterns, getVisibleMapLanternState, lanternStructures, shouldRenderDetailedLanterns]);
+  }, [
+    displayedMapLanterns,
+    getVisibleMapLanternState,
+    lanternStructures,
+    provisionalLanternPoles,
+    shouldRenderDetailedLanterns,
+  ]);
   const retainedLantern3dPartsGeoJsonRef = useRef(emptyFeatureCollection);
   if (builtLantern3dPartsGeoJson.features.length) {
     retainedLantern3dPartsGeoJsonRef.current = builtLantern3dPartsGeoJson;
@@ -6356,14 +6530,18 @@ function MapView() {
       ON: 'On',
       OFF: 'Off',
     };
-    const parts = selectedMapStatuses.map((status) => labels[status] || status.replaceAll('_', ' '));
+    const parts = selectedMapStatuses.map((status) => (
+      status === 'OFF' && activeOffReason
+        ? OFF_REASON_LABELS[activeOffReason]
+        : labels[status] || status.replaceAll('_', ' ')
+    ));
     // Named too, so a list shortened by the freshness filter says so rather
     // than looking like the status filter alone did it.
     if (selectedFreshness === 'FRESH') parts.push('Reporting < 1h');
     if (selectedFreshness === 'STALE') parts.push('Not reporting > 1h');
     if (selectedWarning === 'R10') parts.push('Under-voltage');
     return parts.join(' · ');
-  }, [selectedFreshness, selectedMapStatuses, selectedWarning]);
+  }, [activeOffReason, selectedFreshness, selectedMapStatuses, selectedWarning]);
 
   const lanternListRows = useMemo(() => {
     if (!selectedParliamentData || !openDataSections.lanterns) return [];
@@ -6500,6 +6678,13 @@ function MapView() {
       };
 
       if (selectedNodeIsSelmos) {
+        // Each poll makes the API call the SELMOS vendor and broadcast the
+        // result to every connected client, so a drawer left open in a hidden
+        // tab only keeps the timer alive and fetches again once visible.
+        if (refreshTimer && document.hidden) {
+          refreshTimer = window.setTimeout(loadSelectedHistory, SELMOS_DRAWER_POLL_MS);
+          return;
+        }
         requestController = new AbortController();
         setSelectedNodeHistoryLoading(true);
         setSelectedNodeHistoryError(null);
@@ -6542,7 +6727,7 @@ function MapView() {
         } finally {
           if (!cancelled) {
             setSelectedNodeHistoryLoading(false);
-            refreshTimer = window.setTimeout(loadSelectedHistory, 30_000);
+            refreshTimer = window.setTimeout(loadSelectedHistory, SELMOS_DRAWER_POLL_MS);
           }
         }
         return;
@@ -6552,7 +6737,7 @@ function MapView() {
       setSelectedNodeHistoryLoading(true);
       setSelectedNodeHistoryError(null);
       try {
-        const historyPayload = await getHeartbeatHistory(historyParams);
+        const historyPayload = await getHeartbeatHistory({ ...historyParams, signal: requestController.signal });
         if (cancelled) return;
         setSelectedNodeHistory(extractHeartbeatHistoryRows(historyPayload));
       } catch (error) {
@@ -7309,25 +7494,36 @@ function MapView() {
   // (hover/focus of the mode tab, and once after the live map settles) moves
   // that work off the click.
   const warmedTimelineModesRef = useRef(new Set());
-  const warmTimelineMode = useCallback((mode) => {
+  // `sequential` is the background (idle) warm-up: one request at a time, so
+  // it never holds more than one of the browser's connections. Intent (hover,
+  // focus) stays parallel -- the operator is about to open that tab.
+  const warmTimelineMode = useCallback((mode, { sequential = false } = {}) => {
     if (mode === 'history') {
       import('./map/HistoricalCoverageNavigator');
       import('./map/HistoricalTrendChart');
-      prefetchHistoricalHours(historicalHour);
       // The trend lives inside the panel, so without this it cannot start
       // until that panel's chunk has mounted -- two ~1.5s requests serialised
       // behind a download.
-      prefetchHistoricalTrend(queryClient, {
+      const warmTrend = () => prefetchHistoricalTrend(queryClient, {
         date: historicalDate,
         parliamentName: selectedParliamentData?.name || null,
+        sequential,
       });
-      return;
+      // Switching tab clears the parliament, so hours and trend warmed for a
+      // selected parliament are keys the Historical tab will never ask for.
+      if (selectedParliamentData) return Promise.resolve();
+      if (sequential) return prefetchHistoricalHours(historicalHour).then(warmTrend);
+      prefetchHistoricalHours(historicalHour);
+      warmTrend();
+      return Promise.resolve();
     }
     if (mode === 'incidents') {
       import('./map/IncidentNightNavigator');
       import('./map/IncidentNightDetailsPanel');
-      prefetchIncidentNightMap(queryClient, incidentDate);
+      const incidents = prefetchIncidentNightMap(queryClient, incidentDate);
+      return sequential ? incidents : Promise.resolve();
     }
+    return Promise.resolve();
   }, [
     historicalDate,
     historicalHour,
@@ -7337,27 +7533,54 @@ function MapView() {
     selectedParliamentData,
   ]);
 
-  const warmTimelineModeOnce = useCallback((mode) => {
-    if (warmedTimelineModesRef.current.has(mode)) return;
+  const warmTimelineModeOnce = useCallback((mode, options) => {
+    if (warmedTimelineModesRef.current.has(mode)) return Promise.resolve();
     warmedTimelineModesRef.current.add(mode);
-    warmTimelineMode(mode);
+    return warmTimelineMode(mode, options);
   }, [warmTimelineMode]);
 
   // A cold click with no hover (touch, keyboard) should still be fast, so warm
   // both other modes once the browser is idle rather than only on intent.
+  //
+  // But not before the live map has its own data. The warm-up is ~10
+  // historical and incident requests that each cost the API seconds on a cold
+  // cache; started on first idle they ran beside the live bootstrap and the
+  // area request, and the operator watched "scoped request in flight" for 20s+
+  // (2026-09-23). The ceiling keeps a live fetch that never resolves from
+  // suppressing the warm-up for good.
+  const isLiveMapReadyForWarmup = !isLiveOverviewPending
+    && (!detailStatus?.isEnabled || detailStatus.hasData || Boolean(detailStatus.error));
+  const warmupWaitStartedAtRef = useRef(null);
+  const idleWarmupStartedRef = useRef(false);
   useEffect(() => {
     if (mapTimelineMode !== 'live') return undefined;
+    if (warmupWaitStartedAtRef.current === null) warmupWaitStartedAtRef.current = Date.now();
     const warm = () => {
-      warmTimelineModeOnce('history');
-      warmTimelineModeOnce('incidents');
+      // The effect re-runs as its deps change; a second pass must not start
+      // incidents beside a history chain that is still running.
+      if (idleWarmupStartedRef.current) return;
+      idleWarmupStartedRef.current = true;
+      warmTimelineModeOnce('history', { sequential: true })
+        .then(() => warmTimelineModeOnce('incidents', { sequential: true }));
     };
-    if (typeof window.requestIdleCallback === 'function') {
-      const handle = window.requestIdleCallback(warm, { timeout: 4000 });
-      return () => window.cancelIdleCallback(handle);
-    }
-    const timer = window.setTimeout(warm, 2500);
-    return () => window.clearTimeout(timer);
-  }, [mapTimelineMode, warmTimelineModeOnce]);
+    const waitMs = isLiveMapReadyForWarmup
+      ? 0
+      : Math.max(0, warmupWaitStartedAtRef.current + LIVE_WARMUP_MAX_WAIT_MS - Date.now());
+    let idleHandle = null;
+    let idleTimer = null;
+    const gateTimer = window.setTimeout(() => {
+      if (typeof window.requestIdleCallback === 'function') {
+        idleHandle = window.requestIdleCallback(warm, { timeout: 4000 });
+      } else {
+        idleTimer = window.setTimeout(warm, 2500);
+      }
+    }, waitMs);
+    return () => {
+      window.clearTimeout(gateTimer);
+      if (idleHandle !== null) window.cancelIdleCallback(idleHandle);
+      if (idleTimer !== null) window.clearTimeout(idleTimer);
+    };
+  }, [isLiveMapReadyForWarmup, mapTimelineMode, warmTimelineModeOnce]);
 
   // Leaving an area, or the mode, drops the group drill-down with it. Stepping
   // the hour deliberately does not: reviewing one group across the night is
@@ -8089,8 +8312,16 @@ function MapView() {
       onPointerDown={trackRightClickStart}
       onContextMenu={handleMapContextMenu}
     >
-      <LatestHeartbeatBridge enabled={heartbeatBridgeReady} onSnapshot={queueHeartbeatSnapshot} />
-      <SelmosRawTelemetryBridge enabled={selmosBridgeReady} onSnapshot={queueSelmosRawTelemetrySnapshot} />
+      {/* Live data only: Historical and Incidents never read either feed, and a
+          disabled query still hands its cached rows to onSnapshot. */}
+      <LatestHeartbeatBridge
+        enabled={heartbeatBridgeReady && mapTimelineMode === 'live'}
+        onSnapshot={queueHeartbeatSnapshot}
+      />
+      <SelmosRawTelemetryBridge
+        enabled={selmosBridgeReady && mapTimelineMode === 'live'}
+        onSnapshot={queueSelmosRawTelemetrySnapshot}
+      />
 
       <div className="absolute inset-0 z-0 bg-[#15191f]">
         {/* No `key` here on purpose. Keying this on the style made a theme
@@ -8743,6 +8974,7 @@ function MapView() {
           activeStatusFilterLabel={activeStatusFilterLabel}
           onClearStatusFilter={() => {
             setSelectedMapStatuses([]);
+            setSelectedOffReason(null);
             setSelectedFreshness(null);
             setSelectedWarning(null);
           }}
@@ -8766,6 +8998,8 @@ function MapView() {
           setSelectedGroup={setSelectedGroup}
           selectedMapStatuses={selectedMapStatuses}
           setSelectedMapStatuses={setSelectedMapStatuses}
+          selectedOffReason={activeOffReason}
+          setSelectedOffReason={setSelectedOffReason}
           selectedFreshness={selectedFreshness}
           selectedWarning={selectedWarning}
           setSelectedWarning={setSelectedWarning}

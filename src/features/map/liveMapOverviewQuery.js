@@ -220,7 +220,8 @@ let liveMapOverviewRequest = null;
 
 export const MAP_DETAIL_OVERVIEW_STALE_MS = 10 * 60_000;
 export const MAP_DETAIL_OVERVIEW_GC_MS = 30 * 60_000;
-export const MAP_SCOPED_DETAIL_REFRESH_MS = 30_000;
+// One minute, the server's own revision cadence (see useMapData.js).
+export const MAP_SCOPED_DETAIL_REFRESH_MS = 60_000;
 export const MAP_SCOPED_DETAIL_STALE_MS = MAP_SCOPED_DETAIL_REFRESH_MS - 5_000;
 // The unscoped (no parliament selected) detail fetch previously had NO
 // periodic refresh at all -- it relied entirely on the realtime socket push,

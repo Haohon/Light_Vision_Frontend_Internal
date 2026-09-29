@@ -1,9 +1,19 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import {
+  CalendarClock,
+  CarFront,
+  CircleHelp,
+  Construction,
+  Hand,
+  TriangleAlert,
+} from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
 import MapSidePanel from './MapSidePanel';
 import {
+  ExpandableFilterRow,
   FilterRow,
+  FilterSubRow,
   PanelEmptyState,
   PanelSection,
   StatusDot,
@@ -20,9 +30,16 @@ import {
   countSiteIssues,
   FAULT_ISSUE_STATES,
   ISSUE_STATUS_BUCKETS,
+  LIVE_MAP_DIAGNOSTIC_STATES,
   SITE_ISSUE_COLOR,
   SITE_ISSUE_STATE,
 } from '../../features/map/mapConstants';
+import {
+  OFF_REASON_LABELS,
+  OFF_REASON_LIT_HOURS,
+  OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_SCHEDULED,
+} from '../../features/map/offReasons';
 import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
 import {
   isBlackoutIncidentText,
@@ -49,6 +66,30 @@ const ISSUE_ROWS = [
 // R10. Named here so the row, its count and the map filter cannot drift onto
 // different rules.
 const UNDER_VOLTAGE_RULE_ID = 'R10';
+
+// The OFF row's breakdown: why a lantern the map shows as OFF is off. These
+// three add up to the OFF figure; the lit-hours row is the remainder and only
+// appears when there is one.
+const OFF_REASON_ROWS = [
+  { reason: OFF_REASON_SCHEDULED, icon: CalendarClock, color: '#3b82f6', tone: 'off', hint: 'Following the timetable' },
+  { reason: OFF_REASON_MANUAL_OVERRIDE, icon: Hand, color: '#3b82f6', tone: 'off', hint: 'Switched off by an operator' },
+  { reason: OFF_REASON_LIT_HOURS, icon: CircleHelp, color: '#f59e0b', tone: 'warn', hint: 'Timetable says ON · not reporting, or a fault not confirmed yet' },
+];
+
+// Lanterns out because of a fault. Unlike the rows above they are not inside
+// the OFF figure -- ON / OFF / issue partition the lanterns, and these are the
+// issue side -- so the row is a pointer, not a slice. Day burners are left out
+// because they are lit. Node and sensor faults are in, although the Active
+// issues section leaves them out: this row answers "why is it off", and a
+// controller fault is one answer.
+const ACTIVE_ISSUE_OFF_STATUSES = [SITE_ISSUE_STATE, 'LANTERN_FAULT', ...LIVE_MAP_DIAGNOSTIC_STATES];
+
+// Categories the operators track but nothing in the system records yet. Shown
+// so the breakdown is the one they asked for, with a dash rather than a zero.
+const UNTRACKED_OFF_ROWS = [
+  { label: 'Project / construction', icon: Construction, title: 'No record of poles under a project or construction work yet' },
+  { label: 'Accident pole', icon: CarFront, title: 'No record of poles damaged in an accident yet' },
+];
 
 const INITIAL_LANTERN_ROWS = 24;
 const LANTERN_ROW_BATCH_SIZE = 48;
@@ -131,6 +172,8 @@ function MapDataPanel({
   bottomInset,
   selectedMapStatuses = [],
   setSelectedMapStatuses,
+  selectedOffReason = null,
+  setSelectedOffReason,
   selectedFreshness = null,
   setSelectedFreshness,
   selectedWarning = null,
@@ -283,11 +326,22 @@ function MapDataPanel({
     setSelectedWarning(selectedWarning === ruleId ? null : ruleId);
   };
 
+  // Every status row also drops an OFF reason, so pressing OFF while one of
+  // its breakdown rows is active widens back to every OFF lantern.
   const applyStatusFilter = (statuses, issueFilterKey = 'all') => {
     if (!setSelectedMapStatuses) return;
-    const isActive = sameStatusSet(selectedMapStatuses, statuses);
+    const isActive = sameStatusSet(selectedMapStatuses, statuses) && !selectedOffReason;
     setSelectedMapStatuses(isActive ? [] : statuses);
+    setSelectedOffReason?.(null);
     onIssueFilterChange?.(isActive ? 'all' : issueFilterKey);
+  };
+
+  const applyOffReasonFilter = (reason) => {
+    if (!setSelectedMapStatuses || !setSelectedOffReason) return;
+    const isActive = selectedOffReason === reason;
+    setSelectedMapStatuses(isActive ? [] : ['OFF']);
+    setSelectedOffReason(isActive ? null : reason);
+    onIssueFilterChange?.('all');
   };
 
   // The map's three statuses, and nothing else. During 09:00-17:59, stale or
@@ -303,9 +357,64 @@ function MapDataPanel({
       value: stats.off,
       dot: 'bg-[#3b82f6]',
       hint: 'Not lit at the last reading',
+      // Folds open into why: see OFF_REASON_ROWS.
+      hasOffBreakdown: true,
     },
   ];
   const num = (value) => (isLiveDataLoading ? '—' : Number(value || 0));
+  // Null until the overview carries the reason counts; the rows show a dash.
+  const offBreakdown = isLiveDataLoading ? null : stats.offBreakdown;
+  const offReasonRows = OFF_REASON_ROWS.filter((row) => (
+    row.reason !== OFF_REASON_LIT_HOURS || Number(offBreakdown?.[row.reason] || 0) > 0
+  ));
+  const activeIssueOffParts = [
+    ['Lantern', Number(stats.lanternFault || 0)],
+    ['site', siteIssueCount],
+    ['node', Number(stats.nodeFault || 0) + Number(stats.sensorFault || 0)],
+  ];
+  const activeIssueOffTotal = activeIssueOffParts.reduce((sum, [, value]) => sum + value, 0);
+  const isActiveIssueOffActive = sameStatusSet(selectedMapStatuses, ACTIVE_ISSUE_OFF_STATUSES);
+  const offBreakdownRows = (
+    <>
+      {offReasonRows.map(({ reason, icon, color, tone, hint }) => {
+        const isActive = selectedOffReason === reason;
+        const label = OFF_REASON_LABELS[reason];
+        return (
+          <FilterSubRow
+            key={reason}
+            icon={icon}
+            color={color}
+            label={label}
+            hint={hint}
+            count={offBreakdown ? offBreakdown[reason] : '—'}
+            countTone={tone}
+            isActive={isActive}
+            onSelect={setSelectedOffReason && offBreakdown ? () => applyOffReasonFilter(reason) : undefined}
+            title={`${isActive ? 'Clear' : 'Show only'} ${label.toLowerCase()} on the map`}
+          />
+        );
+      })}
+      <FilterSubRow
+        icon={TriangleAlert}
+        color="#f43f5e"
+        label="Active issue OFF"
+        badge="Not in OFF"
+        hint={isLiveDataLoading
+          ? 'Lantern, site or node fault'
+          : activeIssueOffParts.map(([name, value]) => `${name} ${value.toLocaleString()}`).join(' · ')}
+        count={num(activeIssueOffTotal)}
+        countTone="affected"
+        isActive={isActiveIssueOffActive}
+        onSelect={() => applyStatusFilter(ACTIVE_ISSUE_OFF_STATUSES)}
+        title={isActiveIssueOffActive
+          ? 'Clear the filter'
+          : 'Show lanterns out because of a lantern, site or node fault. They are counted under Active issues, not in OFF.'}
+      />
+      {UNTRACKED_OFF_ROWS.map(({ label, icon, title }) => (
+        <FilterSubRow key={label} icon={icon} label={label} hint="Not tracked yet" count="—" title={title} />
+      ))}
+    </>
+  );
   const staleTelemetryCount = Math.max(
     0,
     Number(stats.total || 0) - Number(stats.freshTelemetry || 0),
@@ -376,21 +485,30 @@ function MapDataPanel({
             </div>
             <div className="space-y-1.5">
               {operatingStateRows.map((row) => {
-                const isActive = sameStatusSet(selectedMapStatuses, row.statuses);
+                const isActive = sameStatusSet(selectedMapStatuses, row.statuses) && !selectedOffReason;
+                const rowProps = {
+                  isActive,
+                  onSelect: () => applyStatusFilter(row.statuses),
+                  title: row.statuses.length
+                    ? `${isActive ? 'Clear' : 'Show only'} ${row.label.toLowerCase()} on the map`
+                    : 'Show every lantern on the map',
+                  swatch: <StatusDot className={`${row.dot} h-2.5 w-2.5`} />,
+                  label: row.label,
+                  hint: row.hint,
+                  count: num(row.value),
+                  countTone: isActive ? 'info' : 'neutral',
+                };
+                if (!row.hasOffBreakdown) return <FilterRow key={row.label} {...rowProps} />;
                 return (
-                  <FilterRow
+                  <ExpandableFilterRow
                     key={row.label}
-                    isActive={isActive}
-                    onSelect={() => applyStatusFilter(row.statuses)}
-                    title={row.statuses.length
-                      ? `${isActive ? 'Clear' : 'Show only'} ${row.label.toLowerCase()} on the map`
-                      : 'Show every lantern on the map'}
-                    swatch={<StatusDot className={`${row.dot} h-2.5 w-2.5`} />}
-                    label={row.label}
-                    hint={row.hint}
-                    count={num(row.value)}
-                    countTone={isActive ? 'info' : 'neutral'}
-                  />
+                    {...rowProps}
+                    isExpanded={Boolean(openDataSections.offReasons)}
+                    onToggleExpanded={() => toggleSection('offReasons')}
+                    expandTitle={openDataSections.offReasons ? 'Hide why lanterns are off' : 'Show why lanterns are off'}
+                  >
+                    {offBreakdownRows}
+                  </ExpandableFilterRow>
                 );
               })}
             </div>

@@ -12,7 +12,10 @@ import {
 } from '../features/map/liveMapOverviewQuery';
 
 const OVERVIEW_INVALIDATION_DELAY_MS = 500;
-const OVERVIEW_MIN_REFRESH_INTERVAL_MS = 25_000;
+// Matches the server: it bumps the overview revision at most once a minute
+// (LANTERN_OVERVIEW_INVALIDATE_THROTTLE_MS), so refetching sooner only buys a
+// 304 that still costs the server a full serialize of the 3.7MB snapshot.
+const OVERVIEW_MIN_REFRESH_INTERVAL_MS = 60_000;
 const HEARTBEAT_BATCH_DELAY_MS = 500;
 let overviewInvalidationTimer = null;
 let overviewRefreshPending = false;
@@ -213,7 +216,7 @@ const flushOverviewInvalidation = () => {
     queryKey: liveMapOverviewQueryKey,
     exact: true,
     refetchType: 'active',
-  });
+  }, { cancelRefetch: false });
 };
 
 const scheduleOverviewInvalidation = () => {
@@ -251,7 +254,7 @@ const flushDetailOverviewInvalidation = () => {
       ))
     ),
     refetchType: 'active',
-  });
+  }, { cancelRefetch: false });
 };
 
 const scheduleDetailOverviewInvalidation = (update = {}) => {
@@ -346,14 +349,26 @@ export const initializeSocket = async () => {
     bindVisibilityRefresh();
     const socket = connectSocket();
 
+    let connectedBefore = false;
     socket.on('connect', () => {
       console.log('✓ Connected to real-time updates');
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.devices.latestHeartbeats,
-        refetchType: 'active',
-      });
-      scheduleOverviewInvalidation();
-      scheduleDetailOverviewInvalidation();
+      // The first connect needs no catch-up: every query fetches on mount.
+      // A reconnect usually follows an API restart, when every open client
+      // reconnects in the same second; spreading their catch-up keeps the
+      // restarted API from answering all of them at once.
+      if (!connectedBefore) {
+        connectedBefore = true;
+        return;
+      }
+      window.setTimeout(() => {
+        if (document.hidden) return;
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.devices.latestHeartbeats,
+          refetchType: 'active',
+        }, { cancelRefetch: false });
+        scheduleOverviewInvalidation();
+        scheduleDetailOverviewInvalidation();
+      }, 2_000 + Math.random() * 10_000);
     });
 
     socket.on('disconnect', () => {
@@ -395,18 +410,19 @@ export const initializeSocket = async () => {
       queryClient.invalidateQueries({
         queryKey: queryKeys.incidents.all,
         refetchType: 'active',
-      });
+      }, { cancelRefetch: false });
     });
 
     // SELMOS status feeds can change a lamp's ordinary ON/OFF state without
     // changing its fault classification. Refresh map summaries/details as
     // soon as the timestamp-ordered snapshot has been committed server-side.
+    //
+    // Through the same cooldown as every other push: the server emits this per
+    // node from the raw sweep, the sync and every open drawer's status poll,
+    // and refetching on each one re-downloaded the 3.7MB overview several
+    // times a minute in every tab -- hidden ones included.
     socket.on('selmos:status-update', (data) => {
-      queryClient.invalidateQueries({
-        queryKey: liveMapOverviewQueryKey,
-        exact: true,
-        refetchType: 'active',
-      });
+      scheduleOverviewInvalidation();
       scheduleDetailOverviewInvalidation(data);
     });
 

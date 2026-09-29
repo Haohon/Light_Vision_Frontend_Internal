@@ -60,13 +60,15 @@ export default function useIncidentsData(filters = {}, period = DEFAULT_PERIOD) 
   const incidentsQuery = useQuery({
     queryKey: queryKeys.incidents.list(filters),
     queryFn: () => listIncidents(filters),
-    refetchInterval: 15_000,
+    // Socket classification events already invalidate incidents sooner
+    // (realtime.js); this poll is the fallback.
+    refetchInterval: 30_000,
   });
 
   const summaryQuery = useQuery({
     queryKey: queryKeys.incidents.summary(),
     queryFn: getIncidentSummary,
-    refetchInterval: 20_000,
+    refetchInterval: 30_000,
   });
 
   // Analytics reads a window of history rather than live state, so it is keyed

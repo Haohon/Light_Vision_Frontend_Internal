@@ -891,7 +891,7 @@ export default function StatisticsPage() {
       return [
         { id: 'night-history', number: '01', label: `${historicalNightDays}-Day Nights`, icon: Moon },
         { id: 'energy-by-parliament', number: '02', label: 'Energy', icon: BatteryCharging },
-        { id: 'recurring-hotspots', number: '03', label: 'Recurring Hotspots', icon: AlertTriangle },
+        { id: 'recurring-hotspots', number: '03', label: 'Broken Lights', icon: AlertTriangle },
       ];
     }
     return [];
@@ -927,7 +927,9 @@ export default function StatisticsPage() {
     nightWarnings: statisticsQuery.data?.nightWarnings || { items: [] },
     nightTrend: statisticsQuery.data?.nightTrend || { rows: [] },
     warningZones: statisticsQuery.data?.warningZones || { rows: [] },
-    repeatedFaults: statisticsQuery.data?.repeatedFaults || { rows: [] },
+    faultPersistence: statisticsQuery.data?.faultPersistence || null,
+    faultPersistenceFailed: Boolean(statisticsQuery.data?.faultPersistenceFailed),
+    faultPersistenceLoading: Boolean(statisticsQuery.data?.faultPersistenceLoading),
     nightEnergyPattern: statisticsQuery.data?.nightEnergyPattern || { rows: [] },
     nightFaultAudit: statisticsQuery.data?.nightFaultAudit || null,
   };
@@ -2853,8 +2855,9 @@ export default function StatisticsPage() {
 
               {isHistoricalNightPeriod && (
                 <RecurringHotspotsSection
-                  repeatedFaults={state.repeatedFaults}
-                  nightTrend={{ ...state.nightTrend, rows: nightTrend }}
+                  persistence={state.faultPersistence}
+                  loading={state.faultPersistenceLoading}
+                  failed={state.faultPersistenceFailed}
                   activeSection={activeNightSection}
                 />
               )}

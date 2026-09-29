@@ -7,9 +7,8 @@ import {
   getNightOperationSummary,
   getNightOperationTrend,
   getNightOperationWarnings,
-  getRepeatedFaultLocations,
+  getFaultPersistence,
 } from '../../../api/analytics';
-import { getHeatmapReplay } from '../../../api/devices';
 import { queryKeys } from '../../../query/queryKeys';
 
 /**
@@ -189,8 +188,12 @@ export default function useStatisticsData({
         (isToday || isHistoricalNightPeriod) ? getDashboardSummary({ ...params, signal }) : Promise.resolve(null),
         getLanternOperations({ ...operationParams, signal }),
         isHistoricalNightPeriod ? getNightOperationWarnings({ ...nightParams, limit: 500, signal }) : Promise.resolve({ items: [] }),
-        isHistoricalNightPeriod ? getRepeatedFaultLocations({ ...nightParams, days: historicalNightDays || undefined, include_selmos: true, signal }) : Promise.resolve({ rows: [] }),
-        isHistoricalNightPeriod ? getHeatmapReplay({ ...nightParams, limit: 1000, signal }) : Promise.resolve(null),
+        // Not fetched: the audit below needs the night summary's window, which
+        // the 7/30-day primary query never loads (only 'night' does), so the
+        // city-wide replay (~12s server-side) was only ever audited against a
+        // previous period's placeholder window. Kept as a slot so the
+        // destructuring below is unchanged.
+        Promise.resolve(null),
       ]);
 
       const [
@@ -198,7 +201,6 @@ export default function useStatisticsData({
         dashboardResult,
         operationsResult,
         nightWarningsResult,
-        repeatedFaultsResult,
         heatmapReplayResult,
       ] = results;
 
@@ -229,10 +231,32 @@ export default function useStatisticsData({
         dashboard: dashboardResult.status === 'fulfilled' && dashboardResult.value ? dashboardResult.value : null,
         operations,
         nightWarnings: nightWarningsResult.status === 'fulfilled' ? nightWarningsResult.value || { items: [] } : { items: [] },
-        repeatedFaults: repeatedFaultsResult.status === 'fulfilled' ? repeatedFaultsResult.value || { rows: [] } : { rows: [] },
         nightFaultAudit,
       };
     },
+  });
+
+  /*
+   * Its own query, not a member of the extras batch: that batch settles only
+   * when its slowest request does (the unscoped lantern overview, ~30s cold),
+   * and this section's data is ready in ~3s. A failure resolves to null through
+   * apiGetOptional, so "failed" is null data after the fetch finished.
+   */
+  const faultPersistenceQuery = useQuery({
+    queryKey: [...queryKeys.analytics.statistics(period, selectedParliament), 'fault-persistence'],
+    staleTime: 5 * 60_000,
+    gcTime: 30 * 60_000,
+    enabled: isHistoricalNightPeriod,
+    // A slow answer is still an answer: a retry after the client timeout ran a
+    // second and third copy beside the first, which the server was still
+    // computing. Past nights do not change on a window focus either.
+    retry: false,
+    refetchOnWindowFocus: false,
+    queryFn: ({ signal }) => getFaultPersistence({
+      ...(selectedParliament ? { parlimen: selectedParliament } : {}),
+      days: historicalNightDays,
+      signal,
+    }),
   });
 
   const primaryData = primaryQuery.data;
@@ -244,7 +268,9 @@ export default function useStatisticsData({
     dashboard: extrasData?.dashboard || primaryData.dashboard,
     operations: extrasData?.operations && Object.keys(extrasData.operations).length ? extrasData.operations : primaryData.operations,
     nightWarnings: extrasData?.nightWarnings || primaryData.nightWarnings,
-    repeatedFaults: extrasData?.repeatedFaults || primaryData.repeatedFaults,
+    faultPersistence: faultPersistenceQuery.data || null,
+    faultPersistenceFailed: faultPersistenceQuery.isError || (faultPersistenceQuery.isFetched && !faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
+    faultPersistenceLoading: faultPersistenceQuery.isPending || (faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
     nightFaultAudit: extrasData?.nightFaultAudit || primaryData.nightFaultAudit,
   } : primaryData;
 
@@ -255,6 +281,7 @@ export default function useStatisticsData({
     refetch: async (...args) => {
       const result = await primaryQuery.refetch(...args);
       extrasQuery.refetch();
+      faultPersistenceQuery.refetch();
       return result;
     },
   };

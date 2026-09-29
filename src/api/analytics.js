@@ -6,7 +6,10 @@ export const getDashboardSummary = ({ signal, ...params } = {}) => {
 };
 export const getLanternOverview = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGetOptional(`/analytics/lantern-overview${query ? `?${query}` : ''}`, { fallback: {}, timeout: 15000, signal });
+  // 30s: a cold server-side rebuild takes 11-22s, and a timed-out request is no
+  // longer retried, so a shorter limit would just discard a response the
+  // server is about to finish.
+  return apiGetOptional(`/analytics/lantern-overview${query ? `?${query}` : ''}`, { fallback: {}, timeout: 30000, signal });
 };
 // Behind a button in the lantern details drawer, on demand only -- never
 // fired on selection. `identities` is a comma-joined list of the lantern's
@@ -85,6 +88,10 @@ export const getRepeatedFaultLocations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/repeated-fault-locations${query ? `?${query}` : ''}`, { fallback: { rows: [] }, timeout: 60000, signal });
 };
+export const getFaultPersistence = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGetOptional(`/analytics/fault-persistence${query ? `?${query}` : ''}`, { fallback: null, timeout: 120000, signal });
+};
 export const getNightEnergyPattern = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/night-energy-pattern${query ? `?${query}` : ''}`, { fallback: { rows: [] }, signal });
@@ -119,6 +126,7 @@ export default {
   getNightOperationTrend,
   getWarningsByZone,
   getRepeatedFaultLocations,
+  getFaultPersistence,
   getNightEnergyPattern,
   getNightOperationInsights,
   getLanternKwhHistory,

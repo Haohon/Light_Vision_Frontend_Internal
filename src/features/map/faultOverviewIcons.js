@@ -5,15 +5,16 @@
 | At overview zoom (the whole city, or one parliament boundary) a fault dot
 | is too small and too soft to read as a specific problem. These sprites
 | replace the blurred glow dot for the three fault categories the live map
-| dispatches on -- Site issue, Lantern fault, Day burner -- with a solid,
-| slightly larger disc carrying an icon for the issue type. No blur/shadow
-| here on purpose: that look is reserved for the close-in lantern view
+| dispatches on -- Site issue, Lantern fault, Day burner -- plus the sensor
+| and controller diagnostics, with a solid, slightly larger disc carrying an
+| icon for the issue type. No blur/shadow here on purpose: that look is
+| reserved for the close-in lantern view
 | (see LanternLayers' glow/light-pool layers, which already only render at
 | zoom >= DENSE_OVERVIEW_GLOW_MAX_ZOOM).
 |--------------------------------------------------------------------------
 */
 
-import { SITE_ISSUE_COLOR, SITE_ISSUE_STATES } from './mapConstants';
+import { FAULT_ISSUE_STATES, SITE_ISSUE_COLOR } from './mapConstants.js';
 
 const DISC_DIAMETER = 34;
 const SCALE = 3;
@@ -104,22 +105,42 @@ const drawSunGlyph = (ctx, unit) => {
   }
 };
 
-// One icon id per dispatch category the live map's overview groups faults
-// into. All three discs are FAULT red; the glyph, not the colour, is what
-// distinguishes them (see registerFaultOverviewIcons).
+// A meter dial: the lantern's own measurement (AC voltage, ZCD) or controller
+// is what failed, not the lamp or the supply. Deliberately not the sun the
+// incident map uses for sensor faults -- on this map the sun is Day burner.
+const drawGaugeGlyph = (ctx, unit) => {
+  const hubY = unit * 0.38;
+  ctx.beginPath();
+  ctx.arc(0, hubY, unit * 0.9, Math.PI, Math.PI * 2);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.moveTo(0, hubY);
+  ctx.lineTo(unit * 0.4, hubY - unit * 0.66);
+  ctx.stroke();
+  ctx.beginPath();
+  ctx.arc(0, hubY, unit * 0.2, 0, Math.PI * 2);
+  ctx.fill();
+};
+
+// One icon id per category the live map's overview groups faults into. All
+// four discs are FAULT red; the glyph, not the colour, is what distinguishes
+// them (see registerFaultOverviewIcons).
 export const FAULT_OVERVIEW_ICON_IDS = Object.freeze({
   siteIssue: 'fault-overview-site-issue',
   lanternFault: 'fault-overview-lantern-fault',
   dayBurner: 'fault-overview-day-burner',
+  sensorFault: 'fault-overview-sensor-fault',
 });
 
 // Every raw lantern state the overview icon layer renders, so LanternLayers
 // can filter the old blurred glow away from exactly these points.
-export const FAULT_OVERVIEW_STATES = Object.freeze([
-  ...SITE_ISSUE_STATES,
-  'LANTERN_FAULT',
-  'DAY_BURNER',
-]);
+//
+// This is FAULT_ISSUE_STATES itself, not a list of its own: that set is what
+// toOperationalStatus paints red, and any state in it without a sprite is a
+// red dot with no icon. That is how NODE_FAULT and SENSOR_FAULT looked while
+// this list stopped at the three dispatch buckets -- 71 lanterns in SEPUTEH
+// alone, on 2026-09-25.
+export const FAULT_OVERVIEW_STATES = FAULT_ISSUE_STATES;
 
 // icon-image match expression, mirroring the state->colour match expressions
 // already used for circle-color throughout LanternLayers.jsx.
@@ -131,15 +152,17 @@ export const FAULT_OVERVIEW_ICON_IMAGE = [
   'SUPPLY_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
   'LANTERN_FAULT', FAULT_OVERVIEW_ICON_IDS.lanternFault,
   'DAY_BURNER', FAULT_OVERVIEW_ICON_IDS.dayBurner,
+  'NODE_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
+  'SENSOR_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
   FAULT_OVERVIEW_ICON_IDS.siteIssue,
 ];
 
 /**
- * Register the three fault-overview sprites on the map instance. Safe to
+ * Register the fault-overview sprites on the map instance. Safe to
  * call repeatedly -- Mapbox drops style images on basemap changes, so
  * MapView re-registers on every style load, same as the incident sprites.
  */
-// The three sprites are the same pixels for the life of the page, so they are
+// The sprites are the same pixels for the life of the page, so they are
 // drawn and read back once. This used to happen on every call, and the call
 // site is a `styledata` handler -- an event Mapbox fires for every addSource,
 // addLayer and setPaintProperty -- so returning to the Live Map rebuilt them
@@ -149,12 +172,13 @@ let spriteCache = null;
 const buildSprites = () => {
   if (spriteCache) return spriteCache;
   spriteCache = [
-    // One FAULT red for all three. The Operational Map carries exactly three
-    // status colours, so the dispatch category is told apart by the glyph --
-    // bolt, lantern, sun -- rather than by hue.
+    // One FAULT red for all four. The Operational Map carries exactly three
+    // status colours, so the category is told apart by the glyph -- bolt,
+    // lantern, sun, gauge -- rather than by hue.
     [FAULT_OVERVIEW_ICON_IDS.siteIssue, drawSolidDisc(SITE_ISSUE_COLOR, drawBoltGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc(SITE_ISSUE_COLOR, drawLanternGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc(SITE_ISSUE_COLOR, drawSunGlyph)],
+    [FAULT_OVERVIEW_ICON_IDS.sensorFault, drawSolidDisc(SITE_ISSUE_COLOR, drawGaugeGlyph)],
   ].map(([name, canvas]) => {
     const ctx = canvas.getContext('2d', { willReadFrequently: true });
     return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;

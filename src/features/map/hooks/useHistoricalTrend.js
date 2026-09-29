@@ -39,7 +39,10 @@ const trendQueryKey = (params) => (
 
 const trendQueryOptions = (params) => ({
   queryKey: trendQueryKey(params),
-  queryFn: ({ signal }) => getHistoricalIssueTrend({ ...params, signal }),
+  // No abort signal: a finished day never changes, and the server completes an
+  // abandoned request anyway, so letting it land in the cache is free while
+  // aborting it meant re-running the same query on the next mount.
+  queryFn: () => getHistoricalIssueTrend(params),
   staleTime: TREND_STALE_MS,
   gcTime: TREND_GC_MS,
 });
@@ -53,7 +56,10 @@ const trendQueryOptions = (params) => ({
  * previous day against the staging API, which is what the "Loading previous
  * day" placeholder was waiting on.
  */
-export const prefetchHistoricalTrend = (queryClient, { date, parliamentName = null, snapshot = null } = {}) => {
+export const prefetchHistoricalTrend = (
+  queryClient,
+  { date, parliamentName = null, snapshot = null, sequential = false } = {}
+) => {
   if (!queryClient || !date) return Promise.resolve();
   const current = trendParams(date, parliamentName, snapshot);
   const previousDate = shiftIsoDate(date, -1);
@@ -61,11 +67,16 @@ export const prefetchHistoricalTrend = (queryClient, { date, parliamentName = nu
   // The next operation day is part of the chart, not a comparison: it supplies
   // the rail's 07:00-18:00 tail.
   const next = trendParams(shiftIsoDate(date, 1), parliamentName, snapshot);
-  return Promise.all([
-    next ? queryClient.prefetchQuery(trendQueryOptions(next)) : Promise.resolve(),
-    queryClient.prefetchQuery(trendQueryOptions(current)),
-    previous ? queryClient.prefetchQuery(trendQueryOptions(previous)) : Promise.resolve(),
-  ]);
+  const days = [next, current, previous].filter(Boolean);
+  // Sequential is for background warm-ups: one request at a time leaves the
+  // browser's other connections free for whatever the operator does next.
+  if (sequential) {
+    return days.reduce(
+      (chain, params) => chain.then(() => queryClient.prefetchQuery(trendQueryOptions(params))),
+      Promise.resolve()
+    );
+  }
+  return Promise.all(days.map((params) => queryClient.prefetchQuery(trendQueryOptions(params))));
 };
 
 /*

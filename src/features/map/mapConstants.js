@@ -230,6 +230,8 @@ export const isSiteIssueState = (state) => SITE_ISSUE_STATES.includes(state);
 // R05 / R06 / R07 are controller and sensor diagnostics, not a dispatch
 // category: nobody is sent out for a GPS time fix. They stay out of the live
 // map's legend, filters and summary; the statistics page still reports them.
+// They are still FAULT (red) on the map, so they carry their own overview
+// sprite -- a gauge -- rather than being the one red dot with no icon.
 export const LIVE_MAP_DIAGNOSTIC_STATES = Object.freeze(['NODE_FAULT', 'SENSOR_FAULT']);
 
 // The three fault buckets the live map presents, in priority order. This is

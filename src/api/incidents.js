@@ -203,6 +203,22 @@ const notifyDataChanged = () => {
 /**
  * Fetch and synthesize real live Incidents directly from SELMOS & S5 Backend APIs
  */
+// The Incidents page polls four queries (list, summary, recurrence and the
+// parliament summary) and each rebuilds this synthesis from the same four
+// network reads -- about 36 requests a minute, nine of them the lantern
+// overview. Reads started inside this window share one request. The responses
+// are only read here, never mutated, so sharing them is safe.
+const SYNTHESIS_READ_SHARE_MS = 10_000;
+const synthesisReads = new Map();
+const sharedSynthesisRead = (key, read) => {
+  const entry = synthesisReads.get(key);
+  if (entry && Date.now() - entry.at < SYNTHESIS_READ_SHARE_MS) return entry.promise;
+  const promise = read();
+  synthesisReads.set(key, { at: Date.now(), promise });
+  promise.catch(() => synthesisReads.delete(key));
+  return promise;
+};
+
 export async function getLiveSynthesizedIncidents() {
   const incidents = [];
 
@@ -210,13 +226,14 @@ export async function getLiveSynthesizedIncidents() {
   // If this fails, fail closed for individual *active* incidents: showing a
   // stale database alert as a live operational problem is more harmful than
   // waiting for the next refresh. Alert history remains available elsewhere.
-  const mapOverview = await getLanternOverview(LIVE_MAP_INCIDENT_PARAMS)
+  const mapOverview = await sharedSynthesisRead('overview', () => getLanternOverview(LIVE_MAP_INCIDENT_PARAMS))
     .catch(() => ({}));
   const activeMapIncidentIds = liveMapIncidentIndex(mapOverview);
 
   try {
     // 1. Fetch real confirmed blackout groups from backend
-    const blackoutRes = await listBlackoutIncidentGroups({ limit: 100 }).catch(() => ({ groups: [] }));
+    const blackoutRes = await sharedSynthesisRead('blackout-groups', () => listBlackoutIncidentGroups({ limit: 100 }))
+      .catch(() => ({ groups: [] }));
     const rawGroups = asArray(blackoutRes?.groups || blackoutRes?.items || blackoutRes?.data || blackoutRes);
 
     rawGroups.forEach((group, index) => {
@@ -342,8 +359,8 @@ export async function getLiveSynthesizedIncidents() {
   try {
     // 2. Fetch real individual device alerts from backend (active + historical)
     const [activeAlertsRes, alertsRes] = await Promise.all([
-      listActiveAlerts({ limit: 100 }).catch(() => ({ data: [] })),
-      listAlerts({ limit: 100 }).catch(() => ({ data: [] })),
+      sharedSynthesisRead('active-alerts', () => listActiveAlerts({ limit: 100 })).catch(() => ({ data: [] })),
+      sharedSynthesisRead('alerts', () => listAlerts({ limit: 100 })).catch(() => ({ data: [] })),
     ]);
     const rawActiveAlerts = asArray(activeAlertsRes?.data || activeAlertsRes?.items || activeAlertsRes);
     const rawAlerts = asArray(alertsRes?.data || alertsRes?.items || alertsRes);
