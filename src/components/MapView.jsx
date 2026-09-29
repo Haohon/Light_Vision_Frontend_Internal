@@ -12,11 +12,10 @@ import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapb
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { asArray } from '../api/client';
 import { getHistoricalIssueMap, getHistoricalLanternSnapshot } from '../api/analytics';
-import { getHeartbeatHistory, getLatestHeartbeats } from '../api/devices';
-import { getSelmosNodeStatusHistory, getStoredSelmosRawTelemetryBulk } from '../api/selmos';
+import { getHeartbeatHistory } from '../api/devices';
+import { getSelmosNodeStatusHistory } from '../api/selmos';
 import { getPopupSummary, resolveActiveProfile } from '../api/timeProfiles';
 import { getStreetlightHealthState } from '../api/streetlightHealth';
-import { queryKeys } from '../query/queryKeys';
 import useMapData from '../features/map/hooks/useMapData';
 import {
   buildMapDetailOverviewQueryKey,
@@ -42,27 +41,24 @@ import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
 import IncidentMapTooltip from '../features/map/components/IncidentMapTooltip';
 import LanternLayers from '../features/map/components/LanternLayers';
 import {
-  ISSUE_AREA_TYPE_FILTERS,
+  BASEMAP_GROUND_LAYERS,
+  BASEMAP_PAINTED_PROPERTIES,
+  BASEMAP_PALETTES,
+  BASEMAP_ROAD_WIDTH,
   countOperationalOff,
+  getParliamentColor,
   isConnectivityOnlyState,
-  toLiveMapStatusBucket,
-  toOperationalStatus,
-  FAULT_ISSUE_STATES,
+  isElevatedRoadLayer,
+  isRailLayer,
+  ISSUE_AREA_TYPE_FILTERS,
   KL_CENTER,
   LANTERN_INTERACTION_LAYER_IDS,
   LIVE_3D_LANTERN_MIN_ZOOM,
   LIVE_HEX_COLUMN_STATES,
-  MAPBOX_TOKEN,
   MAP_STYLES,
-  BASEMAP_PALETTES,
-  BASEMAP_GROUND_LAYERS,
-  BASEMAP_PAINTED_PROPERTIES,
-  BASEMAP_ROAD_WIDTH,
-  isElevatedRoadLayer,
-  isRailLayer,
-  VALID_PARLIAMENTS,
-  canonicalizeParliamentName,
-  getParliamentColor,
+  MAPBOX_TOKEN,
+  toLiveMapStatusBucket,
+  toOperationalStatus,
 } from '../features/map/mapConstants';
 import {
   OFF_REASON_LABELS,
@@ -91,32 +87,30 @@ import {
 } from '../features/map/mapGeoJson';
 import {
   buildHistoricalGroupHierarchy,
+  HISTORICAL_ISSUE_COLORS,
+  HISTORICAL_ISSUE_LABELS,
   historicalFeatureGroupId,
   historicalFeatureState,
   historicalRetainedColor,
   isHistoricalFaultState,
   isWithinHistoricalGeometryBounds,
   padHistoricalGeometryBounds,
-  HISTORICAL_ISSUE_COLORS,
-  HISTORICAL_ISSUE_LABELS,
-  historicalStatusToLanternState,
 } from '../features/map/historicalHierarchy';
 import {
+  buildHistoricalTimeSteps,
+  formatMalaysiaDateInput,
+  getHistoricalCursorTime,
+  getHistoricalCursorWindowEnd,
+  getHistoricalHourIndex,
+  getHistoricalMaxStepIndex,
   HISTORICAL_DEFAULT_STEP_MINUTES,
   HISTORICAL_HOURS,
   HISTORICAL_ISSUE_CACHE_VERSION,
   HISTORICAL_OPERATION_START_HOUR,
   HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES,
-  buildHistoricalTimeSteps,
-  getHistoricalCursorTime,
-  getHistoricalCursorWindowEnd,
   isStandingAtHistoricalCursor,
-  formatMalaysiaDateInput,
-  getHistoricalHourIndex,
-  getHistoricalMaxStepIndex,
   resolveHistoricalCalendarDate,
   resolveHistoricalRequestDate,
-  shiftIsoDate,
 } from '../features/map/historicalNight';
 import { useUiStore } from '../store';
 import CoverageNavigator from './map/CoverageNavigator';
@@ -134,13 +128,10 @@ import {
 import { getStreetlightRuleWarning } from '../utils/streetlightRulePresentation';
 import {
   getHeartbeatTimeMs,
-  getLanternDisplayState,
-  getLanternIssueState,
-  getLastKnownLanternDisplayState,
-  isRecordFreshForDisplay,
   getLanternFreshness,
+  getLanternIssueState,
+  isRecordFreshForDisplay,
   isWithinDayBurnerWindow,
-  LIGHT_VISION_OFFLINE_THRESHOLD_MS,
   nextMorningResetMs,
   selectNewerHeartbeatSnapshot,
 } from '../utils/lanternStatus';
@@ -155,1983 +146,148 @@ import IncidentNightSummaryPanel from './map/IncidentNightSummaryPanel';
 import { MapPanelSkeleton } from './map/MapPanelPrimitives';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
 import {
-  isBlackoutIncidentText,
-  isCriticalIncidentText,
-  isSupplyFaultIncidentText,
-} from '../utils/incidentSeverity';
-import {
-  areLanternsOnSamePoleLocation,
-  buildRoadSegments,
-  circlePolygonMeters,
-  getAveragePosition,
-  getBearingFromMeters,
-  getLanternPosition,
-  getLocalMetersFrom,
-  getRoadFacingBearing,
-  metersToLngLatByBearing,
   buildLanternGroundPositions,
+  buildRoadSegments,
   findCoincidentLanterns,
+  getAveragePosition,
+  getLanternPosition,
   LANTERN_ARM_HEAD_REACH_M,
   normalizeBearing,
-  rectanglePolygonMeters,
 } from '../features/map/geometry/index.js';
+import { normalizeIdentifier } from '../features/map/recordFields';
+import {
+  getArmSlot,
+  getDeviceGroupId,
+  getGroupName,
+  getLanternDisplayId,
+  getLanternIdentityKeys,
+  getLanternLiveStatusSignature,
+  getNodeZone,
+  isDeviceInGroup,
+  isSameLantern,
+  isSelmosDevice,
+  normalizeGroupName,
+  normalizeMatchName,
+} from '../features/map/lanternIdentity';
+import {
+  buildCanonicalSelmosTelemetryRow,
+  extractHeartbeatHistoryRows,
+  extractSelmosStatusHistoryRows,
+} from '../features/map/lanternHistoryRows';
+import {
+  formatProfileStageBrightness,
+  formatProfileStageTime,
+  getExpectedNow,
+  getHeartbeatActiveProfile,
+  getProfileId,
+  getProfilePayload,
+  getProfileStage,
+  isProfileStageEnabled,
+  normalizeProfileIndex,
+  TIMETABLE_KEYS,
+} from '../features/map/lanternProfile';
+import {
+  formatDetailValue,
+  formatLanternLastSeen,
+  formatMaybeNumber,
+  formatRelativeTime,
+  getDevicePower,
+  getIncidentAge,
+  getLanternAvailability,
+  getLanternDossierTitle,
+  getLanternLastSeenRaw,
+  getNumber,
+  isLanternHeartbeatStale,
+  normalizePopupEui64,
+  STALE_HEARTBEAT_SECONDS,
+} from '../features/map/lanternDetailsFormat';
+import {
+  getLanternPositionIndexAxes,
+  getLanternStateInfo,
+  getMapDisplayStateInfo,
+  getMapLastKnownLanternDisplayState,
+  getStateBadgeClass,
+  getStateDotClass,
+  getStateTextClass,
+  isFaultIssueState,
+  MAP_LAST_STATUS_RETENTION_MS,
+  matchesAffectedStatus,
+  toVisibleMapLanternState,
+} from '../features/map/lanternStateInfo';
+import { getIncidentTargetName, getIncidentTone } from '../features/map/incidentTone';
+import {
+  calculateBBox,
+  getDeviceBounds,
+  getLanternResolvedParliamentKey,
+  getParliamentName,
+  isPointInsideFeature,
+  normalizeName,
+  withDisplayPositions,
+} from '../features/map/lanternAreas';
+import {
+  buildLanternStructureParts,
+  buildLanternStructures,
+} from '../features/map/lanternStructures';
+import {
+  formatHistoricalWindowLabel,
+  getInitialHistoricalNightSelection,
+  HISTORICAL_CACHE_GC_MS,
+  HISTORICAL_CACHE_STALE_MS,
+  HISTORICAL_GROUP_FOCUS_BEARING,
+  HISTORICAL_GROUP_FOCUS_PITCH,
+  HISTORICAL_GROUP_FOCUS_ZOOM,
+  HISTORICAL_GROUP_MAX_FOCUS_ZOOM,
+  HISTORICAL_GROUP_MIN_FOCUS_ZOOM,
+  HISTORICAL_LANTERN_MIN_ZOOM,
+  HISTORICAL_PREFETCH_RADIUS_HOURS,
+  normalizeHistoricalSnapshot,
+  quantizeHistoricalViewport,
+} from '../features/map/historicalMapView';
+import {
+  AREA_FOCUS_HISTORICAL_ZOOM,
+  AREA_FOCUS_ZOOM,
+  CAMERA_IDLE_FALLBACK_MS,
+  CITY_ISSUE_HEX_RADIUS_M,
+  DETAILED_VIEWPORT_CACHE_EDGE_RATIO,
+  DETAILED_VIEWPORT_CACHE_PADDING_RATIO,
+  EMPTY_ARRAY,
+  emptyFeatureCollection,
+  FULL_MAP_CAMERA_OPTIONS,
+  FULL_MAP_LANTERN_ZOOM,
+  getIssueAreaFeatureKey,
+  GROUP_CAMERA_DURATION_MS,
+  isAtLanternPoleZoom,
+  isCameraHeavyLayer,
+  KL_DEFAULT_BOUNDS,
+  LANTERN_CAMERA_DURATION_MS,
+  LANTERN_SPATIAL_INDEX_CELL_DEGREES,
+  LIVE_WARMUP_MAX_WAIT_MS,
+  MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES,
+  MAP_DRAG_PAN,
+  MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS,
+  MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS,
+  MAP_SCROLL_ZOOM,
+  MAP_STYLE,
+  OVERVIEW_RECONCILE_DELAY_MS,
+  PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS,
+  PARLIAMENT_CAMERA_DURATION_MS,
+  PARLIAMENT_LANTERN_REVEAL_LEAD_MS,
+  PARLIAMENT_STEP_SETTLE_MS,
+  POSITION_INDEX_REWRITE_MS,
+  RESET_CAMERA_DURATION_MS,
+  SELMOS_DRAWER_POLL_MS,
+  smoothCameraEasing,
+} from '../features/map/mapViewSettings';
+import { registerIncidentLanternIcon } from '../features/map/incidentLanternIcons';
+import { runWhenIdle, useDeferredUntilIdle } from '../features/map/hooks/useDeferredUntilIdle';
+import {
+  LatestHeartbeatBridge,
+  SelmosRawTelemetryBridge,
+} from '../features/map/components/LiveDataBridges';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const IncidentNightNavigator = lazy(() => import('./map/IncidentNightNavigator'));
 const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsPanel'));
-
-// -------------------------------------------------------------
-// HELPER FUNCTIONS
-// -------------------------------------------------------------
-const getParliamentName = (feature) => feature?.properties?.Parliament || feature?.properties?.PARLIMEN || feature?.properties?.parlimen || 'Unknown Zone';
-const normalizeName = canonicalizeParliamentName;
-const normalizeGroupName = (value = '') => String(value || '')
-  .trim()
-  .toUpperCase()
-  .replace(/\s*\/\s*/g, '/')
-  .replace(/\s+/g, ' ');
-const getMalaysiaHour = (date = new Date()) => Number(new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur',
-  hour: '2-digit',
-  hour12: false,
-}).format(date));
-// The view always opens on 18:00, the start of an operational day. Before
-// 18:00 has struck locally, today's rail has not begun, so the most recent
-// operational day is yesterday's -- opening on a rail whose whole span is in
-// the future would show an empty map and no way to tell why.
-const getInitialHistoricalNightSelection = (date = new Date()) => {
-  const hasTonightBegun = getMalaysiaHour(date) >= HISTORICAL_OPERATION_START_HOUR;
-  const today = formatMalaysiaDateInput(date);
-  return {
-    operationDate: hasTonightBegun ? today : shiftIsoDate(today, -1),
-    hour: HISTORICAL_OPERATION_START_HOUR,
-    minute: 0,
-  };
-};
-const emptyFeatureCollection = { type: 'FeatureCollection', features: [] };
-
-// Background bookkeeping that must never land on a frame the camera is using.
-const runWhenIdle = (task) => {
-  if (typeof window === 'undefined') return;
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(task, { timeout: 3000 });
-    return;
-  }
-  window.setTimeout(task, 0);
-};
-
-/*
-| Becomes true one idle frame after `active`, plus `delayMs`.
-|
-| Returning to the Live Map from another module re-mounts every query this page
-| owns, and TanStack revalidates all of them in the same tick. Measured against
-| the staging API, that tick carries a 4.4 MB overview, a 330 KB / 38k-row
-| heartbeat snapshot and the bulk SELMOS telemetry -- three main-thread JSON
-| parses, each followed by a rebuild of the lantern collection -- and they land
-| on the very frames the recycled Mapbox instance is re-adding its sources on.
-| (react-map-gl's `reuseMaps` keeps the map alive across the navigation, but its
-| <Source> children still remove and re-add every layer on unmount/remount, so
-| the 40k-feature upload is paid again regardless.)
-|
-| Within ~25s of leaving, every one of those queries is still fresh and none of
-| them refetch, which is why a quick there-and-back felt fine and two minutes on
-| Statistics did not.
-|
-| The overview has to revalidate immediately -- it is what the map draws. The
-| two bridges below are enrichment (heartbeat freshness, and drawer telemetry
-| that is not on screen yet), so they wait for the first idle frame instead of
-| competing for it, and they are staggered so their two parses cannot share one.
-*/
-const useDeferredUntilIdle = (active, delayMs = 0) => {
-  const [ready, setReady] = useState(false);
-
-  useEffect(() => {
-    if (!active) {
-      setReady(false);
-      return undefined;
-    }
-    let cancelled = false;
-    let timer = 0;
-    runWhenIdle(() => {
-      if (cancelled) return;
-      if (!delayMs) {
-        setReady(true);
-        return;
-      }
-      timer = window.setTimeout(() => {
-        if (!cancelled) setReady(true);
-      }, delayMs);
-    });
-    return () => {
-      cancelled = true;
-      if (timer) window.clearTimeout(timer);
-    };
-  }, [active, delayMs]);
-
-  return ready;
-};
-
-const EMPTY_ARRAY = [];
-const HISTORICAL_DETAIL_ZOOM = 14;
-const HISTORICAL_LANTERN_MIN_ZOOM = 15.5;
-// Where a group drill-down lands.
-//
-// Two thresholds have to be cleared before a lantern is actually visible, and
-// clearing only the first is what made the drill-down land on a red slab:
-//   - the issue-area hex columns draw up to HISTORICAL_LANTERN_MIN_ZOOM + 0.5
-//     (16.0), so below that the density bar covers the very lantern you opened
-//     the group to inspect;
-//   - the pole model is 10.1 m tall, which at zoom 16 is about 4 screen pixels.
-// At KL's latitude the pole is ~20px at 18.25 (the existing
-// AREA_FOCUS_HISTORICAL_ZOOM), ~34px at 19, and its arm only becomes readable
-// past ~18.5. So the drill-down targets 19 and refuses to settle below 18.4.
-const HISTORICAL_GROUP_FOCUS_ZOOM = 19;
-const HISTORICAL_GROUP_MIN_FOCUS_ZOOM = 18.4;
-const HISTORICAL_GROUP_MAX_FOCUS_ZOOM = 20;
-// Matches the live map's single-lantern camera in `flyToPoint`, so inspecting a
-// lantern is framed the same way in all three tabs.
-const HISTORICAL_GROUP_FOCUS_PITCH = 54;
-const HISTORICAL_GROUP_FOCUS_BEARING = -18;
-const HISTORICAL_VIEWPORT_GRID_DEGREES = 0.0025;
-const HISTORICAL_VIEWPORT_PADDING_RATIO = 0.18;
-const KL_DEFAULT_BOUNDS = {
-  north: 3.35,
-  south: 2.93,
-  east: 101.95,
-  west: 101.43,
-  zoom: 11.35
-};
-const normalizeHistoricalSnapshot = (snapshot) => {
-  if (!snapshot?.data || !Array.isArray(snapshot.data.features)) return snapshot;
-
-  const features = snapshot.data.features
-    .filter((feature) => feature?.properties?.kind !== 'aggregate')
-    .map((feature) => {
-      const rawStatus = String(feature?.properties?.status || '').trim().toUpperCase();
-      const state = historicalStatusToLanternState(rawStatus);
-      return {
-        ...feature,
-        properties: {
-          ...feature.properties,
-          state,
-        },
-      };
-    });
-
-  return {
-    ...snapshot,
-    total_features: features.length,
-    data: {
-      ...snapshot.data,
-      features,
-    },
-  };
-};
-const HISTORICAL_WINDOW_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur',
-  hour: '2-digit',
-  minute: '2-digit',
-  hour12: false,
-});
-
-const formatHistoricalWindowLabel = (window, date, hour) => {
-  const from = window?.from ? new Date(window.from) : null;
-  const to = window?.to ? new Date(window.to) : null;
-  if (from && to && !Number.isNaN(from.getTime()) && !Number.isNaN(to.getTime())) {
-    return `${date} · ${HISTORICAL_WINDOW_TIME.format(from)}-${HISTORICAL_WINDOW_TIME.format(to)} MYT`;
-  }
-  const padded = String(Number(hour) || 0).padStart(2, '0');
-  return `${date} · ${padded}:00-${padded}:59 MYT`;
-};
-
-const quantizeHistoricalViewport = (viewport) => {
-  if (!viewport) return null;
-  const queryZoom = HISTORICAL_DETAIL_ZOOM;
-  const spanLat = Math.max(0.001, Number(viewport.north) - Number(viewport.south));
-  const spanLng = Math.max(0.001, Number(viewport.east) - Number(viewport.west));
-  const latPad = spanLat * HISTORICAL_VIEWPORT_PADDING_RATIO;
-  const lngPad = spanLng * HISTORICAL_VIEWPORT_PADDING_RATIO;
-  const grid = HISTORICAL_VIEWPORT_GRID_DEGREES;
-  const roundOut = (value, direction) => (
-    Number((direction === 'up' ? Math.ceil(value / grid) : Math.floor(value / grid)) * grid).toFixed(6)
-  );
-  return {
-    north: Math.min(90, Number(roundOut(Number(viewport.north) + latPad, 'up'))),
-    south: Math.max(-90, Number(roundOut(Number(viewport.south) - latPad, 'down'))),
-    east: Math.min(180, Number(roundOut(Number(viewport.east) + lngPad, 'up'))),
-    west: Math.max(-180, Number(roundOut(Number(viewport.west) - lngPad, 'down'))),
-    zoom: queryZoom,
-  };
-};
-
-const normalizeIdentifier = (value) => String(value ?? '').trim();
-
-const getPhysicalAsset = (lantern = {}) => (
-  lantern.physical_asset
-  || lantern.physicalAsset
-  || lantern.asset
-  || lantern.asset_details
-  || lantern.physicalAssetDetails
-  || lantern.physical_asset_details
-  || lantern.details?.physical_asset
-  || lantern.details?.physicalAsset
-  || lantern.live?.physical_asset
-  || {}
-);
-
-const getPoleId = (lantern = {}) => normalizeIdentifier(firstPresent(
-  lantern.pole_id,
-  lantern.poleId,
-  lantern.poleID,
-  typeof lantern.pole === 'string' || typeof lantern.pole === 'number' ? lantern.pole : undefined,
-  lantern.pole_code,
-  lantern.poleCode,
-  lantern.pole?.id,
-  lantern.pole?.pole_id,
-  lantern.pole?.poleId,
-  lantern.details?.pole_id,
-  lantern.details?.poleId,
-  lantern.live?.pole_id,
-  lantern.live?.poleId,
-  getPhysicalAsset(lantern).pole_id,
-  getPhysicalAsset(lantern).poleId,
-  getPhysicalAsset(lantern).poleID,
-  typeof getPhysicalAsset(lantern).pole === 'string' || typeof getPhysicalAsset(lantern).pole === 'number' ? getPhysicalAsset(lantern).pole : undefined,
-  getPhysicalAsset(lantern).pole_code,
-  getPhysicalAsset(lantern).poleCode
-));
-
-const getArmSlot = (lantern = {}) => {
-  const value = firstPresent(
-    lantern.arm_slot,
-    lantern.armSlot,
-    lantern.arm_slot_id,
-    lantern.armSlotId,
-    lantern.arm_number,
-    lantern.armNumber,
-    lantern.arm,
-    lantern.slot,
-    lantern.pole?.arm_slot,
-    lantern.pole?.armSlot,
-    lantern.details?.arm_slot,
-    lantern.details?.armSlot,
-    lantern.live?.arm_slot,
-    lantern.live?.armSlot,
-    getPhysicalAsset(lantern).arm_slot,
-    getPhysicalAsset(lantern).armSlot,
-    getPhysicalAsset(lantern).arm_slot_id,
-    getPhysicalAsset(lantern).armSlotId
-  );
-  if (value === null || value === undefined || value === '') return null;
-  const numeric = Number(String(value).match(/\d+/)?.[0] ?? value);
-  return Number.isFinite(numeric) ? numeric : null;
-};
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-const getDevicePower = (device) => {
-  const power = Number(device?.pwr ?? device?.power ?? device?.power_consumption ?? device?.active_power ?? device?.powerW ?? device?.power_w);
-  return Number.isFinite(power) ? power : 0;
-};
-
-const getNodeZone = (device) => {
-  const raw = device?.parliament || device?.parlimen || device?.region || device?.zone;
-  return raw ? canonicalizeParliamentName(raw) : device?.group_id || 'Unassigned';
-};
-const getLanternDisplayId = (device) => device?.lantern_id || device?.lanternId || device?.node_id || device?.eui64 || device?.id || 'Unknown lantern';
-const lanternIdentityKeysCache = new WeakMap();
-const lanternIdentitySetCache = new WeakMap();
-const deviceGroupNamesCache = new WeakMap();
-const normalizedDeviceGroupNamesCache = new WeakMap();
-const selmosDeviceCache = new WeakMap();
-const groupTargetNormalizationCache = new globalThis.Map();
-const getLanternIdentityKeys = (device = {}) => {
-  const canCache = device && typeof device === 'object';
-  if (canCache && lanternIdentityKeysCache.has(device)) {
-    return lanternIdentityKeysCache.get(device);
-  }
-  const keys = [
-    device.lantern_id,
-    device.lanternId,
-    device.node_id,
-    device.eui64,
-    device.device_eui64,
-    device.id,
-  ].map(normalizeIdentifier).filter(Boolean);
-  if (canCache) lanternIdentityKeysCache.set(device, keys);
-  return keys;
-};
-const getLanternIdentitySet = (device = {}) => {
-  const canCache = device && typeof device === 'object';
-  if (canCache && lanternIdentitySetCache.has(device)) {
-    return lanternIdentitySetCache.get(device);
-  }
-  const identities = new Set(getLanternIdentityKeys(device));
-  if (canCache) lanternIdentitySetCache.set(device, identities);
-  return identities;
-};
-const isSameLantern = (a, b) => {
-  const aKeys = getLanternIdentitySet(a);
-  return getLanternIdentityKeys(b).some((key) => aKeys.has(key));
-};
-const getLanternLiveStatusSignature = (device = {}) => [
-  device.last_seen,
-  device.last_seen_at,
-  device.ts_ms,
-  device.controller_status,
-  device.availability_status,
-  device.current_state,
-  device.status,
-  device.lamp_state,
-  device.health_status,
-  device.fault_code,
-  device.fault_domain,
-  device.classification_authority,
-  device.rule_id,
-  device.active_rule_id,
-  device.candidate_rule_id,
-  device.lifecycle_status,
-  device.rule_version,
-  device.priority,
-  device.lantern_fault_code,
-  device.lantern_fault_status,
-  device.brightness,
-  device.pwr ?? device.power,
-].map((value) => String(value ?? '')).join('|');
-const getGroupName = (device) => device?.group_id || device?.zone_name || device?.road_name || device?.road || device?.street || device?.street_name || device?.group_name || device?.jalan_name || device?.jalan || device?.location_name || device?.site_name || 'Unassigned group';
-const getDeviceGroupNames = (device = {}) => {
-  const canCache = device && typeof device === 'object';
-  if (canCache && deviceGroupNamesCache.has(device)) {
-    return deviceGroupNamesCache.get(device);
-  }
-  const names = [
-    device.blackout_group_id,
-    device.group_id,
-    device.zone_name,
-    device.zone,
-    device.road_name,
-    device.road,
-    device.street,
-    device.street_name,
-    device.group_name,
-    device.jalan_name,
-    device.jalan,
-    device.location_name,
-    device.site_name,
-  ].filter((value) => value !== null && value !== undefined && value !== '')
-    .map((value) => String(value).trim());
-  if (canCache) deviceGroupNamesCache.set(device, names);
-  return names;
-};
-const normalizeMatchName = (value) => String(value || '').trim().replace(/\s+/g, ' ').toLowerCase();
-const getNormalizedDeviceGroupNames = (device = {}) => {
-  const canCache = device && typeof device === 'object';
-  if (canCache && normalizedDeviceGroupNamesCache.has(device)) {
-    return normalizedDeviceGroupNamesCache.get(device);
-  }
-  const names = getDeviceGroupNames(device).map(normalizeMatchName).filter(Boolean);
-  if (canCache) normalizedDeviceGroupNamesCache.set(device, names);
-  return names;
-};
-const normalizeGroupTarget = (value) => {
-  const cacheKey = String(value || '');
-  if (groupTargetNormalizationCache.has(cacheKey)) {
-    return groupTargetNormalizationCache.get(cacheKey);
-  }
-  const normalized = normalizeMatchName(cacheKey);
-  if (groupTargetNormalizationCache.size >= 512) {
-    groupTargetNormalizationCache.clear();
-  }
-  groupTargetNormalizationCache.set(cacheKey, normalized);
-  return normalized;
-};
-const isDeviceInGroup = (device, groupName) => {
-  const target = normalizeGroupTarget(groupName);
-  if (!target) return false;
-  return getNormalizedDeviceGroupNames(device).includes(target);
-};
-const getDeviceGroupId = (device) => device?.group_id || device?.zone_name || device?.jalan || device?.road_name || device?.road || device?.group_name || device?.blackout_group_id || '';
-const isSelmosDevice = (device = {}) => {
-  const canCache = device && typeof device === 'object';
-  if (canCache && selmosDeviceCache.has(device)) return selmosDeviceCache.get(device);
-  const result = device?.is_selmos === true || [
-    device?.node_class,
-    device?.source,
-    device?.data_source,
-    device?.source_system,
-    device?.provider,
-    device?.integration,
-  ].some((value) => normalizeMatchName(value).includes('selmos'));
-  if (canCache) selmosDeviceCache.set(device, result);
-  return result;
-};
-const groupBearingContextCache = new WeakMap();
-
-const getGroupBearingContext = (devices = []) => {
-  if (!Array.isArray(devices) || !devices.length) return new globalThis.Map();
-  if (groupBearingContextCache.has(devices)) return groupBearingContextCache.get(devices);
-  const context = buildGroupBearingContext(devices);
-  groupBearingContextCache.set(devices, context);
-  return context;
-};
-
-const buildGroupBearingContext = (devices = []) => {
-  const positionsByGroup = new globalThis.Map();
-  const positionKeysByGroup = new globalThis.Map();
-  devices.forEach((device) => {
-    const position = getLanternPosition(device);
-    if (!position) return;
-    const keys = getNormalizedDeviceGroupNames(device);
-    keys.forEach((key) => {
-      const positions = positionsByGroup.get(key) || [];
-      const positionKeys = positionKeysByGroup.get(key) || new Set();
-      const positionKey = `${position[0].toFixed(7)}:${position[1].toFixed(7)}`;
-      if (!positionKeys.has(positionKey)) {
-        positionKeys.add(positionKey);
-        positions.push(position);
-      }
-      positionsByGroup.set(key, positions);
-      positionKeysByGroup.set(key, positionKeys);
-    });
-  });
-
-  const context = new globalThis.Map();
-  positionsByGroup.forEach((positions, key) => {
-    if (positions.length < 2) return;
-    const centroid = positions.reduce(
-      ([lngTotal, latTotal], [lng, lat]) => [lngTotal + lng, latTotal + lat],
-      [0, 0]
-    ).map((total) => total / positions.length);
-    let covarianceXX = 0;
-    let covarianceYY = 0;
-    let covarianceXY = 0;
-    let maxDistance = 0;
-    positions.forEach((position) => {
-      const [dx, dy] = getLocalMetersFrom(centroid, position);
-      covarianceXX += dx * dx;
-      covarianceYY += dy * dy;
-      covarianceXY += dx * dy;
-      maxDistance = Math.max(maxDistance, Math.hypot(dx, dy));
-    });
-    if (maxDistance <= 0.25) return;
-    const principalAngle = 0.5 * Math.atan2(
-      2 * covarianceXY,
-      covarianceXX - covarianceYY
-    );
-    context.set(key, {
-      centroid,
-      roadAxisBearing: getBearingFromMeters(
-        Math.cos(principalAngle),
-        Math.sin(principalAngle),
-        90
-      ),
-    });
-  });
-  return context;
-};
-
-const getBearingFromGroupContext = (device, groupContext, fallback = 90) => {
-  const position = getLanternPosition(device);
-  if (!position) return fallback;
-  const keys = getNormalizedDeviceGroupNames(device);
-  const alignment = keys.map((key) => groupContext.get(key)).find(Boolean);
-  if (!alignment) return fallback;
-
-  const [toCentroidDx, toCentroidDy] = getLocalMetersFrom(position, alignment.centroid);
-  const rightBearing = normalizeBearing(alignment.roadAxisBearing + 90);
-  const rightAngle = (rightBearing * Math.PI) / 180;
-  const rightDot = (toCentroidDx * Math.sin(rightAngle)) + (toCentroidDy * Math.cos(rightAngle));
-  if (Math.abs(rightDot) > 0.25) {
-    return rightDot > 0 ? rightBearing : normalizeBearing(alignment.roadAxisBearing - 90);
-  }
-  return rightBearing;
-};
-
-const getNumber = (value, fallback = 0) => {
-  const number = Number(value);
-  return Number.isFinite(number) ? number : fallback;
-};
-
-const formatDetailValue = (value, fallback = '--') => {
-  if (value === null || value === undefined || value === '') return fallback;
-  return String(value);
-};
-
-const firstPresent = (...values) => values.find((value) => value !== null && value !== undefined && value !== '');
-
-const extractHeartbeatHistoryRows = (payload) => {
-  const historyKeys = ['items', 'data', 'rows', 'devices', 'heartbeats', 'history', 'records', 'results', 'points', 'timeline'];
-  const visit = (value, depth = 0) => {
-    if (Array.isArray(value)) return value;
-    if (!value || typeof value !== 'object' || depth > 4) return [];
-
-    for (const key of historyKeys) {
-      if (Array.isArray(value[key])) return value[key];
-    }
-
-    for (const key of historyKeys) {
-      const nested = visit(value[key], depth + 1);
-      if (nested.length) return nested;
-    }
-
-    return [];
-  };
-
-  const rows = visit(payload);
-  return rows.length ? rows : asArray(payload).filter((row) => row && typeof row === 'object');
-};
-
-const SELMOS_TELEMETRY_FIELDS = new Set([
-  'ack_code',
-  'node_id',
-  'time_stamp',
-  'vrms',
-  'irms',
-  'pwr',
-  'on_ctrl',
-  'off_ctrl',
-  'dim_ctrl',
-  'ctrl_mode',
-  'lamp_ctrl',
-  'ac_status',
-  'dc_status',
-  'msg_id',
-  'siv',
-  'hdop',
-  'gps_timefix',
-  'zcd',
-  'vsensor',
-  'auto_profile',
-  'queue_msg',
-  'pf',
-  'raw_vrms',
-  'raw_irms',
-  'raw_pwr',
-  'raw_pf',
-]);
-
-const isSelmosTelemetryRow = (value) => (
-  Boolean(value)
-  && !Array.isArray(value)
-  && typeof value === 'object'
-  && Object.keys(value).some((key) => SELMOS_TELEMETRY_FIELDS.has(key))
-);
-
-const extractSelmosStatusHistoryRows = (payload) => {
-  const visit = (value, depth = 0) => {
-    if (!value || depth > 4) return [];
-    if (Array.isArray(value)) {
-      return value.flatMap((item) => visit(item, depth + 1));
-    }
-    if (typeof value !== 'object') return [];
-    if (isSelmosTelemetryRow(value)) return [value];
-
-    const containerKeys = [
-      'rows',
-      'items',
-      'data',
-      'history',
-      'status_history',
-      'records',
-      'results',
-      'latest_status',
-      'latestStatus',
-      'telemetry',
-      'raw_telemetry',
-      'rawTelemetry',
-      'raw',
-    ];
-    for (const key of containerKeys) {
-      const rows = visit(value[key], depth + 1);
-      if (rows.length) return rows;
-    }
-    return [];
-  };
-
-  return visit(payload);
-};
-
-const buildCanonicalSelmosTelemetryRow = (device = {}) => {
-  const sources = [
-    device?.raw,
-    device?.raw_telemetry,
-    ...extractSelmosStatusHistoryRows(device),
-    device?.selmos_latest_status,
-    device?.latest_status,
-    device,
-  ].filter((value) => value && typeof value === 'object' && !Array.isArray(value));
-  const read = (...keys) => {
-    for (const source of sources) {
-      for (const key of keys) {
-        const value = source?.[key];
-        if (value !== null && value !== undefined && value !== '') return value;
-      }
-    }
-    return null;
-  };
-  const powerFactorSource = String(read('power_factor_source') || '');
-  const telemetrySource = String(read('telemetry_source') || 'unknown');
-  const acknowledgementCode = read('ack_code', 'acknowledgement_code');
-
-  // Keep a single stable field order/schema whether the source is a live raw
-  // response, synchronized storage, or the normalized map point.
-  return {
-    time_stamp: read('time_stamp', 'reported_at', 'raw_reported_at', 'last_seen_at', 'last_seen', 'refresh_time', 'generate_time'),
-    dc_status: read('dc_status'),
-    vrms: read('vrms', 'voltage', 'raw_vrms', 'raw_voltage'),
-    irms: read('irms', 'current', 'raw_irms', 'raw_current'),
-    pwr: read('pwr', 'power', 'active_power', 'raw_pwr', 'raw_power'),
-    // Do not place a calculated value into the provider's raw `pf` field.
-    // Derived power factor remains clearly labelled in the Electrical card.
-    pf: powerFactorSource.startsWith('derived_') ? null : read('pf', 'power_factor', 'raw_pf', 'raw_power_factor'),
-    node_id: read('node_id', 'node', 'lantern_id'),
-    ack_code: acknowledgementCode,
-    msg_id: read('msg_id', 'message_id'),
-    siv: read('siv', 'satellite_info'),
-    hdop: read('hdop'),
-    gps_timefix: read('gps_timefix', 'gps_time_fix'),
-    ac_status: read('ac_status'),
-    zcd: read('zcd', 'zero_cross_detection'),
-    vsensor: read('vsensor', 'voltage_sensor'),
-    off_ctrl: read('off_ctrl', 'off_control'),
-    on_ctrl: read('on_ctrl', 'on_control'),
-    dim_ctrl: read('dim_ctrl', 'dim', 'brightness', 'dim_level'),
-    auto_profile: read('auto_profile'),
-    ctrl_mode: read('ctrl_mode', 'control_mode'),
-    lamp_ctrl: read('lamp_ctrl', 'lamp_control'),
-    queue_msg: read('queue_msg', 'queue_message'),
-    __telemetryMeta: {
-      source: telemetrySource,
-      liveRefreshOk: device?.live_refresh_ok !== false,
-      providerPlaceholder: String(acknowledgementCode || '').trim().toUpperCase() === 'FAKE',
-    },
-  };
-};
-
-const normalizePopupEui64 = (value) => String(value || '').trim().replace(/^0x/i, '').toUpperCase();
-
-const normalizeProfileIndex = (value) => {
-  if (value === undefined || value === null || value === '') return null;
-  const number = Number(value);
-  return Number.isInteger(number) && number >= 0 && number <= 5 ? number : null;
-};
-
-const parseControlProfileAutoProfile = (value) => {
-  if (value === undefined || value === null || value === '') return null;
-  const text = String(value).trim();
-  const parsed = /^0x/i.test(text)
-    ? Number.parseInt(text, 16)
-    : (/^[0-9a-fA-F]{2}$/.test(text) ? Number.parseInt(text, 16) : Number(text));
-  if (!Number.isFinite(parsed)) return null;
-  return normalizeProfileIndex((parsed >> 4) & 0x0f);
-};
-
-const getHeartbeatActiveProfile = (heartbeat = {}) => {
-  const autoProfile = normalizeProfileIndex(heartbeat.auto_profile);
-  if (autoProfile !== null) return { activeProfile: autoProfile, field: 'auto_profile' };
-
-  const activeProfile = normalizeProfileIndex(heartbeat.heartbeat_active_profile ?? heartbeat.active_profile);
-  if (activeProfile !== null) return { activeProfile, field: 'active_profile' };
-
-  const controlProfile = parseControlProfileAutoProfile(heartbeat.control_profile ?? heartbeat.ctrl_profile);
-  if (controlProfile !== null) return { activeProfile: controlProfile, field: 'control_profile' };
-
-  return { activeProfile: null, field: null };
-};
-
-const formatMaybeNumber = (value, digits = 2, unit = '') => {
-  // Number(null) and Number('') are both 0, a finite number, so a genuinely
-  // MISSING reading (no field on the payload at all) rendered as a confirmed
-  // "0.00V" indistinguishable from a real zero measurement -- misleading on a
-  // system where operators need to trust every displayed number. Reject the
-  // "nothing here" values explicitly before the numeric coercion.
-  if (value === null || value === undefined || value === '') return '--';
-  const number = Number(value);
-  if (!Number.isFinite(number)) return '--';
-  return `${number.toFixed(digits)}${unit}`;
-};
-
-const TIMETABLE_KEYS = [
-  { key: 't_on', label: 'ON', aliases: ['on', 'tOn', 'turn_on', 'start'] },
-  { key: 't1', label: 'T1', aliases: ['T1'] },
-  { key: 't2', label: 'T2', aliases: ['T2'] },
-  { key: 't3', label: 'T3', aliases: ['T3'] },
-  { key: 't4', label: 'T4', aliases: ['T4'] },
-  { key: 't5', label: 'T5', aliases: ['T5'] },
-  { key: 't_off', label: 'OFF', aliases: ['off', 'tOff', 'turn_off', 'end'] },
-];
-
-const formatProfileStageTime = (stage = {}) => {
-  const formattedTime = firstPresent(stage.time, stage.at, stage.label_time);
-  if (formattedTime) return String(formattedTime);
-  const hour = Number(stage.h ?? stage.hour ?? stage.hours);
-  const minute = Number(stage.m ?? stage.minute ?? stage.minutes ?? 0);
-  if (!Number.isFinite(hour)) return '--';
-  return `${String(hour).padStart(2, '0')}:${String(Number.isFinite(minute) ? minute : 0).padStart(2, '0')}`;
-};
-
-const formatProfileStageBrightness = (stage = {}, profile = {}, key = '', label = '') => {
-  const profileData = profile && !Array.isArray(profile) ? profile : {};
-  const lowerLabel = label.toLowerCase();
-  const dim = firstPresent(
-    stage.d,
-    profileData[`${key}_dim`],
-    profileData[`${key}_dimming`],
-    profileData[`${key}_dim_level`],
-    profileData[`${key}_dim_percent`],
-    profileData[`${key}_dim_percentage`],
-    profileData[`${key}_brightness`],
-    profileData[`${key}_brightness_percent`],
-    profileData[`${key}_brightness_pct`],
-    profileData[`${key}_pwm`],
-    profileData[`${lowerLabel}_dim`],
-    profileData[`${lowerLabel}_dimming`],
-    profileData[`${lowerLabel}_brightness`],
-    profileData[`${lowerLabel}_pwm`],
-    stage.dim,
-    stage.dimming,
-    stage.dimming_percent,
-    stage.dimming_percentage,
-    stage.dim_level,
-    stage.dim_percent,
-    stage.dim_percentage,
-    stage.brightness,
-    stage.brightness_percent,
-    stage.brightness_pct,
-    stage.display_brightness,
-    stage.output_brightness,
-    stage.target_brightness,
-    stage.percentage,
-    stage.percent,
-    stage.value,
-    stage.level,
-    stage.pwm
-  );
-  const number = Number(typeof dim === 'string' ? dim.replace('%', '') : dim);
-  return Number.isFinite(number) ? `${number}%` : '--';
-};
-
-const isProfileStageEnabled = (key, stage = {}) => {
-  if (!stage) return false;
-  if (key === 't_on' || key === 't_off') return true;
-  if (stage.en === undefined || stage.en === null) return true;
-  return stage.en === true || stage.en === 1 || stage.en === '1' || String(stage.en).trim().toLowerCase() === 'true';
-};
-
-const hasTimetableStages = (value) => {
-  if (!value) return false;
-  if (Array.isArray(value)) return value.length > 0;
-  return TIMETABLE_KEYS.some(({ key, aliases = [] }) => (
-    Boolean(value[key]) || aliases.some((alias) => Boolean(value[alias]))
-  ));
-};
-
-const getProfilePayload = (summary = {}) => {
-  const summaryData = summary || {};
-  const candidates = [
-    summaryData.profile,
-    summaryData.profile?.stages,
-    summaryData.profile?.schedule,
-    summaryData.profile?.rows,
-    summaryData.profile?.items,
-    summaryData.active_timetable,
-    summaryData.active_timetable?.stages,
-    summaryData.active_timetable?.schedule,
-    summaryData.active_schedule,
-    summaryData.active_schedule?.stages,
-    summaryData.schedule_trace,
-    summaryData.schedule_trace?.stages,
-    summaryData.timetable_trace,
-    summaryData.timetable_trace?.stages,
-    summaryData.timetable,
-    summaryData.timetable?.stages,
-    summaryData.time_profile,
-    summaryData.time_profile?.stages,
-    summaryData.active_profile_data,
-    summaryData.active_profile_data?.stages,
-    summaryData,
-  ];
-  return candidates.find(hasTimetableStages) || null;
-};
-
-const normalizeStageKey = (value = '') => String(value).trim().toLowerCase().replace(/[\s-]+/g, '_');
-
-const getProfileStage = (profile, key, aliases = []) => {
-  if (!profile) return null;
-  const keys = [key, ...aliases];
-  if (!Array.isArray(profile)) {
-    return keys.map((candidate) => profile[candidate]).find(Boolean) || null;
-  }
-
-  const normalizedKeys = new Set(keys.map(normalizeStageKey));
-  return profile.find((stage) => {
-    const stageKey = normalizeStageKey(firstPresent(
-      stage.key,
-      stage.stage,
-      stage.name,
-      stage.label,
-      stage.code,
-      stage.type
-    ));
-    return normalizedKeys.has(stageKey);
-  }) || null;
-};
-
-const getProfileId = (summary = {}, profile = {}, device = {}) => firstPresent(
-  profile?.p_id,
-  profile?.profile_id,
-  summary?.active_profile,
-  summary?.active_profile_id,
-  summary?.profile_id,
-  device?.active_profile,
-  device?.auto_profile,
-  '-'
-);
-
-const getExpectedNow = (summary = {}) => {
-  const explicitDisplay = firstPresent(
-    summary?.expected_now,
-    summary?.expected_now_display,
-    summary?.current_expected_now,
-    summary?.current_expected_display
-  );
-  if (explicitDisplay) return String(explicitDisplay);
-
-  const expectedBrightness = firstPresent(
-    summary?.expected_brightness,
-    summary?.expected_brightness_now,
-    summary?.expected_pwm,
-    summary?.expected_pwm_now,
-    summary?.current_expected_brightness
-  );
-  const brightnessNumber = Number(expectedBrightness);
-  if (Number.isFinite(brightnessNumber)) return `${brightnessNumber}%`;
-
-  const expectedOn = summary?.expected_on;
-  if (expectedOn === true || expectedOn === 1 || String(expectedOn).trim().toLowerCase() === 'true') return 'ON';
-  if (expectedOn === false || expectedOn === 0 || String(expectedOn).trim().toLowerCase() === 'false') return 'OFF';
-
-  return '--';
-};
-
-const parseTimestampMs = (value) => {
-  if (value === null || value === undefined || value === '') return NaN;
-  if (typeof value === 'number') {
-    return value > 10_000_000_000 ? value : value * 1000;
-  }
-  const trimmed = String(value).trim();
-  if (!trimmed) return NaN;
-  if (/^\d+$/.test(trimmed)) {
-    const numeric = Number(trimmed);
-    return numeric > 10_000_000_000 ? numeric : numeric * 1000;
-  }
-  return Date.parse(trimmed);
-};
-
-const formatRelativeTime = (value) => {
-  /*
-   * parseTimestampMs, not Date.parse: the heartbeat feed reports its time as
-   * `ts_ms` (epoch milliseconds, a NUMBER) for most nodes, and Date.parse only
-   * accepts strings -- it coerced 1789945922064 to "1789945922064", returned
-   * NaN, and every one of those lanterns printed "(No heartbeat)" next to a
-   * perfectly good timestamp. Same reason the connectivity chip read NO DATA.
-   */
-  const time = parseTimestampMs(value);
-  if (!Number.isFinite(time)) return 'No heartbeat';
-  const seconds = Math.max(0, Math.floor((Date.now() - time) / 1000));
-  if (seconds < 60) return `${seconds}s ago`;
-  const minutes = Math.floor(seconds / 60);
-  if (minutes < 60) return `${minutes}m ago`;
-  const hours = Math.floor(minutes / 60);
-  if (hours < 24) return `${hours}h ago`;
-  return `${Math.floor(hours / 24)}d ago`;
-};
-
-const getIncidentAge = (device) => formatRelativeTime(getLanternLastSeenRaw({}, device));
-
-const getLanternProfileField = (summary = {}, ...keys) => {
-  const summaryData = summary || {};
-  const heartbeat = summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
-  const realtime = summaryData.realtime || summaryData.latest_realtime || summaryData.latestRealtime || {};
-  const candidates = [summaryData, heartbeat, realtime];
-  for (const source of candidates) {
-    for (const key of keys) {
-      const value = source?.[key];
-      if (value !== null && value !== undefined && value !== '') return value;
-    }
-  }
-  return undefined;
-};
-
-const getLanternLastSeenRaw = (summary = {}, device = {}) => {
-  const summaryData = summary || {};
-  const heartbeat = summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
-  const deviceHeartbeat = device.latestHeartbeat || device.heartbeat || {};
-  return firstPresent(
-    summaryData.last_seen_at,
-    summaryData.last_seen,
-    summaryData.last_heartbeat,
-    summaryData.last_heartbeat_at,
-    summaryData.latest_heartbeat_at,
-    summaryData.heartbeat_at,
-    summaryData.ts,
-    summaryData.timestamp,
-    summaryData.time_stamp,
-    summaryData.reported_at,
-    heartbeat.last_seen_at,
-    heartbeat.last_seen,
-    heartbeat.last_heartbeat,
-    heartbeat.last_heartbeat_at,
-    heartbeat.heartbeat_at,
-    heartbeat.created_at,
-    heartbeat.ts,
-    heartbeat.timestamp,
-    heartbeat.time_stamp,
-    heartbeat.reported_at,
-    device.last_seen_at,
-    device.last_seen,
-    device.last_heartbeat,
-    device.last_heartbeat_at,
-    device.latest_heartbeat_at,
-    device.heartbeat_at,
-    device.ts,
-    device.timestamp,
-    device.time_stamp,
-    device.reported_at,
-    deviceHeartbeat.last_seen_at,
-    deviceHeartbeat.last_seen,
-    deviceHeartbeat.last_heartbeat,
-    deviceHeartbeat.last_heartbeat_at,
-    deviceHeartbeat.heartbeat_at,
-    deviceHeartbeat.created_at,
-    deviceHeartbeat.ts,
-    deviceHeartbeat.timestamp,
-    deviceHeartbeat.time_stamp,
-    deviceHeartbeat.reported_at
-  );
-};
-
-const STALE_HEARTBEAT_SECONDS = LIGHT_VISION_OFFLINE_THRESHOLD_MS / 1000;
-
-const getLanternLastSeenTime = (summary = {}, device = {}) => {
-  const lastSeenRaw = getLanternLastSeenRaw(summary, device);
-  const lastSeenTime = parseTimestampMs(lastSeenRaw);
-  return Number.isFinite(lastSeenTime) ? lastSeenTime : NaN;
-};
-
-const isLanternHeartbeatStale = (device = {}, summary = {}) => {
-  const lastSeenTime = getLanternLastSeenTime(summary, device);
-  return Number.isFinite(lastSeenTime) && Date.now() - lastSeenTime > STALE_HEARTBEAT_SECONDS * 1000;
-};
-
-const getLanternAvailability = (summary = {}, device = {}) => {
-  if (isLanternHeartbeatStale(device, summary)) {
-    return 'STALE';
-  }
-
-  return firstPresent(
-    getLanternProfileField(summary, 'availability_status', 'availability', 'lantern_availability', 'node_availability'),
-    device.availability_status,
-    device.availability,
-    '--'
-  );
-};
-
-const formatLanternTitle = (value) => String(value || 'Lantern').trim().replace(/\s+(?=\d+$)/, '').replace(/^RND\s+TESTING/i, 'RNDTESTING');
-
-const getLanternDossierTitle = (summary = {}, device = {}) => formatLanternTitle(firstPresent(
-  getLanternProfileField(summary, 'lantern_id', 'display_name', 'lantern_name', 'device_name', 'name'),
-  device.lantern_id,
-  device.lanternId,
-  getLanternDisplayId(device)
-));
-
-const formatLanternDateTime = (value) => {
-  const date = new Date(value || '');
-  if (Number.isNaN(date.getTime())) return formatDetailValue(value);
-  return date.toLocaleString('en-GB', {
-    day: '2-digit',
-    month: 'short',
-    hour: '2-digit',
-    minute: '2-digit',
-    second: '2-digit',
-    hour12: false,
-  });
-};
-
-const formatLanternLastSeen = (value) => {
-  if (!value) return '--';
-  return `${formatLanternDateTime(value)} (${formatRelativeTime(value)})`;
-};
-
-const FAULT_ISSUE_STATE_SET = new Set(FAULT_ISSUE_STATES);
-const isFaultIssueState = (state) => FAULT_ISSUE_STATE_SET.has(state);
-
-const MAP_LAST_STATUS_RETENTION_MS = 48 * 60 * 60 * 1000;
-const getMapLastKnownLanternDisplayState = (device) => (
-  getLastKnownLanternDisplayState(device, { maxAgeMs: MAP_LAST_STATUS_RETENTION_MS })
-);
-
-const getMapLanternStateInfo = (device) => {
-  if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true };
-  // Stale telemetry is connectivity evidence. At night the map can retain the
-  // last known state and dim the marker; during daytime the shared projection
-  // intentionally resolves every stale/offline result to OFF.
-  if (device.__mapStale || !isRecordFreshForDisplay(device)) {
-    // A last-known state can have been cached before 09:00. Re-resolve it in
-    // the daytime window so stale ON/DIM/fault states cannot survive the
-    // morning boundary merely because the map object was reused.
-    if (isWithinDayBurnerWindow()) return getMapLastKnownLanternDisplayState(device);
-    return device.__mapLastKnownState || getMapLastKnownLanternDisplayState(device);
-  }
-  return getLanternDisplayState(device);
-};
-
-const OFFLINE_STATE_INFO = { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true };
-
-// The same device objects are classified by several independent memos
-// (parliament rollups, group snapshots, search, issue points, map states), so a
-// city-wide commit used to run five separate 38k-lantern classification passes.
-// Classification is pure apart from two time thresholds, so the result is
-// cached per device object until the earlier of those thresholds is crossed.
-const lanternStateInfoCache = new WeakMap();
-const computeLanternStateInfo = (device) => (
-  device ? getMapLanternStateInfo(device) : OFFLINE_STATE_INFO
-);
-
-const getLanternStateInfo = (device) => {
-  if (!device || typeof device !== 'object') return computeLanternStateInfo(device);
-
-  const now = Date.now();
-  const cached = lanternStateInfoCache.get(device);
-  if (cached && now < cached.expiresAt) return cached.info;
-
-  const info = computeLanternStateInfo(device);
-  const heartbeatTime = getHeartbeatTimeMs(device);
-  // The morning reset is a deadline like the other two: a retained lit state
-  // changes at 09:00 with no new data arriving, so a cache keyed on heartbeat
-  // ages alone would show last night's ON all morning in a tab left open.
-  const deadlines = [
-    ...(Number.isFinite(heartbeatTime)
-      ? [
-        heartbeatTime + LIGHT_VISION_OFFLINE_THRESHOLD_MS,
-        heartbeatTime + MAP_LAST_STATUS_RETENTION_MS,
-      ]
-      : []),
-    nextMorningResetMs(now),
-  ].filter((deadline) => Number.isFinite(deadline) && deadline > now);
-  lanternStateInfoCache.set(device, {
-    info,
-    expiresAt: deadlines.length ? Math.min(...deadlines) + 50 : Number.POSITIVE_INFINITY,
-  });
-  return info;
-};
-
-// OFFLINE is not an operational status on this map. A silent lantern -- and a
-// lantern the classifier could only call UNKNOWN -- is presented as OFF
-// wherever the map and its panels show state, for every role. The real
-// connectivity answer is not lost: it is on the lantern's own detail card,
-// next to last_seen, which is the one place the question is actually asked.
-const toVisibleMapLanternState = (state) => (
-  isConnectivityOnlyState(state) ? 'OFF' : state
-);
-
-// The state info the map's own panels render: same collapse as the markers, so
-// a row's badge can never say OFFLINE next to a lantern the map drew as OFF.
-const getMapDisplayStateInfo = (device) => {
-  const info = getLanternStateInfo(device);
-  if (!isConnectivityOnlyState(info.state)) return info;
-  return { ...info, state: 'OFF', displayLabel: 'OFF' };
-};
-
-// The sweep's twin of getPositionIndexAxes below. Same rule, stated once per
-// scope because the sweep runs over raw payload points, before they are ever
-// committed as device rows, so it cannot use the memoized state maps.
-const getLanternPositionIndexAxes = (device) => {
-  const state = toVisibleMapLanternState(getLanternStateInfo(device).state);
-  const issueState = getLanternIssueState(device);
-  return { state, issueState: isFaultIssueState(issueState) ? issueState : state };
-};
-
-const matchesAffectedStatus = (device, state, selectedStatus) => {
-  if (!selectedStatus) return isFaultIssueState(state);
-  return state === selectedStatus;
-};
-
-// Status swatches for the map's panels. Three colours, matching the markers:
-// ON yellow, OFF blue, FAULT red. OFFLINE and UNKNOWN never reach these from
-// the panels (getMapDisplayStateInfo has already presented them as OFF); they
-// keep their own neutral treatment for the detail card, which is where
-// connectivity is deliberately still shown.
-const getStateDotClass = (state) => {
-  // DIM is not shown separately: a dimmed lantern is ON, and the pair uses
-  // DIM's amber (LANTERN_ON_COLORS.ui) so the sidebar matches the 3D model.
-  if (['ON', 'DIM'].includes(state)) return 'bg-[#e5a50a] shadow-[0_0_8px_rgba(229,165,10,0.8)]';
-  if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-300 shadow-[0_0_8px_rgba(209,213,219,0.8)]';
-  // Every dispatch category is one FAULT red on this map. The category itself
-  // is still named on the row and on the lantern's card.
-  if (toOperationalStatus(state) === 'FAULT') return 'bg-[#ff334e] shadow-[0_0_10px_rgba(255,51,78,0.95)]';
-  if (state === 'PENDING_CONFIRMATION') return 'bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]';
-
-  // OFF, and everything the map presents as OFF.
-  return 'bg-[#3b82f6] shadow-[0_0_8px_rgba(59,130,246,0.8)]';
-};
-
-const getStateTextClass = (state) => {
-  if (['ON', 'DIM'].includes(state)) return 'text-[#8f6608] dark:text-[#f0c552]';
-  if (state === 'OFFLINE' || state === 'UNKNOWN') return 'text-gray-300';
-  if (toOperationalStatus(state) === 'FAULT') return 'text-rose-500 dark:text-rose-300';
-  if (state === 'PENDING_CONFIRMATION') return 'text-amber-500';
-  return 'text-blue-600 dark:text-blue-300';
-};
-
-const getStateBadgeClass = (state) => {
-  if (['ON', 'DIM'].includes(state)) return 'bg-[#e5a50a] text-slate-950';
-  if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
-  if (toOperationalStatus(state) === 'FAULT') return 'bg-rose-600 text-white dark:bg-rose-500';
-  if (state === 'PENDING_CONFIRMATION') return 'bg-amber-400 text-slate-950';
-  return 'bg-blue-600 text-white dark:bg-blue-500';
-};
-
-const getIncidentTargetName = (incident = {}) => (
-  incident.zone_name
-  || incident.zone
-  || incident.group_id
-  || incident.blackout_group_id
-  || incident.jalan
-  || incident.road_name
-  || incident.road
-  || incident.group_name
-  || ''
-);
-
-const getIncidentTone = (type = '') => {
-  const normalized = String(type || '').toLowerCase();
-  if (isCriticalIncidentText(normalized)) {
-    return {
-      label: 'Critical',
-      accent: 'border-l-red-800',
-      card: 'border-red-900/45 bg-red-50/70 hover:border-red-900 hover:bg-red-100/80 dark:border-red-900/40 dark:bg-red-950/25 dark:hover:bg-red-950/40',
-      selected: 'ring-2 ring-red-800/50',
-      badge: 'bg-red-900/15 text-red-800 ring-1 ring-red-900/35 dark:bg-red-900/15 dark:text-red-300',
-    };
-  }
-  if (isSupplyFaultIncidentText(normalized)) {
-    return {
-      label: 'Supply fault',
-      accent: 'border-l-blue-500',
-      card: 'border-blue-500/45 bg-blue-50/70 hover:border-blue-500 hover:bg-blue-100/80 dark:border-blue-500/35 dark:bg-blue-950/20 dark:hover:bg-blue-950/35',
-      selected: 'ring-2 ring-blue-400/50',
-      badge: 'bg-blue-500/15 text-blue-700 ring-1 ring-blue-500/35 dark:bg-blue-500/15 dark:text-blue-300',
-    };
-  }
-  if (isBlackoutIncidentText(normalized)) {
-    return {
-      label: 'Blackout',
-      accent: 'border-l-violet-600',
-      card: 'border-violet-600/45 bg-violet-50/75 hover:border-violet-600 hover:bg-violet-100/80 dark:border-violet-500/40 dark:bg-violet-950/25 dark:hover:bg-violet-950/40',
-      selected: 'ring-2 ring-violet-400/50',
-      badge: 'bg-violet-600/15 text-violet-700 ring-1 ring-violet-600/35 dark:bg-violet-500/15 dark:text-violet-300',
-    };
-  }
-  if (normalized.includes('fault')) {
-    return {
-      label: 'Faulty',
-      accent: 'border-l-rose-500',
-      card: 'border-rose-500/45 bg-rose-50/70 hover:border-rose-500 hover:bg-rose-100/80 dark:border-rose-500/35 dark:bg-rose-950/20 dark:hover:bg-rose-950/35',
-      selected: 'ring-2 ring-rose-400/50',
-      badge: 'bg-rose-500/15 text-rose-700 ring-1 ring-rose-500/35 dark:bg-rose-500/15 dark:text-rose-300',
-    };
-  }
-  return {
-    label: String(type || 'Issue').replace(/_/g, ' '),
-    accent: 'border-l-amber-500',
-    card: 'border-amber-500/40 bg-amber-50/70 hover:border-amber-500 hover:bg-amber-100/80 dark:border-amber-500/35 dark:bg-amber-950/20 dark:hover:bg-amber-950/35',
-    selected: 'ring-2 ring-amber-400/50',
-    badge: 'bg-amber-500/15 text-amber-700 ring-1 ring-amber-500/35 dark:bg-amber-500/15 dark:text-amber-300',
-  };
-};
-
-const getDeviceBounds = (devices) => {
-  const positions = devices.map(getLanternPosition).filter(Boolean);
-  if (!positions.length) return null;
-  const bounds = positions.reduce((acc, [lon, lat]) => [[Math.min(acc[0][0], lon), Math.min(acc[0][1], lat)], [Math.max(acc[1][0], lon), Math.max(acc[1][1], lat)]], [[180, 90], [-180, -90]]);
-  return bounds[0][0] === bounds[1][0] && bounds[0][1] === bounds[1][1] ? [[bounds[0][0] - 0.001, bounds[0][1] - 0.001], [bounds[1][0] + 0.001, bounds[1][1] + 0.001]] : bounds;
-};
-
-const withDisplayPositions = (devices) => {
-  // Fast path first: the overwhelmingly common case is that every point has
-  // coordinates, and this runs on every snapshot commit. Probing with a plain
-  // loop avoids allocating a parallel positions array (one per lantern) just
-  // to discover there is nothing to patch.
-  let missingIndex = -1;
-  for (let index = 0; index < devices.length; index += 1) {
-    if (!getLanternPosition(devices[index])) { missingIndex = index; break; }
-  }
-  if (missingIndex === -1) return devices;
-  const positions = devices.map(getLanternPosition);
-  const fallbackBounds = positions.filter(Boolean).reduce(
-    (bounds, [lon, lat]) => [
-      [Math.min(bounds[0][0], lon), Math.min(bounds[0][1], lat)],
-      [Math.max(bounds[1][0], lon), Math.max(bounds[1][1], lat)],
-    ],
-    [[180, 90], [-180, -90]]
-  );
-  const hasFallbackBounds = fallbackBounds[0][0] <= fallbackBounds[1][0];
-  const fallbackLon = hasFallbackBounds
-    ? (fallbackBounds[0][0] + fallbackBounds[1][0]) / 2
-    : KL_CENTER.longitude;
-  const fallbackLat = hasFallbackBounds
-    ? (fallbackBounds[0][1] + fallbackBounds[1][1]) / 2
-    : KL_CENTER.latitude;
-  return devices.map((device, index) => {
-    if (positions[index]) return device;
-    return { ...device, display_lat: fallbackLat + (index + 1) * 0.000015, display_lon: fallbackLon + (index + 1) * 0.000015, location_estimated: true };
-  });
-};
-
-// Automatic orientation is derived from nearby road geometry. Keep the first
-// resolved world bearing for each physical lantern so viewport cropping,
-// camera movement, and refreshed API array order cannot rotate its head.
-const automaticLanternBearingCache = new globalThis.Map();
-const MAX_AUTOMATIC_LANTERN_BEARINGS = 50_000;
-
-const getAutomaticBearingCacheKey = (device) => {
-  const identity = getLanternOrientationKey(device);
-  if (identity) return `lantern:${identity.toUpperCase()}`;
-
-  const position = getLanternPosition(device);
-  if (!position) return '';
-  const poleId = getPoleId(device);
-  const armSlot = getArmSlot(device);
-  return [
-    'physical',
-    normalizeMatchName(getGroupName(device)),
-    normalizeIdentifier(poleId).toUpperCase(),
-    armSlot ?? '',
-    position[0].toFixed(6),
-    position[1].toFixed(6),
-  ].join(':');
-};
-
-const resolveFixedLanternBearing = (device, calculatedBearing, explicitBearing) => {
-  if (explicitBearing !== undefined && Number.isFinite(Number(explicitBearing))) {
-    return normalizeBearing(Number(explicitBearing));
-  }
-
-  const cacheKey = getAutomaticBearingCacheKey(device);
-  if (!cacheKey) return normalizeBearing(calculatedBearing);
-  const cachedBearing = automaticLanternBearingCache.get(cacheKey);
-  if (cachedBearing !== undefined) return cachedBearing;
-
-  const bearing = normalizeBearing(calculatedBearing);
-  if (automaticLanternBearingCache.size >= MAX_AUTOMATIC_LANTERN_BEARINGS) {
-    automaticLanternBearingCache.delete(automaticLanternBearingCache.keys().next().value);
-  }
-  automaticLanternBearingCache.set(cacheKey, bearing);
-  return bearing;
-};
-
-const buildLanternStructures = (devices = [], roadSegments = [], bearingOverrides = {}) => {
-  if (!devices || !devices.length) return [];
-  const structures = [];
-  const consumedIndexes = new Set();
-  const groupBearingContext = getGroupBearingContext(devices);
-
-  // Step 1: Group devices by pole ID or location proximity
-  const allGroups = [];
-  const poleGroups = new globalThis.Map();
-  const devicesWithoutPole = [];
-
-  devices.forEach((device, index) => {
-    const poleId = getPoleId(device);
-    if (poleId) {
-      const key = `pole:${poleId.toUpperCase()}`;
-      if (!poleGroups.has(key)) poleGroups.set(key, []);
-      poleGroups.get(key).push({ device, index });
-    } else {
-      devicesWithoutPole.push({ device, index });
-    }
-  });
-
-  poleGroups.forEach((group) => allGroups.push(group));
-
-  const streetGroups = new globalThis.Map();
-  devicesWithoutPole.forEach((item) => {
-    const groupName = String(getGroupName(item.device) || '').trim().toUpperCase();
-    if (!streetGroups.has(groupName)) streetGroups.set(groupName, []);
-    streetGroups.get(groupName).push(item);
-  });
-
-  streetGroups.forEach((streetDevices) => {
-    const spatialClusters = [];
-    streetDevices.forEach((item) => {
-      let foundCluster = null;
-      for (const cluster of spatialClusters) {
-        // Group lanterns within 8 meters of each other (very strict tolerance)
-        if (areLanternsOnSamePoleLocation(cluster[0].device, item.device, 8)) {
-          foundCluster = cluster;
-          break;
-        }
-      }
-      if (foundCluster) {
-        foundCluster.push(item);
-      } else {
-        spatialClusters.push([item]);
-      }
-    });
-    spatialClusters.forEach((cluster) => allGroups.push(cluster));
-  });
-
-  // Step 2: Identify and merge multi-arms (2, 3, 4, etc.)
-  allGroups.forEach((group) => {
-    if (group.length < 2) return;
-
-    // Sort by explicit arm slots if available to ensure deterministic positioning
-    group.sort((a, b) => (getArmSlot(a.device) || 99) - (getArmSlot(b.device) || 99));
-
-    // Ensure all nodes in this group are physically close enough (strictly within 8 meters)
-    const allClose = group.every(({ device }) => areLanternsOnSamePoleLocation(group[0].device, device, 8));
-    if (!allClose) return;
-
-    const position = getAveragePosition(group.map((g) => g.device));
-    if (position) {
-      const groupBearing = getBearingFromGroupContext(group[0].device, groupBearingContext, 90);
-      const roadBearing = getRoadFacingBearing(position, roadSegments, groupBearing);
-
-      const combinedDevices = group.map((item, i) => {
-        consumedIndexes.add(item.index);
-        let angleOffset;
-        if (group.length === 2) {
-          angleOffset = i === 0 ? -90 : 90; // Perpendicular to road
-        } else if (group.length === 3) {
-          angleOffset = -90 + (i * 120); // 120 degrees apart
-        } else if (group.length === 4) {
-          angleOffset = -45 + (i * 90); // 90 degrees apart in an X shape
-        } else {
-          angleOffset = i * (360 / group.length); // Evenly spaced
-        }
-
-        return {
-          ...item,
-          side: 1,
-          bearing: resolveFixedLanternBearing(
-            item.device,
-            roadBearing + angleOffset,
-            bearingOverrides[item.index]
-          ),
-        };
-      });
-
-      structures.push({
-        type: 'multi-arm',
-        poleId: getPoleId(group[0].device),
-        position,
-        devices: combinedDevices,
-        primaryIndex: group[0].index,
-      });
-    }
-  });
-
-  // Step 3: Add the rest as single arms
-  devices.forEach((device, index) => {
-    if (consumedIndexes.has(index)) return;
-    const position = getLanternPosition(device);
-    if (!position) return;
-    const groupBearing = getBearingFromGroupContext(device, groupBearingContext, 90);
-    const baseBearing = getRoadFacingBearing(position, roadSegments, groupBearing);
-    const bearing = resolveFixedLanternBearing(device, baseBearing, bearingOverrides[index]);
-    structures.push({
-      type: 'single-arm',
-      poleId: getPoleId(device),
-      position,
-      devices: [{ device, index, side: 1, bearing }],
-      primaryIndex: index,
-    });
-  });
-
-  return structures;
-};
-
-// The physical pole model. Shared by the live map and the historical timeline
-// so a lantern looks identical whichever view it is inspected from; only the
-// feature properties (and therefore the paint expressions) differ.
-const buildLanternStructureParts = (structure, poleProperties, resolveArmProperties) => {
-  const pos = structure.position;
-  const parts = [
-    {
-      type: 'Feature',
-      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 1.2, 6) },
-      properties: { ...poleProperties, part: 'base', base: 0, height: 0.22 },
-    },
-    {
-      type: 'Feature',
-      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 0.45, 6) },
-      properties: { ...poleProperties, part: 'pole', base: 0.18, height: 10.1 },
-    },
-    {
-      type: 'Feature',
-      geometry: { type: 'Polygon', coordinates: circlePolygonMeters(pos, 0.55, 6) },
-      properties: { ...poleProperties, part: 'top-collar', base: 9.85, height: 10.4 },
-    },
-  ];
-
-  structure.devices.forEach((entry) => {
-    const { bearing, side } = entry;
-    const armProperties = resolveArmProperties(entry);
-    const armCenter = metersToLngLatByBearing(pos, 0.85, bearing);
-    const headCenter = metersToLngLatByBearing(pos, LANTERN_ARM_HEAD_REACH_M, bearing);
-    const glassCenter = structure.type === 'double-arm'
-      ? metersToLngLatByBearing(headCenter, 0.08 * side, bearing + 90)
-      : headCenter;
-
-    parts.push(
-      {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(armCenter, 1.8, 0.5, bearing) },
-        properties: { ...armProperties, part: 'arm', base: 10.05, height: 10.25 },
-      },
-      {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing) },
-        properties: { ...armProperties, part: 'lamp-head', base: 9.85, height: 10.18 },
-      },
-      {
-        type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(glassCenter, 0.9, 0.6, bearing) },
-        properties: { ...armProperties, part: 'lamp-glass', base: 10.18, height: 10.24 },
-      }
-    );
-  });
-
-  return parts;
-};
-
-const calculateBBox = (feature) => {
-  let minLng = 180, maxLng = -180, minLat = 90, maxLat = -90;
-  const coords = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-  coords.forEach(polygon => { polygon[0].forEach(coord => { if (coord[0] < minLng) minLng = coord[0]; if (coord[0] > maxLng) maxLng = coord[0]; if (coord[1] < minLat) minLat = coord[1]; if (coord[1] > maxLat) maxLat = coord[1]; }); });
-  return [[minLng, minLat], [maxLng, maxLat]];
-};
-
-const pointInRing = ([lon, lat], ring) => {
-  let inside = false;
-  for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i]; const [xj, yj] = ring[j];
-    const intersects = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
-    if (intersects) inside = !inside;
-  }
-  return inside;
-};
-
-const pointInPolygon = (point, polygon) => {
-  if (!polygon?.length || !pointInRing(point, polygon[0])) return false;
-  return !polygon.slice(1).some((hole) => pointInRing(point, hole));
-};
-
-const isPointInsideFeature = (point, feature) => {
-  if (!point || !feature?.geometry) return false;
-  const { type, coordinates } = feature.geometry;
-  if (type === 'Polygon') return pointInPolygon(point, coordinates);
-  if (type === 'MultiPolygon') return coordinates.some((polygon) => pointInPolygon(point, polygon));
-  return false;
-};
-
-const lanternParliamentResolutionCache = new WeakMap();
-
-const isLanternInsideFeature = (lantern, feature, precalculatedBBox = null) => {
-  const targetParliament = normalizeName(getParliamentName(feature));
-  const rawDbLabel = lantern.parliament || lantern.parlimen || lantern.region || lantern.zone;
-  const dbLabel = rawDbLabel ? normalizeName(rawDbLabel) : null;
-  if (dbLabel === targetParliament) return true;
-  if (dbLabel && VALID_PARLIAMENTS.includes(dbLabel)) return false;
-  const position = getLanternPosition(lantern);
-  if (!position || !feature?.geometry) return false;
-
-  const bbox = precalculatedBBox || feature._bbox || calculateBBox(feature);
-  if (bbox) {
-    const [[west, south], [east, north]] = bbox;
-    const [lng, lat] = position;
-    if (lng < west || lng > east || lat < south || lat > north) return false;
-  }
-
-  const { type, coordinates } = feature.geometry;
-  if (type === 'Polygon') return pointInPolygon(position, coordinates);
-  if (type === 'MultiPolygon') return coordinates.some((polygon) => pointInPolygon(position, polygon));
-  return false;
-};
-
-const getLanternResolvedParliamentKey = (lantern, parliamentFeatures = []) => {
-  if (!lantern || typeof lantern !== 'object') return null;
-  if (lanternParliamentResolutionCache.has(lantern)) {
-    return lanternParliamentResolutionCache.get(lantern);
-  }
-  const rawDbLabel = lantern.parliament || lantern.parlimen || lantern.region || lantern.zone;
-  const dbLabel = rawDbLabel ? normalizeName(rawDbLabel) : null;
-  if (dbLabel && VALID_PARLIAMENTS.includes(dbLabel)) {
-    lanternParliamentResolutionCache.set(lantern, dbLabel);
-    return dbLabel;
-  }
-  for (let i = 0; i < parliamentFeatures.length; i += 1) {
-    const feature = parliamentFeatures[i];
-    if (isLanternInsideFeature(lantern, feature)) {
-      const key = normalizeName(getParliamentName(feature));
-      lanternParliamentResolutionCache.set(lantern, key);
-      return key;
-    }
-  }
-  lanternParliamentResolutionCache.set(lantern, 'UNKNOWN');
-  return 'UNKNOWN';
-};
-
-
-// -------------------------------------------------------------
-// MAIN COMPONENT
-// -------------------------------------------------------------
-const FULL_MAP_LANTERN_ZOOM = 15.35;
-// Radius of one issue-column hex cell, in metres. The same 45 the columns are
-// binned with (see issueAreaGeoJson) and that a clicked column focuses with --
-// zooming into a bar has to resolve to the SAME cell the bar was drawn from,
-// or the poles that come up are not the ones it was counting.
-const CITY_ISSUE_HEX_RADIUS_M = 45;
-// Static camera an area lands on when it is opened from inside a parliament
-// view. It sits a little past the live 3D threshold so the lantern poles are
-// already resolved when the flight ends, and it is a fixed level rather than a
-// fitBounds result so every area opens at exactly the same depth.
-const AREA_FOCUS_ZOOM = LIVE_3D_LANTERN_MIN_ZOOM + 0.75;
-const AREA_FOCUS_HISTORICAL_ZOOM = 18.25;
-// True once the camera is deep enough that individual lanterns are drawn as 3D
-// poles. At that point a map click is a selection within the view the operator
-// has already framed, so the camera must be left alone.
-const isAtLanternPoleZoom = (map) => {
-  const zoom = Number(map?.getZoom?.());
-  return Number.isFinite(zoom) && zoom >= LIVE_3D_LANTERN_MIN_ZOOM - 0.35;
-};
-// Keep a modest buffer around the viewport for short pans. The former 40%
-// padding retained over three times the visible area of 3D extrusions, which
-// made drag and zoom frames expensive on dense parliament views.
-const DETAILED_VIEWPORT_CACHE_PADDING_RATIO = 0.2;
-const DETAILED_VIEWPORT_CACHE_EDGE_RATIO = 0.12;
-const LANTERN_SPATIAL_INDEX_CELL_DEGREES = 0.01;
-/*
- * How many hours either side of the cursor are warmed.
- *
- * This was 1, so stepping two hours in quick succession outran the prefetch and
- * paid the full request again. A snapshot hour is ~1.2MB and cached for 30
- * minutes, so warming three each way costs one burst of requests and then
- * covers a normal scrub entirely from cache.
- */
-const HISTORICAL_PREFETCH_RADIUS_HOURS = 3;
-// Longest the idle Historical/Incidents warm-up waits for the live map's own
-// data before starting anyway.
-const LIVE_WARMUP_MAX_WAIT_MS = 30_000;
-// The open drawer's live SELMOS poll. Each poll makes the API call the vendor
-// gateway and broadcast the result to every client; SELMOS nodes report every
-// ~15 minutes, so 30s bought nothing but load.
-const SELMOS_DRAWER_POLL_MS = 60_000;
-
-const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;
-const HISTORICAL_CACHE_GC_MS = 2 * 60 * 60_000;
-const MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS = 1_500;
-const MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS = 10_000;
-// The position index's write cadence, deliberately decoupled from
-// MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS above. That 1.5s rate is right for
-// what's on screen; this index only needs to be current enough for a FUTURE
-// visit, and re-running its full-area write every 1.5s while the operator
-// is already looking at live data buys nothing. See the effect that reads
-// this for the measured cost this was adding on large parliaments.
-const POSITION_INDEX_REWRITE_MS = 60_000;
-// Let Mapbox finish the visible basemap tile/layout pass before React swaps
-// large GeoJSON sources back in. The fallback keeps slow networks responsive.
-// Lantern points used to be withheld for the whole parliament camera flight
-// so a multi-thousand-point commit could not land mid-animation. On the
-// common path the snapshot is already cached when the press happens, so that
-// only ever bought dead time: the map sat on the previous scope for
-// ~870ms before the effect appeared. Flip this to true to restore the old
-// defer-until-settle behaviour.
-const MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES = false;
-// Upper bound on how long the camera waits for its lantern commit to paint.
-const PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS = 200;
-const CAMERA_IDLE_FALLBACK_MS = 120;
-// How long the map may sit on the issue-only fallback while its own scoped
-// snapshot is already available before the reconciliation effect forces it on
-// screen. Long enough that it never races a normal commit that is simply a few
-// frames behind, short enough that an operator does not read the fallback as
-// the finished view.
-const OVERVIEW_RECONCILE_DELAY_MS = 900;
-const PARLIAMENT_CAMERA_DURATION_MS = 750;
-// The right-click ladder's parliament step flies with fitToSelectedParliament's
-// 950ms default, so a second press inside this window is the operator asking
-// for the *next* rung (the full map) rather than repeating the one in flight.
-const PARLIAMENT_STEP_SETTLE_MS = 1100;
-// How long before the camera finishes the lantern layers are revealed. Tying
-// the reveal to camera-settle always showed them a beat late: that path runs
-// at duration + CAMERA_IDLE_FALLBACK_MS and then re-polls isMoving() every
-// CAMERA_IDLE_FALLBACK_MS, so the points landed 120-300ms after the map had
-// visibly stopped. Revealing slightly early instead means they are already on
-// screen as the motion settles -- and by this point the easing has the camera
-// nearly at its final zoom, so the glow overdraw is at its resting density
-// rather than the city-wide one that made the whole flight stutter.
-const PARLIAMENT_LANTERN_REVEAL_LEAD_MS = 160;
-const GROUP_CAMERA_DURATION_MS = 600;
-const LANTERN_CAMERA_DURATION_MS = 500;
-const RESET_CAMERA_DURATION_MS = 700;
-const smoothCameraEasing = (progress) => (
-  progress * progress * (3 - (2 * progress))
-);
-const getIssueAreaFeatureKey = (feature) => {
-  if (!feature) return '';
-  const properties = feature.properties || {};
-  const firstCoordinate = feature.geometry?.coordinates?.[0]?.[0] || [];
-  const centerLng = properties.centerLng ?? properties.lon ?? properties.lng ?? firstCoordinate[0] ?? '';
-  const centerLat = properties.centerLat ?? properties.lat ?? firstCoordinate[1] ?? '';
-  return [
-    feature.layer?.id || '',
-    centerLng,
-    centerLat,
-    properties.count ?? '',
-    properties.dominantState ?? properties.status ?? '',
-  ].join(':');
-};
-const MAP_DRAG_PAN = true;
-const MAP_SCROLL_ZOOM = true;
-const MAP_STYLE = { width: '100%', height: '100%' };
-// Lantern shadows and 3D geometry remain visible throughout camera gestures.
-// Performance is controlled by limiting the geometry viewport, rather than
-// hiding the layers that communicate the lantern's live state.
-const isCameraHeavyLayer = () => false;
-const FULL_MAP_CAMERA_OPTIONS = {
-  center: [KL_CENTER.longitude, KL_CENTER.latitude],
-  zoom: KL_CENTER.zoom,
-  pitch: KL_CENTER.pitch,
-  bearing: KL_CENTER.bearing,
-};
-
-
-
-// A tiny, code-native streetlight silhouette keeps close-up incident assets in
-// one GPU symbol layer. It avoids a React Marker per lantern and the six
-// A code-native streetlight silhouette system with specialized V2 fault glyphs.
-// Each fault category receives a distinct icon glyph and color accent.
-// A code-native vector symbol system for street-level incident markers.
-// Each fault category directly displays its prominent, centered vector glyph.
-const createIncidentIconCanvas = (kind) => {
-  const canvas = document.createElement('canvas');
-  canvas.width = 64;
-  canvas.height = 64;
-  // This canvas is only ever read back with getImageData, which on a
-  // GPU-backed 2D context is a pipeline sync. Keep it in software memory.
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  if (!ctx) return canvas;
-  ctx.clearRect(0, 0, 64, 64);
-  ctx.lineCap = 'round';
-  ctx.lineJoin = 'round';
-
-  const cx = 32;
-  const cy = 32;
-
-  if (kind === 'day-burner') {
-    // ☀️ Direct radiant Sunburst symbol for Day Burners
-    ctx.strokeStyle = '#fb923c';
-    ctx.lineWidth = 4;
-    for (let i = 0; i < 8; i++) {
-      const angle = (i * Math.PI) / 4;
-      const r1 = 16;
-      const r2 = 25;
-      ctx.beginPath();
-      ctx.moveTo(cx + Math.cos(angle) * r1, cy + Math.sin(angle) * r1);
-      ctx.lineTo(cx + Math.cos(angle) * r2, cy + Math.sin(angle) * r2);
-      ctx.stroke();
-    }
-    // Outer sun circle
-    ctx.fillStyle = '#fb923c';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 12, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Inner bright sun core
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5.5, 0, Math.PI * 2);
-    ctx.fill();
-  } else if (kind === 'lantern-fault') {
-    // 💡✕ Direct bold Light Bulb with "X" Cross for Lantern Faults
-    const bulbY = 28;
-    // Bulb body
-    ctx.fillStyle = '#ff4d61';
-    ctx.beginPath();
-    ctx.arc(cx, bulbY - 2, 16, Math.PI * 0.78, Math.PI * 0.22, false);
-    ctx.lineTo(cx + 8, bulbY + 18);
-    ctx.lineTo(cx - 8, bulbY + 18);
-    ctx.closePath();
-    ctx.fill();
-
-    // Screw base
-    ctx.fillStyle = '#e2e8f0';
-    ctx.fillRect(cx - 6, bulbY + 19, 12, 4);
-    ctx.fillRect(cx - 4, bulbY + 24, 8, 3);
-
-    // Bold "X" cross mark in the bulb center
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.moveTo(cx - 8, bulbY - 8);
-    ctx.lineTo(cx + 8, bulbY + 7);
-    ctx.moveTo(cx + 8, bulbY - 8);
-    ctx.lineTo(cx - 8, bulbY + 7);
-    ctx.stroke();
-  } else if (kind === 'supply-fault') {
-    // ⚡ Direct bold Electric Lightning Bolt for Supply Faults / Power Loss
-    ctx.fillStyle = '#facc15';
-    ctx.strokeStyle = '#2563eb';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.moveTo(36, 6);
-    ctx.lineTo(18, 29);
-    ctx.lineTo(31, 29);
-    ctx.lineTo(24, 58);
-    ctx.lineTo(47, 25);
-    ctx.lineTo(34, 25);
-    ctx.closePath();
-    ctx.fill();
-    ctx.stroke();
-  } else if (kind === 'node-fault') {
-    // 📡 Direct Wireless Antenna & Broadcast Waves for Node / Controller Faults
-    const nodeY = 36;
-    // Center antenna mast & base
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.moveTo(cx, nodeY);
-    ctx.lineTo(cx, nodeY + 18);
-    ctx.moveTo(cx - 8, nodeY + 18);
-    ctx.lineTo(cx + 8, nodeY + 18);
-    ctx.stroke();
-
-    // Emitter node dot
-    ctx.fillStyle = '#c084fc';
-    ctx.beginPath();
-    ctx.arc(cx, nodeY - 3, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // Top broadcast wave arcs
-    ctx.strokeStyle = '#c084fc';
-    ctx.lineWidth = 3.5;
-    ctx.beginPath();
-    ctx.arc(cx, nodeY - 3, 11, -Math.PI * 0.8, -Math.PI * 0.2);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, nodeY - 3, 19, -Math.PI * 0.8, -Math.PI * 0.2);
-    ctx.stroke();
-
-    // Left/Right side waves
-    ctx.beginPath();
-    ctx.arc(cx, nodeY - 3, 12, Math.PI * 0.65, Math.PI * 1.35);
-    ctx.stroke();
-    ctx.beginPath();
-    ctx.arc(cx, nodeY - 3, 12, -Math.PI * 0.35, Math.PI * 0.35);
-    ctx.stroke();
-  } else if (kind === 'sensor-fault') {
-    // ⏱️ Direct Sensor Pulse Dial / Target Ring for Sensor Faults
-    // Outer sensor ring
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 4;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 18, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Inner concentric ring
-    ctx.strokeStyle = 'rgba(253, 224, 71, 0.45)';
-    ctx.lineWidth = 2.5;
-    ctx.beginPath();
-    ctx.arc(cx, cy, 11, 0, Math.PI * 2);
-    ctx.stroke();
-
-    // Center pulse dot
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 5, 0, Math.PI * 2);
-    ctx.fill();
-
-    // 4 crosshair sensor ticks
-    ctx.strokeStyle = '#fde047';
-    ctx.lineWidth = 3;
-    const ticks = [
-      [cx, cy - 24, cx, cy - 18],
-      [cx, cy + 18, cx, cy + 24],
-      [cx - 24, cy, cx - 18, cy],
-      [cx + 18, cy, cx + 24, cy],
-    ];
-    ticks.forEach(([x1, y1, x2, y2]) => {
-      ctx.beginPath();
-      ctx.moveTo(x1, y1);
-      ctx.lineTo(x2, y2);
-      ctx.stroke();
-    });
-  } else if (kind === 'recovered') {
-    // ✓ Direct Emerald Badge with Checkmark for Recovered Lanterns
-    ctx.fillStyle = '#00e887';
-    ctx.beginPath();
-    ctx.arc(cx, cy, 21, 0, Math.PI * 2);
-    ctx.fill();
-
-    // White checkmark
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 4.5;
-    ctx.beginPath();
-    ctx.moveTo(cx - 10, cy);
-    ctx.lineTo(cx - 3, cy + 7);
-    ctx.lineTo(cx + 10, cy - 7);
-    ctx.stroke();
-  } else {
-    // Default clean white streetlight silhouette for healthy inventory
-    ctx.strokeStyle = '#ffffff';
-    ctx.lineWidth = 5;
-    ctx.beginPath();
-    ctx.moveTo(24, 55);
-    ctx.lineTo(24, 17);
-    ctx.quadraticCurveTo(24, 10, 32, 10);
-    ctx.lineTo(47, 10);
-    ctx.stroke();
-
-    ctx.beginPath();
-    ctx.moveTo(17, 56);
-    ctx.lineTo(31, 56);
-    ctx.stroke();
-
-    ctx.fillStyle = '#ffffff';
-    ctx.beginPath();
-    ctx.moveTo(43, 9);
-    ctx.lineTo(55, 14);
-    ctx.lineTo(51, 22);
-    ctx.lineTo(39, 17);
-    ctx.closePath();
-    ctx.fill();
-  }
-
-  return canvas;
-};
-
-const INCIDENT_LANTERN_ICONS = [
-  ['incident-lantern', 'default'],
-  ['incident-lantern-default', 'default'],
-  ['incident-lantern-day-burner', 'day-burner'],
-  ['incident-lantern-lantern-fault', 'lantern-fault'],
-  ['incident-lantern-supply-fault', 'supply-fault'],
-  ['incident-lantern-node-fault', 'node-fault'],
-  ['incident-lantern-sensor-fault', 'sensor-fault'],
-  ['incident-lantern-recovered', 'recovered'],
-];
-
-// Same pixels for the life of the page, so draw and read back once. See
-// registerIncidentLanternIcon.
-const incidentLanternImageCache = new globalThis.Map();
-
-const incidentLanternImage = (kind) => {
-  if (incidentLanternImageCache.has(kind)) return incidentLanternImageCache.get(kind);
-  const canvas = createIncidentIconCanvas(kind);
-  const ctx = canvas.getContext('2d', { willReadFrequently: true });
-  const image = ctx ? ctx.getImageData(0, 0, 64, 64) : null;
-  incidentLanternImageCache.set(kind, image);
-  return image;
-};
-
-/*
- * Register the incident sprites, and do nothing at all when they are already
- * registered.
- *
- * This runs from applyBasemapStructure, which runs on every style load AND
- * from the `styledata` handler -- an event Mapbox fires for every addSource,
- * addLayer and setPaintProperty. Returning to the Live Map re-adds every
- * source and layer the map owns, so that handler fired ~19 times in one
- * remount. The old body removed and re-added all eight images on each of
- * those, and each getImageData was a ~50ms GPU readback: eleven sprites across
- * the three register* helpers, nineteen times over, was the whole of the
- * multi-second freeze on returning from another module.
- *
- * Only a real style swap (satellite) drops style images, and that path calls
- * this again with hasImage false, so the guard cannot leave a sprite missing.
- */
-const registerIncidentLanternIcon = (map) => {
-  if (!map) return;
-  INCIDENT_LANTERN_ICONS.forEach(([name, kind]) => {
-    if (map.hasImage?.(name)) return;
-    const image = incidentLanternImage(kind);
-    if (image) map.addImage(name, image, { pixelRatio: 2 });
-  });
-};
-// Keep TanStack Query notifications in a tiny child. Live heartbeat messages
-// can arrive many times per second; they should not reconcile the 5k-line map
-// tree until the parent explicitly accepts a coalesced snapshot.
-const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ enabled = true, onSnapshot }) {
-  const { data } = useQuery({
-    queryKey: queryKeys.devices.latestHeartbeats,
-    queryFn: getLatestHeartbeats,
-    // Cached rows still reach onSnapshot while this is false -- `enabled` only
-    // withholds the network call, so gating it costs the map nothing on the
-    // first frame and keeps a 38k-row parse off it. See useDeferredUntilIdle.
-    enabled,
-    // A safety net only: the socket 'heartbeat' push patches this cache as
-    // readings arrive (realtime.js). Each poll is a 38k-row response.
-    refetchInterval: 60_000,
-    refetchIntervalInBackground: false,
-    staleTime: 55_000,
-    placeholderData: keepPreviousData,
-    // Realtime patches already preserve unchanged row references. Avoid
-    // TanStack's additional deep 38k-row structural-sharing traversal.
-    structuralSharing: false,
-  });
-
-  useEffect(() => {
-    if (data) onSnapshot(data);
-  }, [data, onSnapshot]);
-
-  return null;
-});
-
-// Keeps every SELMOS node's 22-field raw telemetry fresh in the background by
-// polling the backend's continuously-synced table (no live SELMOS upstream
-// call per request), so opening any lantern's drawer already has real data
-// on screen instead of waiting on that lantern's own live fetch.
-const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({ enabled = true, onSnapshot }) {
-  const { data } = useQuery({
-    queryKey: queryKeys.selmos.rawTelemetryBulk,
-    queryFn: () => getStoredSelmosRawTelemetryBulk(),
-    enabled,
-    // The whole 40k-node table per call, and nodes report every ~15 minutes
-    // (SELMOS_RAW_REFRESH_MINUTES); an open drawer fetches its own lantern
-    // live, so this only has to seed first paint.
-    refetchInterval: 5 * 60_000,
-    refetchIntervalInBackground: false,
-    refetchOnWindowFocus: false,
-    staleTime: 5 * 60_000 - 10_000,
-    placeholderData: keepPreviousData,
-    structuralSharing: false,
-  });
-
-  useEffect(() => {
-    if (data) onSnapshot(data);
-  }, [data, onSnapshot]);
-
-  return null;
-});
 
 function MapView() {
   const mapRef = useRef();

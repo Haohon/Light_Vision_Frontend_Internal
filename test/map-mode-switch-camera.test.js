@@ -2,6 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
+import { KL_CENTER } from '../src/features/map/mapConstants.js';
+import { FULL_MAP_CAMERA_OPTIONS } from '../src/features/map/mapViewSettings.js';
+
 /*
  * Live, Historical and Incidents are three views of one city, so switching
  * between them must not move the ground. This took three attempts:
@@ -70,11 +73,10 @@ test('the default camera is the same object first load and reset use', () => {
 });
 
 test('FULL_MAP_CAMERA_OPTIONS still derives from KL_CENTER', () => {
-  const start = source.indexOf('const FULL_MAP_CAMERA_OPTIONS = {');
-  assert.ok(start > -1);
-  const body = source.slice(start, source.indexOf('};', start));
-
-  for (const field of ['KL_CENTER.longitude', 'KL_CENTER.latitude', 'KL_CENTER.zoom', 'KL_CENTER.pitch', 'KL_CENTER.bearing']) {
-    assert.ok(body.includes(field), `${field} should drive the default camera`);
-  }
+  assert.deepEqual(FULL_MAP_CAMERA_OPTIONS, {
+    center: [KL_CENTER.longitude, KL_CENTER.latitude],
+    zoom: KL_CENTER.zoom,
+    pitch: KL_CENTER.pitch,
+    bearing: KL_CENTER.bearing,
+  });
 });
