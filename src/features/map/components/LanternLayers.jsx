@@ -1,6 +1,8 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
+import CommittedGeoJsonSource from './CommittedGeoJsonSource';
+import useStrayLanternRepair from '../hooks/useStrayLanternRepair';
 import { LIVE_3D_LANTERN_MIN_ZOOM } from '../mapConstants';
 import { sharedAwareRadius } from '../lanternMarkRadius';
 import {
@@ -14,6 +16,7 @@ import {
   FAULT_OVERVIEW_ICON_IMAGE,
   FAULT_OVERVIEW_STATES,
 } from '../faultOverviewIcons';
+import { OUT_OF_SERVICE_ICON_ID } from '../outOfServiceIcon';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
@@ -320,20 +323,33 @@ const FAULT_OVERVIEW_ICON_SIZE = [
   FAULT_OVERVIEW_MAX_ZOOM, 0.6,
 ];
 
+// The X on an out-of-service lantern. Unlike the fault sprites it is drawn at
+// every zoom, because at street level it is the only thing that says the
+// lantern is not in use -- its disc underneath is an ordinary OFF.
+const OUT_OF_SERVICE_ICON_SIZE = [
+  'interpolate', ['linear'], ['zoom'],
+  8, 0.3,
+  12, 0.42,
+  15, 0.55,
+  18, 0.72,
+  21, 0.9,
+];
+
 const EMPTY_SELECTION_DATA = { type: 'FeatureCollection', features: [] };
 const SELECTION_RING_STROKE_OPACITY = 0.95;
 
+// Committed renders only -- see CommittedGeoJsonSource for why the lantern
+// sources must not take their data through react-map-gl's render-time update.
 function DynamicLanternPointSource({ data, children }) {
   return (
-    <Source
+    <CommittedGeoJsonSource
       id="lantern-dots-source"
-      type="geojson"
       data={data}
       buffer={0}
       dynamic
     >
       {children}
-    </Source>
+    </CommittedGeoJsonSource>
   );
 }
 
@@ -350,6 +366,15 @@ function LanternLayers({
   const lanternLayerVisibility = (visible = true) => (
     visible && !suppressLanternsDuringParliamentTransition ? 'visible' : 'none'
   );
+  useStrayLanternRepair(lanternsGeoJson);
+  // A handful of features at most, so a source of their own is cheaper than
+  // a filtered layer on the 40k-point one, and it can be drawn last, above
+  // the 3D poles.
+  const outOfServiceGeoJson = useMemo(() => {
+    const features = (lanternsGeoJson?.features || [])
+      .filter((feature) => feature?.properties?.out_of_service === true);
+    return features.length ? { type: 'FeatureCollection', features } : EMPTY_SELECTION_DATA;
+  }, [lanternsGeoJson]);
 
   return (
     <>
@@ -527,9 +552,8 @@ function LanternLayers({
       </Source>
 
       {lantern3dPartsGeoJson.features.length > 0 && (
-        <Source
+        <CommittedGeoJsonSource
           id="lantern-3d-parts-source"
-          type="geojson"
           data={lantern3dPartsGeoJson}
           buffer={0}
         >
@@ -611,8 +635,32 @@ function LanternLayers({
               'fill-extrusion-opacity': 0.9,
             }}
           />
-        </Source>
+        </CommittedGeoJsonSource>
       )}
+
+      {/* Out of service: a field report has this lantern marked as not in
+          use. Last, so the X sits above the 3D pole at street level. Not a
+          hit-test target; a click still lands on lantern-core beneath. */}
+      <CommittedGeoJsonSource
+        id="lantern-out-of-service-source"
+        data={outOfServiceGeoJson}
+        buffer={0}
+      >
+        <Layer
+          id="lantern-out-of-service-icon"
+          type="symbol"
+          minzoom={pointLayerMinZoom}
+          layout={{
+            visibility: lanternLayerVisibility(),
+            'icon-image': OUT_OF_SERVICE_ICON_ID,
+            'icon-size': OUT_OF_SERVICE_ICON_SIZE,
+            'icon-allow-overlap': true,
+            'icon-ignore-placement': true,
+            'icon-pitch-alignment': 'viewport',
+            'icon-rotation-alignment': 'viewport',
+          }}
+        />
+      </CommittedGeoJsonSource>
     </>
   );
 }

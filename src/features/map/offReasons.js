@@ -4,8 +4,11 @@
  *
  * The API names a reason on each OFF point (`off_reason`, see
  * overviewOffReason in s5-api's analyticsController) and counts them per
- * parliament and city-wide (`off_reason_counts`). It can name two:
+ * parliament and city-wide (`off_reason_counts`). It can name three:
  *
+ *   out_of_service   an operator marked it out of service from a field
+ *                    report. It outranks the other two and shows in the
+ *                    Project / construction row
  *   scheduled        the timetable has the lantern switched off right now
  *   manual_override  the controller acknowledged a manual override (E4) and
  *                    the lamp was commanded OFF
@@ -24,11 +27,15 @@ import { isWithinDayBurnerWindow } from '../../utils/lanternStatus.js';
 
 export const OFF_REASON_SCHEDULED = 'scheduled';
 export const OFF_REASON_MANUAL_OVERRIDE = 'manual_override';
+export const OFF_REASON_OUT_OF_SERVICE = 'out_of_service';
 export const OFF_REASON_LIT_HOURS = 'lit_hours';
 
 export const OFF_REASON_LABELS = Object.freeze({
   [OFF_REASON_SCHEDULED]: 'Scheduled OFF',
   [OFF_REASON_MANUAL_OVERRIDE]: 'Manual override OFF',
+  // The operators' own name for the row; a field report is how a lantern
+  // gets into it today.
+  [OFF_REASON_OUT_OF_SERVICE]: 'Project / construction',
   [OFF_REASON_LIT_HOURS]: 'Off during lit hours',
 });
 
@@ -36,6 +43,11 @@ export const OFF_REASON_LABELS = Object.freeze({
 // filter both ask this, so a row's number and the lanterns it leaves on the
 // map are the same set.
 export const getLanternOffReason = (device = {}, at = Date.now()) => {
+  // The point's own field_report_id as well as the API's reason: the reason
+  // is null on an issue-only payload's points, and the report is what counts.
+  if (device?.field_report_id || device?.off_reason === OFF_REASON_OUT_OF_SERVICE) {
+    return OFF_REASON_OUT_OF_SERVICE;
+  }
   if (device?.off_reason === OFF_REASON_MANUAL_OVERRIDE) return OFF_REASON_MANUAL_OVERRIDE;
   if (device?.off_reason === OFF_REASON_SCHEDULED || isWithinDayBurnerWindow(at)) {
     return OFF_REASON_SCHEDULED;
@@ -51,25 +63,30 @@ export const readOffReasonCounts = (counts) => (
     ? {
       offScheduled: Number(counts.scheduled || 0),
       offManualOverride: Number(counts.manual_override || 0),
+      offOutOfService: Number(counts.out_of_service || 0),
     }
     : null
 );
 
-// Splits `off` into the three rows. Clamped so counts that disagree by a
+// Splits `off` into the four rows. Clamped so counts that disagree by a
 // lantern or two -- the reasons and the OFF figure come from one snapshot, but
-// not always from one pass over it -- can never show a negative.
+// not always from one pass over it -- can never show a negative. Out of
+// service comes off first, as it outranks the others per lantern.
 export const splitOperationalOff = (
-  { off = 0, offScheduled = 0, offManualOverride = 0 } = {},
+  { off = 0, offScheduled = 0, offManualOverride = 0, offOutOfService = 0 } = {},
   at = Date.now(),
 ) => {
   const total = Math.max(0, Number(off) || 0);
-  const manualOverride = Math.min(total, Math.max(0, Number(offManualOverride) || 0));
+  const outOfService = Math.min(total, Math.max(0, Number(offOutOfService) || 0));
+  const manualOverride = Math.min(total - outOfService, Math.max(0, Number(offManualOverride) || 0));
+  const remaining = total - outOfService - manualOverride;
   const scheduled = isWithinDayBurnerWindow(at)
-    ? total - manualOverride
-    : Math.min(total - manualOverride, Math.max(0, Number(offScheduled) || 0));
+    ? remaining
+    : Math.min(remaining, Math.max(0, Number(offScheduled) || 0));
   return {
     [OFF_REASON_SCHEDULED]: scheduled,
     [OFF_REASON_MANUAL_OVERRIDE]: manualOverride,
-    [OFF_REASON_LIT_HOURS]: total - manualOverride - scheduled,
+    [OFF_REASON_OUT_OF_SERVICE]: outOfService,
+    [OFF_REASON_LIT_HOURS]: remaining - scheduled,
   };
 };

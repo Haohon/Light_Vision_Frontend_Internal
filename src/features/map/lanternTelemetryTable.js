@@ -62,6 +62,15 @@ const STATUS_RESOLVERS = Object.freeze({
     if (value === null) return null;
     return value > 0 ? { text: 'OK', tone: 'ok' } : { text: 'Sensor problem', tone: 'bad' };
   },
+  // Measured, not documented: over 7 days ctrl_mode 1 appeared only on the
+  // nodes that acknowledged a manual override (E4), from the override until
+  // the hand-back; H3/H4 overrides leave it 0. 2 and 3 are shown as sent.
+  ctrlMode: (raw) => {
+    const value = toNumber(raw);
+    if (value === 1) return { text: 'Manual control', tone: 'warn' };
+    if (value === 0) return { text: 'Automatic', tone: null };
+    return null;
+  },
   ack: (raw) => {
     const token = String(raw ?? '').trim().toUpperCase();
     if (!token) return null;
@@ -98,8 +107,7 @@ const FIELD_SPECS = Object.freeze([
   { keys: ['dc_v'], label: 'Controller DC rail', unit: 'V', decimals: 3 },
   { keys: ['dc_status'], label: 'DC status' },
   { keys: ['auto_profile'], label: 'Timetable profile' },
-  // A 2-bit field with no documented meaning: shown as sent.
-  { keys: ['ctrl_mode'], label: 'Control mode' },
+  { keys: ['ctrl_mode'], label: 'Control mode', status: 'ctrlMode' },
   { keys: ['ack_code'], label: 'Message type', status: 'ack' },
   { keys: ['msg_id', 'message_id'], label: 'Message ID' },
   { keys: ['queue_msg'], label: 'Queued messages' },

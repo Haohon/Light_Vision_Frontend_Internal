@@ -1,4 +1,5 @@
 import { FAULT_ISSUE_STATES, getIssueDensityBand, toOperationalStatus } from './mapConstants.js';
+import { isLanternOutOfService } from '../../utils/lanternStatus.js';
 
 const getLanternStableIdentity = (device = {}) => [
   device.eui64,
@@ -126,6 +127,8 @@ export function buildLanternPointsGeoJson({
     const hasStableIdentity = getLanternStableIdentity(device) !== undefined;
     const stale = device.__mapStale === true;
     const sharedPole = isSharedPoleMark?.(device) === true;
+    // Marked out of service from a field report: drawn with an X on top.
+    const outOfService = isLanternOutOfService(device);
     const label = device.eui64
       ? device.eui64.substring(0, 6)
       : (device.node_id || 'NODE');
@@ -143,6 +146,7 @@ export function buildLanternPointsGeoJson({
       && cached.status === status
       && cached.stale === stale
       && cached.sharedPole === sharedPole
+      && cached.outOfService === outOfService
       && cached.label === label
     ) {
       features.push(cached.feature);
@@ -164,6 +168,7 @@ export function buildLanternPointsGeoJson({
         // Only carried when true: an extra `false` on every one of ~40k
         // features is pure payload for the common case.
         ...(sharedPole ? { shared_pole: true } : {}),
+        ...(outOfService ? { out_of_service: true } : {}),
         label,
       },
     };
@@ -177,6 +182,7 @@ export function buildLanternPointsGeoJson({
         lng: position[0],
         stale,
         sharedPole,
+        outOfService,
         state,
         issueState,
         status,

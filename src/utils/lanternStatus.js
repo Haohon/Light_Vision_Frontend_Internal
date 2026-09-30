@@ -640,12 +640,34 @@ const applyDaytimeStatusWindow = (device, result, at = Date.now()) => {
  * projection intentionally overrides that retained state to OFF so a stale
  * night-time result cannot appear as current operation.
  */
+/*
+ * Out of service: the field team found this lantern broken on site and an
+ * operator marked it (an open field report; the overview stamps its id on the
+ * point). The API already resolves it to OFF with the out_of_service reason,
+ * but the browser re-classifies a fresh record from its rule fields, which
+ * would bring back the fault the report replaces. So both entry points below
+ * answer it first, before any live or retained classification.
+ */
+export const isLanternOutOfService = (device) => Boolean(device?.field_report_id);
+
+const outOfServiceDisplayState = (device) => {
+  const isFresh = isRecordFreshForDisplay(device);
+  return {
+    state: 'OFF',
+    displayLabel: 'OUT OF SERVICE',
+    isOutOfService: true,
+    isStale: !isFresh,
+    isFresh,
+  };
+};
+
 export const getLanternDisplayState = (device = {}) => {
   if (!device) {
     return isPastOperatingWindowReset()
       ? { state: 'OFF', displayLabel: 'OFF', isStale: true, isFresh: false, isPostWindowReset: true }
       : { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true, isFresh: false };
   }
+  if (isLanternOutOfService(device)) return outOfServiceDisplayState(device);
 
   if (isRecordFreshForDisplay(device)) {
     return applyDaytimeStatusWindow(
@@ -682,6 +704,7 @@ export const getLastKnownLanternDisplayState = (
     return preserveDaytimeIssue ? decorated : applyPostWindowLitStateReset(device, decorated);
   };
   if (!device) return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
+  if (isLanternOutOfService(device)) return outOfServiceDisplayState(device);
 
   const timestamp = getHeartbeatTimeMs(device);
   // A reading stamped in the future is a broken clock, not a newer

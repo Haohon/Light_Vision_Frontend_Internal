@@ -38,8 +38,10 @@ import {
   OFF_REASON_LABELS,
   OFF_REASON_LIT_HOURS,
   OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_OUT_OF_SERVICE,
   OFF_REASON_SCHEDULED,
 } from '../../features/map/offReasons';
+import { OUT_OF_SERVICE_COLOR } from '../../features/map/outOfServiceIcon';
 import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
 import {
   isBlackoutIncidentText,
@@ -68,12 +70,15 @@ const ISSUE_ROWS = [
 const UNDER_VOLTAGE_RULE_ID = 'R10';
 
 // The OFF row's breakdown: why a lantern the map shows as OFF is off. These
-// three add up to the OFF figure; the lit-hours row is the remainder and only
+// four add up to the OFF figure; the lit-hours row is the remainder and only
 // appears when there is one.
 const OFF_REASON_ROWS = [
   { reason: OFF_REASON_SCHEDULED, icon: CalendarClock, color: '#3b82f6', tone: 'off', hint: 'Following the timetable' },
-  { reason: OFF_REASON_MANUAL_OVERRIDE, icon: Hand, color: '#3b82f6', tone: 'off', hint: 'Switched off by an operator' },
+  { reason: OFF_REASON_MANUAL_OVERRIDE, icon: Hand, color: '#3b82f6', tone: 'off', hint: 'Switched off by hand while the timetable says ON' },
   { reason: OFF_REASON_LIT_HOURS, icon: CircleHelp, color: '#f59e0b', tone: 'warn', hint: 'Timetable says ON · not reporting, or a fault not confirmed yet' },
+  // Lanterns the field team found broken, marked out of service by an
+  // operator. Drawn with a grey X on the map.
+  { reason: OFF_REASON_OUT_OF_SERVICE, icon: Construction, color: OUT_OF_SERVICE_COLOR, tone: 'off', hint: 'Out of service · marked from a field report' },
 ];
 
 // Lanterns out because of a fault. Unlike the rows above they are not inside
@@ -87,7 +92,6 @@ const ACTIVE_ISSUE_OFF_STATUSES = [SITE_ISSUE_STATE, 'LANTERN_FAULT', ...LIVE_MA
 // Categories the operators track but nothing in the system records yet. Shown
 // so the breakdown is the one they asked for, with a dash rather than a zero.
 const UNTRACKED_OFF_ROWS = [
-  { label: 'Project / construction', icon: Construction, title: 'No record of poles under a project or construction work yet' },
   { label: 'Accident pole', icon: CarFront, title: 'No record of poles damaged in an accident yet' },
 ];
 

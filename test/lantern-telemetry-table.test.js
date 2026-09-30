@@ -62,9 +62,10 @@ test('coded registers are decoded from their documented tables only', () => {
   assert.equal(rows['Lamp command'].status, 'Commanded DIM');
   assert.deepEqual([rows['Mains supply'].status, rows['Mains supply'].tone], ['No mains', 'bad']);
   assert.deepEqual([rows['Voltage sensor'].status, rows['Voltage sensor'].tone], ['Sensor problem', 'bad']);
-  // Single status-byte bits and undocumented fields are shown as sent.
+  // ctrl_mode 1 is manual control: measured against the E4 acknowledgement.
+  assert.deepEqual([rows['Control mode'].status, rows['Control mode'].tone], ['Manual control', 'warn']);
+  // Single status-byte bits are shown as sent.
   assert.equal(rows['Off control'].status, '');
-  assert.equal(rows['Control mode'].status, '');
   assert.equal(rows['Off control'].unit, '');
 });
 

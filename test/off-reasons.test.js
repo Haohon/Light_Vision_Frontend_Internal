@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   OFF_REASON_LIT_HOURS,
   OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_OUT_OF_SERVICE,
   OFF_REASON_SCHEDULED,
   getLanternOffReason,
   readOffReasonCounts,
@@ -22,11 +23,12 @@ const daytime = Date.parse('2026-09-29T02:00:00.000Z');
 
 const sum = (split) => Object.values(split).reduce((total, value) => total + value, 0);
 
-test('the three OFF rows add up to the OFF figure', () => {
+test('the OFF rows add up to the OFF figure', () => {
   const split = splitOperationalOff({ off: 37858, offScheduled: 120, offManualOverride: 1 }, night);
   assert.deepEqual(split, {
     [OFF_REASON_SCHEDULED]: 120,
     [OFF_REASON_MANUAL_OVERRIDE]: 1,
+    [OFF_REASON_OUT_OF_SERVICE]: 0,
     [OFF_REASON_LIT_HOURS]: 37737,
   });
   assert.equal(sum(split), 37858);
@@ -53,7 +55,28 @@ test('a source without reason counts reads as unknown, not as zero', () => {
   assert.deepEqual(readOffReasonCounts({ scheduled: 5, manual_override: 1 }), {
     offScheduled: 5,
     offManualOverride: 1,
+    offOutOfService: 0,
   });
+  assert.equal(readOffReasonCounts({ out_of_service: 2 }).offOutOfService, 2);
+});
+
+test('out-of-service lanterns get their own row, day and night', () => {
+  // A field report marks a lantern out of service; the Project / construction
+  // row counts it. By day it must not be swallowed into Scheduled OFF.
+  const atNight = splitOperationalOff({ off: 100, offScheduled: 20, offOutOfService: 2 }, night);
+  assert.equal(atNight[OFF_REASON_OUT_OF_SERVICE], 2);
+  assert.equal(atNight[OFF_REASON_SCHEDULED], 20);
+  assert.equal(sum(atNight), 100);
+  const byDay = splitOperationalOff({ off: 100, offManualOverride: 1, offOutOfService: 2 }, daytime);
+  assert.equal(byDay[OFF_REASON_OUT_OF_SERVICE], 2);
+  assert.equal(byDay[OFF_REASON_SCHEDULED], 97);
+  assert.equal(byDay[OFF_REASON_LIT_HOURS], 0);
+});
+
+test('a lantern with an open field report is out of service whatever else it says', () => {
+  assert.equal(getLanternOffReason({ field_report_id: 7 }, daytime), OFF_REASON_OUT_OF_SERVICE);
+  assert.equal(getLanternOffReason({ field_report_id: 7, off_reason: 'manual_override' }, night), OFF_REASON_OUT_OF_SERVICE);
+  assert.equal(getLanternOffReason({ off_reason: 'out_of_service' }, night), OFF_REASON_OUT_OF_SERVICE);
 });
 
 test('one lantern\'s reason matches the rows it is counted in', () => {

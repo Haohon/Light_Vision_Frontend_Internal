@@ -1,6 +1,6 @@
 /* eslint-disable react/prop-types */
 import { Component, useEffect, useId, useMemo, useRef, useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   CalendarDays,
   History,
@@ -42,6 +42,11 @@ import {
 } from '../../features/map/timetableActualSeries';
 import { buildTelemetryTableRows } from '../../features/map/lanternTelemetryTable';
 import { asArray } from '../../api/client';
+import { listLanternFieldReports } from '../../api/fieldReports';
+import { queryKeys } from '../../query/queryKeys';
+import { useUiStore } from '../../store';
+import { hasPermission } from '../../features/account/accountPermissions';
+import FieldReportPanel from '../../features/map/components/FieldReportPanel';
 import HistoricalStatusTimeline from './HistoricalStatusTimeline';
 import { TIMELINE_CARRY_MS } from '../../features/map/historicalStatusTimeline';
 import GlowingBadge from '../common/GlowingBadge';
@@ -92,6 +97,7 @@ class DrawerErrorBoundary extends Component {
 const DETAIL_TAB_PRIMARY = 'primary';
 const DETAIL_TAB_HISTORY = 'history';
 const DETAIL_TAB_TELEMETRY = 'telemetry';
+const DETAIL_TAB_FIELD_REPORT = 'field-report';
 
 // Title and subtitle on the left, badges or controls on the right: the same
 // header for all three views, so switching tabs never moves the chart.
@@ -1573,6 +1579,22 @@ export default function LanternDetailsDrawer({
       ? 'h-auto max-h-[min(85vh,480px)] min-h-[260px]'
       : 'h-auto max-h-[min(85vh,380px)] min-h-[220px]';
 
+  // Field reports: a problem the field team found on site, marking the
+  // lantern out of service (the Field report tab). The map learns of a new or
+  // closed report on its next overview refresh; this query is how the card
+  // shows it at once. Live only -- a past hour is not changed by a report.
+  const fieldReportNodeId = String(selectedNode?.node_id || selectedNode?.eui64 || '').trim();
+  const fieldReportsQuery = useQuery({
+    queryKey: queryKeys.fieldReports.lantern(fieldReportNodeId),
+    queryFn: ({ signal }) => listLanternFieldReports(fieldReportNodeId, { signal }),
+    enabled: isOpen && Boolean(fieldReportNodeId) && !historyContext,
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    retry: 1,
+  });
+  const accountUser = useUiStore((state) => state.accountUser);
+  const queryClient = useQueryClient();
+
   if (!selectedNode) {
     return (
       <section
@@ -1600,9 +1622,29 @@ export default function LanternDetailsDrawer({
     ? { ...selectedNode, ...selmosRawTelemetry }
     : (selectedNode || {});
 
+  const fieldReports = asArray(fieldReportsQuery.data?.rows);
+  const openFieldReport = fieldReports.find((report) => report.status === 'open') || null;
+  const canManageFieldReports = hasPermission(accountUser, 'incidents.manage');
+  const onFieldReportsChanged = () => {
+    queryClient.invalidateQueries({ queryKey: queryKeys.fieldReports.all });
+    // The API drops its overlay cache on every report write, so the next
+    // overview request already carries the change.
+    queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overviews });
+  };
+  // Until the map catches up, the report itself decides whether the card
+  // reads OUT OF SERVICE. The cached last-known state was resolved with the
+  // old answer, so it is dropped with it.
+  const nodeFieldReportId = effectiveNode.field_report_id ?? null;
+  const liveFieldReportId = !historyContext && fieldReportsQuery.isSuccess
+    ? (openFieldReport?.id ?? null)
+    : nodeFieldReportId;
+  const stateNode = liveFieldReportId === nodeFieldReportId
+    ? effectiveNode
+    : { ...effectiveNode, field_report_id: liveFieldReportId, __mapLastKnownState: undefined };
+
   // The live classifier resolves against "now", which would report a past hour
   // as simply offline. A historical review supplies the state it held then.
-  const stateInfo = historyContext?.stateInfo || getLanternStateInfo(effectiveNode);
+  const stateInfo = historyContext?.stateInfo || getLanternStateInfo(stateNode);
   const rule = getStreetlightRulePresentation(effectiveNode);
   // When the backend has explicitly classified this lantern under V2, its
   // verdict is final. A cleared/NORMAL decision must not be re-presented as an
@@ -1812,6 +1854,12 @@ export default function LanternDetailsDrawer({
     },
     { id: DETAIL_TAB_HISTORY, label: 'History' },
     { id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' },
+    ...(historyContext ? [] : [{
+      id: DETAIL_TAB_FIELD_REPORT,
+      label: openFieldReport
+        ? 'Out of service'
+        : (isNarrowDrawer ? 'Report' : 'Field report'),
+    }]),
   ];
   const detailTabDomId = (tabId) => `${detailTabIdPrefix}-tab-${tabId}`;
   const detailPanelDomId = (tabId) => `${detailTabIdPrefix}-panel-${tabId}`;
@@ -1885,11 +1933,13 @@ export default function LanternDetailsDrawer({
                   <div className="relative flex flex-col justify-between min-w-0 overflow-hidden rounded-xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-2.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
                     <div className="min-w-0">
                       <div className="flex flex-wrap items-center gap-2">
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${getStateDotClass(stateInfo.state)}`} />
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(stateInfo.state)}`} />
                         <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
                           {historyContext?.label || 'Lantern Details'}
                         </div>
-                        <GlowingBadge status={stateInfo.state} className={`${getStateBadgeClass(stateInfo.state)} text-xs px-2.5 py-0.5`}>
+                        {/* Out of service is grey on the map (an X, not a
+                            fault), so it is grey here too rather than OFF blue. */}
+                        <GlowingBadge status={stateInfo.state} className={`${stateInfo.isOutOfService ? 'bg-slate-500 text-white dark:bg-slate-600' : getStateBadgeClass(stateInfo.state)} text-xs px-2.5 py-0.5`}>
                           {stateInfo.displayLabel}
                         </GlowingBadge>
                         {/* The state above is what the last heartbeat
@@ -2040,7 +2090,9 @@ export default function LanternDetailsDrawer({
                       <div
                         role="tablist"
                         aria-label="Lantern detail views"
-                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1"
+                        className={`grid min-w-0 flex-1 gap-1 ${detailTabs.length > 3
+                          ? 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'
+                          : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]'}`}
                       >
                         {detailTabs.map((tab) => {
                           const selected = activeDetailTab === tab.id;
@@ -2199,6 +2251,33 @@ export default function LanternDetailsDrawer({
                                 />
                               )}
                             </div>
+                          </DrawerErrorBoundary>
+                        </div>
+                      )}
+
+                      {activeDetailTab === DETAIL_TAB_FIELD_REPORT && !historyContext && (
+                        <div
+                          id={detailPanelDomId(DETAIL_TAB_FIELD_REPORT)}
+                          role="tabpanel"
+                          aria-labelledby={detailTabDomId(DETAIL_TAB_FIELD_REPORT)}
+                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
+                        >
+                          <DrawerErrorBoundary
+                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
+                            message="Unable to show the field reports for this lantern."
+                          >
+                            <DetailPanelHeader
+                              title="Field Report"
+                              subtitle="Problems the field team found on site"
+                            />
+                            <FieldReportPanel
+                              node={selectedNode}
+                              reports={fieldReports}
+                              isLoading={fieldReportsQuery.isLoading}
+                              loadError={fieldReportsQuery.isError ? fieldReportsQuery.error : null}
+                              canManage={canManageFieldReports}
+                              onChanged={onFieldReportsChanged}
+                            />
                           </DrawerErrorBoundary>
                         </div>
                       )}

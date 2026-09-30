@@ -42,6 +42,10 @@ export const queryKeys = {
     groupSummary: (groupId) => ['incidents', 'group-summary', groupId],
     lanternEpisodes: (nodeId) => ['incidents', 'lantern-episodes', nodeId],
   },
+  fieldReports: {
+    all: ['field-reports'],
+    lantern: (nodeId) => ['field-reports', 'lantern', nodeId],
+  },
   maintenance: {
     all: ['maintenance'],
     detail: (id) => ['maintenance', 'detail', id],

@@ -49,6 +49,7 @@ import {
   getParliamentColor,
   isConnectivityOnlyState,
   isElevatedRoadLayer,
+  isIssueStatusSelection,
   isRailLayer,
   ISSUE_AREA_TYPE_FILTERS,
   KL_CENTER,
@@ -63,6 +64,7 @@ import {
 import {
   OFF_REASON_LABELS,
   OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_OUT_OF_SERVICE,
   OFF_REASON_SCHEDULED,
   getLanternOffReason,
   readOffReasonCounts,
@@ -142,6 +144,7 @@ import { hasUsableIncidentCoordinates } from '../features/incidents/incidentNigh
 import { prefetchHistoricalTrend } from '../features/map/hooks/useHistoricalTrend';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
 import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
+import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
 import IncidentNightSummaryPanel from './map/IncidentNightSummaryPanel';
 import { MapPanelSkeleton } from './map/MapPanelPrimitives';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
@@ -644,8 +647,15 @@ function MapView() {
   }, [clearIssueAreaHover]);
 
   const cancelPendingLanternNavigation = useCallback(() => {
+    const abandonedArea = pendingLanternNavigationRef.current?.parliamentKey;
     lanternNavigationSequenceRef.current += 1;
     pendingLanternNavigationRef.current = null;
+    // A fly-to that was opening the lantern's area named it as the visual
+    // target up front; release it so an interrupted navigation does not leave
+    // the map painting an area the navigator never selected.
+    if (abandonedArea) {
+      setParliamentVisualTarget((current) => (current === abandonedArea ? null : current));
+    }
     if (lanternNavigationTimerRef.current) {
       window.clearTimeout(lanternNavigationTimerRef.current);
       lanternNavigationTimerRef.current = null;
@@ -1289,6 +1299,7 @@ function MapView() {
     const handleStyleData = () => {
       registerIncidentNightIcons(map);
       registerFaultOverviewIcons(map);
+      registerOutOfServiceIcon(map);
     };
     map.on('styledata', handleStyleData);
     return () => map.off('styledata', handleStyleData);
@@ -1312,6 +1323,7 @@ function MapView() {
     registerIncidentLanternIcon(map);
     registerIncidentNightIcons(map);
     registerFaultOverviewIcons(map);
+    registerOutOfServiceIcon(map);
 
     try {
       const style = map.getStyle();
@@ -2539,7 +2551,7 @@ function MapView() {
   // have made every silent lantern unreachable from the sidebar.
   const matchesSelectedMapStatuses = useCallback((device) => {
     if (!selectedMapStatuses.length) return true;
-    const state = selectedMapStatuses.some(isFaultIssueState)
+    const state = isIssueStatusSelection(selectedMapStatuses)
       ? getMapLanternIssueState(device)
       : getVisibleMapLanternState(device);
     // The sidebar offers one Site issue tile for the four infrastructure
@@ -3153,6 +3165,7 @@ function MapView() {
       issues: 0,
       offScheduled: 0,
       offManualOverride: 0,
+      offOutOfService: 0,
       // The rows carry off_reason only from an API that also sends the
       // counts, and the unpacker drops the nulls, so the rows cannot say.
       offReasonsKnown: Boolean(readOffReasonCounts(overviewSummary?.off_reason_counts)),
@@ -3163,6 +3176,7 @@ function MapView() {
         const offReason = getLanternOffReason(lantern);
         if (offReason === OFF_REASON_SCHEDULED) counts.offScheduled += 1;
         else if (offReason === OFF_REASON_MANUAL_OVERRIDE) counts.offManualOverride += 1;
+        else if (offReason === OFF_REASON_OUT_OF_SERVICE) counts.offOutOfService += 1;
       }
       if (['ON', 'DIM'].includes(state)) counts.on += 1;
       else if (state === 'OFF') counts.off += 1;
@@ -3826,8 +3840,12 @@ function MapView() {
    * cause, including ones not yet found.
    */
   const renderedLanternCount = liveLanternsGeoJson.features.length;
+  // Not under a status filter: drawing 13 site issues of 4,770 lanterns is the
+  // filter working, and the badge said "held but not drawn" over it. The
+  // !hasDetailOverview test below still catches a snapshot that has not come.
   const isParliamentNetworkUnderRendered = Boolean(
-    selectedParliamentExpectedTotal > 0
+    !hasMapFilters
+    && selectedParliamentExpectedTotal > 0
     && renderedLanternCount < selectedParliamentExpectedTotal * 0.9
   );
 
@@ -5558,6 +5576,15 @@ function MapView() {
       lanternNavigationTimerRef.current = null;
     }
     startTransition(() => {
+      if (pending.parliamentKey) {
+        // Opened from outside its area (the navigator search, a city-wide
+        // list): commit the area and group together with the lantern, the
+        // way selectParliament + selectGroup would have.
+        setIsFullMapLanternZoom(false);
+        setSelectedParliament(pending.parliamentKey);
+        setSelectedGroup(pending.groupName || null);
+        setFocusedIssueArea(null);
+      }
       setSelectedNode(pending.node);
       setIsLanternDetailExpanded(true);
       // Keep selectedGroup so the list stays scoped and does not expand to
@@ -5581,9 +5608,39 @@ function MapView() {
     cancelPendingLanternNavigation();
     if (map?.isMoving?.() && !keepCamera) map.stop();
 
+    /*
+     * Open the lantern's AREA when it is not the one on screen.
+     *
+     * Without this a lantern picked from the navigator search while no area
+     * is selected flew the camera to an empty street: the city view draws,
+     * at pole zoom, only the faults under an issue column's hex cell
+     * (lanternHexScope), so the chosen lantern and every neighbour were
+     * filtered out and nothing could carry the selection ring. Naming the
+     * area as the visual target NOW -- not at camera settle -- mounts its
+     * scoped query and the position-index paint during the flight, exactly
+     * as selectParliament does, so the network is there when the camera
+     * lands. A pole clicked on the map (keepCamera) is already on screen.
+     */
+    const nodeAreaName = node?.parlimen || node?.parliament || getNodeZone(node);
+    const nodeAreaKey = !keepCamera && nodeAreaName ? normalizeName(nodeAreaName) : '';
+    const parliamentKey = nodeAreaKey
+      && nodeAreaKey !== selectedParliament
+      && parliaments.some((parliament) => parliament.key === nodeAreaKey)
+      ? nodeAreaKey
+      : null;
+    if (parliamentKey) {
+      parliamentTransitionLanternsRef.current = lanterns;
+      setParliamentVisualTarget(parliamentKey);
+    }
+
     const navigationId = lanternNavigationSequenceRef.current + 1;
     lanternNavigationSequenceRef.current = navigationId;
-    pendingLanternNavigationRef.current = { id: navigationId, node };
+    pendingLanternNavigationRef.current = {
+      id: navigationId,
+      node,
+      parliamentKey,
+      groupName: parliamentKey ? getGroupName(node) : null,
+    };
     setHoveredNode(null);
 
     if (position && map && !keepCamera) {
@@ -5616,7 +5673,7 @@ function MapView() {
     }
 
     commitPendingLanternNavigation(navigationId);
-  }, [cancelPendingLanternNavigation, commitPendingLanternNavigation]);
+  }, [cancelPendingLanternNavigation, commitPendingLanternNavigation, lanterns, parliaments, selectedParliament]);
 
   const clearLanternSelection = useCallback(() => {
     cancelPendingLanternNavigation();

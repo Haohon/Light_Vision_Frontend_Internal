@@ -296,6 +296,17 @@ export const toOperationalStatus = (state) => {
   return OPERATIONAL_STATUS_OFF;
 };
 
+// Whether a status filter asks about faults or about lit / unlit. They are
+// different axes -- a stale fault is OFF on the display axis and keeps its
+// fault on the issue axis -- so a fault filter has to read the issue axis.
+// SITE_ISSUE is a bucket of four fault states rather than a state of its own,
+// so it has to be named here: leaving it out sent the Site issue filter to the
+// display axis, where every stale site issue reads OFF, and the map drew none
+// of the 13 the panel counted in Seputeh.
+export const isIssueStatusSelection = (statuses = []) => statuses.some((status) => (
+  status === SITE_ISSUE_STATE || FAULT_STATE_SET.has(status)
+));
+
 // ON / OFF / FAULT partition every lantern, so OFF is derived as the remainder
 // rather than kept as its own counter. That is what makes the three figures on
 // an area row add up to its lantern count no matter which of the several
