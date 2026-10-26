@@ -1,6 +1,15 @@
 /* eslint-disable react/prop-types */
 // src/components/MapView.jsx
-import { lazy, memo, startTransition, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
+import {
+  lazy,
+  memo,
+  Suspense,
+  useState,
+  useEffect,
+  useMemo,
+  useRef,
+  useCallback,
+} from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Map, { NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -24,7 +33,6 @@ import HistoricalTimelineRail from './map/HistoricalTimelineRail';
 import LanternDetailsDrawer from './map/LanternDetailsDrawer';
 import LanternInsightPopup from './map/LanternInsightPopup';
 import { LANTERN_ORIENTATION_EVENT, loadLanternBearings } from '../utils/lanternOrientation';
-import { getHeartbeatTimeMs } from '../utils/lanternStatus';
 import { lastCompletedNightDate } from '../features/incidents/incidentMap';
 import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
@@ -32,12 +40,7 @@ import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
 import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
 import { getLanternPosition } from '../features/map/geometry/index.js';
-import {
-  getGroupName,
-  getLanternDisplayId,
-  getLanternIdentityKeys,
-  getNodeZone,
-} from '../features/map/lanternIdentity';
+import { getGroupName, getLanternDisplayId, getNodeZone } from '../features/map/lanternIdentity';
 import {
   formatProfileStageBrightness,
   formatProfileStageTime,
@@ -116,6 +119,7 @@ import HistoricalMapLayers from '../features/map/components/HistoricalMapLayers'
 import IncidentMapLayers from '../features/map/components/IncidentMapLayers';
 import MapBaseLayers from '../features/map/components/MapBaseLayers';
 import useSelectedLanternState from '../features/map/hooks/useSelectedLanternState';
+import useLiveUpdates from '../features/map/hooks/useLiveUpdates';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -386,67 +390,22 @@ function MapView() {
     selectedNode,
     setControlPathOverlays,
   });
-  const controlPathOverlaysByIdentity = useMemo(() => {
-    const byIdentity = new globalThis.Map();
-    controlPathOverlays.forEach((overlay) => {
-      getLanternIdentityKeys(overlay.node).forEach((identity) => {
-        byIdentity.set(identity.toUpperCase(), overlay);
-      });
-    });
-    return byIdentity;
-  }, [controlPathOverlays]);
-  const lanterns = useMemo(() => {
-    if (!controlPathOverlaysByIdentity.size) return overviewLanterns;
-    let changed = false;
-    const next = overviewLanterns.map((lantern) => {
-      const overlay = getLanternIdentityKeys(lantern)
-        .map((identity) => controlPathOverlaysByIdentity.get(identity.toUpperCase()))
-        .find((candidate) => candidate?.patch);
-      if (!overlay?.patch) return lantern;
-      const baseReadingAt = getHeartbeatTimeMs(lantern);
-      if (Number.isFinite(baseReadingAt)
-        && Number.isFinite(overlay.readingAt)
-        && baseReadingAt > overlay.readingAt) return lantern;
-      changed = true;
-      return { ...lantern, ...overlay.patch };
-    });
-    return changed ? next : overviewLanterns;
-  }, [controlPathOverlaysByIdentity, overviewLanterns]);
-  const [mapHeartbeats, setMapHeartbeats] = useState([]);
-  const wheelActiveRef = useRef(false);
-  const wheelTimeoutRef = useRef(0);
-
-  const handleWheel = useCallback(() => {
-    wheelActiveRef.current = true;
-    mapMovingRef.current = true;
-    if (wheelTimeoutRef.current) window.clearTimeout(wheelTimeoutRef.current);
-    wheelTimeoutRef.current = window.setTimeout(() => {
-      wheelActiveRef.current = false;
-      mapMovingRef.current = false;
-    }, 220);
-  }, []);
-
-  const queueHeartbeatSnapshot = useCallback((snapshot) => {
-    latestHeartbeatSnapshotRef.current = snapshot;
-    if (mapMovingRef.current) {
-      pendingHeartbeatsRef.current = snapshot;
-      return;
-    }
-    if (heartbeatCommitTimerRef.current) return;
-
-    heartbeatCommitTimerRef.current = window.setTimeout(() => {
-      heartbeatCommitTimerRef.current = null;
-      const nextSnapshot = latestHeartbeatSnapshotRef.current;
-      if (!nextSnapshot) return;
-      if (mapMovingRef.current) {
-        pendingHeartbeatsRef.current = nextSnapshot;
-        return;
-      }
-      startTransition(() => {
-        setMapHeartbeats((current) => current === nextSnapshot ? current : nextSnapshot);
-      });
-    }, heartbeatCommitDelayRef.current);
-  }, []);
+  const {
+    handleWheel,
+    lanterns,
+    mapHeartbeats,
+    queueHeartbeatSnapshot,
+    wheelActiveRef,
+    wheelTimeoutRef,
+  } = useLiveUpdates({
+    controlPathOverlays,
+    heartbeatCommitDelayRef,
+    heartbeatCommitTimerRef,
+    latestHeartbeatSnapshotRef,
+    mapMovingRef,
+    overviewLanterns,
+    pendingHeartbeatsRef,
+  });
   const clearIssueAreaHover = useCallback(() => {
     const hadHoveredIssueArea = Boolean(hoveredIssueAreaKeyRef.current);
     hoveredIssueAreaKeyRef.current = '';
