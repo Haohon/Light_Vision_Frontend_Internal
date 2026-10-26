@@ -7,8 +7,6 @@ import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapb
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { asArray } from '../api/client';
 import { getLanternHeartbeatHistory } from '../api/analytics';
-import { getSelmosNodeStatusHistory } from '../api/selmos';
-import { getPopupSummary, resolveActiveProfile } from '../api/timeProfiles';
 import { getStreetlightHealthState } from '../api/streetlightHealth';
 import useMapData from '../features/map/hooks/useMapData';
 import {
@@ -66,7 +64,6 @@ import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
 import { getLanternPosition } from '../features/map/geometry/index.js';
 import { normalizeIdentifier } from '../features/map/recordFields';
 import {
-  getDeviceGroupId,
   getGroupName,
   getLanternDisplayId,
   getLanternIdentityKeys,
@@ -75,19 +72,13 @@ import {
   isSelmosDevice,
 } from '../features/map/lanternIdentity';
 import {
-  buildCanonicalSelmosTelemetryRow,
-  extractSelmosStatusHistoryRows,
-} from '../features/map/lanternHistoryRows';
-import {
   formatProfileStageBrightness,
   formatProfileStageTime,
   getExpectedNow,
-  getHeartbeatActiveProfile,
   getProfileId,
   getProfilePayload,
   getProfileStage,
   isProfileStageEnabled,
-  normalizeProfileIndex,
   TIMETABLE_KEYS,
 } from '../features/map/lanternProfile';
 import {
@@ -101,7 +92,6 @@ import {
   getLanternDossierTitle,
   getLanternLastSeenRaw,
   getNumber,
-  normalizePopupEui64,
 } from '../features/map/lanternDetailsFormat';
 import {
   getMapDisplayStateInfo,
@@ -145,12 +135,10 @@ import {
   PARLIAMENT_LANTERN_REVEAL_LEAD_MS,
   PARLIAMENT_STEP_SETTLE_MS,
   RESET_CAMERA_DURATION_MS,
-  SELMOS_DRAWER_POLL_MS,
   smoothCameraEasing,
 } from '../features/map/mapViewSettings';
 import { useDeferredUntilIdle } from '../features/map/hooks/useDeferredUntilIdle';
 import { issueCellParliamentKey } from '../features/map/issueCellParliament';
-import useLanternKafkaHeartbeat from '../features/map/hooks/useLanternKafkaHeartbeat';
 import useControlClock from '../features/map/hooks/useControlClock';
 import { historicalStateInfoOf } from '../features/map/historicalStateDimensions';
 import { setControlProfiles } from '../features/map/controlProfile';
@@ -172,6 +160,7 @@ import useMapFocusRequests from '../features/map/hooks/useMapFocusRequests';
 import useLiveLanternLayers from '../features/map/hooks/useLiveLanternLayers';
 import useModeCameraFocus from '../features/map/hooks/useModeCameraFocus';
 import useMapPanelStats from '../features/map/hooks/useMapPanelStats';
+import useSelectedLanternData from '../features/map/hooks/useSelectedLanternData';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -409,7 +398,6 @@ function MapView() {
   const [selectedNodeHistory, setSelectedNodeHistory] = useState([]);
   const [selectedNodeHistoryLoading, setSelectedNodeHistoryLoading] = useState(false);
   const [selectedNodeHistoryError, setSelectedNodeHistoryError] = useState(null);
-  const selectedNodeHistoryKeyRef = useRef('');
   // Background-synced 22-field SELMOS telemetry for every node, keyed by
   // uppercased node_id. Populated by SelmosRawTelemetryBridge every 60s; read
   // (not subscribed to) when a lantern is selected so updates never trigger a
@@ -1418,196 +1406,17 @@ function MapView() {
     visualSelectedParliament,
   });
 
-  useEffect(() => {
-    let cancelled = false;
-    const loadSelectedProfile = async () => {
-      if (!selectedNode) {
-        setSelectedNodeProfile(null);
-        setSelectedNodeProfileError(null);
-        return;
-      }
-
-      setSelectedNodeProfile(null);
-      setSelectedNodeProfileError(null);
-      try {
-        const eui64 = normalizePopupEui64(selectedNode.eui64);
-        const lanternId = selectedNode.lantern_id || selectedNode.lanternId;
-        const nodeId = selectedNode.node_id || selectedNode.id;
-        const groupId = getDeviceGroupId(selectedNode);
-        const popupParams = {
-          ...(eui64 ? { eui64 } : {}),
-          ...(lanternId ? { lantern_id: lanternId } : {}),
-          ...(nodeId ? { node_id: nodeId } : {}),
-          ...(groupId ? { group_id: groupId } : {}),
-        };
-        const popupSummary = await getPopupSummary(popupParams);
-        const { activeProfile } = getHeartbeatActiveProfile(selectedNode);
-        const resolvedActiveProfile = activeProfile ?? normalizeProfileIndex(popupSummary?.active_profile);
-
-        if (resolvedActiveProfile === null) {
-          if (!cancelled) setSelectedNodeProfile(popupSummary);
-          return;
-        }
-
-        try {
-          const resolvedSummary = await resolveActiveProfile({
-            ...popupParams,
-            active_profile: resolvedActiveProfile,
-            preferred_scope: groupId ? 'group_id' : 'eui64',
-          });
-
-          if (!cancelled) {
-            setSelectedNodeProfile({
-              ...popupSummary,
-              ...resolvedSummary,
-              expected_brightness: popupSummary?.expected_brightness,
-              expected_on: popupSummary?.expected_on,
-              active_stage: popupSummary?.active_stage,
-              local_minute: popupSummary?.local_minute,
-              updated_at: popupSummary?.updated_at || resolvedSummary?.updated_at,
-            });
-          }
-        } catch (resolveError) {
-          if (!cancelled) {
-            setSelectedNodeProfile(popupSummary);
-            setSelectedNodeProfileError(resolveError.message || 'Unable to resolve active profile');
-          }
-        }
-      } catch (error) {
-        if (!cancelled) setSelectedNodeProfileError(error.message || 'Unable to load lantern detail profile');
-      }
-    };
-
-    loadSelectedProfile();
-    return () => {
-      cancelled = true;
-    };
-  }, [selectedNode]);
-
-  // An adopted lantern's timetable reads today's stored heartbeats
-  // (loadSelectedHistory below), which the Kafka consumer writes. Each new
-  // gateway reading for the open lantern fetches them again, so the drawer's
-  // actual-execution line moves in real time (useLanternKafkaHeartbeat).
-  const [selectedNodeKafkaTick, setSelectedNodeKafkaTick] = useState(0);
-  const selectedNodeKafkaIdentities = useMemo(() => (
-    selectedNode ? [selectedNode.node_id, selectedNode.eui64, selectedNode.lantern_id] : EMPTY_ARRAY
-  ), [selectedNode]);
-  const onSelectedNodeKafkaHeartbeat = useCallback(() => {
-    setSelectedNodeKafkaTick((tick) => tick + 1);
-  }, []);
-  useLanternKafkaHeartbeat(selectedNodeKafkaIdentities, onSelectedNodeKafkaHeartbeat, {
-    enabled: Boolean(selectedNode) && !selectedNodeIsSelmos && mapTimelineMode === 'live',
+  useSelectedLanternData({
+    mapTimelineMode,
+    selectedNode,
+    selectedNodeIsSelmos,
+    selmosRawTelemetryMapRef,
+    setSelectedNodeHistory,
+    setSelectedNodeHistoryError,
+    setSelectedNodeHistoryLoading,
+    setSelectedNodeProfile,
+    setSelectedNodeProfileError,
   });
-
-  useEffect(() => {
-    let cancelled = false;
-    let refreshTimer = null;
-    let requestController = null;
-
-    const loadSelectedHistory = async () => {
-      if (!selectedNode) {
-        setSelectedNodeHistory([]);
-        setSelectedNodeHistoryLoading(false);
-        setSelectedNodeHistoryError(null);
-        return;
-      }
-
-      const nodeId = selectedNode.node_id || selectedNode.id;
-
-      if (selectedNodeIsSelmos) {
-        // Each poll makes the API call the SELMOS vendor and broadcast the
-        // result to every connected client, so a drawer left open in a hidden
-        // tab only keeps the timer alive and fetches again once visible.
-        if (refreshTimer && document.hidden) {
-          refreshTimer = window.setTimeout(loadSelectedHistory, SELMOS_DRAWER_POLL_MS);
-          return;
-        }
-        requestController = new AbortController();
-        setSelectedNodeHistoryLoading(true);
-        setSelectedNodeHistoryError(null);
-        try {
-          const telemetry = nodeId
-            ? await getSelmosNodeStatusHistory(nodeId, { signal: requestController.signal })
-            : selectedNode;
-          if (!cancelled) {
-            // The backend's own internal degradation (a lighter live endpoint,
-            // missing most of the 22 fields) still resolves this call
-            // successfully -- it never reaches the catch block below. Prefer
-            // the richer background-synced record when that's all we got, so
-            // the drawer doesn't show a wall of nulls with a "fallback"
-            // warning when a complete recent reading already exists.
-            const backgroundSynced = nodeId
-              ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
-              : null;
-            const preferBackgroundSynced = backgroundSynced
-              && String(telemetry?.telemetry_source || '').trim() === 'live_status_fallback';
-            const selectedTelemetrySource = preferBackgroundSynced
-              ? backgroundSynced
-              : (telemetry || selectedNode);
-            const statusHistoryRows = extractSelmosStatusHistoryRows(selectedTelemetrySource);
-            setSelectedNodeHistory(
-              statusHistoryRows.length
-                ? statusHistoryRows
-                : [buildCanonicalSelmosTelemetryRow(selectedTelemetrySource)]
-            );
-          }
-        } catch (error) {
-          if (!cancelled) {
-            const backgroundSynced = nodeId
-              ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
-              : null;
-            setSelectedNodeHistory((prev) => (
-              prev.length ? prev : [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
-            ));
-            setSelectedNodeHistoryError(error?.message || 'Live SELMOS telemetry is unavailable.');
-          }
-        } finally {
-          if (!cancelled) {
-            setSelectedNodeHistoryLoading(false);
-            refreshTimer = window.setTimeout(loadSelectedHistory, SELMOS_DRAWER_POLL_MS);
-          }
-        }
-        return;
-      }
-
-      // A native lantern's card reads its own heartbeats from the per-lantern
-      // history and Kafka queries. This used to call /devices/heatmap-replay:
-      // a city-wide 24 h scan that ignores the lantern (the card kept junk
-      // rows from it), 2-4 minutes per call and re-sent on every Kafka
-      // heartbeat. On 16 Oct about 30 of them filled the database pool and
-      // sign-in timed out.
-      setSelectedNodeHistory([]);
-      setSelectedNodeHistoryLoading(false);
-      setSelectedNodeHistoryError(null);
-    };
-
-    const historyNodeKey = selectedNode
-      ? `${selectedNodeIsSelmos ? 'selmos' : 'native'}:${String(
-        selectedNode.node_id || selectedNode.eui64 || selectedNode.lantern_id || selectedNode.id || ''
-      ).trim().toUpperCase()}`
-      : '';
-    if (selectedNodeHistoryKeyRef.current !== historyNodeKey) {
-      selectedNodeHistoryKeyRef.current = historyNodeKey;
-      const selectedNodeId = selectedNode?.node_id || selectedNode?.id;
-      // Seed from the background-synced bulk map first so the drawer opens
-      // with real telemetry immediately, instead of the sparse selectedNode
-      // summary, while the live per-node fetch below refines it further.
-      const backgroundSynced = selectedNodeIsSelmos && selectedNodeId
-        ? selmosRawTelemetryMapRef.current[String(selectedNodeId).trim().toUpperCase()]
-        : null;
-      setSelectedNodeHistory(
-        selectedNodeIsSelmos && selectedNode
-          ? [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
-          : []
-      );
-    }
-    loadSelectedHistory();
-    return () => {
-      cancelled = true;
-      if (refreshTimer) window.clearTimeout(refreshTimer);
-      requestController?.abort();
-    };
-  }, [selectedNode, selectedNodeIsSelmos, selectedNodeKafkaTick]);
 
   const parliamentLabelsGeoJson = useMemo(() => {
     if (!parliaments.length) return null;
