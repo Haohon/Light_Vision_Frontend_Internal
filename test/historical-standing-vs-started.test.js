@@ -117,6 +117,11 @@ const historicalMode = readFileSync(
   'utf8',
 );
 
+const historicalMapData = readFileSync(
+  new URL('../src/features/map/hooks/useHistoricalMapData.js', import.meta.url),
+  'utf8',
+);
+
 test('historical requests use the V2 replay, not raw telemetry heuristics', () => {
   assert.doesNotMatch(mapView, /snapshot: 'telemetry'/);
   assert.doesNotMatch(historicalMode, /snapshot: 'telemetry'/);
@@ -133,7 +138,7 @@ test('the right panel is the live panel, its rows counted from the hour (user sp
   // Its rows filter everywhere (user, 20 Oct): a picked row raises bars of
   // its own lanterns, or narrows an area's lantern view.
   assert.match(mapView, /setSelectedMapStatuses=\{setHistoricalMapStatuses\}/);
-  assert.match(mapView, /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/);
+  assert.match(historicalMapData, /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/);
   // The chart below follows the picked row (user, 20 Oct), on its street.
   assert.match(mapView, /rowTokens=\{historicalMapStatuses\}/);
   assert.match(mapView, /groupName=\{selectedParliamentData \? selectedHistoricalGroup : null\}/);
