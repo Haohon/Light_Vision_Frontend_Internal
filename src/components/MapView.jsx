@@ -32,7 +32,7 @@ import HistoricalStepNav from './map/HistoricalStepNav';
 import HistoricalTimelineRail from './map/HistoricalTimelineRail';
 import LanternDetailsDrawer from './map/LanternDetailsDrawer';
 import LanternInsightPopup from './map/LanternInsightPopup';
-import { LANTERN_ORIENTATION_EVENT, loadLanternBearings } from '../utils/lanternOrientation';
+import { loadLanternBearings } from '../utils/lanternOrientation';
 import { lastCompletedNightDate } from '../features/incidents/incidentMap';
 import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
@@ -120,6 +120,7 @@ import useSelectedLanternState from '../features/map/hooks/useSelectedLanternSta
 import useLiveUpdates from '../features/map/hooks/useLiveUpdates';
 import useMapViewportSync from '../features/map/hooks/useMapViewportSync';
 import useModeTransitions from '../features/map/hooks/useModeTransitions';
+import useMapWindowEvents from '../features/map/hooks/useMapWindowEvents';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -697,46 +698,17 @@ function MapView() {
 
 
 
-  useEffect(() => {
-    const onKeyDown = (event) => {
-      if (event.key !== 'Escape') return;
-      setHoveredNode(null);
-      clearIssueAreaHover();
-      if (selectedNode) {
-        setSelectedNode(null);
-        setIsLanternDetailExpanded(false);
-      }
-      if (isIncidentMode) {
-        clearIncidentNightSelection(null);
-        clearIncidentMapHover();
-      }
-    };
-
-    window.addEventListener('keydown', onKeyDown);
-    return () => window.removeEventListener('keydown', onKeyDown);
-  }, [
+  useMapWindowEvents({
     clearIncidentMapHover,
     clearIncidentNightSelection,
     clearIssueAreaHover,
     isIncidentMode,
     selectedNode,
-  ]);
-
-  useEffect(() => {
-    const syncBearings = (event) => {
-      setManualLanternBearings(event?.detail?.bearings || loadLanternBearings());
-    };
-    const syncStoredBearings = (event) => {
-      if (event.key && event.key !== 'lantern-visual-rotation-v1') return;
-      setManualLanternBearings(loadLanternBearings());
-    };
-    window.addEventListener(LANTERN_ORIENTATION_EVENT, syncBearings);
-    window.addEventListener('storage', syncStoredBearings);
-    return () => {
-      window.removeEventListener(LANTERN_ORIENTATION_EVENT, syncBearings);
-      window.removeEventListener('storage', syncStoredBearings);
-    };
-  }, []);
+    setHoveredNode,
+    setIsLanternDetailExpanded,
+    setManualLanternBearings,
+    setSelectedNode,
+  });
 
   // A scoped parliament snapshot describes only its own parliament, so once one
   // is applied the city-wide aggregates are gone. Keep the bootstrap breakdown
