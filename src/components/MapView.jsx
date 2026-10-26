@@ -2,8 +2,7 @@
 // src/components/MapView.jsx
 import { lazy, memo, startTransition, Suspense, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
-import { MapPin } from 'lucide-react';
-import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapbox';
+import Map, { NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { getLanternHeartbeatHistory } from '../api/analytics';
 import { getStreetlightHealthState } from '../api/streetlightHealth';
@@ -13,9 +12,6 @@ import {
   projectStreetlightRuleState,
   resolveStreetlightIdentity,
 } from '../features/map/streetlightRuleState';
-import BlackoutZoneLayers from '../features/map/components/BlackoutZoneLayers';
-import BoundaryLayers from '../features/map/components/BoundaryLayers';
-import IssueAreaLayers from '../features/map/components/IssueAreaLayers';
 import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
 import IncidentMapTooltip from '../features/map/components/IncidentMapTooltip';
 import LanternLayers from '../features/map/components/LanternLayers';
@@ -26,15 +22,13 @@ import {
   MAP_STYLES,
   MAPBOX_TOKEN,
 } from '../features/map/mapConstants';
-import { formatMalaysiaDateInput, HISTORICAL_DEFAULT_STEP_MINUTES } from '../features/map/historicalNight';
+import { HISTORICAL_DEFAULT_STEP_MINUTES } from '../features/map/historicalNight';
 import { useUiStore } from '../store';
-import CoverageNavigator from './map/CoverageNavigator';
 import HistoricalDateBar from './map/HistoricalDateBar';
 import HistoricalStepNav from './map/HistoricalStepNav';
 import HistoricalTimelineRail from './map/HistoricalTimelineRail';
 import LanternDetailsDrawer from './map/LanternDetailsDrawer';
 import LanternInsightPopup from './map/LanternInsightPopup';
-import MapDataPanel from './map/MapDataPanel';
 import { LANTERN_ORIENTATION_EVENT, loadLanternBearings } from '../utils/lanternOrientation';
 import { getStreetlightRulePresentation } from '../utils/streetlightRulePresentation';
 import { getControlPathFaultRule } from '../utils/controlPathEvidence';
@@ -44,8 +38,6 @@ import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
 import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
 import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
-import IncidentNightSummaryPanel from './map/IncidentNightSummaryPanel';
-import { MapPanelSkeleton, PanelSection } from './map/MapPanelPrimitives';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
 import { getLanternPosition } from '../features/map/geometry/index.js';
 import { normalizeIdentifier } from '../features/map/recordFields';
@@ -103,9 +95,7 @@ import {
 } from '../features/map/mapViewSettings';
 import { useDeferredUntilIdle } from '../features/map/hooks/useDeferredUntilIdle';
 import useControlClock from '../features/map/hooks/useControlClock';
-import { historicalStateInfoOf } from '../features/map/historicalStateDimensions';
 import { setControlProfiles } from '../features/map/controlProfile';
-import { STATE_FILTER_LABELS } from '../features/map/stateDimensions';
 import {
   LatestHeartbeatBridge,
   SelmosRawTelemetryBridge,
@@ -131,6 +121,10 @@ import useHistoricalGroupSelection from '../features/map/hooks/useHistoricalGrou
 import useSelectionReset from '../features/map/hooks/useSelectionReset';
 import useMapPointer from '../features/map/hooks/useMapPointer';
 import useMapCamera from '../features/map/hooks/useMapCamera';
+import MapSidePanels from '../features/map/components/MapSidePanels';
+import HistoricalMapLayers from '../features/map/components/HistoricalMapLayers';
+import IncidentMapLayers from '../features/map/components/IncidentMapLayers';
+import MapBaseLayers from '../features/map/components/MapBaseLayers';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -1902,340 +1896,36 @@ function MapView() {
             }}
           />
 
-          {isSatelliteBasemap && (
-            <Layer
-              id="flat-buildings-2d"
-              source="composite"
-              source-layer="building"
-              type="fill"
-              minzoom={15}
-              paint={{
-                'fill-color': isBasemapDark ? '#111622' : '#e2e8f0',
-                'fill-opacity': isBasemapDark ? 0.85 : 0.75,
-                'fill-outline-color': isBasemapDark ? '#1e293b' : '#cbd5e1'
-              }}
-            />
-          )}
-
-          {/* The source stays mounted in both themes and the LAYER is what
-              the theme hides. Gating the <Source> on the theme unmounted it
-              on every toggle, which re-uploaded the whole road network -- the
-              kind of work this change exists to stop. The glow itself is a
-              dark-map device and is still dark-only. */}
-          {roadsGeoJson && (
-            <Source id="road-network" type="geojson" data={roadsGeoJson}>
-              <Layer
-                id="road-glow"
-                type="line"
-                maxzoom={17}
-                layout={{ visibility: isBasemapDark ? 'visible' : 'none' }}
-                paint={{
-                  'line-color': '#0ea5e9',
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 15, 1],
-                  'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 0.5],
-                  'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 0.15]
-                }}
-              />
-            </Source>
-          )}
-
-          <BoundaryLayers
+          <MapBaseLayers
+            blackoutZones={blackoutZones}
+            focusBlackoutZone={focusBlackoutZone}
+            focusedIssueAreaGeoJson={focusedIssueAreaGeoJson}
             geoJsonData={geoJsonData}
-            isDarkMode={isBasemapDark}
+            isBasemapDark={isBasemapDark}
+            isFullMapLanternZoom={isFullMapLanternZoom}
+            isSatelliteBasemap={isSatelliteBasemap}
+            issueAreaGeoJson={issueAreaGeoJson}
             parliamentLabelsGeoJson={parliamentLabelsGeoJson}
-            selectedParliament={visualSelectedParliament}
+            resolvedMapFocus={resolvedMapFocus}
+            roadsGeoJson={roadsGeoJson}
+            showLiveIssueColumns={showLiveIssueColumns}
+            visualSelectedParliament={visualSelectedParliament}
           />
 
-          {/* Always mounted, and before every lantern layer, so the outline
-              stays ground paint underneath the lanterns and 3D poles. */}
-          <BlackoutZoneLayers
-            zones={blackoutZones}
-            isDarkMode={isBasemapDark}
-            onSelect={focusBlackoutZone}
+          <IncidentMapLayers
+            incidentNight={incidentNight}
+            isIncidentMode={isIncidentMode}
           />
 
-          {focusedIssueAreaGeoJson.features.length > 0 && (
-            <Source id="focused-issue-area" type="geojson" data={focusedIssueAreaGeoJson}>
-              <Layer
-                id="focused-issue-area-fill"
-                type="fill"
-                paint={{
-                  'fill-color': '#2dd4bf',
-                  'fill-opacity': isBasemapDark ? 0.24 : 0.18,
-                }}
-              />
-              <Layer
-                id="focused-issue-area-outline"
-                type="line"
-                paint={{
-                  'line-color': '#67e8f9',
-                  'line-width': ['interpolate', ['linear'], ['zoom'], 11, 2.2, 16, 4],
-                  'line-opacity': 0.9,
-                }}
-              />
-            </Source>
-          )}
-
-          {resolvedMapFocus &&
-            resolvedMapFocus.kind !== 'blackout_group' &&
-            isFullMapLanternZoom &&
-            Number.isFinite(Number(resolvedMapFocus.latitude)) &&
-            Number.isFinite(Number(resolvedMapFocus.longitude)) && (
-              <Marker
-                longitude={Number(resolvedMapFocus.longitude)}
-                latitude={Number(resolvedMapFocus.latitude)}
-                anchor="bottom"
-              >
-                <div className="group flex -translate-y-1 flex-col items-center">
-                  <div className="mb-1 max-w-[220px] rounded-xl border border-cyan-300/40 bg-slate-950/95 px-3 py-2 text-center text-[10px] font-black text-white shadow-xl backdrop-blur">
-                    <div className="truncate">{resolvedMapFocus.label || resolvedMapFocus.title || 'Maintenance location'}</div>
-                    <div className="mt-0.5 font-mono text-[9px] font-semibold text-cyan-300">
-                      {Number(resolvedMapFocus.latitude).toFixed(6)}, {Number(resolvedMapFocus.longitude).toFixed(6)}
-                    </div>
-                    <div className="mt-1 text-[8px] font-black uppercase tracking-wide text-emerald-300">
-                      {resolvedMapFocus.usesLivePosition ? 'Live lantern position' : 'Inventory position'}
-                    </div>
-                  </div>
-                  <div className="relative grid h-10 w-10 place-items-center rounded-full border-4 border-white bg-cyan-500 shadow-xl shadow-cyan-500/40">
-                    <span className="absolute h-10 w-10 animate-ping rounded-full bg-cyan-400/40" />
-                    <MapPin className="relative h-5 w-5 text-slate-950" />
-                  </div>
-                </div>
-              </Marker>
-            )}
-
-          {showLiveIssueColumns && (
-            <IssueAreaLayers
-              data={issueAreaGeoJson}
-              isDarkMode={isBasemapDark}
-              // The cap is also the fade: IssueAreaLayers ramps opacity to 0
-              // over the 0.3 below this zoom, so the columns dissolve exactly
-              // as the lanterns inside them come up.
-              maxZoom={FULL_MAP_LANTERN_ZOOM}
-            />
-          )}
-
-          {isIncidentMode && (
-            <Source
-              id="incident-night-source"
-              type="geojson"
-              data={incidentNight.geoJson}
-              buffer={32}
-            >
-              {/* Invisible hit area keeps small pins easy to click. */}
-              <Layer
-                id="incident-night-hit-area"
-                type="circle"
-                paint={{
-                  'circle-radius': ['interpolate', ['linear'], ['zoom'], 10, 7, 16, 13, 19, 17],
-                  'circle-color': '#000000',
-                  'circle-opacity': 0.01,
-                }}
-              />
-              {/* One marker per lantern — never clustered. */}
-              <Layer
-                id="incident-night-marker"
-                type="symbol"
-                layout={{
-                  'icon-image': ['get', 'pin'],
-                  // The selected marker grows instead of gaining a ring. The
-                  // zoom curve has to stay top-level, so the selection branch
-                  // lives in each interpolate output rather than wrapping it.
-                  'icon-size': [
-                    'interpolate', ['linear'], ['zoom'],
-                    10, ['case', ['boolean', ['get', 'selected'], false], 0.57, 0.42],
-                    13, ['case', ['boolean', ['get', 'selected'], false], 0.78, 0.58],
-                    15.5, ['case', ['boolean', ['get', 'selected'], false], 1.08, 0.8],
-                    18, ['case', ['boolean', ['get', 'selected'], false], 1.35, 1],
-                  ],
-                  'icon-anchor': 'bottom',
-                  'icon-allow-overlap': true,
-                  'icon-ignore-placement': true,
-                  'symbol-sort-key': [
-                    'case',
-                    ['boolean', ['get', 'selected'], false], 0,
-                    ['boolean', ['get', 'repeated'], false], 1,
-                    ['==', ['get', 'status'], 'affected'], 2,
-                    3,
-                  ],
-                }}
-              />
-              <Layer
-                id="incident-night-label"
-                type="symbol"
-                minzoom={17.2}
-                layout={{
-                  'text-field': ['get', 'lantern_id'],
-                  'text-size': 9,
-                  'text-font': ['DIN Offc Pro Medium', 'Arial Unicode MS Regular'],
-                  'text-offset': [0, 0.7],
-                  'text-anchor': 'top',
-                  'text-optional': true,
-                  'text-padding': 8,
-                }}
-                paint={{
-                  'text-color': '#e2e8f0',
-                  'text-halo-color': '#0f172a',
-                  'text-halo-width': 1.5,
-                }}
-              />
-            </Source>
-          )}
-
-          {isHistoricalMode && !showsHistoricalLanterns && (
-            <Source id="historical-issue-area-source" type="geojson" data={historicalIssueAreaGeoJson}>
-              <Layer
-                id="historical-issue-area-column"
-                type="fill-extrusion"
-                minzoom={1}
-                // Overlap the lantern range slightly so a zoom settle never
-                // leaves a one-frame gap between aggregate bars and 3D models.
-                maxzoom={HISTORICAL_LANTERN_MIN_ZOOM + 0.5}
-                paint={{
-                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#f97316'],
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': isBasemapDark ? 0.78 : 0.68,
-                  'fill-extrusion-vertical-gradient': true,
-                }}
-              />
-            </Source>
-          )}
-
-          {isHistoricalMode && !showsHistoricalLanterns && historicalIssueLantern3dGeoJson.features.length > 0 && (
-            <Source
-              id="historical-issue-lantern-shadow-source"
-              type="geojson"
-              data={historicalIssueLanternShadowGeoJson}
-              buffer={0}
-            >
-              <Layer
-                id="historical-issue-lantern-shadow"
-                type="circle"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                paint={{
-                  'circle-color': ['coalesce', ['get', 'color'], '#f97316'],
-                  'circle-radius': [
-                    'interpolate', ['linear'], ['zoom'],
-                    15, 8,
-                    17, 14,
-                    18.5, 22,
-                    20, 30,
-                  ],
-                  'circle-blur': 0.38,
-                  'circle-opacity': [
-                    'interpolate', ['linear'], ['zoom'],
-                    15, 0.28,
-                    17, 0.38,
-                    18.5, 0.46,
-                    20, 0.38,
-                  ],
-                  'circle-stroke-color': '#020617',
-                  'circle-stroke-width': 1.5,
-                  'circle-stroke-opacity': 0.5,
-                  'circle-pitch-alignment': 'map',
-                  'circle-pitch-scale': 'map',
-                }}
-              />
-            </Source>
-          )}
-
-          {isHistoricalMode && !showsHistoricalLanterns && historicalIssueLantern3dGeoJson.features.length > 0 && (
-            <Source id="historical-issue-lantern-3d-source" type="geojson" data={historicalIssueLantern3dGeoJson} buffer={0}>
-              <Layer
-                id="historical-issue-lantern-base"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'base']}
-                paint={{
-                  'fill-extrusion-color': isBasemapDark ? '#a3a3a3' : '#737373',
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 1,
-                }}
-              />
-              <Layer
-                id="historical-issue-lantern-pole"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'pole']}
-                paint={{
-                  // Only faults reach this layer, so the pole is the one
-                  // neutral the live model paints a fault's pole. It is a
-                  // literal rather than the shared expression because these
-                  // features carry the historical taxonomy's raw `status`,
-                  // not the live map's ON/OFF/FAULT projection.
-                  'fill-extrusion-color': '#94a3b8',
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 1,
-                }}
-              />
-              <Layer
-                id="historical-issue-lantern-collar"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'top-collar']}
-                paint={{
-                  'fill-extrusion-color': isBasemapDark ? '#94a3b8' : '#64748b',
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 1,
-                }}
-              />
-              <Layer
-                id="historical-issue-lantern-arm"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'arm']}
-                paint={{
-                  'fill-extrusion-color': isBasemapDark ? '#94a3b8' : '#64748b',
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 1,
-                }}
-              />
-              <Layer
-                id="historical-issue-lantern-head"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'lamp-head']}
-                paint={{
-                  // Only faults reach this layer, so the head carries the
-                  // fault category colour; the pole itself stays identical to
-                  // the live model.
-                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#e11d48'],
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 1,
-                }}
-              />
-              <Layer
-                id="historical-issue-lantern-glass"
-                type="fill-extrusion"
-                minzoom={HISTORICAL_LANTERN_MIN_ZOOM - 0.5}
-                filter={['==', ['get', 'part'], 'lamp-glass']}
-                paint={{
-                  'fill-extrusion-color': ['coalesce', ['get', 'color'], '#ff4d61'],
-                  'fill-extrusion-height': ['get', 'height'],
-                  'fill-extrusion-base': ['get', 'base'],
-                  'fill-extrusion-opacity': 0.9,
-                }}
-              />
-            </Source>
-          )}
-
-          {/* The reviewed hour's lanterns, drawn exactly as the live map
-              draws its own (user spec 2026-10-20). */}
-          {showsHistoricalLanterns && (
-            <LanternLayers
-              isDarkMode={isBasemapDark}
-              lantern3dPartsGeoJson={emptyFeatureCollection}
-              lanternsGeoJson={historicalArea.lanternsGeoJson}
-              showLanternShadows
-              showDetailedLanterns={false}
-            />
-          )}
+          <HistoricalMapLayers
+            historicalArea={historicalArea}
+            historicalIssueAreaGeoJson={historicalIssueAreaGeoJson}
+            historicalIssueLantern3dGeoJson={historicalIssueLantern3dGeoJson}
+            historicalIssueLanternShadowGeoJson={historicalIssueLanternShadowGeoJson}
+            isBasemapDark={isBasemapDark}
+            isHistoricalMode={isHistoricalMode}
+            showsHistoricalLanterns={showsHistoricalLanterns}
+          />
 
           {!usesHistoricalSnapshot && (
             <LanternLayers
@@ -2291,295 +1981,90 @@ function MapView() {
       {isIncidentMode && <IncidentMapTooltip ref={incidentMapTooltipRef} />}
 
 
-      {/* ---------------------------------------------------------------
-          LEFT = WHERE. One geographic navigator per mode, same shell.
-          --------------------------------------------------------------- */}
-      {!usesHistoricalSnapshot && (
-        <CoverageNavigator
-          activeIssueColorFilter={activeIssueColorFilter}
-          bottomInset={sidePanelBottomInset}
-          isLiveDataLoading={isLiveOverviewPending}
-          isLiveDataUnavailable={!usesHistoricalSnapshot && liveDataStatus.unavailable}
-          changeMapType={changeMapType}
-          fullMapLanternDisplayMode={fullMapLanternDisplayMode}
-          fullMapLanternModeVisible={!usesHistoricalSnapshot && isFullMapLanternDetailScope}
-          onFullMapLanternModeToggle={() => {
-            startTransition(() => {
-              setFullMapLanternDisplayMode((current) => (
-                current === 'issues' ? 'all' : 'issues'
-              ));
-              setSelectedMapStatuses([]);
-              setSelectedFreshness(null);
-              setSelectedWarning(null);
-            });
-          }}
-          resetSelection={resetSelection}
-          setActiveIssueColorFilter={setActiveIssueColorFilter}
-          mapType={mapType}
-          filteredParliaments={filteredParliaments}
-          getGroupName={getGroupName}
-          getLanternDisplayId={getLanternDisplayId}
-          getLanternStateInfo={getListedLanternStateInfo}
-          getStateBadgeClass={getStateBadgeClass}
-          onBackToAreas={returnToAllAreas}
-          onOpenLanternDetails={openLanternDetails}
-          parliaments={parliaments}
-          prefetchParliament={prefetchParliament}
-          isLiveDataRefreshing={isLiveOverviewFetching && !isLiveOverviewPending}
-          liveSnapshotAt={overviewSummary.evaluated_at || null}
-          searchQuery={searchQuery}
-          searchResults={searchResults}
-          selectedGroup={selectedGroup}
-          selectedParliament={selectedParliament}
-          selectedParliamentData={selectedParliamentData}
-          selectedParliamentGroups={selectedParliamentGroups}
-          selectGroup={selectGroup}
-          selectParliament={selectParliament}
-          setSearchQuery={setSearchQuery}
-          setShowZonesPanel={setShowZonesPanel}
-          showZonesPanel={showZonesPanel}
-        />
-      )}
-
-      {/* ---------------------------------------------------------------
-          RIGHT = WHAT'S HAPPENING. Summary, legend and filters.
-          --------------------------------------------------------------- */}
-      {!usesHistoricalSnapshot && (
-        <MapDataPanel
-          bottomInset={sidePanelBottomInset}
-          formatRelativeTime={formatRelativeTime}
-          getGroupName={getGroupName}
-          getIncidentAge={getIncidentAge}
-          getLanternDisplayId={getLanternDisplayId}
-          getLanternStateInfo={getListedLanternStateInfo}
-          getStateBadgeClass={getStateBadgeClass}
-          getStateDotClass={getStateDotClass}
-          activeStatusFilterLabel={activeStatusFilterLabel}
-          onClearStatusFilter={() => {
-            setSelectedMapStatuses([]);
-            setSelectedOffReason(null);
-            setSelectedFreshness(null);
-            setSelectedWarning(null);
-          }}
-          lanternListRows={lanternListRows}
-          onShowLanternList={fitToSelectedParliament}
-          onOpenLanternDetails={openLanternDetails}
-          onHoverLantern={setHoveredNode}
-          openDataSections={openDataSections}
-          overviewSummary={overviewSummary}
-          selectedGroup={selectedGroup}
-          selectedParliamentData={selectedParliamentData}
-          setOpenDataSections={setOpenDataSections}
-          selectedMapStatuses={selectedMapStatuses}
-          setSelectedMapStatuses={setSelectedMapStatuses}
-          selectedOffReason={activeOffReason}
-          setSelectedOffReason={setSelectedOffReason}
-          selectedFreshness={selectedFreshness}
-          setSelectedWarning={setSelectedWarning}
-          setSelectedFreshness={setSelectedFreshness}
-          onIssueFilterChange={changeIssueFilter}
-          isLiveDataLoading={isLiveOverviewPending}
-          isLiveDataUnavailable={!usesHistoricalSnapshot && liveDataStatus.unavailable}
-          isOpen={showContextPanel}
-          onOpen={() => setShowContextPanel(true)}
-          onClose={() => setShowContextPanel(false)}
-          stateCounts={stateCounts}
-        />
-      )}
-
-      {isHistoricalMode && (
-        <Suspense fallback={(
-          <>
-            <MapPanelSkeleton side="left" title="Select Area" bottomInset={sidePanelBottomInset} />
-          </>
-        )}>
-          <HistoricalCoverageNavigator
-            historicalHour={historicalHour}
-            historicalWindowMinute={historicalWindow.minute || 0}
-            isSnapshotFetching={historicalMapQuery.isFetching}
-            parliaments={parliaments}
-            selectedParliament={selectedParliament}
-            selectParliament={selectParliament}
-            groupHierarchy={historicalGroupHierarchy}
-            selectedGroup={selectedHistoricalGroup}
-            selectGroup={selectHistoricalGroup}
-            showZonesPanel={showZonesPanel}
-            setShowZonesPanel={setShowZonesPanel}
-            bottomInset={sidePanelBottomInset}
-            selectedFaultType={selectedHistoricalFaultType}
-            setSelectedFaultType={setSelectedHistoricalFaultType}
-          />
-        </Suspense>
-      )}
-
-      {/* RIGHT for Historical = the live panel's sections for the reviewed
-          hour (user spec 2026-10-20). Its rows filter only in an area's
-          lantern view; in the city and over the hex bars they are counts. */}
-      {isHistoricalMode && (
-        <MapDataPanel
-          bottomInset={sidePanelBottomInset}
-          formatRelativeTime={formatRelativeTime}
-          getGroupName={(record) => record?.group_id || 'Unassigned group'}
-          getIncidentAge={(record) => {
-            // On a 15- / 30-minute window, fresh is a reading in the hour up
-            // to the window's close (the API's historicalSubHourWindow).
-            if (!historicalWindow.span) return record?.fresh ? `reported in the ${String(historicalHour).padStart(2, '0')}:00 hour` : 'no reading that hour';
-            const closes = `${String(historicalHour).padStart(2, '0')}:${String(historicalWindow.minute + historicalWindow.span - 1).padStart(2, '0')}`;
-            return record?.fresh ? `reported in the hour to ${closes}` : `no reading in the hour to ${closes}`;
-          }}
-          getLanternDisplayId={(record) => record?.lantern_id || record?.identity_key || 'Unknown lantern'}
-          getLanternStateInfo={historicalStateInfoOf}
-          getStateBadgeClass={getStateBadgeClass}
-          getStateDotClass={getStateDotClass}
-          activeStatusFilterLabel={historicalMapStatuses.length ? (STATE_FILTER_LABELS[historicalMapStatuses[0]] || '') : ''}
-          onClearStatusFilter={() => setHistoricalMapStatuses([])}
-          lanternListRows={historicalArea.listRows}
-          onShowLanternList={() => {}}
-          onOpenLanternDetails={openHistoricalAreaLantern}
-          onHoverLantern={() => {}}
-          openDataSections={openDataSections}
-          overviewSummary={{}}
-          selectedGroup={selectedHistoricalGroup}
-          selectedParliamentData={selectedParliamentData}
-          setOpenDataSections={setOpenDataSections}
-          selectedMapStatuses={historicalMapStatuses}
-          setSelectedMapStatuses={setHistoricalMapStatuses}
-          isLiveDataLoading={historicalArea.isLoading}
-          isLiveDataUnavailable={historicalArea.isError}
-          isOpen={showContextPanel}
-          onOpen={() => setShowContextPanel(true)}
-          onClose={() => setShowContextPanel(false)}
-          stateCounts={historicalArea.counts}
-          subtitleOverride={`${selectedHistoricalGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · ${historicalPanelDateLabel} · ${String(historicalHour).padStart(2, '0')}:00`}
-          latePowerEveningLabelOverride="that night"
-          filtersHint={historicalMapStatuses.length && !showsHistoricalLanterns
-            ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(', ')}. Press the row again for all faults.`
-            : null}
-          extraSection={(
-            <PanelSection
-              label="Faults per hour"
-              iconClassName="text-cyan-400"
-              accentClass="bg-cyan-400"
-              isOpen={openDataSections.trend}
-              onToggle={() => setOpenDataSections((current) => ({ ...current, trend: !current.trend }))}
-            >
-              <Suspense fallback={<div className="h-[150px]" />}>
-                <HistoricalTrendSection
-                  historicalDate={historicalDate}
-                  historicalHour={historicalHour}
-                  historicalMinute={historicalMinute}
-                  commitHistoricalHour={commitHistoricalHour}
-                  historicalMapBaseParams={historicalMapBaseParams}
-                  parliamentName={selectedParliamentData?.name || null}
-                  isSnapshotPending={historicalMapQuery.isPending}
-                  isSnapshotFetching={historicalMapQuery.isFetching}
-                  affectedLanterns={historicalAffectedLanterns}
-                  areaBars={historicalIssueAreaGeoJson.features.length}
-                  snapshotMode={historicalMapQuery.data?.mode}
-                  rowTokens={historicalMapStatuses}
-                  rowLabel={historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' + ') || null}
-                  groupName={selectedParliamentData ? selectedHistoricalGroup : null}
-                />
-              </Suspense>
-            </PanelSection>
-          )}
-        />
-      )}
-
-      {/* The lantern view's switch: inside an area only. */}
-      {showsHistoricalLanternToggle && (
-        <button
-          type="button"
-          onClick={() => setHistoricalLanternView((current) => !current)}
-          aria-pressed={historicalLanternView}
-          title={historicalLanternView
-            ? 'Show the 3D fault bars again'
-            : 'Show every lantern as it was at this hour, and filter them from the right panel'}
-          className={`absolute left-1/2 top-[150px] z-30 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-black uppercase tracking-[0.08em] shadow-lg backdrop-blur-md transition active:scale-95 ${historicalLanternView
-            ? 'border-amber-300/60 bg-amber-400 text-slate-950'
-            : 'border-white/15 bg-slate-950/85 text-slate-100 hover:bg-slate-900'}`}
-        >
-          {historicalLanternView ? 'Show fault bars' : 'Show lanterns'}
-        </button>
-      )}
-
-      {isIncidentMode && (
-        <>
-          <Suspense fallback={<MapPanelSkeleton side="left" title="Select Area" bottomInset={sidePanelBottomInset} />}>
-            <IncidentNightNavigator
-              date={incidentDate}
-              hierarchy={incidentNight.hierarchy}
-              filters={incidentNight.filters}
-              onFilterChange={(nextFilters) => {
-                startTransition(() => incidentNight.setFilters(nextFilters));
-                clearIncidentMapHover();
-              }}
-              selection={incidentNight.selection}
-              onSelectParliament={(parliament) => {
-                startTransition(() => incidentNight.selectParliament(parliament));
-                clearIncidentMapHover();
-                if (!parliament) {
-                  // The same default camera every mode switch lands on, and
-                  // the one the live map's own deselect uses. fitToAllLanterns
-                  // fits KL_DEFAULT_BOUNDS instead -- about z11.35 against
-                  // z12.18 -- and it fits against the live padding, so with
-                  // both side panels open it pulled back further still. That
-                  // is why leaving an area here dropped the city to a speck
-                  // while leaving one in Live did not.
-                  resetToDefaultCamera(650);
-                  return;
-                }
-                focusIncidentNight(incidentNight.night.records.filter(
-                  (record) => record.parliament === parliament
-                ));
-              }}
-              onSelectGroup={(groupId) => {
-                startTransition(() => incidentNight.selectGroup(groupId));
-                clearIncidentMapHover();
-                if (!groupId) return;
-                focusIncidentNight(incidentNight.night.records.filter((record) => (
-                  record.group_id === groupId
-                  && record.parliament === incidentNight.selection.parliament
-                )));
-              }}
-              isLoading={incidentNight.isLoading}
-              isOpen={showZonesPanel}
-              onOpen={() => setShowZonesPanel(true)}
-              onClose={() => setShowZonesPanel(false)}
-              bottomInset={sidePanelBottomInset}
-            />
-          </Suspense>
-
-          <IncidentNightSummaryPanel
-            date={incidentDate}
-            setDate={(date) => {
-              setIncidentDate(date);
-              incidentNight.reset();
-            }}
-            maxDate={formatMalaysiaDateInput(new Date())}
-            lens={incidentNight.lens}
-            onLensChange={(nextLens) => {
-              if (nextLens === incidentNight.lens) return;
-              startTransition(() => incidentNight.changeLens(nextLens));
-              clearIncidentMapHover();
-            }}
-            summary={incidentNight.summary}
-            typeTotals={incidentNight.typeTotals}
-            stateTotals={incidentNight.stateTotals}
-            filters={incidentNight.filters}
-            onFilterChange={(nextFilters) => {
-              startTransition(() => incidentNight.setFilters(nextFilters));
-              clearIncidentMapHover();
-            }}
-            isFetching={incidentNight.isFetching}
-            hasSelection={Boolean(incidentNight.selectedIncident)}
-            isOpen={showContextPanel}
-            onOpen={() => setShowContextPanel(true)}
-            onClose={() => setShowContextPanel(false)}
-            bottomInset={sidePanelBottomInset}
-          />
-        </>
-      )}
+      <MapSidePanels
+        HistoricalCoverageNavigator={HistoricalCoverageNavigator}
+        HistoricalTrendSection={HistoricalTrendSection}
+        IncidentNightNavigator={IncidentNightNavigator}
+        activeIssueColorFilter={activeIssueColorFilter}
+        activeOffReason={activeOffReason}
+        activeStatusFilterLabel={activeStatusFilterLabel}
+        changeIssueFilter={changeIssueFilter}
+        changeMapType={changeMapType}
+        clearIncidentMapHover={clearIncidentMapHover}
+        commitHistoricalHour={commitHistoricalHour}
+        filteredParliaments={filteredParliaments}
+        fitToSelectedParliament={fitToSelectedParliament}
+        focusIncidentNight={focusIncidentNight}
+        fullMapLanternDisplayMode={fullMapLanternDisplayMode}
+        getListedLanternStateInfo={getListedLanternStateInfo}
+        historicalAffectedLanterns={historicalAffectedLanterns}
+        historicalArea={historicalArea}
+        historicalDate={historicalDate}
+        historicalGroupHierarchy={historicalGroupHierarchy}
+        historicalHour={historicalHour}
+        historicalIssueAreaGeoJson={historicalIssueAreaGeoJson}
+        historicalLanternView={historicalLanternView}
+        historicalMapBaseParams={historicalMapBaseParams}
+        historicalMapQuery={historicalMapQuery}
+        historicalMapStatuses={historicalMapStatuses}
+        historicalMinute={historicalMinute}
+        historicalPanelDateLabel={historicalPanelDateLabel}
+        historicalWindow={historicalWindow}
+        incidentDate={incidentDate}
+        incidentNight={incidentNight}
+        isFullMapLanternDetailScope={isFullMapLanternDetailScope}
+        isHistoricalMode={isHistoricalMode}
+        isIncidentMode={isIncidentMode}
+        isLiveOverviewFetching={isLiveOverviewFetching}
+        isLiveOverviewPending={isLiveOverviewPending}
+        lanternListRows={lanternListRows}
+        liveDataStatus={liveDataStatus}
+        mapType={mapType}
+        openDataSections={openDataSections}
+        openHistoricalAreaLantern={openHistoricalAreaLantern}
+        openLanternDetails={openLanternDetails}
+        overviewSummary={overviewSummary}
+        parliaments={parliaments}
+        prefetchParliament={prefetchParliament}
+        resetSelection={resetSelection}
+        resetToDefaultCamera={resetToDefaultCamera}
+        returnToAllAreas={returnToAllAreas}
+        searchQuery={searchQuery}
+        searchResults={searchResults}
+        selectGroup={selectGroup}
+        selectHistoricalGroup={selectHistoricalGroup}
+        selectParliament={selectParliament}
+        selectedFreshness={selectedFreshness}
+        selectedGroup={selectedGroup}
+        selectedHistoricalFaultType={selectedHistoricalFaultType}
+        selectedHistoricalGroup={selectedHistoricalGroup}
+        selectedMapStatuses={selectedMapStatuses}
+        selectedParliament={selectedParliament}
+        selectedParliamentData={selectedParliamentData}
+        selectedParliamentGroups={selectedParliamentGroups}
+        setActiveIssueColorFilter={setActiveIssueColorFilter}
+        setFullMapLanternDisplayMode={setFullMapLanternDisplayMode}
+        setHistoricalLanternView={setHistoricalLanternView}
+        setHistoricalMapStatuses={setHistoricalMapStatuses}
+        setHoveredNode={setHoveredNode}
+        setIncidentDate={setIncidentDate}
+        setOpenDataSections={setOpenDataSections}
+        setSearchQuery={setSearchQuery}
+        setSelectedFreshness={setSelectedFreshness}
+        setSelectedHistoricalFaultType={setSelectedHistoricalFaultType}
+        setSelectedMapStatuses={setSelectedMapStatuses}
+        setSelectedOffReason={setSelectedOffReason}
+        setSelectedWarning={setSelectedWarning}
+        setShowContextPanel={setShowContextPanel}
+        setShowZonesPanel={setShowZonesPanel}
+        showContextPanel={showContextPanel}
+        showZonesPanel={showZonesPanel}
+        showsHistoricalLanternToggle={showsHistoricalLanternToggle}
+        showsHistoricalLanterns={showsHistoricalLanterns}
+        sidePanelBottomInset={sidePanelBottomInset}
+        stateCounts={stateCounts}
+        usesHistoricalSnapshot={usesHistoricalSnapshot}
+      />
 
       {/* ---------------------------------------------------------------
           BOTTOM = WHEN. The temporal scope for whichever mode has one.

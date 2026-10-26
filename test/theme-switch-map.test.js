@@ -7,6 +7,7 @@ import {
   BASEMAP_PAINTED_PROPERTIES,
   BASEMAP_PALETTES,
 } from '../src/features/map/mapConstants.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const mapView = read('src/components/MapView.jsx');
@@ -223,12 +224,14 @@ test('the one-time map setup stays one-time', () => {
 
 test('no source is mounted conditionally on the theme', () => {
   // Unmounting a <Source> on a toggle re-uploads its data, which is exactly
-  // the work this change removes.
+  // the work this change removes. Checked across MapView and its split-out
+  // layer components.
+  const mapCode = readMapViewSource();
   assert.ok(
-    !/isBasemapDark && \(\s*\n\s*<Source/.test(mapView),
+    !/isBasemapDark && \(\s*\n\s*<Source/.test(mapCode),
     'a theme-gated <Source> re-uploads its data on every toggle; gate the Layer instead'
   );
-  assert.match(mapView, /layout=\{\{ visibility: isBasemapDark \? 'visible' : 'none' \}\}/);
+  assert.match(mapCode, /layout=\{\{ visibility: isBasemapDark \? 'visible' : 'none' \}\}/);
 });
 
 test('the theme toggle itself does no work beyond the store write', () => {
