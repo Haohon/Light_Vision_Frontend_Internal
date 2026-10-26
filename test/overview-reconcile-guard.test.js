@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | The area on screen must show its own scoped snapshot once it is in hand.
@@ -16,7 +16,7 @@ import { readFileSync } from 'node:fs';
 | MapView is one very long component, so this pins the guard by its source,
 | as the other MapView tests do.
 */
-const mapView = readFileSync(new URL('../src/components/MapView.jsx', import.meta.url), 'utf8');
+const mapView = readMapViewSource();
 const start = mapView.indexOf('// Two stuck cases, while the area\'s own scoped snapshot is in hand:');
 const guard = mapView.slice(start, mapView.indexOf('\n  }, [', start) + 200);
 
@@ -27,7 +27,9 @@ test('the guard exists and compares what was applied with the scoped snapshot', 
 });
 
 test('it re-checks when the applied list changes and retries while the camera flies', () => {
-  assert.match(guard, /\}, \[applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, lanterns, overview\]\);/);
+  // In its own hook the two refs arrive as arguments and so are listed; a
+  // ref never changes identity, so it adds no re-run.
+  assert.match(guard, /\}, \[applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, lanterns, overview(, appliedOverviewPointsRef)?(, mapMovingRef)?\]\);/);
   assert.match(guard, /if \(mapMovingRef\.current\) \{\s*timer = window\.setTimeout\(reconcile, OVERVIEW_RECONCILE_DELAY_MS\);/);
 });
 
