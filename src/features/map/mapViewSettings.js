@@ -20,6 +20,17 @@ export const KL_DEFAULT_BOUNDS = {
 
 export const FULL_MAP_LANTERN_ZOOM = 15.35;
 
+/*
+ * Whether lanterns can be picked (clicked, hovered) at the camera's zoom right
+ * now. Read from the map at the moment of the click, never from
+ * isFullMapLanternZoom: that state only follows the camera at settle, and a
+ * selection committed at settle with the camera already at pole zoom used to
+ * leave it off -- every lantern on screen then ignored clicks until the
+ * operator zoomed out and back in (reported 2026-10-12, "sometimes cannot
+ * click the lantern"). Same threshold as that flag's hysteresis floor.
+ */
+export const isLanternPickZoom = (map) => Number(map?.getZoom?.()) >= FULL_MAP_LANTERN_ZOOM - 0.35;
+
 // Radius of one issue-column hex cell, in metres. The same 45 the columns are
 // binned with (see issueAreaGeoJson) and that a clicked column focuses with --
 // zooming into a bar has to resolve to the SAME cell the bar was drawn from,
