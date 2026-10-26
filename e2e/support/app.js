@@ -15,6 +15,9 @@ import { test as base, expect } from '@playwright/test';
 import { FAKE_ADMIN_SESSION, FAKE_USERS, THEME_STORAGE_KEY, isMapboxAsset } from './pages.js';
 
 const fixture = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/api.json.gz', import.meta.url))).toString('utf8'));
+// When the fixtures were recorded: tests that read time-dependent states
+// (switch-on, stale, night) pin the browser clock here.
+export const FIXTURE_RECORDED_AT = new Date(fixture.recorded_at);
 const recorded = Object.entries(fixture.entries).map(([key, entry]) => {
   const url = new URL(key, 'http://app.local');
   return { key, path: `${key.startsWith('http') ? url.origin : ''}${url.pathname}`, params: url.searchParams, entry };

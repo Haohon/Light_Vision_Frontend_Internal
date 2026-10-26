@@ -26,6 +26,7 @@ import { gzipSync } from 'node:zlib';
 import { chromium } from '@playwright/test';
 
 import { APP_PAGES, FAKE_ADMIN_SESSION, THEME_STORAGE_KEY, isMapboxAsset, isRecordedApi } from './support/pages.js';
+import { walkLiveMap } from './support/mapScenario.js';
 import { slimFixtureEntries } from './support/slimFixtures.js';
 
 const root = resolve(dirname(fileURLToPath(import.meta.url)), '..');
@@ -64,6 +65,7 @@ const preview = spawn('npx', ['vite', 'preview', '--outDir', '.e2e-record-dist',
 
 const entries = new Map();
 let browser;
+let recordedAt = new Date();
 try {
   await waitForServer(`${baseUrl}/v2/`);
   browser = await chromium.launch({
@@ -71,6 +73,7 @@ try {
     args: ['--use-gl=angle', '--use-angle=swiftshader', '--enable-unsafe-swiftshader', '--no-sandbox'],
   });
   const context = await browser.newContext({
+    baseURL: baseUrl,
     viewport: { width: 1600, height: 900 },
     timezoneId: 'Asia/Kuala_Lumpur',
     locale: 'en-MY',
@@ -112,6 +115,12 @@ try {
   });
 
   const page = await context.newPage();
+  // The map walk first: the map tests pin the browser clock to recorded_at,
+  // so the dates and hours they ask for are the ones asked for here.
+  recordedAt = new Date();
+  process.stdout.write('recording the Live Map walk ... ');
+  await walkLiveMap(page);
+  console.log(`${entries.size} responses so far`);
   for (const appPage of APP_PAGES) {
     process.stdout.write(`recording ${appPage.path} ... `);
     await page.goto(`${baseUrl}${appPage.path}`, { waitUntil: 'domcontentloaded' });
@@ -124,7 +133,7 @@ try {
 }
 
 const fixture = {
-  recorded_at: new Date().toISOString(),
+  recorded_at: recordedAt.toISOString(),
   api_target: apiTarget,
   entries: slimFixtureEntries(Object.fromEntries(entries)),
 };

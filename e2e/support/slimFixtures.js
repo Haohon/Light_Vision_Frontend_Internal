@@ -7,9 +7,10 @@
  * (support/app.js).
  */
 
-// The one area kept in full. The map warms every area in the background;
-// the rest are answered with this one.
-export const E2E_PARLIAMENT = 'TITIWANGSA';
+import { E2E_PARLIAMENT } from './mapScenario.js';
+
+// E2E_PARLIAMENT is the one area kept in full. The map warms every area in
+// the background; the rest are answered with this one.
 
 const INVENTORY_ROWS = 200;
 const HEARTBEAT_ROWS = 300;
