@@ -14,6 +14,7 @@ import {
   SITE_ISSUE_STATES,
   toOperationalStatus,
 } from '../src/features/map/mapConstants.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -150,7 +151,7 @@ test('the panel counts the warning under Site issues, never as a device fault', 
   assert.ok(!incidents.includes('SITE_UNDER_VOLTAGE,'), 'not an incident');
 
   // The city view, which has no warning points, takes the API's count.
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   assert.match(mapView, /overviewSummary\?\.warning_counts\?\.under_voltage/);
 });
 
@@ -185,7 +186,7 @@ test('the voltage row filters through the same classification it counts with', (
 test('the filter asks the same question the count does', () => {
   // The Site issue bug was a panel number and a map that disagreed about what
   // the filter meant. Both sides go through getStreetlightRuleWarning here.
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   assert.match(mapView, /getStreetlightRuleWarning\(lantern\)\?\.ruleId === 'R10'/);
   const predicate = mapView.slice(
     mapView.indexOf('const matchesSelectedWarning'),
@@ -195,7 +196,7 @@ test('the filter asks the same question the count does', () => {
 });
 
 test('the warning axis composes with status and freshness instead of replacing them', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const compose = mapView.slice(
     mapView.indexOf('const hasMapFilters'),
     mapView.indexOf('const getRawMapLanternState'),
@@ -208,7 +209,7 @@ test('the warning axis composes with status and freshness instead of replacing t
 });
 
 test('clearing the map filters clears the warning with them', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const clears = mapView.split('setSelectedFreshness(null);');
   assert.ok(clears.length > 1, 'there should be filter-clearing sites');
   clears.slice(1).forEach((tail, index) => {

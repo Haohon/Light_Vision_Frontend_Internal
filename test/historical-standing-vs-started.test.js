@@ -7,6 +7,7 @@ import {
   getHistoricalTrendPoint,
   getHistoricalPointNewlyConfirmedCount,
 } from '../src/features/map/historicalNight.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | The Historical panel carries two measures that are NOT interchangeable, and
@@ -106,10 +107,7 @@ const panel = readFileSync(
   new URL('../src/components/map/HistoricalCoverageNavigator.jsx', import.meta.url),
   'utf8',
 );
-const mapView = readFileSync(
-  new URL('../src/components/MapView.jsx', import.meta.url),
-  'utf8',
-);
+const mapView = readMapViewSource();
 
 // The Historical request parameters moved out of MapView (26 Oct).
 const historicalMode = readFileSync(

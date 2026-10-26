@@ -10,6 +10,7 @@ import {
   toOperationalStatus,
 } from '../src/features/map/mapConstants.js';
 import { buildLanternPointsGeoJson } from '../src/features/map/mapGeoJson.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
  * The Operational Map presents three statuses -- ON yellow, OFF blue, FAULT
@@ -160,7 +161,7 @@ test('the dedicated grey offline marker layers are gone', () => {
   assert.ok(!constants.includes('lantern-offline-overview-dot'));
   assert.ok(!constants.includes('offline-selection-highlight'));
 
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   assert.ok(!mapView.includes('showOfflineLanterns'));
 });
 

@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 /*
 | Picking a lantern from the navigator search with no area selected must open
@@ -23,7 +22,7 @@ const sliceBetween = (source, from, to) => {
 };
 
 test('opening a lantern outside the current area targets its area during the flight', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const open = sliceBetween(
     mapView,
     'const openLanternDetails = useCallback(',
@@ -43,7 +42,7 @@ test('opening a lantern outside the current area targets its area during the fli
 });
 
 test('the lantern commit selects the area and group it was opened into', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const commit = sliceBetween(
     mapView,
     'const commitPendingLanternNavigation = useCallback(',
@@ -54,7 +53,7 @@ test('the lantern commit selects the area and group it was opened into', () => {
 });
 
 test('an interrupted lantern navigation releases the area it targeted', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const cancel = sliceBetween(
     mapView,
     'const cancelPendingLanternNavigation = useCallback(',

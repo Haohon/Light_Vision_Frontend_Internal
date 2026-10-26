@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { normalizeLanternOverview } from '../src/features/map/mapData.js';
 import {
@@ -9,8 +8,8 @@ import {
   toLiveMapStatusBucket,
 } from '../src/features/map/mapConstants.js';
 import { getLanternDisplayState, getLanternIssueState } from '../src/utils/lanternStatus.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 /*
 | Seputeh, 29 Sept 15:30: the panel counted 13 site issues and pressing the
@@ -66,7 +65,7 @@ test('a stale site issue matches the Site issue filter in the daytime', () => {
 });
 
 test('the map filter chooses its axis through isIssueStatusSelection', () => {
-  const source = read('src/components/MapView.jsx');
+  const source = readMapViewSource();
   assert.match(source, /const state = isIssueStatusSelection\(selectedMapStatuses\)/);
   assert.doesNotMatch(source, /selectedMapStatuses\.some\(isFaultIssueState\)/);
 });

@@ -1,9 +1,9 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import { KL_CENTER } from '../src/features/map/mapConstants.js';
 import { FULL_MAP_CAMERA_OPTIONS } from '../src/features/map/mapViewSettings.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
  * Live, Historical and Incidents are three views of one city, so switching
@@ -21,7 +21,7 @@ import { FULL_MAP_CAMERA_OPTIONS } from '../src/features/map/mapViewSettings.js'
  * The invariant: one camera, taken by every mode.
  */
 
-const source = readFileSync('src/components/MapView.jsx', 'utf8');
+const source = readMapViewSource();
 
 /** The body of the mode-switch button's onClick. */
 const modeSwitchHandler = () => {

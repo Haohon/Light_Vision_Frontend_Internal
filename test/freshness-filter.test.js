@@ -4,6 +4,7 @@ import { readFileSync } from 'node:fs';
 
 import { getLanternFreshness } from '../src/utils/lanternStatus.js';
 import { toOperationalStatus, toLiveMapStatusBucket } from '../src/features/map/mapConstants.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
@@ -79,7 +80,7 @@ test('freshness composes with the status filter rather than replacing it', () =>
 });
 
 test('MapView applies the freshness axis to the map and the sidebar list', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   assert.match(mapView, /const \[selectedFreshness, setSelectedFreshness\] = useState\(null\)/);
   assert.match(mapView, /const matchesSelectedFreshness = useCallback/);
   // Composed, not substituted. Whitespace-tolerant: a third axis joined this
@@ -107,7 +108,7 @@ test('MapView applies the freshness axis to the map and the sidebar list', () =>
 });
 
 test('clearing the filters clears both axes together', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   // Every place that drops the status filter drops freshness with it, or a
   // selection change would silently keep hiding part of the new scope.
   const resets = mapView.split('setSelectedMapStatuses([]);');

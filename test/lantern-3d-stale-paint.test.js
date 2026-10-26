@@ -9,6 +9,7 @@ import {
   LANTERN_3D_HEAD_COLOR,
   LANTERN_3D_POLE_COLOR,
 } from '../src/features/map/lanternPaint.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
  * The 3D lamp-head and lamp-glass colours pick a muted variant for stale
@@ -108,7 +109,7 @@ test('no stale-aware paint reads `stale` without a fallback', () => {
 });
 
 test('the 3D structure-parts builder sets `stale` on pole and arm properties', () => {
-  const source = readFileSync('src/components/MapView.jsx', 'utf8');
+  const source = readMapViewSource();
   const builder = source.slice(
     source.indexOf('const builtLantern3dPartsGeoJson'),
     source.indexOf('const retainedLantern3dPartsGeoJsonRef'),

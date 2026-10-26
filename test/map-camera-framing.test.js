@@ -1,6 +1,5 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   MAP_LEVEL,
@@ -8,6 +7,7 @@ import {
   getMapViewportPadding,
   isFlatLevel,
 } from '../src/features/map/mapCameraFraming.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
  * Two rules, from the requirement:
@@ -20,7 +20,6 @@ import {
  * second is a single value that must not leak to any other level.
  */
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('framing follows the panels that are actually open', () => {
   const both = getMapViewportPadding({ leftPanelOpen: true, rightPanelOpen: true });
@@ -87,7 +86,7 @@ test('no camera call frames against a hard-coded panel inset', () => {
   // The old failure mode was a literal { left: 360, right: 360 } baked into
   // each call, which assumed both panels were open and silently mis-centred
   // every other layout.
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const code = mapView.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/left:\s*360/.test(code), 'hard-coded left panel inset remains');
   assert.ok(!/right:\s*360/.test(code), 'hard-coded right panel inset remains');

@@ -1,6 +1,6 @@
 import test, { mock } from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | Clicking a parliament showed its faults floating on bare ground: a few
@@ -195,7 +195,7 @@ test("a stored ON hint does not outlive the night", () => {
 | regression is silent on screen -- the map simply goes back to drawing faults
 | on bare ground.
 */
-const mapView = readFileSync(new URL('../src/components/MapView.jsx', import.meta.url), 'utf8');
+const mapView = readMapViewSource();
 
 test('the index is consulted until this area is actually drawn, not merely until its data arrives', () => {
   const gate = mapView.slice(

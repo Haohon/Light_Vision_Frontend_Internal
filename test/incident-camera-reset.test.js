@@ -1,11 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   hasUsableIncidentCoordinates,
   incidentNightBounds,
 } from '../src/features/incidents/incidentNightMap.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | Leaving an area in Incidents drops the city to a speck.
@@ -25,7 +25,7 @@ import {
 |     bounds from null island to Kuala Lumpur.
 */
 
-const mapView = readFileSync(new URL('../src/components/MapView.jsx', import.meta.url), 'utf8');
+const mapView = readMapViewSource();
 
 // The three rows as the live night actually returns them.
 const unknownAreaRecords = [

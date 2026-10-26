@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   buildProvisionalLanternGeoJson,
   buildProvisionalPoleLanterns,
   lanternPositionKey,
 } from '../src/features/map/lanternPositionCache.js';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | Opening a parliament sometimes left pole zoom as a field of flat discs with
@@ -70,7 +70,7 @@ test('a position a real record stands on is left to that record', () => {
   assert.ok(!lanterns.some((lantern) => lantern.longitude === 101.6505));
 });
 
-const mapView = readFileSync(new URL('../src/components/MapView.jsx', import.meta.url), 'utf8');
+const mapView = readMapViewSource();
 
 test('MapView builds placeholder poles from the same collection the discs are drawn from', () => {
   const memo = mapView.slice(
