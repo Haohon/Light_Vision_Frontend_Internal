@@ -3,7 +3,6 @@
 import {
   lazy,
   memo,
-  Suspense,
   useState,
   useEffect,
   useMemo,
@@ -27,10 +26,6 @@ import {
 } from '../features/map/mapConstants';
 import { HISTORICAL_DEFAULT_STEP_MINUTES } from '../features/map/historicalNight';
 import { useUiStore } from '../store';
-import HistoricalDateBar from './map/HistoricalDateBar';
-import HistoricalStepNav from './map/HistoricalStepNav';
-import HistoricalTimelineRail from './map/HistoricalTimelineRail';
-import LanternDetailsDrawer from './map/LanternDetailsDrawer';
 import LanternInsightPopup from './map/LanternInsightPopup';
 import { loadLanternBearings } from '../utils/lanternOrientation';
 import { lastCompletedNightDate } from '../features/incidents/incidentMap';
@@ -38,7 +33,7 @@ import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
 import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
 import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
-import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
+import { MAP_BOTTOM_GUTTER } from './map/mapPanelLayout';
 import { getLanternPosition } from '../features/map/geometry/index.js';
 import { getGroupName, getLanternDisplayId, getNodeZone } from '../features/map/lanternIdentity';
 import {
@@ -72,7 +67,6 @@ import {
 import { getParliamentName, normalizeName } from '../features/map/lanternAreas';
 import { getInitialHistoricalNightSelection, HISTORICAL_LANTERN_MIN_ZOOM } from '../features/map/historicalMapView';
 import {
-  EMPTY_ARRAY,
   emptyFeatureCollection,
   FULL_MAP_CAMERA_OPTIONS,
   FULL_MAP_LANTERN_ZOOM,
@@ -121,6 +115,10 @@ import useLiveUpdates from '../features/map/hooks/useLiveUpdates';
 import useMapViewportSync from '../features/map/hooks/useMapViewportSync';
 import useModeTransitions from '../features/map/hooks/useModeTransitions';
 import useMapWindowEvents from '../features/map/hooks/useMapWindowEvents';
+import MapStatusNotices from '../features/map/components/MapStatusNotices';
+import MapModeBar from '../features/map/components/MapModeBar';
+import HistoricalTimeControls from '../features/map/components/HistoricalTimeControls';
+import MapDrawers from '../features/map/components/MapDrawers';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -1760,240 +1758,74 @@ function MapView() {
         usesHistoricalSnapshot={usesHistoricalSnapshot}
       />
 
-      {/* ---------------------------------------------------------------
-          BOTTOM = WHEN. The temporal scope for whichever mode has one.
-          --------------------------------------------------------------- */}
-      {/* ---------------------------------------------------------------
-          BOTTOM = the selected object. No mode has a bottom control bar now:
-          each one's WHEN lives in its right-hand panel, under that panel's
-          filters, so the bottom of the map is reserved for the thing the
-          operator selected.
-          --------------------------------------------------------------- */}
-      {mapTimelineMode === 'live' && selectedNode && (
-        <LanternDetailsDrawer
-          selectedNode={selectedNodeWithRuleState}
-          selectedNodeProfile={selectedNodeProfile}
-          selectedNodeProfileError={selectedNodeProfileError}
-          selectedNodeHistory={selectedNodeHistory}
-          selectedNodeHistoryLoading={selectedNodeHistoryLoading}
-          selectedNodeHistoryError={selectedNodeHistoryError}
-          isSelmosNode={selectedNodeIsSelmos}
-          isExpanded={isLanternDetailExpanded}
-          leftPanelOpen={showZonesPanel}
-          rightPanelOpen={showContextPanel}
-          bottomOffset={bottomDrawerOffset}
-          helpers={lanternDetailsHelpers}
-          onClose={() => {
-            setSelectedNode(null);
-            setIsLanternDetailExpanded(false);
-          }}
-        />
-      )}
+      <MapDrawers
+        IncidentNightDetailsPanel={IncidentNightDetailsPanel}
+        bottomDrawerOffset={bottomDrawerOffset}
+        focusIncidentNight={focusIncidentNight}
+        historicalDrawerContext={historicalDrawerContext}
+        incidentDate={incidentDate}
+        incidentNight={incidentNight}
+        isHistoricalMode={isHistoricalMode}
+        isIncidentMode={isIncidentMode}
+        isLanternDetailExpanded={isLanternDetailExpanded}
+        lanternDetailsHelpers={lanternDetailsHelpers}
+        mapTimelineMode={mapTimelineMode}
+        selectedHistoricalLantern={selectedHistoricalLantern}
+        selectedNode={selectedNode}
+        selectedNodeHistory={selectedNodeHistory}
+        selectedNodeHistoryError={selectedNodeHistoryError}
+        selectedNodeHistoryLoading={selectedNodeHistoryLoading}
+        selectedNodeIsSelmos={selectedNodeIsSelmos}
+        selectedNodeProfile={selectedNodeProfile}
+        selectedNodeProfileError={selectedNodeProfileError}
+        selectedNodeWithRuleState={selectedNodeWithRuleState}
+        setIsLanternDetailExpanded={setIsLanternDetailExpanded}
+        setSelectedHistoricalLantern={setSelectedHistoricalLantern}
+        setSelectedNode={setSelectedNode}
+        showContextPanel={showContextPanel}
+        showZonesPanel={showZonesPanel}
+      />
 
-      {isHistoricalMode && selectedHistoricalLantern && (
-        <LanternDetailsDrawer
-          selectedNode={selectedHistoricalLantern}
-          selectedNodeProfile={null}
-          selectedNodeProfileError={null}
-          selectedNodeHistory={EMPTY_ARRAY}
-          historyContext={historicalDrawerContext}
-          isExpanded={isLanternDetailExpanded}
-          leftPanelOpen={showZonesPanel}
-          rightPanelOpen={showContextPanel}
-          bottomOffset={bottomDrawerOffset}
-          helpers={lanternDetailsHelpers}
-          onClose={() => {
-            setSelectedHistoricalLantern(null);
-            setIsLanternDetailExpanded(false);
-          }}
-        />
-      )}
+      <HistoricalTimeControls
+        commitHistoricalPosition={commitHistoricalPosition}
+        historicalDate={historicalDate}
+        historicalHour={historicalHour}
+        historicalMapQuery={historicalMapQuery}
+        historicalMinute={historicalMinute}
+        historicalStepMinutes={historicalStepMinutes}
+        isHistoricalMode={isHistoricalMode}
+        prefetchHistoricalHours={prefetchHistoricalHours}
+        setHistoricalStepMinutes={setHistoricalStepMinutes}
+        showContextPanel={showContextPanel}
+        showZonesPanel={showZonesPanel}
+      />
 
-      {isIncidentMode && incidentNight.selectedIncident && (
-        <Suspense fallback={null}>
-          <IncidentNightDetailsPanel
-            incident={incidentNight.selectedIncident}
-            date={incidentDate}
-            onClose={() => incidentNight.setSelectedId(null)}
-            onFocusIncident={(incident) => focusIncidentNight([incident])}
-            leftPanelOpen={showZonesPanel}
-            rightPanelOpen={showContextPanel}
-            bottomOffset={bottomDrawerOffset}
-          />
-        </Suspense>
-      )}
-
-      {/* ---------------------------------------------------------------
-          HISTORICAL = the WHEN controls. The rail spans the bottom of the map
-          and the stepper docks against the right edge, immediately before the
-          information panel, so the timeline never competes with the left-hand
-          geography or the right-hand counts for space.
-          --------------------------------------------------------------- */}
-      {isHistoricalMode && (
-        <>
-          <div
-            className={`pointer-events-none absolute z-20 ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}
-            style={{ bottom: MAP_BOTTOM_GUTTER }}
-          >
-            <div className="pointer-events-auto">
-              <HistoricalTimelineRail
-                historicalDate={historicalDate}
-                historicalHour={historicalHour}
-                historicalMinute={historicalMinute}
-                stepMinutes={historicalStepMinutes}
-                onCommit={commitHistoricalPosition}
-                onPrefetch={prefetchHistoricalHours}
-                isFetching={historicalMapQuery.isFetching}
-              />
-            </div>
-          </div>
-
-          <div
-            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 ${showContextPanel
-              ? 'lg:right-[348px] xl:right-[360px] right-3 sm:right-4'
-              : 'lg:right-[68px] xl:right-[72px] right-3 sm:right-4'}`}
-          >
-            <div className="pointer-events-auto">
-              <HistoricalStepNav
-                historicalDate={historicalDate}
-                historicalHour={historicalHour}
-                historicalMinute={historicalMinute}
-                stepMinutes={historicalStepMinutes}
-                onStepMinutesChange={setHistoricalStepMinutes}
-                onCommit={commitHistoricalPosition}
-                onPrefetch={prefetchHistoricalHours}
-              />
-            </div>
-          </div>
-        </>
-      )}
-
-      {/* ---------------------------------------------------------------
-          TOP = mode bar. Identical in all three modes.
-          --------------------------------------------------------------- */}
-      <div className={`pointer-events-none absolute top-3 z-20 flex justify-center text-white ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}>
-        {/*
-            A centred column, not just a shrink-wrapped box.
-
-            `w-auto` sizes this to its WIDEST child, which in Historical is the
-            date bar. The mode bar is an inline-flex with no alignment of its
-            own, so it sat against the left edge of that wider box while the
-            date bar centred itself -- two different centre axes, which is what
-            read as the date being off-centre. items-center puts both on the
-            same one whatever their widths.
-        */}
-        <div className="pointer-events-auto flex min-w-0 w-auto flex-col items-center">
-          <div className="inline-flex h-10 shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-1">
-            {[
-              ['live', 'Live'],
-              ['history', 'Historical'],
-              ['incidents', 'Incidents'],
-            ].map(([key, label]) => (
-              <button
-                key={key}
-                type="button"
-                onPointerEnter={() => warmTimelineMode(key)}
-                onFocus={() => warmTimelineMode(key)}
-                onClick={() => {
-                  if (mapTimelineMode !== key) {
-                    setSelectedNode(null);
-                    setIsLanternDetailExpanded(false);
-                    if (key === 'incidents') incidentNight.reset();
-                    setMapTimelineMode(key);
-                    setParliamentVisualTarget(null);
-                    setSelectedParliament(null);
-                    setSelectedGroup(null);
-                    setSelectedAffectedRoad(null);
-                    /*
-                     * EVERY mode switch lands on the same default full-map
-                     * camera: FULL_MAP_CAMERA_OPTIONS, the KL_CENTER framing
-                     * first load jumps to and resetSelection returns to. Live,
-                     * Historical and Incidents are three views of one city, so
-                     * switching between them must not move the ground.
-                     *
-                     * Two earlier attempts got this wrong and are worth not
-                     * repeating. fitToAllLanterns fits the KL_DEFAULT_BOUNDS
-                     * box, which is effectively ~z11.35 against z12.18 here --
-                     * whichever modes used it opened visibly wider than the
-                     * others. Fitting the incident records instead was worse:
-                     * two of 4,470 carry (0, 0), so the bounds ran from null
-                     * island to Kuala Lumpur and the camera pulled back to the
-                     * whole globe.
-                     */
-                    resetToDefaultCamera(750);
-                    if (key === 'history' || key === 'incidents') {
-                      syncHistoricalViewport();
-                    }
-                    // Hourly steps on entry: the granularity the snapshot
-                    // itself has, so a press always changes the map.
-                    if (key === 'history') {
-                      setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
-                    }
-                  }
-                }}
-                // Active mode carries the same amber the header's active nav
-                // item uses, so "where am I" reads the same in both bars.
-                className={`rounded-lg px-4 text-[10px] font-black uppercase tracking-wide transition-all duration-200 ${mapTimelineMode === key
-                  ? 'bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.32)]'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                  }`}
-              >
-                {label}
-              </button>
-            ))}
-          </div>
-
-          {/* Directly below the Historical tab, as the date is the first
-              choice made in this mode. */}
-          {isHistoricalMode && (
-            <div className="mt-2">
-              <HistoricalDateBar
-                historicalDate={historicalDate}
-                onSelectDate={selectHistoricalDate}
-              />
-            </div>
-          )}
-        </div>
-      </div>
-      {/* The live data's own notice, in plain words (user, 20 Oct QA): a
-          failed load is said to be one, its counts are dashes rather than 0,
-          and an older answer still on screen says how old it is. The
-          request detail is in the tooltip for whoever needs it. */}
-      {!usesHistoricalSnapshot && (liveDataStatus.unavailable || liveDataStatus.refreshFailed) && (
-        <div
-          role="alert"
-          title={liveDataStatus.detail || undefined}
-          className={`absolute left-1/2 top-[156px] z-30 flex w-[min(560px,calc(100%-32px))] -translate-x-1/2 items-center gap-3 rounded-xl border px-3 py-2 text-xs shadow-xl backdrop-blur-md ${liveDataStatus.unavailable
-            ? 'border-rose-400/50 bg-rose-50/95 text-rose-900 dark:border-rose-500/50 dark:bg-rose-950/90 dark:text-rose-100'
-            : 'border-amber-400/50 bg-amber-50/95 text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/90 dark:text-amber-100'}`}
-        >
-          <div className="min-w-0 flex-1">
-            <div className="font-black">
-              {liveDataStatus.unavailable ? 'Live map data could not be loaded' : "Couldn't refresh the live map data"}
-            </div>
-            <div className="mt-0.5 font-semibold opacity-90">
-              {liveDataStatus.unavailable
-                ? 'Counts are hidden until it loads. Retrying every minute.'
-                : `Showing the data from ${liveDataStatus.shownAt
-                  ? new Date(liveDataStatus.shownAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false })
-                  : 'the last update'}. Retrying every minute.`}
-            </div>
-          </div>
-          <button
-            type="button"
-            onClick={() => { refetchOverview().catch(() => {}); }}
-            className="shrink-0 rounded-lg border border-current/30 px-2.5 py-1.5 text-[11px] font-black uppercase tracking-wide transition hover:bg-black/5 dark:hover:bg-white/10"
-          >
-            Retry now
-          </button>
-        </div>
-      )}
-      {/* Map outlines and road names are decoration: say so without alarm. */}
-      {layerError && (
-        <div role="status" title={layerError} className="absolute left-4 top-[360px] z-30 max-w-[300px] rounded-lg border border-slate-300/60 bg-white/90 p-3 text-xs text-slate-700 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-200">
-          Some map outlines could not be loaded. The lantern data is not affected.
-        </div>
-      )}
+      <MapModeBar
+        historicalDate={historicalDate}
+        incidentNight={incidentNight}
+        isHistoricalMode={isHistoricalMode}
+        mapTimelineMode={mapTimelineMode}
+        resetToDefaultCamera={resetToDefaultCamera}
+        selectHistoricalDate={selectHistoricalDate}
+        setHistoricalStepMinutes={setHistoricalStepMinutes}
+        setIsLanternDetailExpanded={setIsLanternDetailExpanded}
+        setMapTimelineMode={setMapTimelineMode}
+        setParliamentVisualTarget={setParliamentVisualTarget}
+        setSelectedAffectedRoad={setSelectedAffectedRoad}
+        setSelectedGroup={setSelectedGroup}
+        setSelectedNode={setSelectedNode}
+        setSelectedParliament={setSelectedParliament}
+        showContextPanel={showContextPanel}
+        showZonesPanel={showZonesPanel}
+        syncHistoricalViewport={syncHistoricalViewport}
+        warmTimelineMode={warmTimelineMode}
+      />
+      <MapStatusNotices
+        layerError={layerError}
+        liveDataStatus={liveDataStatus}
+        refetchOverview={refetchOverview}
+        usesHistoricalSnapshot={usesHistoricalSnapshot}
+      />
 
     </div>
   );

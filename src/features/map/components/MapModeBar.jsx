@@ -1,0 +1,118 @@
+/* eslint-disable react/prop-types */
+import { HISTORICAL_DEFAULT_STEP_MINUTES } from '../historicalNight';
+import HistoricalDateBar from '../../../components/map/HistoricalDateBar';
+import { mapPanelInsetClass } from '../../../components/map/mapPanelLayout';
+
+// Moved verbatim out of MapView.jsx; every prop is a MapView value of the same name.
+export default function MapModeBar({
+  historicalDate,
+  incidentNight,
+  isHistoricalMode,
+  mapTimelineMode,
+  resetToDefaultCamera,
+  selectHistoricalDate,
+  setHistoricalStepMinutes,
+  setIsLanternDetailExpanded,
+  setMapTimelineMode,
+  setParliamentVisualTarget,
+  setSelectedAffectedRoad,
+  setSelectedGroup,
+  setSelectedNode,
+  setSelectedParliament,
+  showContextPanel,
+  showZonesPanel,
+  syncHistoricalViewport,
+  warmTimelineMode,
+}) {
+  return (
+    <>
+      {/* ---------------------------------------------------------------
+          TOP = mode bar. Identical in all three modes.
+          --------------------------------------------------------------- */}
+      <div className={`pointer-events-none absolute top-3 z-20 flex justify-center text-white ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}>
+        {/*
+            A centred column, not just a shrink-wrapped box.
+
+            `w-auto` sizes this to its WIDEST child, which in Historical is the
+            date bar. The mode bar is an inline-flex with no alignment of its
+            own, so it sat against the left edge of that wider box while the
+            date bar centred itself -- two different centre axes, which is what
+            read as the date being off-centre. items-center puts both on the
+            same one whatever their widths.
+        */}
+        <div className="pointer-events-auto flex min-w-0 w-auto flex-col items-center">
+          <div className="inline-flex h-10 shrink-0 rounded-xl border border-slate-700 bg-slate-900 p-1">
+            {[
+              ['live', 'Live'],
+              ['history', 'Historical'],
+              ['incidents', 'Incidents'],
+            ].map(([key, label]) => (
+              <button
+                key={key}
+                type="button"
+                onPointerEnter={() => warmTimelineMode(key)}
+                onFocus={() => warmTimelineMode(key)}
+                onClick={() => {
+                  if (mapTimelineMode !== key) {
+                    setSelectedNode(null);
+                    setIsLanternDetailExpanded(false);
+                    if (key === 'incidents') incidentNight.reset();
+                    setMapTimelineMode(key);
+                    setParliamentVisualTarget(null);
+                    setSelectedParliament(null);
+                    setSelectedGroup(null);
+                    setSelectedAffectedRoad(null);
+                    /*
+                     * EVERY mode switch lands on the same default full-map
+                     * camera: FULL_MAP_CAMERA_OPTIONS, the KL_CENTER framing
+                     * first load jumps to and resetSelection returns to. Live,
+                     * Historical and Incidents are three views of one city, so
+                     * switching between them must not move the ground.
+                     *
+                     * Two earlier attempts got this wrong and are worth not
+                     * repeating. fitToAllLanterns fits the KL_DEFAULT_BOUNDS
+                     * box, which is effectively ~z11.35 against z12.18 here --
+                     * whichever modes used it opened visibly wider than the
+                     * others. Fitting the incident records instead was worse:
+                     * two of 4,470 carry (0, 0), so the bounds ran from null
+                     * island to Kuala Lumpur and the camera pulled back to the
+                     * whole globe.
+                     */
+                    resetToDefaultCamera(750);
+                    if (key === 'history' || key === 'incidents') {
+                      syncHistoricalViewport();
+                    }
+                    // Hourly steps on entry: the granularity the snapshot
+                    // itself has, so a press always changes the map.
+                    if (key === 'history') {
+                      setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
+                    }
+                  }
+                }}
+                // Active mode carries the same amber the header's active nav
+                // item uses, so "where am I" reads the same in both bars.
+                className={`rounded-lg px-4 text-[10px] font-black uppercase tracking-wide transition-all duration-200 ${mapTimelineMode === key
+                  ? 'bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.32)]'
+                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                  }`}
+              >
+                {label}
+              </button>
+            ))}
+          </div>
+
+          {/* Directly below the Historical tab, as the date is the first
+              choice made in this mode. */}
+          {isHistoricalMode && (
+            <div className="mt-2">
+              <HistoricalDateBar
+                historicalDate={historicalDate}
+                onSelectDate={selectHistoricalDate}
+              />
+            </div>
+          )}
+        </div>
+      </div>
+    </>
+  );
+}
