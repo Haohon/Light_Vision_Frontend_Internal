@@ -134,6 +134,7 @@ import useSelectedLanternData from '../features/map/hooks/useSelectedLanternData
 import useParliamentSelection from '../features/map/hooks/useParliamentSelection';
 import useLanternSelection from '../features/map/hooks/useLanternSelection';
 import useTimelineWarmup from '../features/map/hooks/useTimelineWarmup';
+import useHistoricalGroupSelection from '../features/map/hooks/useHistoricalGroupSelection';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -259,7 +260,6 @@ function MapView() {
   // road geometry is needed: a const read before its declaration in a component
   // body is a render-time crash, not a lint warning.
   const [selectedHistoricalGroup, setSelectedHistoricalGroup] = useState(null);
-  const pendingHistoricalGroupCameraRef = useRef(null);
 
   // Live only (performance pass, user 21 Oct): Historical draws its own data
   // -- hex bars, panel, lantern view, list and drawer all come from the
@@ -1497,49 +1497,19 @@ function MapView() {
     selectedParliamentData,
   });
 
-  // Leaving an area, or the mode, drops the group drill-down with it. Stepping
-  // the hour deliberately does not: reviewing one group across the night is
-  // the reason the drill-down exists.
-  useEffect(() => {
-    setSelectedHistoricalGroup(null);
-  }, [isHistoricalMode, selectedParliament]);
-
-  const selectHistoricalGroup = useCallback((groupId) => {
-    setSelectedHistoricalLantern(null);
-    setIsLanternDetailExpanded(false);
-
-    if (!groupId) {
-      setSelectedHistoricalGroup(null);
-      // Back out to the whole area. This deliberately does not reuse
-      // focusHistoricalGroup: that camera is clamped to lantern-inspection
-      // zoom, which on an area's bounds would zoom *in* on its centre instead
-      // of pulling back out.
-      fitToSelectedParliament(850);
-      return;
-    }
-
-    const group = historicalGroupHierarchy.groups.find((entry) => entry.groupId === groupId);
-    // Paint first, then fly -- the same ordering the parliament path uses.
-    // Committing this group's pole geometry and animating a five-zoom-level
-    // climb are both main-thread work, and overlapping them drops frames for
-    // the whole flight, which is what made the drill-down feel like it
-    // stuttered. The commit is deliberately NOT wrapped in startTransition:
-    // deferring it is what would push the geometry work into the animation.
-    // The effect below hands the camera the flight once the tree has settled.
-    pendingHistoricalGroupCameraRef.current = group?.bounds || null;
-    setSelectedHistoricalGroup(groupId);
-  }, [fitToSelectedParliament, historicalGroupHierarchy]);
-
-  // Runs after the commit above, so the group's lanterns are already in the
-  // map sources when the camera starts moving. One frame of latency buys a
-  // clean animation.
-  useEffect(() => {
-    const bounds = pendingHistoricalGroupCameraRef.current;
-    if (!bounds || !selectedHistoricalGroup) return undefined;
-    pendingHistoricalGroupCameraRef.current = null;
-    const frame = window.requestAnimationFrame(() => focusHistoricalGroup(bounds));
-    return () => window.cancelAnimationFrame(frame);
-  }, [focusHistoricalGroup, selectedHistoricalGroup]);
+  const {
+    selectHistoricalGroup,
+  } = useHistoricalGroupSelection({
+    fitToSelectedParliament,
+    focusHistoricalGroup,
+    historicalGroupHierarchy,
+    isHistoricalMode,
+    selectedHistoricalGroup,
+    selectedParliament,
+    setIsLanternDetailExpanded,
+    setSelectedHistoricalGroup,
+    setSelectedHistoricalLantern,
+  });
 
   const returnToAllAreas = useCallback(() => {
     if (selectedParliamentData) {
