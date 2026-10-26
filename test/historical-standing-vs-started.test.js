@@ -111,9 +111,16 @@ const mapView = readFileSync(
   'utf8',
 );
 
+// The Historical request parameters moved out of MapView (26 Oct).
+const historicalMode = readFileSync(
+  new URL('../src/features/map/hooks/useHistoricalMode.js', import.meta.url),
+  'utf8',
+);
+
 test('historical requests use the V2 replay, not raw telemetry heuristics', () => {
   assert.doesNotMatch(mapView, /snapshot: 'telemetry'/);
-  assert.match(mapView, /persisted V2 rule-engine replay/);
+  assert.doesNotMatch(historicalMode, /snapshot: 'telemetry'/);
+  assert.match(historicalMode, /persisted V2 rule-engine replay/);
 });
 
 test('the right panel is the live panel, its rows counted from the hour (user spec 2026-10-20)', () => {
