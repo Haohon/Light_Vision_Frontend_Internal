@@ -72,8 +72,6 @@ import {
 import { getParliamentName, normalizeName } from '../features/map/lanternAreas';
 import { getInitialHistoricalNightSelection, HISTORICAL_LANTERN_MIN_ZOOM } from '../features/map/historicalMapView';
 import {
-  DETAILED_VIEWPORT_CACHE_EDGE_RATIO,
-  DETAILED_VIEWPORT_CACHE_PADDING_RATIO,
   EMPTY_ARRAY,
   emptyFeatureCollection,
   FULL_MAP_CAMERA_OPTIONS,
@@ -120,6 +118,7 @@ import IncidentMapLayers from '../features/map/components/IncidentMapLayers';
 import MapBaseLayers from '../features/map/components/MapBaseLayers';
 import useSelectedLanternState from '../features/map/hooks/useSelectedLanternState';
 import useLiveUpdates from '../features/map/hooks/useLiveUpdates';
+import useMapViewportSync from '../features/map/hooks/useMapViewportSync';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
 const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
@@ -474,70 +473,14 @@ function MapView() {
   // basemap. Satellite is a genuinely different style and still swaps.
   const currentMapStyle = isSatelliteBasemap ? MAP_STYLES.satellite : MAP_STYLES.base;
 
-  const readHistoricalViewport = useCallback((map = mapRef.current) => {
-    if (!map?.getBounds) return null;
-    const bounds = map.getBounds();
-    return {
-      north: Number(bounds.getNorth().toFixed(6)),
-      south: Number(bounds.getSouth().toFixed(6)),
-      east: Number(bounds.getEast().toFixed(6)),
-      west: Number(bounds.getWest().toFixed(6)),
-      zoom: Number((map.getZoom?.() ?? KL_CENTER.zoom).toFixed(2)),
-    };
-  }, []);
-
-  const syncHistoricalViewportTimerRef = useRef(null);
-  const syncHistoricalViewport = useCallback((map = mapRef.current) => {
-    if (syncHistoricalViewportTimerRef.current) clearTimeout(syncHistoricalViewportTimerRef.current);
-    syncHistoricalViewportTimerRef.current = setTimeout(() => {
-      const next = readHistoricalViewport(map);
-      if (!next) return;
-      setHistoricalViewport((current) => {
-        const currentKey = current ? JSON.stringify(current) : '';
-        const nextKey = JSON.stringify(next);
-        return currentKey === nextKey ? current : next;
-      });
-    }, 400); // Debounce to prevent heavy queries during map movement
-  }, [readHistoricalViewport]);
-
-  const syncDetailedViewportBounds = useCallback((map = mapRef.current) => {
-    if (!map?.getBounds) return;
-    const bounds = map.getBounds();
-    const west = Number(bounds.getWest());
-    const south = Number(bounds.getSouth());
-    const east = Number(bounds.getEast());
-    const north = Number(bounds.getNorth());
-    setDetailedViewportBounds((current) => {
-      if (current) {
-        const cachedWidth = Math.max(0, current[2] - current[0]);
-        const cachedHeight = Math.max(0, current[3] - current[1]);
-        const edgeLng = cachedWidth * DETAILED_VIEWPORT_CACHE_EDGE_RATIO;
-        const edgeLat = cachedHeight * DETAILED_VIEWPORT_CACHE_EDGE_RATIO;
-        const viewportHasCachedCoverage = (
-          west >= current[0] + edgeLng
-          && south >= current[1] + edgeLat
-          && east <= current[2] - edgeLng
-          && north <= current[3] - edgeLat
-        );
-        if (viewportHasCachedCoverage) return current;
-      }
-
-      const lngPadding = Math.max(
-        0.002,
-        (east - west) * DETAILED_VIEWPORT_CACHE_PADDING_RATIO
-      );
-      const latPadding = Math.max(
-        0.002,
-        (north - south) * DETAILED_VIEWPORT_CACHE_PADDING_RATIO
-      );
-      return [
-        west - lngPadding,
-        south - latPadding,
-        east + lngPadding,
-        north + latPadding,
-      ].map((value) => Number(value.toFixed(6)));
-    });
-  }, []);
+  const {
+    syncDetailedViewportBounds,
+    syncHistoricalViewport,
+  } = useMapViewportSync({
+    mapRef,
+    setDetailedViewportBounds,
+    setHistoricalViewport,
+  });
 
   const visualSelectedParliament = parliamentVisualTarget || selectedParliament;
   /*
