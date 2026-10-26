@@ -1,8 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
-
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+import { mapViewFiles } from './helpers/mapViewSource.js';
 
 /*
 | MapView is one very long component body, so a `const` is easy to reference
@@ -23,11 +21,14 @@ const PINNED = [
 ];
 
 test('MapView consts are declared before they are used', () => {
-  const mapView = read('src/components/MapView.jsx');
-
+  // Checked inside whichever file declares the name now that MapView is being
+  // split into hooks: the order that matters is the order in that file.
+  const files = mapViewFiles();
   for (const name of PINNED) {
+    const home = files.find((file) => file.source.includes(`const ${name} =`));
+    assert.ok(home, `expected a declaration for ${name}`);
+    const mapView = home.source;
     const declaration = mapView.indexOf(`const ${name} =`);
-    assert.notEqual(declaration, -1, `expected a declaration for ${name}`);
 
     // First mention anywhere that is not the declaration itself.
     const pattern = new RegExp(`\\b${name}\\b`, 'g');

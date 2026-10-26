@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 /*
 | Switching from one parliament to another must not leave the previous one's
@@ -26,7 +25,7 @@ const sliceBetween = (source, from, to) => {
 };
 
 test('the map lantern set is scoped to the area being shown, not the last committed one', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const visibleLanterns = sliceBetween(
     mapView,
     'const visibleLanternScope = useMemo(',
@@ -52,7 +51,7 @@ test('the map lantern set is scoped to the area being shown, not the last commit
 });
 
 test('the visual target leads the committed selection', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   // parliamentVisualTarget is set on click; selectedParliament follows at
   // camera settle. If this ever inverts, the guard above stops meaning
   // anything, so pin the relationship down here.

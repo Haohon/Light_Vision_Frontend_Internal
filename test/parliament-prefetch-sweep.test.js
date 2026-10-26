@@ -1,8 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readMapViewSource } from './helpers/mapViewSource.js';
 
-const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 const sliceBetween = (source, from, to) => {
   const start = source.indexOf(from);
@@ -25,12 +24,15 @@ const sliceBetween = (source, from, to) => {
 | click paid the full network round trip.
 */
 test('the parliament prefetch sweep does not depend on a value that churns', () => {
-  const mapView = read('src/components/MapView.jsx');
-  const sweep = sliceBetween(
+  const mapView = readMapViewSource();
+  // From the run-once guard to the end of that effect's deps array.
+  const sweepStart = sliceBetween(
     mapView,
     'if (hasBackgroundPrefetchedParliamentsRef.current) return undefined;',
-    'const filteredParliaments'
+    '\n  }, ['
   );
+  const sweepDeps = sliceBetween(mapView.slice(mapView.indexOf(sweepStart) + sweepStart.length), '\n  }, [', ']);');
+  const sweep = `${sweepStart}${sweepDeps}]);`;
 
   // The cleanup that makes a re-run destructive must still be there; without
   // it this test would pass for the wrong reason.
@@ -50,7 +52,7 @@ test('the parliament prefetch sweep does not depend on a value that churns', () 
 });
 
 test('the parliament key signature is derived from the key list alone', () => {
-  const mapView = read('src/components/MapView.jsx');
+  const mapView = readMapViewSource();
   const signature = sliceBetween(
     mapView,
     'const parliamentKeySignature = useMemo(',
