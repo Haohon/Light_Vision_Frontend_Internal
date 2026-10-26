@@ -38,7 +38,9 @@ test('opening a lantern outside the current area targets its area during the fli
   assert.notEqual(target, -1);
   assert.ok(target < open.indexOf('map.flyTo('), 'the area must be targeted before the camera moves');
   assert.match(open, /pendingLanternNavigationRef\.current = \{[\s\S]*parliamentKey,/);
-  assert.match(open, /\[[^\]]*parliaments, selectedParliament\]\);\s*$/);
+  // Re-made when the areas or the current area change. (Split into its own
+  // hook it also lists the refs and setters it is given, which never change.)
+  assert.match(open, /\[[^\]]*\bparliaments, selectedParliament\b[^\]]*\]\);\s*$/);
 });
 
 test('the lantern commit selects the area and group it was opened into', () => {
