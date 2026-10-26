@@ -10,6 +10,12 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+
+# Browser tests (Playwright): their own builds and failure reports
+.e2e-dist
+.e2e-record-dist
+test-results
+playwright-report
 *.local
 
 # Editor directories and files

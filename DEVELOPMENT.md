@@ -130,6 +130,8 @@ no CORS configuration is needed locally.
 | `npm run build:analyze` | Build with `rollup-plugin-visualizer` |
 | `npm run lint` | ESLint, `--max-warnings 0` |
 | `npm test` | `node --test test/*.test.js` |
+| `npm run e2e` | Browser tests (Playwright) against a build in `.e2e-dist/` |
+| `npm run e2e:record` | Re-record the browser tests' API fixtures from staging |
 | `npm run verify` | lint → test → build (what CI runs) |
 | `npm run preview` | Serve `dist/` as the container does |
 
@@ -337,7 +339,30 @@ npm run verify        # lint → test → build
 ```
 
 CI (`.github/workflows/ci.yml`) runs the same three steps on Node 20 for every
-push to `main` and every pull request.
+push to `main` or `2nd-version` and every pull request, plus the browser tests
+as a second job. On this server, mind that `npm run build` (and so `verify`)
+starts with `rm -rf dist`, the folder the live container serves.
+
+### Browser tests (`e2e/`, Playwright)
+
+```bash
+E2E_CHROMIUM=~/.cache/ms-playwright/chromium-1234/chrome-linux64/chrome npm run e2e
+```
+
+- They build into `.e2e-dist/` (never `dist/`) and open every page as a
+  made-up administrator. Each test fails on an uncaught exception, the app's
+  error boundary, or a build file that did not load.
+- Nothing leaves the browser. API calls are answered from
+  `e2e/fixtures/api.json.gz` (`e2e/support/app.js`). The socket, map tiles and
+  web fonts are blocked. Writes get a 403.
+- `npm run e2e:record` refreshes the fixtures from staging (GET only; the
+  session and user list are never recorded). Do it when a page starts calling
+  an endpoint the fixtures lack: an unrecorded path answers 404.
+- The maintenance, field-report and role routes need a real sign-in cookie, so
+  their recordings are 403s. Those pages are tested in their "could not be
+  loaded" state.
+- A failed CI run keeps a `playwright-report` artifact with a screenshot, a
+  video and a trace of each failure (`npx playwright show-trace <zip>`).
 
 Tests are `node:test`, no browser, no framework. Two established idioms:
 
