@@ -18,7 +18,6 @@ export const E2E_LANTERN = '6A33';
 export async function exposeMapInstance(page) {
   await page.addInitScript(() => {
     const bind = Function.prototype.bind;
-    // eslint-disable-next-line no-extend-native
     Function.prototype.bind = function exposeMap(context, ...rest) {
       if (!window.__e2eMap && context
         && typeof context.getSource === 'function'

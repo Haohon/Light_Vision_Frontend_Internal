@@ -10,6 +10,10 @@ import {
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const mapView = read('src/components/MapView.jsx');
+// The basemap theme code moved out of MapView into its own hook (26 Oct).
+// There `mapRef` arrives as an argument, so its deps arrays list it; a ref
+// never changes identity, so that adds no re-run.
+const basemapTheme = read('src/features/map/hooks/useBasemapTheme.js');
 const constants = read('src/features/map/mapConstants.js');
 
 /*
@@ -39,11 +43,11 @@ const mapElement = () => {
 };
 
 const sliceHelper = (name, endMarker) => {
-  const start = mapView.indexOf(`const ${name} = useCallback`);
+  const start = basemapTheme.indexOf(`const ${name} = useCallback`);
   assert.notEqual(start, -1, `could not find ${name}`);
-  const end = mapView.indexOf(endMarker, start);
+  const end = basemapTheme.indexOf(endMarker, start);
   assert.notEqual(end, -1, `could not find the end of ${name}`);
-  return mapView.slice(start, end);
+  return basemapTheme.slice(start, end);
 };
 
 const structurePass = () => sliceHelper('applyBasemapStructure', '  }, []);');
@@ -77,10 +81,10 @@ test('a theme change repaints in place rather than loading a style', () => {
   // non-road labels is a layout change that style.load alone used to perform,
   // so a style load this component missed left them on screen and the map
   // looked like a different theme until the next one.
-  assert.match(mapView, /const apply = \(\) => \{\s+applyBasemapStyleOverrides\(map\);/);
+  assert.match(basemapTheme, /const apply = \(\) => \{\s+applyBasemapStyleOverrides\(map\);/);
   assert.match(
-    mapView,
-    /\}, \[applyBasemapStyleOverrides, isBasemapDark, isMapReady, replaceSymbolBuckets\]\);/
+    basemapTheme,
+    /\}, \[applyBasemapStyleOverrides, isBasemapDark, isMapReady, replaceSymbolBuckets(, mapRef)?\]\);/
   );
 });
 
@@ -89,24 +93,24 @@ test('a theme change re-places the visible symbol layers', () => {
   // GPU -- the labels keep the theme they were built under. Booting light and
   // switching to dark left every label wearing the light theme's white halo
   // on a near-black map. Only re-running symbol layout rebuilds the buckets.
-  assert.match(mapView, /const replaceSymbolBuckets = useCallback\(\(map\) => \{/);
-  assert.match(mapView, /replaceSymbolBuckets\(map\);/);
+  assert.match(basemapTheme, /const replaceSymbolBuckets = useCallback\(\(map\) => \{/);
+  assert.match(basemapTheme, /replaceSymbolBuckets\(map\);/);
   // Bounced across a frame, or Mapbox diffs the no-op away.
-  assert.match(mapView, /window\.requestAnimationFrame\(\(\) => setVisibility\('visible'\)\);/);
+  assert.match(basemapTheme, /window\.requestAnimationFrame\(\(\) => setVisibility\('visible'\)\);/);
   // Only layers that are ALREADY visible: bouncing every symbol layer
   // un-hides the place/POI/settlement labels applyBasemapStructure hides.
-  assert.match(mapView, /\(map\.getLayoutProperty\(layer\.id, 'visibility'\) \|\| 'visible'\) !== 'none'/);
+  assert.match(basemapTheme, /\(map\.getLayoutProperty\(layer\.id, 'visibility'\) \|\| 'visible'\) !== 'none'/);
   // Never on the first application -- those labels are already correct.
-  assert.match(mapView, /lastAppliedBasemapThemeRef\.current !== null/);
+  assert.match(basemapTheme, /lastAppliedBasemapThemeRef\.current !== null/);
 });
 
 test('a theme change is never silently dropped', () => {
   // The old guard returned when the style was mid-update and nothing retried,
   // so a toggle made in that window was lost and the map kept the previous
   // theme's paint.
-  assert.match(mapView, /if \(map\.isStyleLoaded\?\.\(\)\) \{\s+apply\(\);/);
-  assert.match(mapView, /map\.once\?\.\('idle', apply\);/);
-  assert.match(mapView, /map\.off\?\.\('idle', apply\);/);
+  assert.match(basemapTheme, /if \(map\.isStyleLoaded\?\.\(\)\) \{\s+apply\(\);/);
+  assert.match(basemapTheme, /map\.once\?\.\('idle', apply\);/);
+  assert.match(basemapTheme, /map\.off\?\.\('idle', apply\);/);
 });
 
 test('the published paint baseline is snapshotted once per style load', () => {
@@ -114,23 +118,23 @@ test('the published paint baseline is snapshotted once per style load', () => {
   // would record the CURRENT theme as if it were the stylesheet's own, so
   // "restore to published" would mean "restore to whatever was last painted"
   // and the two themes would bleed into each other.
-  assert.match(mapView, /if \(!basemapSnapshotTakenRef\.current\) \{/);
-  assert.match(mapView, /basemapSnapshotTakenRef\.current = true;/);
+  assert.match(basemapTheme, /if \(!basemapSnapshotTakenRef\.current\) \{/);
+  assert.match(basemapTheme, /basemapSnapshotTakenRef\.current = true;/);
   // Only a fresh style gives a pristine baseline, so only style.load clears it.
-  assert.match(mapView, /basemapSnapshotTakenRef\.current = false;\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/);
+  assert.match(basemapTheme, /basemapSnapshotTakenRef\.current = false;\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/);
 });
 
 test('the style.load listener is attached once, not rebound per theme', () => {
   // Bound to the callback itself, this listener was removed and re-added on
   // every theme change; a style.load arriving in that gap was never handled.
-  assert.match(mapView, /applyBasemapStyleOverridesRef\.current = applyBasemapStyleOverrides;/);
-  assert.match(mapView, /map\.on\('style\.load', handleStyleLoad\);\s+return \(\) => map\.off\('style\.load', handleStyleLoad\);\s+\}, \[isMapReady\]\);/);
+  assert.match(basemapTheme, /applyBasemapStyleOverridesRef\.current = applyBasemapStyleOverrides;/);
+  assert.match(basemapTheme, /map\.on\('style\.load', handleStyleLoad\);\s+return \(\) => map\.off\('style\.load', handleStyleLoad\);\s+\}, \[isMapReady(, mapRef)?\]\);/);
 });
 
 test('the structural pass survives a real style swap', () => {
   // Satellite is still a genuine style change.
-  assert.match(mapView, /map\.on\('style\.load', handleStyleLoad\)/);
-  assert.match(mapView, /map\.off\('style\.load', handleStyleLoad\)/);
+  assert.match(basemapTheme, /map\.on\('style\.load', handleStyleLoad\)/);
+  assert.match(basemapTheme, /map\.off\('style\.load', handleStyleLoad\)/);
   assert.match(mapElement(), /applyBasemapStyleOverrides\(map\)/);
 
   const structure = structurePass();
