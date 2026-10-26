@@ -27,8 +27,8 @@ export default function useTimelineWarmup({
   // focus) stays parallel -- the operator is about to open that tab.
   const warmTimelineMode = useCallback((mode, { sequential = false } = {}) => {
     if (mode === 'history') {
-      import('./map/HistoricalCoverageNavigator');
-      import('./map/HistoricalTrendChart');
+      import('../../../components/map/HistoricalCoverageNavigator');
+      import('../../../components/map/HistoricalTrendChart');
       // The trend lives inside the panel, so without this it cannot start
       // until that panel's chunk has mounted -- two ~1.5s requests serialised
       // behind a download.
@@ -49,8 +49,8 @@ export default function useTimelineWarmup({
       return Promise.resolve();
     }
     if (mode === 'incidents') {
-      import('./map/IncidentNightNavigator');
-      import('./map/IncidentNightDetailsPanel');
+      import('../../../components/map/IncidentNightNavigator');
+      import('../../../components/map/IncidentNightDetailsPanel');
       const incidents = prefetchIncidentNightMap(queryClient, incidentDate);
       return sequential ? incidents : Promise.resolve();
     }
