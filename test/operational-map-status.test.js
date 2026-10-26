@@ -61,13 +61,17 @@ test('lit means ON and every counted issue means FAULT', () => {
   assert.equal(toOperationalStatus('INCOMPLETE_TELEMETRY'), 'OFF');
 });
 
-test('ON + OFF + FAULT add up to the registered total', () => {
-  // Counts as a parliament rollup produces them: `off` was never incremented
-  // for a silent lantern, which is exactly why it is derived rather than read.
-  const stats = { total: 5152, on: 1800, issues: 276, off: 0, offline: 3076 };
+test('ON + OFF add up to the registered total, with Fault counted beside them', () => {
+  // User rule 2026-10-13: ON and OFF are the operating state of every lantern,
+  // a faulty one by whether it is lit, and Fault is health on top. Counts as a
+  // parliament rollup produces them: `off` was never incremented for a silent
+  // lantern, which is exactly why it is derived rather than read. `on` already
+  // holds the 3 lit faults; the other 273 faults are inside OFF.
+  const stats = { total: 5152, on: 1803, onFault: 3, issues: 276, off: 0, offline: 3076 };
   const off = countOperationalOff(stats);
-  assert.equal(off, 5152 - 1800 - 276);
-  assert.equal(stats.on + off + stats.issues, stats.total);
+  assert.equal(off, 5152 - 1803);
+  assert.equal(stats.on + off, stats.total);
+  assert.ok(stats.issues <= stats.total, 'Fault overlaps ON and OFF rather than adding to them');
 });
 
 test('a group is complete from the zone bootstrap, before device rows land', () => {
@@ -81,9 +85,11 @@ test('a group is complete from the zone bootstrap, before device rows land', () 
 });
 
 test('a source disagreeing with itself cannot produce a negative OFF', () => {
-  // Two snapshots 60s apart can report on + issues above the total they were
+  // Two snapshots 60s apart can report an ON above the total they were
   // measured against; the row must still render a number.
-  assert.equal(countOperationalOff({ total: 10, on: 8, issues: 5 }), 0);
+  assert.equal(countOperationalOff({ total: 10, on: 12 }), 0);
+  // Faults no longer come out of OFF: a dark faulty lantern is OFF.
+  assert.equal(countOperationalOff({ total: 10, on: 8, issues: 5 }), 2);
   assert.equal(countOperationalOff({}), 0);
 });
 
@@ -166,15 +172,19 @@ test('lantern colour is driven by status, and status has three branches', () => 
   assert.ok(!paint.includes("'match', ['get', 'state']"));
 });
 
-test('the status panel offers no Offline filter row', () => {
+test('the status panel offers four operating states, each with its own map colour', () => {
+  // User rule 2026-10-14: ON yellow, OFF blue, Project / Construction /
+  // Accident violet, UNKNOWN brown (it was drawn as OFF until then).
   const panel = read('src/components/map/MapDataPanel.jsx');
-  const rows = panel.slice(
-    panel.indexOf('const operatingStateRows'),
-    panel.indexOf('const num =')
-  );
-  assert.ok(rows.includes("label: 'ON'"));
-  assert.ok(rows.includes("label: 'OFF'"));
-  assert.ok(!rows.includes("'OFFLINE'"));
+  assert.ok(panel.includes('label="ON"'));
+  assert.ok(panel.includes('label="OFF"'));
+  assert.ok(panel.includes('label="Project / Construction / Accident"'));
+  assert.ok(panel.includes('label="UNKNOWN / OFFLINE"'));
+  assert.ok(panel.includes('rowFilterProps(STATE_FILTER.UNKNOWN'));
+  assert.ok(panel.includes('rowFilterProps(STATE_FILTER.OUT_OF_SERVICE'));
+  const paint = read('src/features/map/lanternPaint.js');
+  assert.ok(paint.includes("'UNKNOWN', unknown"), 'UNKNOWN has its own colour');
+  assert.ok(paint.includes("'LIFECYCLE', lifecycle"), 'out of service has its own colour');
 });
 
 test('the detail surfaces still state real connectivity next to last_seen', () => {

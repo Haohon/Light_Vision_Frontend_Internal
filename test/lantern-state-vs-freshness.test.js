@@ -255,8 +255,12 @@ test('the authoritative short-circuit is what makes a city-sized pass cheap', ()
   time(stamped.slice(0, 2000));
   time(derived.slice(0, 2000));
 
-  const stampedMs = time(stamped);
-  const derivedMs = time(derived);
+  // Best of three each: since 23 Oct the derived path no longer re-judges the
+  // reading against copied rule rows, so the two are close enough that a
+  // single garbage-collection pause could flip one timing.
+  const best = (fleet) => Math.min(time(fleet), time(fleet), time(fleet));
+  const stampedMs = best(stamped);
+  const derivedMs = best(derived);
   assert.ok(
     stampedMs < derivedMs,
     `reading the resolved label (${stampedMs.toFixed(0)}ms) should beat re-deriving it (${derivedMs.toFixed(0)}ms)`

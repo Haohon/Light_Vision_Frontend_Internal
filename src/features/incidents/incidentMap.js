@@ -1423,8 +1423,8 @@ export function resolveFaultDomain(asset = {}) {
   if (ruleId === 'R08' || ruleId === 'R09') return 'lantern_fault';
   if (['R10', 'R11', 'R12', 'R13', 'R15'].includes(ruleId)) return 'supply_fault';
   if (ruleId === 'R16') return 'incomplete_telemetry';
-  if (ruleId === 'R06' || ruleId === 'R18') return 'node_fault';
-  if (['R05', 'R07'].includes(ruleId)) return 'sensor_fault';
+  if (['R06', 'R17', 'R20'].includes(ruleId)) return 'node_fault';
+  if (['R05', 'R07', 'R19'].includes(ruleId)) return 'sensor_fault';
 
   const combinedText = [
     asset.warningType,
@@ -1441,8 +1441,8 @@ export function resolveFaultDomain(asset = {}) {
     if (primaryId === 'R08' || primaryId === 'R09') return 'lantern_fault';
     if (['R10', 'R11', 'R12', 'R13', 'R15'].includes(primaryId)) return 'supply_fault';
     if (primaryId === 'R16') return 'incomplete_telemetry';
-    if (primaryId === 'R06' || primaryId === 'R18') return 'node_fault';
-    if (['R05', 'R07'].includes(primaryId)) return 'sensor_fault';
+    if (['R06', 'R17', 'R20'].includes(primaryId)) return 'node_fault';
+    if (['R05', 'R07', 'R19'].includes(primaryId)) return 'sensor_fault';
   }
 
   const type = String(asset.type || '').toLowerCase();

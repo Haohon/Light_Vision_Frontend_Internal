@@ -7,7 +7,9 @@ export const updateDevice = (id, data) => apiPatch(`/devices/${encodeURIComponen
 export const deleteDevice = (id) => apiDelete(`/devices/${encodeURIComponent(id)}`);
 
 export const getNodeLocations = (options) => apiGet('/devices/nodes_locations', options);
-export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats', { timeout: 30000 });
+// Without each row's 24-hour status counts: nothing here reads them, and they
+// cost the API a scan of the night's heartbeats and the browser 0.86 MB a poll.
+export const getLatestHeartbeats = () => apiGet('/devices/latest-heartbeats?status_counts=0', { timeout: 30000 });
 // `signal` is a fetch option, not a filter: left in `params` it was serialised
 // into the URL as "signal=[object AbortSignal]" and the request could never be
 // cancelled.

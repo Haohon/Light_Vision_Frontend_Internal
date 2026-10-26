@@ -33,19 +33,21 @@ test('an update without scope safely invalidates all detail snapshots, not the i
   ), false);
 });
 
-test('both detail views poll, the scoped one faster than the city-wide safety net', () => {
+test('both detail views poll, the scoped one never slower than the city-wide safety net', () => {
   // The unscoped fetch used to return `false` -- no poll at all -- and leaned
   // entirely on the realtime socket push, which defers while the tab is
   // hidden. A dropped event left city-wide fault status stale indefinitely, so
-  // it now carries a bounded safety-net poll of its own. A scoped view still
-  // refreshes faster, and a blank parliament counts as unscoped.
+  // it now carries a bounded safety-net poll of its own. A blank parliament
+  // counts as unscoped. Both now poll once a minute, the server's own revision
+  // cadence: polling the scoped view faster only re-downloads the same revision.
   assert.equal(
     getMapDetailOverviewRefreshInterval('Parlimen Bandar Tun Razak'),
     MAP_SCOPED_DETAIL_REFRESH_MS
   );
   assert.equal(getMapDetailOverviewRefreshInterval(), MAP_UNSCOPED_DETAIL_REFRESH_MS);
   assert.equal(getMapDetailOverviewRefreshInterval('  '), MAP_UNSCOPED_DETAIL_REFRESH_MS);
-  assert.ok(MAP_SCOPED_DETAIL_REFRESH_MS < MAP_UNSCOPED_DETAIL_REFRESH_MS);
+  assert.ok(MAP_SCOPED_DETAIL_REFRESH_MS <= MAP_UNSCOPED_DETAIL_REFRESH_MS);
+  assert.ok(MAP_UNSCOPED_DETAIL_REFRESH_MS > 0);
 });
 
 test('fault issue states cover all 8 active categories for 3D pillar presentation', async () => {

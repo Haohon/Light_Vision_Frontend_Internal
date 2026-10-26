@@ -1,5 +1,6 @@
-import { FAULT_ISSUE_STATES, getIssueDensityBand, toOperationalStatus } from './mapConstants.js';
+import { FAULT_ISSUE_STATES, SITE_ISSUE_STATES, getIssueDensityBand, toOperationalStatus } from './mapConstants.js';
 import { isLanternOutOfService } from '../../utils/lanternStatus.js';
+import { isInferredStatusVisible } from '../../utils/mapAudience.js';
 
 const getLanternStableIdentity = (device = {}) => [
   device.eui64,
@@ -92,11 +93,45 @@ export function selectLiveLanternCollection({
   };
 }
 
+/*
+ * `presentation` is how a live area draws its lanterns (user rule 2026-10-13,
+ * operating state apart from health):
+ *
+ *   'operating'  the first layer: ON or OFF only, from getLanternOperatingState
+ *                -- a faulty lantern by whether it is lit -- and no fault
+ *                sprite. `issueState` carries the same ON/OFF, so the sprite
+ *                layer matches nothing and no shadow steps aside for one.
+ *   'faults'     once a fault filter is picked: every lantern with a fault on
+ *                its issue axis is FAULT at every zoom, with its sprite.
+ *   'highlight'  a Device fault or Site issue row picked: every lantern is
+ *                drawn in its operating colour as 'operating' draws it; the
+ *                ones `isHighlighted` names also carry `highlighted` (a red
+ *                ring) and keep their fault on the issue axis, so the
+ *                overview sprite still marks them below FAULT_OVERVIEW_MAX_ZOOM
+ *                (user, 2026-10-16: "not red markers when zoomed in -- their
+ *                operating state, with a red ring").
+ *
+ * Without it (the city view, Historical) the lantern is drawn as before: its
+ * display state's ON/OFF/FAULT, with the issue axis feeding the sprite.
+ */
+// The stored operating states the first layer draws (lanternStateService):
+// ON yellow, OFF blue, UNKNOWN brown, LIFECYCLE (Project / Construction /
+// Accident) violet.
+const DRAWN_OPERATING_STATES = new Set(['ON', 'OFF', 'UNKNOWN', 'LIFECYCLE']);
+
 export function buildLanternPointsGeoJson({
   devices,
   getLanternPosition,
   getLanternState,
   getLanternIssueState,
+  getLanternOperatingState,
+  presentation,
+  isHighlighted,
+  // The issue state a Site issue row's lanterns are marked with zoomed out
+  // when their own is not a site issue (late power ON, under-voltage, or a
+  // late lantern that also has a node fault): the site-issue icon
+  // (SITE_ISSUE_STATE), so the row picked is the icon shown.
+  highlightFallbackIssueState = null,
   // True when this lantern's mark was moved off the pole centre because it
   // shares that spot -- the disc layers draw those at a ground-locked size so
   // several marks on one pole stay separable (SHARED_MARK_* in LanternLayers).
@@ -121,8 +156,27 @@ export function buildLanternPointsGeoJson({
     // The Operational Map's three-status projection. `issueState` is carried
     // separately because daytime stale nodes render as OFF while their last
     // detected fault still needs to feed the issue icon and hex columns.
-    const status = toOperationalStatus(state);
-    const issueState = getLanternIssueState?.(device) || state;
+    let status = toOperationalStatus(state);
+    let issueState = getLanternIssueState?.(device) || state;
+    const highlighted = presentation === 'highlight' && isHighlighted?.(device) === true;
+    if ((presentation === 'operating' || presentation === 'highlight') && getLanternOperatingState) {
+      const operating = getLanternOperatingState(device);
+      status = DRAWN_OPERATING_STATES.has(operating) ? operating : 'OFF';
+      if (!highlighted) issueState = status;
+      else if (highlightFallbackIssueState && !SITE_ISSUE_STATE_SET.has(issueState)) issueState = highlightFallbackIssueState;
+    } else if (presentation === 'faults' && FAULT_ISSUE_STATE_SET.has(issueState)) {
+      status = 'FAULT';
+    }
+    // Not confirmed by a reading (lanternStateService), ringed on the map: an
+    // operating state inferred from the lit cycle, or -- where the lantern is
+    // drawn as its fault -- a fault carried over, not tested this night.
+    // Installed within the highlight period, 90 days unless changed in
+    // Settings (lanternStateService.installationOf): a green ring and badge
+    // around its usual dot.
+    const newlyInstalled = device.newly_installed === true;
+    const inferred = isInferredStatusVisible() && (status === 'FAULT'
+      ? ['CARRIED_OVER', 'UNVERIFIED'].includes(device.fault_freshness)
+      : device.state_source === 'schedule' && device.state_confirmed === false);
     const featureId = getLanternPointFeatureId(device, index);
     const hasStableIdentity = getLanternStableIdentity(device) !== undefined;
     const stale = device.__mapStale === true;
@@ -147,6 +201,9 @@ export function buildLanternPointsGeoJson({
       && cached.stale === stale
       && cached.sharedPole === sharedPole
       && cached.outOfService === outOfService
+      && cached.inferred === inferred
+      && cached.newlyInstalled === newlyInstalled
+      && cached.highlighted === highlighted
       && cached.label === label
     ) {
       features.push(cached.feature);
@@ -169,6 +226,9 @@ export function buildLanternPointsGeoJson({
         // features is pure payload for the common case.
         ...(sharedPole ? { shared_pole: true } : {}),
         ...(outOfService ? { out_of_service: true } : {}),
+        ...(inferred ? { inferred: true } : {}),
+        ...(newlyInstalled ? { newly_installed: true } : {}),
+        ...(highlighted ? { highlighted: true } : {}),
         label,
       },
     };
@@ -183,6 +243,9 @@ export function buildLanternPointsGeoJson({
         stale,
         sharedPole,
         outOfService,
+        inferred,
+        newlyInstalled,
+        highlighted,
         state,
         issueState,
         status,
@@ -205,6 +268,7 @@ export function buildLanternPointsGeoJson({
 }
 
 const FAULT_ISSUE_STATE_SET = new Set(FAULT_ISSUE_STATES);
+const SITE_ISSUE_STATE_SET = new Set(SITE_ISSUE_STATES);
 const normalizeAllowedIssueStates = (states) => {
   if (!states?.length) return FAULT_ISSUE_STATE_SET;
   return new Set(states.filter((state) => FAULT_ISSUE_STATE_SET.has(state)));
@@ -353,7 +417,10 @@ function getBaselineHexBins(baselineGeoJson, hexRadiusMeters) {
   return bins;
 }
 
-export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null, colorFilter = null) {
+// `acceptAnyState` bins every feature given, whatever its state: the
+// Historical panel's rows (ON, Late power ON, Accident pole ...) raise bars of
+// their own lanterns, named by `label` (user, 2026-10-20).
+export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null, colorFilter = null, { acceptAnyState = false, label = null } = {}) {
   const clustersMap = new Map();
   const allowedStateSet = normalizeAllowedIssueStates(allowedIssueStates);
 
@@ -364,7 +431,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
 
   lanternsGeoJson.features.forEach((feature) => {
     const state = feature.properties?.issueState || feature.properties?.state;
-    if (!allowedStateSet.has(state)) return;
+    if (!acceptAnyState && !allowedStateSet.has(state)) return;
     const coordinates = feature.geometry?.coordinates;
     if (!Array.isArray(coordinates)) return;
 
@@ -474,6 +541,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
           sensorFault: cluster.states.SENSOR_FAULT || 0,
           assetFault: cluster.states.ASSET_FAULT || 0,
           blackoutLanterns: cluster.states.BLACKOUT || 0,
+          ...(label ? { filterLabel: label } : {}),
           centerLng: center[0],
           centerLat: center[1],
           height,

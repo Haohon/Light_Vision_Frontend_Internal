@@ -1,759 +1,378 @@
 /* eslint-disable react/prop-types */
-import { useCallback, useMemo, useState, useEffect } from 'react';
-import {
-  AlertTriangle,
-  CalendarDays,
-  CheckCircle2,
-  ClipboardList,
-  Filter,
-  MapPin,
-  PauseCircle,
-  Plus,
-  RefreshCw,
-  Search,
-  ShieldAlert,
-  Wrench,
-} from 'lucide-react';
-import { DragDropContext, Droppable, Draggable } from '@hello-pangea/dnd';
-import useMaintenanceIssues from '../features/maintenance/hooks/useMaintenanceIssues';
-import {
-  formatIssueDate,
-  formatIssueStatus,
-  ISSUE_STATUSES,
-  attachBlackoutGroup,
-  attachLiveLanternPosition,
-  attachMaintenanceParliament,
-  attachStructuralEvent,
-  groupRepeatedMaintenanceIssues,
-  isBlackoutMaintenanceIssue,
-  isPoleLeaningMaintenanceIssue,
-  normalizeText,
-} from '../features/maintenance/maintenanceUtils';
-import {
-  PRIORITY_META,
-  HOLD_REASONS,
-} from '../features/maintenance/maintenanceConstants';
-import MaintenanceTicketDrawer from '../features/maintenance/components/MaintenanceTicketDrawer';
+import { useCallback, useEffect, useMemo, useState } from 'react';
+import { DragDropContext, Draggable, Droppable } from '@hello-pangea/dnd';
+import { ChevronDown, Info, Plus, RefreshCw, Search, Wrench } from 'lucide-react';
+import { hasPermission } from '../features/account/accountPermissions';
+import { useMaintenanceActions, useMaintenanceBoard, useMaintenanceCrews } from '../features/maintenance/hooks/useMaintenanceData';
+import { BOARD_COLUMNS, PRIORITY_META, PRIORITY_OPTIONS } from '../features/maintenance/maintenanceConstants';
+import { formatDateTime, isOpenTicket, parliamentName, sortForColumn, ticketSearchText } from '../features/maintenance/maintenanceUtils';
 import CreateTicketModal from '../features/maintenance/components/CreateTicketModal';
-import { buildNotificationHierarchy } from '../features/notifications/notificationHierarchy';
-import useNotifications from '../hooks/useNotifications';
+import CrewsPanel from '../features/maintenance/components/CrewsPanel';
+import HoldTicketModal from '../features/maintenance/components/HoldTicketModal';
+import ResolveTicketModal from '../features/maintenance/components/ResolveTicketModal';
+import TicketCard from '../features/maintenance/components/TicketCard';
+import TicketPanel from '../features/maintenance/components/TicketPanel';
+import { Button, inputClass, surface, textMuted, textPrimary, textSecondary } from '../features/maintenance/components/maintenanceUi';
 import { useUiStore } from '../store';
-import EmptyState from './common/EmptyState';
-import ErrorState from './common/ErrorState';
-import LoadingState from './common/LoadingState';
 
-const boardColumns = [
-  {
-    id: 'open',
-    title: 'To-do',
-    subtitle: 'Waiting in backlog',
-    icon: ClipboardList,
-    accent: 'rose',
-  },
-  {
-    id: 'in_progress',
-    title: 'In Progress',
-    subtitle: 'Active diagnosis / repair',
-    icon: Wrench,
-    accent: 'cyan',
-  },
-  {
-    id: 'on_hold',
-    title: 'On Hold',
-    subtitle: 'Blocked or paused',
-    icon: PauseCircle,
-    accent: 'amber',
-  },
-  {
-    id: 'resolved',
-    title: 'Resolved',
-    subtitle: 'Field work completed',
-    icon: CheckCircle2,
-    accent: 'emerald',
-  },
-];
+/*
+ * Maintenance: repair work for faulty lanterns, shared by everyone.
+ *
+ * The rule engine opens and closes the automatic tickets on the server; this
+ * page shows them, lets a crew move them through the columns, and manages the
+ * crews they are assigned to. See api/maintenance.js and, in s5-api,
+ * maintenanceTicketService.js for the rules.
+ */
 
-const accentClass = {
-  rose: {
-    panel: 'border-rose-500/20 bg-rose-500/[0.04]',
-    icon: 'border-rose-400/25 bg-rose-400/10 text-rose-300',
-    badge: 'bg-rose-500 text-white',
-    soft: 'bg-rose-500/10 text-rose-700 dark:text-rose-200',
-  },
-  cyan: {
-    panel: 'border-cyan-500/20 bg-cyan-500/[0.04]',
-    icon: 'border-cyan-400/25 bg-cyan-400/10 text-cyan-300',
-    badge: 'bg-cyan-500 text-slate-950',
-    soft: 'bg-cyan-500/10 text-cyan-700 dark:text-cyan-200',
-  },
-  amber: {
-    panel: 'border-amber-500/20 bg-amber-500/[0.04]',
-    icon: 'border-amber-400/25 bg-amber-400/10 text-amber-300',
-    badge: 'bg-amber-400 text-slate-950',
-    soft: 'bg-amber-500/10 text-amber-700 dark:text-amber-200',
-  },
-  emerald: {
-    panel: 'border-emerald-500/20 bg-emerald-500/[0.04]',
-    icon: 'border-emerald-400/25 bg-emerald-400/10 text-emerald-300',
-    badge: 'bg-emerald-500 text-slate-950',
-    soft: 'bg-emerald-500/10 text-emerald-700 dark:text-emerald-200',
-  },
+const COLUMN_DOTS = {
+  todo: 'bg-slate-500 dark:bg-slate-300',
+  in_progress: 'bg-sky-500',
+  on_hold: 'bg-amber-500',
+  resolved: 'bg-emerald-500',
 };
 
-const getIssuePriority = (issue) => {
-  const p = issue.priority_code || issue.priority;
-  if (p && PRIORITY_META[p]) return PRIORITY_META[p].label;
-  if (isPoleLeaningMaintenanceIssue(issue)) return 'P1 Critical';
-  if (issue.status === 'open') return 'P1 Critical';
-  if (issue.status === 'on_hold') return 'P2 High';
-  if (issue.status === 'in_progress') return 'P3 Medium';
-  return 'P4 Low';
+const HELP_STORAGE_KEY = 's5.maintenance.help-open';
+const readHelpOpen = () => {
+  try { return window.localStorage.getItem(HELP_STORAGE_KEY) !== 'false'; } catch { return true; }
 };
 
-const getAccountInitials = (name) => {
-  const parts = String(name || '').trim().split(/\s+/).filter(Boolean);
-  if (!parts.length) return '?';
-  return parts.slice(0, 2).map((part) => part[0]).join('').toUpperCase();
-};
-
-function InitialAvatar({ label }) {
+function HowItWorks() {
+  const [open, setOpen] = useState(readHelpOpen);
+  const toggle = () => {
+    setOpen((value) => {
+      try { window.localStorage.setItem(HELP_STORAGE_KEY, String(!value)); } catch { /* remembered for this visit only */ }
+      return !value;
+    });
+  };
   return (
-    <span className="grid h-7 w-7 shrink-0 place-items-center rounded-full border-2 border-slate-950 bg-cyan-400 text-[9px] font-black text-slate-950 shadow-sm">
-      {label}
-    </span>
-  );
-}
-
-function HighlightedText({ text, query }) {
-  if (!query) return <>{text}</>;
-  const parts = String(text).split(new RegExp(`(${query})`, 'gi'));
-  return (
-    <>
-      {parts.map((part, i) =>
-        part.toLowerCase() === query.toLowerCase() ? (
-          <span key={i} className="bg-yellow-200 text-yellow-900 dark:bg-yellow-500/30 dark:text-yellow-200 px-0.5 rounded-sm">{part}</span>
-        ) : (
-          part
-        )
-      )}
-    </>
-  );
-}
-
-function IssueCard({ issue, accent, index, searchQuery, onOpen }) {
-  const tone = accentClass[accent] || accentClass.cyan;
-  const isGroupedBlackout = isBlackoutMaintenanceIssue(issue);
-  const actorName = issue.status === 'open' ? '' : (issue.assignedTo || issue.assigned_team_name);
-  const isOnHold = issue.status === 'on_hold';
-  const hasIncident = issue.incident_ids?.length > 0;
-
-  return (
-    <Draggable draggableId={String(issue.id)} index={index}>
-      {(provided, snapshot) => (
-        <div
-          ref={provided.innerRef}
-          {...provided.draggableProps}
-          {...provided.dragHandleProps}
-          style={provided.draggableProps.style}
-          onClick={(e) => {
-            if (!snapshot.isDragging && !e.defaultPrevented) {
-              onOpen(issue);
-            }
-          }}
-          className={`group w-full rounded-2xl border p-4 text-left transition-all ${
-            snapshot.isDragging
-              ? 'border-cyan-400 bg-slate-50 dark:bg-slate-900 shadow-2xl scale-[1.02] z-50'
-              : 'cursor-pointer border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950/70 shadow-sm hover:-translate-y-0.5 hover:border-cyan-300/35 hover:bg-slate-50 dark:hover:bg-slate-900 hover:shadow-xl hover:shadow-slate-950/25'
-          }`}
-        >
-          <div className="mb-3 flex items-center justify-between gap-2">
-            <div className="flex min-w-0 flex-wrap gap-1.5">
-              <span className={`rounded-md px-2 py-0.5 text-[10px] font-black leading-none ${tone.badge}`}>
-                {getIssuePriority(issue)}
-              </span>
-              <span className={`rounded-md px-2 py-0.5 text-[10px] font-black leading-none ${tone.soft}`}>
-                {formatIssueStatus(issue.status)}
-              </span>
-              {hasIncident && (
-                <span className="flex items-center gap-1 rounded-md bg-rose-500/10 px-1.5 py-0.5 text-[9px] font-bold text-rose-500">
-                  <ShieldAlert className="h-3 w-3" />
-                  {issue.incident_ids[0]}
-                </span>
-              )}
-            </div>
-            <span className="font-mono text-[10px] font-bold text-slate-400">
-              #{issue.ticket_id || issue.id}
-            </span>
-          </div>
-
-          <div className="flex items-start gap-2">
-            <div className="min-w-0">
-              <h3 className="break-words text-sm font-black leading-5 text-slate-900 dark:text-white">
-                <HighlightedText
-                  text={isGroupedBlackout ? (issue.parlimen || 'Parliament unavailable') : issue.title}
-                  query={searchQuery}
-                />
-              </h3>
-              <p className="mt-1 font-mono text-[10px] font-bold text-slate-500">
-                {issue.ticketCount > 1
-                  ? `${issue.ticketCount} repeated reports consolidated`
-                  : `Scope: ${issue.scope_type || 'NODE'}`}
-              </p>
-            </div>
-          </div>
-
-          <div className="mt-3 grid gap-1.5 text-[11px] font-semibold text-slate-600 dark:text-slate-300">
-            <div className="flex items-start gap-2">
-              <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-500 dark:text-cyan-300" />
-              <span className="break-words truncate">
-                {isGroupedBlackout && <span className="text-slate-400">Jalan / Group: </span>}
-                <HighlightedText text={issue.location || 'No location'} query={searchQuery} />
-              </span>
-            </div>
-            {!isGroupedBlackout && (
-              <div className="flex items-start gap-2">
-                <Wrench className="mt-0.5 h-3.5 w-3.5 shrink-0 text-slate-400 dark:text-slate-500" />
-                <span className="break-words">
-                  Asset/Pole:{' '}
-                  <HighlightedText text={issue.assetId || issue.lanternId || issue.poleId || 'No asset linked'} query={searchQuery} />
-                </span>
-              </div>
-            )}
-          </div>
-
-          {isOnHold && issue.hold_reason && (
-            <div className="mt-2.5 rounded-lg border border-amber-500/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-300">
-              Hold: {HOLD_REASONS.find((r) => r.id === issue.hold_reason)?.label || issue.hold_reason}
-            </div>
-          )}
-
-          {issue.actionNote && !isOnHold && (
-            <div className="mt-2.5 rounded-lg border border-slate-200 dark:border-white/10 bg-slate-50 dark:bg-white/[0.03] px-2.5 py-1.5 text-[10px] font-medium leading-4 text-slate-500 dark:text-slate-400 line-clamp-2">
-              {issue.actionNote}
-            </div>
-          )}
-
-          <div className="mt-3 flex items-center justify-between gap-3 border-t border-slate-100 dark:border-white/5 pt-2.5">
-            {actorName ? (
-              <div className="flex min-w-0 items-center gap-2" title={`Assigned to ${actorName}`}>
-                <InitialAvatar label={getAccountInitials(actorName)} />
-                <span className="truncate text-[10px] font-bold text-slate-600 dark:text-slate-300">
-                  {actorName}
-                </span>
-              </div>
-            ) : (
-              <span className="text-[10px] text-slate-400">Unassigned</span>
-            )}
-            <div className="flex items-center gap-1 text-[10px] font-black text-slate-400">
-              <CalendarDays className="h-3 w-3" />
-              <span>{formatIssueDate(issue.updatedAt || issue.createdAt).split(',')[0]}</span>
-            </div>
-          </div>
-        </div>
-      )}
-    </Draggable>
-  );
-}
-
-function BoardColumn({ column, issues, searchQuery, onOpen, onAdd }) {
-  const Icon = column.icon;
-  const tone = accentClass[column.accent] || accentClass.cyan;
-
-  return (
-    <section className={`flex max-h-[calc(100vh-280px)] min-h-[520px] min-w-[300px] flex-col rounded-3xl border ${tone.panel}`}>
-      <header className="border-b border-slate-200 dark:border-white/10 bg-white dark:bg-slate-950/35 px-5 py-4 rounded-t-3xl">
-        <div className="flex items-start justify-between gap-3">
-          <div className="min-w-0">
-            <div className="flex items-center gap-2.5">
-              <span className={`grid h-8 w-8 place-items-center rounded-xl border ${tone.icon}`}>
-                <Icon className="h-4 w-4" />
-              </span>
-              <div className="min-w-0">
-                <h2 className="truncate text-sm font-black text-slate-900 dark:text-white">{column.title}</h2>
-                <p className="truncate text-[11px] font-semibold text-slate-500">{column.subtitle}</p>
-              </div>
-            </div>
-          </div>
-          <span className="rounded-lg border border-slate-200 dark:border-white/10 bg-slate-100 dark:bg-slate-950 px-2.5 py-1 text-xs font-black text-slate-700 dark:text-slate-300">
-            {issues.length}
-          </span>
-        </div>
-      </header>
-
-      <Droppable droppableId={column.id}>
-        {(provided, snapshot) => (
-          <div
-            ref={provided.innerRef}
-            {...provided.droppableProps}
-            className={`custom-scrollbar flex-1 space-y-3 overflow-y-auto p-3 transition-colors ${
-              snapshot.isDraggingOver ? 'bg-slate-100/50 dark:bg-white/[0.02]' : ''
-            }`}
-          >
-            {issues.map((issue, index) => (
-              <IssueCard
-                key={issue.id}
-                issue={issue}
-                index={index}
-                accent={column.accent}
-                searchQuery={searchQuery}
-                onOpen={onOpen}
-              />
-            ))}
-            {provided.placeholder}
-            {!issues.length && (
-              <div className="grid h-28 place-items-center rounded-2xl border border-dashed border-slate-300 dark:border-white/10 p-4 text-center text-xs font-semibold text-slate-400">
-                Drag tickets here
-              </div>
-            )}
-          </div>
-        )}
-      </Droppable>
-
-      <button
-        type="button"
-        onClick={onAdd}
-        className="m-3 mt-0 flex h-11 items-center justify-center gap-2 rounded-xl border border-dashed border-slate-300 dark:border-white/15 bg-slate-100 dark:bg-slate-950/45 text-xs font-black text-slate-600 dark:text-slate-300 transition hover:border-cyan-500/40 hover:text-cyan-600"
-      >
-        <Plus className="h-4 w-4" />
-        Add Ticket
+    <section className="rounded-xl border border-sky-200 bg-sky-50 dark:border-sky-400/25 dark:bg-sky-400/[0.06]">
+      <button type="button" onClick={toggle} aria-expanded={open} className="flex w-full items-center justify-between gap-3 px-4 py-3 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500">
+        <span className="flex items-center gap-2 text-sm font-semibold text-sky-900 dark:text-sky-100">
+          <Info className="h-4 w-4" aria-hidden="true" />
+          How tickets work
+        </span>
+        <ChevronDown className={`h-4 w-4 text-sky-800 transition-transform dark:text-sky-200 ${open ? 'rotate-180' : ''}`} aria-hidden="true" />
       </button>
+      {open && (
+        <ul className="grid gap-2 px-4 pb-4 text-sm leading-relaxed text-sky-950 dark:text-sky-50 md:grid-cols-3 md:gap-4">
+          <li><strong className="font-semibold">Opened automatically</strong> when the rule engine confirms a fault a crew can fix: one ticket per lantern, or one per street when lanterns lose power together.</li>
+          <li><strong className="font-semibold">Closed automatically</strong> when the lantern reports normally again. If the crew closes a ticket and a later reading still shows the fault, it reopens by itself.</li>
+          <li><strong className="font-semibold">Not every alert is a ticket.</strong> Sensor and controller diagnostics and low-voltage warnings are left out. Use New ticket for anything else.</li>
+        </ul>
+      )}
     </section>
+  );
+}
+
+function FilterSelect({ id, label, value, onChange, children }) {
+  return (
+    <label htmlFor={id} className="grid gap-1">
+      <span className={`text-xs font-medium ${textMuted}`}>{label}</span>
+      <select id={id} className={`${inputClass} min-w-[150px]`} value={value} onChange={(e) => onChange(e.target.value)}>
+        {children}
+      </select>
+    </label>
   );
 }
 
 export default function MaintenancePage() {
   const { addToast, setMapFocus, setPage } = useUiStore();
-  const maintenance = useMaintenanceIssues();
-  const notifications = useNotifications();
+  const accountUser = useUiStore((state) => state.accountUser);
+  const canManage = hasPermission(accountUser, 'maintenance.manage');
 
+  const board = useMaintenanceBoard();
+  const crewsQuery = useMaintenanceCrews();
+  const actions = useMaintenanceActions();
+  const crews = useMemo(() => crewsQuery.data || [], [crewsQuery.data]);
+
+  const [tab, setTab] = useState('board');
   const [query, setQuery] = useState('');
-  const [debouncedQuery, setDebouncedQuery] = useState('');
-  const [selectedParliament, setSelectedParliament] = useState('all');
-  const [selectedPriority, setSelectedPriority] = useState('all');
-  const [selectedStatuses, setSelectedStatuses] = useState(new Set(['all']));
-  const [selectedTicket, setSelectedTicket] = useState(null);
-  const [showCreateModal, setShowCreateModal] = useState(false);
-  const [optimisticStatuses, setOptimisticStatuses] = useState({});
+  const [crewFilter, setCrewFilter] = useState('all');
+  const [priorityFilter, setPriorityFilter] = useState('all');
+  const [parliamentFilter, setParliamentFilter] = useState('all');
+  const [selected, setSelected] = useState(null);
+  const [showCreate, setShowCreate] = useState(false);
+  const [dropDialog, setDropDialog] = useState(null); // { ticket, kind: 'hold' | 'resolve' }
+  const [optimistic, setOptimistic] = useState({});
+  const [nowMs, setNowMs] = useState(() => Date.now());
 
+  // Ages on the cards ("open 3 h") move on without a refetch.
   useEffect(() => {
-    const handler = setTimeout(() => {
-      setDebouncedQuery(query);
-    }, 200);
-    return () => clearTimeout(handler);
-  }, [query]);
+    const timer = window.setInterval(() => setNowMs(Date.now()), 60_000);
+    return () => window.clearInterval(timer);
+  }, []);
 
-  const toggleStatusFilter = (status) => {
-    const newStatuses = new Set(selectedStatuses);
-    if (status === 'all') {
-      newStatuses.clear();
-      newStatuses.add('all');
-    } else {
-      newStatuses.delete('all');
-      if (newStatuses.has(status)) {
-        newStatuses.delete(status);
-        if (newStatuses.size === 0) newStatuses.add('all');
-      } else {
-        newStatuses.add(status);
-      }
-    }
-    setSelectedStatuses(newStatuses);
-  };
-
-  const getEffectiveStatus = useCallback(
-    (issue) => optimisticStatuses[issue.groupKey] || optimisticStatuses[issue.id] || issue.status,
-    [optimisticStatuses]
+  const tickets = useMemo(() => board.data?.tickets || [], [board.data]);
+  const parliaments = useMemo(
+    () => [...new Set(tickets.map((t) => parliamentName(t.parlimen)).filter(Boolean))].sort(),
+    [tickets]
   );
 
-  const getIssueColumn = (status) => (status === 'resolved' ? 'resolved' : status);
-
-  const blackoutHierarchy = useMemo(
-    () => buildNotificationHierarchy(
-      notifications.operationalOverview,
-      notifications.activeAlerts,
-      notifications.blackoutIncidents
-    ),
-    [
-      notifications.activeAlerts,
-      notifications.blackoutIncidents,
-      notifications.operationalOverview,
-    ]
-  );
-
-  const enrichedIssues = useMemo(
-    () => maintenance.issues.map((issue) => attachMaintenanceParliament(
-      attachLiveLanternPosition(
-        attachStructuralEvent(
-          attachBlackoutGroup(issue, blackoutHierarchy),
-          notifications.events
-        ),
-        notifications.operationalOverview
-      ),
-      notifications.operationalOverview
-    )),
-    [
-      blackoutHierarchy,
-      maintenance.issues,
-      notifications.events,
-      notifications.operationalOverview,
-    ]
-  );
-
-  const allIssues = useMemo(
-    () => groupRepeatedMaintenanceIssues(enrichedIssues),
-    [enrichedIssues]
-  );
-
-  const parliamentOptions = useMemo(
-    () => [...new Set(allIssues.map((issue) => issue.parlimen).filter(Boolean))].sort(),
-    [allIssues]
-  );
-
-  const filteredIssues = useMemo(() => {
-    const search = normalizeText(debouncedQuery);
-    return allIssues.filter((issue) => {
-      const effStatus = getEffectiveStatus(issue);
-
-      if (selectedParliament !== 'all' && issue.parlimen !== selectedParliament) return false;
-      if (selectedPriority !== 'all' && (issue.priority_code || issue.priority) !== selectedPriority) return false;
-
-      if (!selectedStatuses.has('all')) {
-        if (!selectedStatuses.has(effStatus)) return false;
-      }
-
-      if (!search) return true;
-      return [
-        issue.id,
-        issue.ticket_id,
-        issue.title,
-        issue.assetId,
-        issue.lanternId,
-        issue.poleId,
-        issue.location,
-        issue.parlimen,
-        issue.incident_ids?.join(' '),
-      ].some((value) => normalizeText(value).includes(search));
+  const filtered = useMemo(() => {
+    const search = query.trim().toLowerCase();
+    return tickets.filter((ticket) => {
+      if (crewFilter === 'none' && ticket.crew) return false;
+      if (crewFilter !== 'all' && crewFilter !== 'none' && String(ticket.crew?.id) !== crewFilter) return false;
+      if (priorityFilter !== 'all' && ticket.priority !== priorityFilter) return false;
+      if (parliamentFilter !== 'all' && parliamentName(ticket.parlimen) !== parliamentFilter) return false;
+      return !search || ticketSearchText(ticket).includes(search);
     });
-  }, [allIssues, debouncedQuery, getEffectiveStatus, selectedParliament, selectedPriority, selectedStatuses]);
+  }, [tickets, query, crewFilter, priorityFilter, parliamentFilter]);
 
-  const summary = useMemo(() => {
-    const counts = { open: 0, inProgress: 0, onHold: 0, resolved: 0 };
-    allIssues.forEach((issue) => {
-      const status = getEffectiveStatus(issue);
-      if (status === 'open') counts.open++;
-      else if (status === 'in_progress') counts.inProgress++;
-      else if (status === 'on_hold') counts.onHold++;
-      else if (status === 'resolved') counts.resolved++;
-    });
-    return counts;
-  }, [allIssues, getEffectiveStatus]);
+  const statusOf = useCallback((ticket) => optimistic[ticket.id] || ticket.status, [optimistic]);
+  const columns = useMemo(() => BOARD_COLUMNS.map((column) => ({
+    ...column,
+    tickets: sortForColumn(filtered.filter((ticket) => statusOf(ticket) === column.id), column.id),
+  })), [filtered, statusOf]);
 
-  const boardIssues = useMemo(() => (
-    boardColumns.reduce((acc, column) => {
-      acc[column.id] = filteredIssues
-        .filter((issue) => getIssueColumn(getEffectiveStatus(issue)) === column.id)
-        .sort((a, b) => new Date(b.updatedAt || b.createdAt || 0) - new Date(a.updatedAt || a.createdAt || 0));
-      return acc;
-    }, {})
-  ), [filteredIssues, getEffectiveStatus]);
+  const openCount = tickets.filter(isOpenTicket).length;
+  const filtersActive = query || crewFilter !== 'all' || priorityFilter !== 'all' || parliamentFilter !== 'all';
 
-  const onDragEnd = async (result) => {
-    const { destination, source, draggableId } = result;
-    if (!destination) return;
-    if (destination.droppableId === source.droppableId && destination.index === source.index) return;
+  const notify = useCallback((message, type = 'info') => addToast(message, type), [addToast]);
 
-    const newStatus = destination.droppableId;
-    const currentIssue = allIssues.find((issue) => String(issue.id) === String(draggableId));
-    const targetIds = currentIssue?.groupedTicketIds?.length
-      ? currentIssue.groupedTicketIds
-      : [draggableId];
-
-    setOptimisticStatuses((prev) => {
-      const next = { ...prev };
-      targetIds.forEach((id) => { next[id] = newStatus; });
-      return next;
-    });
-
+  const move = async (ticket, to, mutation, variables = {}, message) => {
+    setOptimistic((current) => ({ ...current, [ticket.id]: to }));
     try {
-      if (targetIds.length > 1) {
-        await maintenance.updateManyMutation.mutateAsync({
-          ids: targetIds,
-          data: { status: newStatus, action_note: `Moved to ${formatIssueStatus(newStatus)} via board.` },
-        });
-      } else {
-        await maintenance.updateMutation.mutateAsync({
-          id: draggableId,
-          data: { status: newStatus, action_note: `Moved to ${formatIssueStatus(newStatus)} via board.` },
-        });
-      }
-      addToast(`Moved ticket to ${formatIssueStatus(newStatus)}`, 'success');
-    } catch {
-      setOptimisticStatuses((prev) => {
-        const next = { ...prev };
-        targetIds.forEach((id) => { delete next[id]; });
+      await mutation.mutateAsync({ id: ticket.id, ...variables });
+      if (message) notify(message, 'success');
+      return true;
+    } catch (error) {
+      notify(error?.body?.error || 'That change could not be saved.', 'error');
+      return false;
+    } finally {
+      setOptimistic((current) => {
+        const next = { ...current };
+        delete next[ticket.id];
         return next;
       });
-      addToast('Failed to update ticket status.', 'error');
     }
   };
 
-  const viewIssueOnMap = (issue) => {
-    if (isBlackoutMaintenanceIssue(issue) && (issue.blackoutGroup || issue.blackoutGroupId)) {
-      setMapFocus({
-        kind: 'blackout_group',
-        groupId: issue.blackoutGroupId || issue.blackoutGroup?.name,
-        parliament: issue.parlimen,
-        lanternIds: (issue.blackoutGroup?.lanterns || []).map((l) => l.id),
-      });
-      setSelectedTicket(null);
-      setPage('map');
+  const onDragEnd = ({ destination, source, draggableId }) => {
+    if (!destination || destination.droppableId === source.droppableId) return;
+    const ticket = tickets.find((t) => String(t.id) === draggableId);
+    if (!ticket) return;
+    const from = statusOf(ticket);
+    const to = destination.droppableId;
+    if (to === 'on_hold') {
+      if (from === 'resolved') { notify('Reopen the ticket first: drag it to To-do.', 'error'); return; }
+      setDropDialog({ ticket, kind: 'hold' });
       return;
     }
+    if (to === 'resolved') { setDropDialog({ ticket, kind: 'resolve' }); return; }
+    if (from === 'resolved') {
+      if (to === 'todo') move(ticket, 'todo', actions.reopen, {}, `${ticket.ticket_no} reopened.`);
+      else notify('Reopen the ticket first: drag it to To-do.', 'error');
+      return;
+    }
+    if (to === 'in_progress') {
+      move(ticket, 'in_progress', from === 'on_hold' ? actions.resume : actions.start, {}, `${ticket.ticket_no}: work started.`);
+      return;
+    }
+    if (to === 'todo') move(ticket, 'todo', actions.toTodo, {}, `${ticket.ticket_no} moved back to To-do.`);
+  };
 
-    const latitude = Number(issue.latitude);
-    const longitude = Number(issue.longitude);
-    if (!Number.isFinite(latitude) || !Number.isFinite(longitude)) {
-      addToast('Ticket location coordinates not available.', 'error');
-      return;
+  const viewOnMap = (ticket) => {
+    const lat = Number(ticket.lat);
+    const lng = Number(ticket.lng);
+    if (ticket.scope === 'lantern' && ticket.lat !== null && ticket.lng !== null && Number.isFinite(lat) && Number.isFinite(lng)) {
+      setMapFocus({ latitude: lat, longitude: lng, label: ticket.node_id, assetId: ticket.node_id, title: ticket.title });
+    } else {
+      const lanternIds = ticket.scope === 'street' ? (ticket.lanterns || []).map((l) => l.node_id) : [ticket.node_id].filter(Boolean);
+      if (!lanternIds.length && !ticket.group_id) { notify('This ticket has no position on the map.', 'error'); return; }
+      setMapFocus({ kind: 'blackout_group', groupId: ticket.group_id, parliament: ticket.parlimen, lanternIds });
     }
-    setMapFocus({
-      latitude,
-      longitude,
-      label: issue.assetId || issue.title,
-      assetId: issue.assetId,
-      title: issue.title,
-    });
-    setSelectedTicket(null);
+    setSelected(null);
     setPage('map');
   };
 
-  const handleCreateTicket = async (ticketData) => {
+  const createTicket = async (data) => {
     try {
-      await maintenance.createTicketMutation.mutateAsync(ticketData);
-      setShowCreateModal(false);
-      addToast('Maintenance ticket created successfully.', 'success');
-    } catch {
-      addToast('Failed to create maintenance ticket.', 'error');
+      const result = await actions.create.mutateAsync(data);
+      setShowCreate(false);
+      notify(`${result.ticket?.ticket_no || 'Ticket'} created.`, 'success');
+    } catch (error) {
+      notify(error?.body?.error || 'The ticket could not be created.', 'error');
     }
   };
 
-  if (maintenance.loading) return <LoadingState message="Loading maintenance work board…" />;
-
   return (
-    <div className="custom-scrollbar h-full overflow-y-auto bg-slate-50 p-4 text-slate-900 dark:bg-[#070d18] dark:text-white sm:p-6">
-      <div className="mx-auto max-w-[1720px] space-y-5">
-        {/* Header */}
-        <header className="flex flex-col gap-4 rounded-3xl border border-slate-200 bg-white p-5 shadow-sm dark:border-white/10 dark:bg-[#0b1728] lg:flex-row lg:items-center lg:justify-between">
-          <div className="flex items-center gap-4">
-            <span className="grid h-12 w-12 place-items-center rounded-2xl bg-cyan-400 text-slate-950 shadow-lg shadow-cyan-500/20">
-              <Wrench className="h-6 w-6" />
+    <div className="h-full overflow-y-auto bg-slate-50 text-slate-900 dark:bg-[#0b111c] dark:text-slate-50">
+      <div className="mx-auto grid max-w-[1720px] gap-5 px-4 py-6 sm:px-6">
+        <header className="flex flex-wrap items-start justify-between gap-4">
+          <div className="flex min-w-0 items-start gap-3">
+            <span className="grid h-11 w-11 shrink-0 place-items-center rounded-xl bg-sky-600 text-[#fff]">
+              <Wrench className="h-5 w-5" aria-hidden="true" />
             </span>
-            <div>
-              <div className="flex items-center gap-2">
-                <h1 className="text-2xl font-black">Maintenance Operations</h1>
-                <span className="rounded-full bg-cyan-500/10 px-2 py-0.5 text-[9px] font-black uppercase text-cyan-600 dark:text-cyan-400">
-                  Spec v1.0
-                </span>
-              </div>
-              <p className="mt-1 text-sm font-medium text-slate-500 dark:text-slate-400">
-                Work-ticket consolidation, Kanban execution, field activity and Incident integration.
+            <div className="min-w-0">
+              <h1 className={`text-2xl font-semibold ${textPrimary}`}>Maintenance</h1>
+              <p className={`mt-0.5 max-w-3xl text-[15px] ${textSecondary}`}>
+                Repair work for faulty lanterns. {openCount} open {openCount === 1 ? 'ticket' : 'tickets'}
+                {board.data?.generatedAt ? `, updated ${formatDateTime(board.data.generatedAt)}` : ''}.
               </p>
             </div>
           </div>
-
-          <div className="flex items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setShowCreateModal(true)}
-              className="flex h-11 items-center gap-2 rounded-xl bg-cyan-500 px-4 text-xs font-black text-slate-950 transition hover:bg-cyan-400"
-            >
-              <Plus className="h-4 w-4" />
-              New Ticket
-            </button>
-            <button
-              type="button"
-              onClick={() => maintenance.refresh()}
-              className="flex h-11 items-center gap-2 rounded-xl border border-slate-200 bg-white px-4 text-xs font-black transition hover:bg-slate-50 dark:border-white/10 dark:bg-white/5 dark:hover:bg-white/10"
-            >
-              <RefreshCw className={`h-4 w-4 ${maintenance.refreshing ? 'animate-spin' : ''}`} />
+          <div className="flex flex-wrap items-center gap-2">
+            <Button onClick={() => { board.refetch(); crewsQuery.refetch(); }} aria-label="Refresh" disabled={board.isFetching}>
+              <RefreshCw className={`h-4 w-4 ${board.isFetching ? 'animate-spin' : ''}`} aria-hidden="true" />
               Refresh
-            </button>
+            </Button>
+            {canManage && (
+              <Button tone="primary" onClick={() => setShowCreate(true)}><Plus className="h-4 w-4" aria-hidden="true" />New ticket</Button>
+            )}
           </div>
         </header>
 
-        {maintenance.error && (
-          <ErrorState message={maintenance.error?.body?.error || maintenance.error.message} onRetry={() => maintenance.refresh()} />
-        )}
+        <HowItWorks />
 
-        {/* Summary KPI Cards */}
-        <section className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
-          {boardColumns.map((column) => {
-            const Icon = column.icon;
-            const tone = accentClass[column.accent] || accentClass.cyan;
-            const count = column.id === 'open'
-              ? summary.open
-              : column.id === 'in_progress'
-                ? summary.inProgress
-                : column.id === 'on_hold'
-                  ? summary.onHold
-                  : summary.resolved;
-            return (
-              <div key={column.id} className={`rounded-2xl border p-4 ${tone.panel} transition-all`}>
-                <span className={`grid h-10 w-10 place-items-center rounded-xl border ${tone.icon}`}>
-                  <Icon className="h-4 w-4" />
+        <nav className="flex gap-1 border-b border-slate-200 dark:border-[#26334d]" aria-label="Maintenance sections">
+          {[
+            { id: 'board', label: 'Work board', count: openCount },
+            { id: 'crews', label: 'Crews', count: crews.length },
+          ].map((item) => (
+            <button
+              key={item.id}
+              type="button"
+              onClick={() => setTab(item.id)}
+              aria-current={tab === item.id ? 'page' : undefined}
+              className={`-mb-px flex items-center gap-2 border-b-2 px-4 py-2.5 text-[15px] font-semibold transition-colors focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-sky-500 ${
+                tab === item.id
+                  ? 'border-sky-600 text-sky-700 dark:border-sky-400 dark:text-sky-300'
+                  : 'border-transparent text-slate-600 hover:text-slate-900 dark:text-slate-300 dark:hover:text-slate-50'
+              }`}
+            >
+              {item.label}
+              <span className="rounded-full bg-slate-200 px-2 py-0.5 text-xs font-semibold tabular-nums text-slate-700 dark:bg-[#22304f] dark:text-slate-100">{item.count}</span>
+            </button>
+          ))}
+        </nav>
+
+        {tab === 'crews' ? (
+          <CrewsPanel crews={crews} loading={crewsQuery.isLoading} canManage={canManage} actions={actions} notify={notify} />
+        ) : (
+          <>
+            <div className="flex flex-wrap items-end gap-3">
+              <label htmlFor="maintenance-search" className="grid min-w-[240px] flex-1 gap-1 sm:max-w-sm">
+                <span className={`text-xs font-medium ${textMuted}`}>Search</span>
+                <span className="relative">
+                  <Search className={`pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 ${textMuted}`} aria-hidden="true" />
+                  <input id="maintenance-search" className={`${inputClass} pl-9`} value={query} onChange={(e) => setQuery(e.target.value)} placeholder="Lantern, street, ticket number or person" />
                 </span>
-                <div className="mt-4 text-xs font-black text-slate-500 dark:text-slate-400">{column.title}</div>
-                <div className="mt-1 text-3xl font-black text-slate-900 dark:text-white">{count}</div>
-              </div>
-            );
-          })}
-        </section>
-
-        {/* Board & Filters Container */}
-        <section className="flex flex-col gap-5 overflow-hidden rounded-3xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-[#0b1728] p-5">
-          <div className="flex flex-col gap-4 lg:flex-row lg:items-center lg:justify-between border-b border-slate-200 pb-5 dark:border-white/10">
-            <div className="flex flex-wrap items-center gap-2">
-              <span className="flex items-center gap-1.5 mr-2 text-xs font-black uppercase text-slate-500">
-                <Filter className="h-3.5 w-3.5" /> Filters
-              </span>
-              <button
-                onClick={() => toggleStatusFilter('all')}
-                className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                  selectedStatuses.has('all')
-                    ? 'bg-slate-800 text-white dark:bg-white dark:text-slate-900 shadow-md'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-400'
-                }`}
-              >
-                All Statuses
-              </button>
-              {ISSUE_STATUSES.map((status) => (
-                <button
-                  key={status}
-                  onClick={() => toggleStatusFilter(status)}
-                  className={`rounded-full px-3 py-1.5 text-xs font-bold transition-all ${
-                    selectedStatuses.has(status)
-                      ? 'bg-cyan-500 text-slate-950 shadow-md shadow-cyan-500/20'
-                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-400'
-                  }`}
-                >
-                  {formatIssueStatus(status)}
-                </button>
-              ))}
-              <select
-                value={selectedParliament}
-                onChange={(e) => setSelectedParliament(e.target.value)}
-                className="h-8 rounded-full border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-600 outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-              >
-                <option value="all">All Parliaments</option>
-                {parliamentOptions.map((p) => <option key={p} value={p}>{p}</option>)}
-              </select>
-              <select
-                value={selectedPriority}
-                onChange={(e) => setSelectedPriority(e.target.value)}
-                className="h-8 rounded-full border border-slate-200 bg-slate-100 px-3 text-xs font-bold text-slate-600 outline-none dark:border-white/10 dark:bg-white/5 dark:text-slate-300"
-              >
-                <option value="all">All Priorities</option>
-                <option value="P1">P1 Critical</option>
-                <option value="P2">P2 High</option>
-                <option value="P3">P3 Medium</option>
-                <option value="P4">P4 Low</option>
-              </select>
-            </div>
-
-            <div className="relative w-full lg:w-80">
-              <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-              <input
-                value={query}
-                onChange={(e) => setQuery(e.target.value)}
-                className="h-10 w-full rounded-full border border-slate-200 bg-slate-50 pl-10 pr-4 text-xs font-semibold text-slate-900 outline-none transition focus:border-cyan-400 dark:border-white/10 dark:bg-slate-950 dark:text-white"
-                placeholder="Search ticket ID, incident ID, asset, or title…"
-              />
-            </div>
-          </div>
-
-          <div className="text-xs font-semibold text-slate-500">
-            Showing {filteredIssues.length} of {allIssues.length} consolidated work packages across Federal Territory.
-          </div>
-
-          {!allIssues.length ? (
-            <EmptyState
-              title="No maintenance reports"
-              message="A ticket will be created automatically for an active blackout zone or requested from the Incident Management module."
-            />
-          ) : (
-            <div className="custom-scrollbar overflow-x-auto pb-4">
-              {filteredIssues.length ? (
-                <DragDropContext onDragEnd={onDragEnd}>
-                  <div className="grid min-w-[1240px] gap-5 xl:grid-cols-4">
-                    {boardColumns
-                      .filter((col) => selectedStatuses.has('all') || selectedStatuses.has(col.id))
-                      .map((col) => (
-                        <BoardColumn
-                          key={col.id}
-                          column={col}
-                          issues={boardIssues[col.id] || []}
-                          searchQuery={debouncedQuery}
-                          onOpen={setSelectedTicket}
-                          onAdd={() => setShowCreateModal(true)}
-                        />
-                      ))}
-                  </div>
-                </DragDropContext>
-              ) : (
-                <div className="p-10 text-center text-sm font-semibold text-slate-500">
-                  <AlertTriangle className="mx-auto mb-3 h-6 w-6 opacity-50" />
-                  No tickets match the selected filters or search terms.
-                </div>
+              </label>
+              <FilterSelect id="maintenance-crew-filter" label="Crew" value={crewFilter} onChange={setCrewFilter}>
+                <option value="all">All crews</option>
+                <option value="none">Not assigned</option>
+                {crews.map((crew) => <option key={crew.id} value={String(crew.id)}>{crew.name}</option>)}
+              </FilterSelect>
+              <FilterSelect id="maintenance-priority-filter" label="Priority" value={priorityFilter} onChange={setPriorityFilter}>
+                <option value="all">All priorities</option>
+                {PRIORITY_OPTIONS.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
+              </FilterSelect>
+              {parliaments.length > 1 && (
+                <FilterSelect id="maintenance-parliament-filter" label="Parliament" value={parliamentFilter} onChange={setParliamentFilter}>
+                  <option value="all">All parliaments</option>
+                  {parliaments.map((p) => <option key={p} value={p}>{p}</option>)}
+                </FilterSelect>
+              )}
+              {filtersActive && (
+                <Button tone="ghost" onClick={() => { setQuery(''); setCrewFilter('all'); setPriorityFilter('all'); setParliamentFilter('all'); }}>Clear filters</Button>
               )}
             </div>
-          )}
-        </section>
+
+            {!canManage && (
+              <p className={`text-sm ${textSecondary}`}>View only: your account can see tickets but not change them.</p>
+            )}
+
+            {board.isError && !tickets.length ? (
+              <div className={`rounded-xl p-6 ${surface}`}>
+                <p className={`font-semibold ${textPrimary}`}>The tickets could not be loaded.</p>
+                <p className={`mt-1 text-sm ${textSecondary}`}>Check the connection, then try again.</p>
+                <Button className="mt-3" onClick={() => board.refetch()}>Try again</Button>
+              </div>
+            ) : (
+              <DragDropContext onDragEnd={onDragEnd}>
+                <div className="grid gap-4 md:grid-cols-2 xl:grid-cols-4">
+                  {columns.map((column) => (
+                    <section key={column.id} className="flex min-w-0 flex-col rounded-xl border border-slate-200 bg-slate-100/70 dark:border-[#1f2a40] dark:bg-[#0f1726]" aria-label={column.label}>
+                      <header className="flex items-start justify-between gap-2 px-4 pb-2 pt-3.5">
+                        <div className="min-w-0">
+                          <h2 className={`flex items-center gap-2 text-[15px] font-semibold ${textPrimary}`}>
+                            <span className={`h-2.5 w-2.5 rounded-full ${COLUMN_DOTS[column.id]}`} aria-hidden="true" />
+                            {column.label}
+                          </h2>
+                          <p className={`mt-0.5 text-[13px] ${textMuted}`}>{column.hint}</p>
+                        </div>
+                        <span className="rounded-full bg-white px-2.5 py-0.5 text-sm font-semibold tabular-nums text-slate-800 ring-1 ring-slate-200 dark:bg-[#1a2540] dark:text-slate-100 dark:ring-[#2c3a57]">
+                          {column.tickets.length}
+                        </span>
+                      </header>
+                      <Droppable droppableId={column.id} isDropDisabled={!canManage}>
+                        {(provided, snapshot) => (
+                          <div
+                            ref={provided.innerRef}
+                            {...provided.droppableProps}
+                            className={`grid min-h-[120px] content-start gap-2.5 overflow-y-auto px-3 pb-3 xl:max-h-[calc(100vh-360px)] ${snapshot.isDraggingOver ? 'bg-sky-50 dark:bg-sky-400/[0.06]' : ''}`}
+                          >
+                            {column.tickets.map((ticket, index) => (
+                              <Draggable key={ticket.id} draggableId={String(ticket.id)} index={index} isDragDisabled={!canManage}>
+                                {(dragProvided, dragSnapshot) => (
+                                  <div ref={dragProvided.innerRef} {...dragProvided.draggableProps} {...dragProvided.dragHandleProps}>
+                                    <TicketCard ticket={ticket} onOpen={setSelected} dragging={dragSnapshot.isDragging} nowMs={nowMs} />
+                                  </div>
+                                )}
+                              </Draggable>
+                            ))}
+                            {provided.placeholder}
+                            {!column.tickets.length && (
+                              <p className={`rounded-lg border border-dashed border-slate-300 px-3 py-6 text-center text-[13px] dark:border-[#2c3a57] ${textMuted}`}>
+                                {board.isLoading ? 'Loading…' : filtersActive ? 'No tickets match the filters' : 'Nothing here'}
+                              </p>
+                            )}
+                          </div>
+                        )}
+                      </Droppable>
+                    </section>
+                  ))}
+                </div>
+              </DragDropContext>
+            )}
+          </>
+        )}
       </div>
 
-      {/* Ticket Detail Drawer */}
-      {selectedTicket && (
-        <MaintenanceTicketDrawer
-          ticket={selectedTicket}
-          onClose={() => setSelectedTicket(null)}
-          onStart={async (id, data) => {
-            const res = await maintenance.startMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onHold={async (id, data) => {
-            const res = await maintenance.holdMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onResume={async (id, data) => {
-            const res = await maintenance.resumeMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onResolve={async (id, data) => {
-            const res = await maintenance.resolveMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onAssign={async (id, data) => {
-            const res = await maintenance.assignMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onAddNote={async (id, data) => {
-            const res = await maintenance.addNoteMutation.mutateAsync({ id, data });
-            setSelectedTicket(res);
-          }}
-          onViewMap={viewIssueOnMap}
-          isWorking={
-            maintenance.startMutation.isPending ||
-            maintenance.holdMutation.isPending ||
-            maintenance.resumeMutation.isPending ||
-            maintenance.resolveMutation.isPending
-          }
+      {selected && (
+        <TicketPanel
+          ticketId={selected.id}
+          initialTicket={tickets.find((t) => t.id === selected.id) || selected}
+          crews={crews}
+          canManage={canManage}
+          actions={actions}
+          notify={notify}
+          onClose={() => setSelected(null)}
+          onViewOnMap={viewOnMap}
         />
       )}
-
-      {/* Create Ticket Modal */}
-      {showCreateModal && (
-        <CreateTicketModal
-          onClose={() => setShowCreateModal(false)}
-          onCreate={handleCreateTicket}
-          isSubmitting={maintenance.createTicketMutation.isPending}
+      {showCreate && (
+        <CreateTicketModal crews={crews} isSubmitting={actions.create.isPending} onClose={() => setShowCreate(false)} onSubmit={createTicket} />
+      )}
+      {dropDialog?.kind === 'hold' && (
+        <HoldTicketModal
+          ticket={dropDialog.ticket}
+          isSubmitting={actions.hold.isPending}
+          onClose={() => setDropDialog(null)}
+          onSubmit={async ({ reason, note }) => {
+            if (await move(dropDialog.ticket, 'on_hold', actions.hold, { reason, note }, `${dropDialog.ticket.ticket_no} put on hold.`)) setDropDialog(null);
+          }}
+        />
+      )}
+      {dropDialog?.kind === 'resolve' && (
+        <ResolveTicketModal
+          ticket={dropDialog.ticket}
+          isSubmitting={actions.resolve.isPending}
+          onClose={() => setDropDialog(null)}
+          onSubmit={async ({ outcome, note }) => {
+            if (await move(dropDialog.ticket, 'resolved', actions.resolve, { outcome, note }, `${dropDialog.ticket.ticket_no} closed.`)) setDropDialog(null);
+          }}
         />
       )}
     </div>

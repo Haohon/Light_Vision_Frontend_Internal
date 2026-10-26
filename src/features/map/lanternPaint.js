@@ -17,8 +17,9 @@ export const LANTERN_ON_COLORS = Object.freeze({
   glowOuter: '#e5a50a',
   glowMid: '#eab308',
   glowInner: '#f2bd2e',
-  // The one the sidebars use for dots, badges and count text.
-  ui: '#e5a50a',
+  // The one the sidebars use for dots, badges and count text, and the map's
+  // dot (user palette, 2026-10-15).
+  ui: '#eab308',
   // Ground shadow: warm, and lifted toward the core so a lit lantern reads as
   // emitting rather than as a darker warm patch. Still clearly below the core's
   // brightness (#e5a50a), which stays the thing that marks the pole.
@@ -61,14 +62,45 @@ export const LANTERN_FAULT_COLORS = Object.freeze({
   shadow: '#a81f36',
 });
 
+// The user's palette (2026-10-15): ON #EAB308 yellow, OFF #3B82F6 blue,
+// Project / Construction / Accident #A855F7 violet, Unknown #92400E brown.
+//
+// UNKNOWN is brown (user rule 2026-10-14): no validated reading for 48 h, or a
+// lit cycle started with none in the last day, so whether it is on is not
+// known. Before, it was drawn as OFF.
+export const LANTERN_UNKNOWN_COLORS = Object.freeze({
+  head: '#5b3a1e',
+  glass: '#c08457',
+  glowOuter: '#8b4513',
+  glowMid: '#9a5420',
+  glowInner: '#92400e',
+  ui: '#92400e',
+  shadow: '#78350f',
+});
+
+// Project / Construction / Accident is violet (user rule 2026-10-14): out of
+// service under a field report.
+export const LANTERN_LIFECYCLE_COLORS = Object.freeze({
+  head: '#5b21b6',
+  glass: '#c4b5fd',
+  glowOuter: '#7c3aed',
+  glowMid: '#8b5cf6',
+  glowInner: '#a855f7',
+  ui: '#a855f7',
+  shadow: '#6d28d9',
+});
+
 // Every lantern paint expression below matches on `status` -- the ON/OFF/FAULT
 // projection added to each feature by toOperationalStatus -- not on the raw
 // `state`. The raw state stays on the feature for the fault-sprite and
 // hex-column filters that still need the category; colour is three-way only.
-const statusColor = (on, off, fault) => [
+const statusColor = (on, off, fault, unknown = off, lifecycle = off) => [
   'match', ['get', 'status'],
   'ON', on,
   'FAULT', fault,
+  // The stored operating state's other two values (lanternStateService).
+  'UNKNOWN', unknown,
+  'LIFECYCLE', lifecycle,
   // OFF is also the fallback: toOperationalStatus resolves every lantern to
   // one of the three, so a feature reaching the default is a stale snapshot
   // rather than a fourth status, and OFF is the right thing to show for it.
@@ -87,6 +119,10 @@ const STALE_LANTERN_COLORS = Object.freeze({
   offGlass: '#5f7794',
   faultHead: '#8d2438',
   faultGlass: '#a1394a',
+  unknownHead: '#45301c',
+  unknownGlass: '#8a6a4e',
+  lifecycleHead: '#46257d',
+  lifecycleGlass: '#9384c4',
 });
 
 // Wrap a three-way status colour so stale features take the muted variant.
@@ -110,11 +146,15 @@ export const LANTERN_3D_HEAD_COLOR = staleAware(
     LANTERN_ON_COLORS.head,
     LANTERN_OFF_COLORS.head,
     LANTERN_FAULT_COLORS.head,
+    LANTERN_UNKNOWN_COLORS.head,
+    LANTERN_LIFECYCLE_COLORS.head,
   ),
   statusColor(
     STALE_LANTERN_COLORS.onHead,
     STALE_LANTERN_COLORS.offHead,
     STALE_LANTERN_COLORS.faultHead,
+    STALE_LANTERN_COLORS.unknownHead,
+    STALE_LANTERN_COLORS.lifecycleHead,
   ),
 );
 
@@ -123,11 +163,15 @@ export const LANTERN_3D_GLASS_COLOR = staleAware(
     LANTERN_ON_COLORS.glass,
     LANTERN_OFF_COLORS.glass,
     LANTERN_FAULT_COLORS.glass,
+    LANTERN_UNKNOWN_COLORS.glass,
+    LANTERN_LIFECYCLE_COLORS.glass,
   ),
   statusColor(
     STALE_LANTERN_COLORS.onGlass,
     STALE_LANTERN_COLORS.offGlass,
     STALE_LANTERN_COLORS.faultGlass,
+    STALE_LANTERN_COLORS.unknownGlass,
+    STALE_LANTERN_COLORS.lifecycleGlass,
   ),
 );
 
@@ -146,6 +190,8 @@ export const LANTERN_SHADOW_COLOR = statusColor(
   LANTERN_ON_COLORS.shadow,
   LANTERN_OFF_COLORS.shadow,
   LANTERN_FAULT_COLORS.shadow,
+  LANTERN_UNKNOWN_COLORS.shadow,
+  LANTERN_LIFECYCLE_COLORS.shadow,
 );
 
 // The pole itself: a small, crisp, fully saturated dot in the middle of its
@@ -154,5 +200,7 @@ export const LANTERN_CORE_COLOR = statusColor(
   LANTERN_ON_COLORS.ui,
   LANTERN_OFF_COLORS.ui,
   LANTERN_FAULT_COLORS.ui,
+  LANTERN_UNKNOWN_COLORS.ui,
+  LANTERN_LIFECYCLE_COLORS.ui,
 );
 

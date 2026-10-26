@@ -1,3 +1,5 @@
+import { isReloadingForChunk } from './chunkRecovery.js';
+
 export const pageModuleLoaders = {
   map: () => import('../components/MapView'),
   dashboard: () => import('../components/StatisticsPage'),
@@ -12,10 +14,40 @@ export const pageModuleLoaders = {
 const preloadOrder = ['map', 'dashboard', 'lanterns', 'groups', 'alerts', 'reports', 'schedules'];
 const preloadPromises = new Map();
 
+export const PAGE_DOWNLOAD_FAILED_MESSAGE = 'This page could not be downloaded from the server, which may be busy. Reload to try again.';
+
+// A page module must come back with its component. Vite's preload helper
+// resolves undefined once its error was cancelled for a reload; the loading
+// screen then stays up until the page reloads, instead of React crashing on
+// `.default`.
+// The browsers' and Vite's wording for a chunk that did not arrive. Any other
+// error (a bug in the page itself) passes through as it is.
+const DOWNLOAD_FAILURE = /Failed to fetch dynamically imported module|Importing a module script failed|error loading dynamically imported module|Unable to preload/i;
+
+export function loadPageModule(loader, { reloading = isReloadingForChunk } = {}) {
+  return Promise.resolve().then(loader).then((module) => {
+    if (module?.default) return module;
+    if (reloading()) return new Promise(() => {});
+    throw new Error(PAGE_DOWNLOAD_FAILED_MESSAGE);
+  }, (error) => {
+    if (reloading()) return new Promise(() => {});
+    if (DOWNLOAD_FAILURE.test(String(error?.message || error))) {
+      throw new Error(PAGE_DOWNLOAD_FAILED_MESSAGE, { cause: error });
+    }
+    throw error;
+  });
+}
+
 export function preloadPageModule(page) {
   const loader = pageModuleLoaders[page];
   if (!loader) return Promise.resolve(null);
-  if (!preloadPromises.has(page)) preloadPromises.set(page, loader());
+  if (!preloadPromises.has(page)) {
+    preloadPromises.set(page, loadPageModule(loader).catch((error) => {
+      // Not kept: the next request for this page tries again.
+      preloadPromises.delete(page);
+      throw error;
+    }));
+  }
   return preloadPromises.get(page);
 }
 

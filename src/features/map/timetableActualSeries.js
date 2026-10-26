@@ -15,25 +15,19 @@
  * answer has already shipped once: see the note in TimetableChart.
  */
 
-import { SELMOS_LAMP_ON_POWER_WATTS } from '../../utils/streetlightRulePresentation.js';
+import { isLitByPower } from '../../utils/engineLampBand.js';
 
 /*
  * Is this heartbeat's measured power real lamp output?
  *
- * The same boundary the API's SELMOS normalizer resolves lamp_state against
- * (powerEvidence in services/selmosService.js): at or above the lamp-load
- * threshold is ON, below it is standby/off. It is deliberately NOT a
- * "any watts at all" test -- a controller/driver idles at a watt or two with
- * the lamp dark, and the drawer used to call anything over 0.5W lit, which
- * drew an 18:58 heartbeat of 1.1W as a fully LIT hour while the backend
- * status, the map and the drawer's own ON/OFF badge all read OFF.
- *
- * Dimmed output stays well above the threshold, so nothing genuinely lit is
- * masked; keep this in step with the API rather than tuning it here.
+ * The engine's lamp band (engineLampBand.js): from 15 W the lamp is lit, below
+ * it a controller / driver idling with the lamp dark (a powered driver draws up
+ * to 14 W). It is deliberately NOT a "any watts at all" test -- the drawer used
+ * to call anything over 0.5W lit, which drew an 18:58 heartbeat of 1.1W as a
+ * fully LIT hour while the backend status, the map and the drawer's own ON/OFF
+ * badge all read OFF. Until 23 Oct this drew its own line at 30 W.
  */
-export const isLitByMeasuredPower = (power) => (
-  Number.isFinite(power) && power >= SELMOS_LAMP_ON_POWER_WATTS
-);
+export const isLitByMeasuredPower = (power) => Number.isFinite(power) && isLitByPower(power);
 
 // Hours the series actually has stored readings for. The synthetic live point
 // is a reading, but it is not history, so it buys no coverage.

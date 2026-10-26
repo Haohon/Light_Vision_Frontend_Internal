@@ -34,7 +34,7 @@ const OUTCOME_SEGMENTS = [
     bar: 'bg-amber-400',
     dot: 'bg-amber-400',
     text: 'text-amber-600 dark:text-amber-400',
-    note: 'Lit, but something was off — mostly low mains voltage. Not a fault.',
+    note: 'Lit, but the supply was off: low mains voltage, or power that came after its timetable switch-on. Not a fault.',
   },
   {
     key: 'faulted',
@@ -42,7 +42,7 @@ const OUTCOME_SEGMENTS = [
     bar: 'bg-rose-500',
     dot: 'bg-rose-500',
     text: 'text-rose-600 dark:text-rose-400',
-    note: 'A lamp, supply or sensor fault at some point in the night.',
+    note: 'A lamp, controller or supply fault at some point in the night, as the Live Map counts them.',
   },
   {
     key: 'silent',
@@ -58,7 +58,7 @@ const OUTCOME_SEGMENTS = [
     bar: 'bg-violet-500',
     dot: 'bg-violet-500',
     text: 'text-violet-600 dark:text-violet-400',
-    note: 'A night state this view does not recognise yet.',
+    note: 'Out of service under a field report, or readings that no rule could judge.',
   },
 ];
 
@@ -102,11 +102,12 @@ export default function NightOutcomeByParliament({
   fleet = null,
   roads = null,
   coveragePct = null,
+  nightPhrase = 'last night',
 }) {
   if (!rows.length) {
     return (
       <div className={`${PANEL} text-xs font-semibold text-slate-500`}>
-        This report has no per-lantern results, so last night cannot be counted.
+        This report has no per-lantern results, so {nightPhrase} cannot be counted.
       </div>
     );
   }
@@ -200,7 +201,7 @@ export default function NightOutcomeByParliament({
             <div className={PANEL}>
               <div className={PANEL_TITLE}>Where to send a crew first</div>
               <div className={PANEL_NOTE}>
-                Road groups with the most faulty lanterns last night — {count(roads.faultyTotal)} faulty
+                Road groups with the most faulty lanterns {nightPhrase} — {count(roads.faultyTotal)} faulty
                 lanterns across {count(roads.groupCount)} road groups in total. Ranked by how many lamps
                 are broken, not by percentage.
               </div>

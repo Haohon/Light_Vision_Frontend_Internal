@@ -236,9 +236,34 @@ export const NIGHT_OUTCOME_BUCKETS = Object.freeze([
   'other',
 ]);
 
-export const getNightOutcomeBucket = (worstState) => (
-  NIGHT_OUTCOME_BY_WORST_STATE[String(worstState || '').trim().toLowerCase()] || 'other'
-);
+// Faults the engine files that the map above did not name: the controller's
+// own faults and the area power cuts are faults too.
+const MORE_FAULTED_STATES = new Set(['node_fault', 'day_burner', 'asset_fault', 'blackout', 'power_cut']);
+const INCIDENT_SITE_CONDITIONS = new Set(['GROUP_POWER_LOSS', 'POWER_LOSS', 'OVER_VOLTAGE']);
+const CHECK_SITE_CONDITIONS = new Set(['UNDER_VOLTAGE', 'LATE_POWER_ON']);
+
+/*
+ * One lantern's bucket. A row the API has classified the way the live map
+ * classifies (nightStateDimensions: operating_state, device_fault,
+ * site_condition, lifecycle) is bucketed by that verdict: Faulty is a device
+ * fault or a site issue the live map lists as an incident; Needs checking is
+ * low voltage or power that came late; No signal is no reading all night.
+ * Otherwise the night's worst state decides. Takes a row, or a bare
+ * worst_state.
+ */
+export const getNightOutcomeBucket = (lanternOrState) => {
+  const row = lanternOrState && typeof lanternOrState === 'object' ? lanternOrState : null;
+  const worstState = String(row ? row.worst_state : lanternOrState || '').trim().toLowerCase();
+  if (row?.operating_state) {
+    if (row.lifecycle) return 'other';
+    if (row.device_fault || INCIDENT_SITE_CONDITIONS.has(row.site_condition)) return 'faulted';
+    if (CHECK_SITE_CONDITIONS.has(row.site_condition)) return 'warning';
+    if (row.operating_state === 'UNKNOWN') return 'silent';
+    return worstState === 'normal' ? 'healthy' : 'other';
+  }
+  if (MORE_FAULTED_STATES.has(worstState)) return 'faulted';
+  return NIGHT_OUTCOME_BY_WORST_STATE[worstState] || 'other';
+};
 
 const emptyOutcomeCounts = () => NIGHT_OUTCOME_BUCKETS
   .reduce((counts, bucket) => ({ ...counts, [bucket]: 0 }), {});
@@ -273,7 +298,7 @@ export function buildParliamentNightOutcomes(lanterns = []) {
     const key = canonicalizeParliamentName(
       lantern.parlimen || lantern.parliament || lantern.name
     ) || 'UNKNOWN';
-    const bucket = getNightOutcomeBucket(lantern.worst_state);
+    const bucket = getNightOutcomeBucket(lantern);
 
     const current = byParliament.get(key)
       || { key, name: displayParliamentName(key), total: 0, ...emptyOutcomeCounts() };
@@ -335,7 +360,7 @@ export function buildRoadNightOutcomes(lanterns = [], { limit = 10 } = {}) {
       ...emptyOutcomeCounts(),
     };
     current.total += 1;
-    current[getNightOutcomeBucket(lantern.worst_state)] += 1;
+    current[getNightOutcomeBucket(lantern)] += 1;
     groups.set(key, current);
   });
 

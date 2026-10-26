@@ -1,3 +1,4 @@
+import { isHiddenDiagnosticAlert } from '../utils/mapAudience.js';
 import { asArray } from '../api/client';
 import {
   createIssueFromAlert,
@@ -446,12 +447,14 @@ function bindSocket() {
 export function getNotificationSnapshot() {
   const activeAlerts = alerts
     .filter((item) => item.status !== 'resolved' && !isSelmosIndividualAlert(item) && matchesFreshBlackout(item))
+    // The DBKL role sees no controller/sensor diagnostics or warnings.
+    .filter((item) => !isHiddenDiagnosticAlert(item))
     .map((item) => ({ ...item, read: isAlertRead(item.key, item, alertTimestamp(item, item.createdAt)) }));
   const activeDerivedAlerts = derivedAlerts
     .filter((item) => item.status !== 'resolved')
     .map((item) => ({ ...item, read: isAlertRead(item.key, item, alertTimestamp(item, item.createdAt)) }));
   const viewEvents = events
-    .filter((item) => !isSelmosIndividualAlert(item))
+    .filter((item) => !isSelmosIndividualAlert(item) && !isHiddenDiagnosticAlert(item))
     .map((item) => ({ ...item, read: true }));
   const allActiveAlerts = newest([...activeDerivedAlerts, ...activeAlerts]);
   const items = newest([...allActiveAlerts, ...viewEvents]);

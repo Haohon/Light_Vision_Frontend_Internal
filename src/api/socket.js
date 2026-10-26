@@ -7,7 +7,11 @@ let socket;
 export const getSocketUrl = () => import.meta.env.VITE_SOCKET_URL || DEFAULT_SOCKET_URL;
 
 export const connectSocket = () => {
-  if (socket?.connected) return socket;
+  // Reused while connected OR still connecting / reconnecting (`active`).
+  // Reusing only a connected one opened a second socket for any caller that
+  // arrived during a (re)connect, and every listener added through it then
+  // lived on a socket nothing else used.
+  if (socket && (socket.connected || socket.active)) return socket;
 
   socket = io(getSocketUrl(), {
     transports: ['websocket', 'polling'],

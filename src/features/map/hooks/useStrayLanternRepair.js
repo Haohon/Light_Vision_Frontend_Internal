@@ -12,10 +12,30 @@ import { useMap } from 'react-map-gl/mapbox';
  *
  * Checked once per data or zoom-level change, not on every idle: the query
  * walks every drawn lantern.
+ *
+ * And only walked when Mapbox holds other data. A GeoJSON source keeps the
+ * collection it was last handed (`_data`); when that holds the committed
+ * features, every tile drawn at idle was cut from them and nothing stray can
+ * be on screen. The walk itself ran on the settle of every zoom gesture --
+ * 26 ms for 2,120 lanterns on screen, up to 58 ms, measured 2026-10-12 --
+ * just as the next gesture starts. A leaked setData, the case this hook
+ * exists for, replaces `_data`, so it still gets the full check.
  */
 
 const CHECK_LAYER_ID = 'lantern-core';
 const SOURCE_ID = 'lantern-dots-source';
+
+// The same feature objects in the same order. CommittedGeoJsonSource skips a
+// rebuilt wrapper around the same features, so the wrappers can differ.
+const holdsCommittedFeatures = (source, current) => {
+  const held = source?._data?.features;
+  const committed = current?.features;
+  if (!Array.isArray(held) || !Array.isArray(committed) || held.length !== committed.length) return false;
+  for (let index = 0; index < held.length; index += 1) {
+    if (held[index] !== committed[index]) return false;
+  }
+  return true;
+};
 
 export default function useStrayLanternRepair(data) {
   const { current: mapRef } = useMap();
@@ -45,7 +65,7 @@ export default function useStrayLanternRepair(data) {
       try {
         if (!map.getLayer(CHECK_LAYER_ID)) return;
         source = map.getSource(SOURCE_ID);
-        if (!source?.setData) return;
+        if (!source?.setData || holdsCommittedFeatures(source, current)) return;
         drawn = map.queryRenderedFeatures({ layers: [CHECK_LAYER_ID] });
       } catch {
         return;

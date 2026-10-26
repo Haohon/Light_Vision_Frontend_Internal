@@ -20,10 +20,11 @@ export class ApiError extends Error {
 /*
  * Two distinct concerns, deliberately kept apart:
  *
- * 1. UNIMPLEMENTED_ROUTES - routes this backend has never served. Incidents,
- *    parliament summaries and maintenance are synthesised client-side from
- *    /alerts and /devices, so a request to these would always 404. Skipping
- *    them is permanent and intentional.
+ * 1. UNIMPLEMENTED_ROUTES - routes this backend has never served. Incidents
+ *    and parliament summaries are synthesised client-side from /alerts and
+ *    /devices, so a request to these would always 404. Skipping them is
+ *    permanent and intentional. (/maintenance was here too until the API
+ *    gained real ticket and crew endpoints under it.)
  *
  * 2. routeCooldowns - a circuit breaker for routes that 404 at runtime. These
  *    MUST expire: a transient 404 during an API rolling restart used to
@@ -34,7 +35,6 @@ export class ApiError extends Error {
 const UNIMPLEMENTED_ROUTES = new Set([
   '/incidents',
   '/parlimens',
-  '/maintenance',
 ]);
 
 export const ROUTE_COOLDOWN_MS = 60_000;
@@ -173,6 +173,7 @@ export async function apiFetch(path, options = {}) {
 export const apiGet = (path, options) => apiFetch(path, { ...options, method: 'GET' });
 export const apiPost = (path, body, options) => apiFetch(path, { ...options, method: 'POST', body });
 export const apiPatch = (path, body, options) => apiFetch(path, { ...options, method: 'PATCH', body });
+export const apiPut = (path, body, options) => apiFetch(path, { ...options, method: 'PUT', body });
 export const apiDelete = (path, options) => apiFetch(path, { ...options, method: 'DELETE' });
 
 export const apiGetOptional = async (path, options = {}) => {

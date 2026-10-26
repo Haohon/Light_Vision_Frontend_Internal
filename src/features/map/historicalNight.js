@@ -121,15 +121,24 @@ export const getHistoricalTrendPoint = (trendData, hour) => (
 |--------------------------------------------------------------------------
 | Historical time stepping
 |--------------------------------------------------------------------------
-| The map snapshot itself is hourly: /analytics/historical-issue-map takes an
-| integer `hour` (0-23) and builds a fixed :00:00.000 -> :59:59.999 MYT window.
-| The step gap below is therefore a *navigation* granularity — how far one
-| press of the prev/next control moves — and every position resolves to the
-| hour bucket that contains it (`snapshotHour`).
+| The step is the window reviewed: a whole hour, or a 15- or 30-minute window
+| inside it (user, 23 Oct: "see by 15 minute and 30 minute and 1 hour window
+| data change"). The map, the panel and the lantern snapshot are each asked
+| for that window -- `hour`, plus `minute` and `span` below an hour
+| (historicalWindowParams). Until then every request was a whole hour and the
+| 15- and 30-minute steps only moved the cursor. `snapshotHour` is the hour a
+| position falls in.
 |--------------------------------------------------------------------------
 */
 
-export const HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES = 60;
+// The window a step reviews, as request parameters: none for a whole hour;
+// `minute` (aligned to the span) and `span` for 15 or 30 minutes.
+export const historicalWindowParams = (stepMinutes, minute = 0) => {
+  const span = Number(stepMinutes);
+  if (span !== 15 && span !== 30) return {};
+  const start = Math.max(0, Math.min(59, Math.trunc(Number(minute) || 0)));
+  return { minute: Math.floor(start / span) * span, span };
+};
 
 export const HISTORICAL_STEP_OPTIONS = Object.freeze([
   { minutes: 15, label: '15m' },
@@ -259,8 +268,7 @@ export const buildHistoricalTimeSteps = (operationDate, gapMinutes = HISTORICAL_
       hour,
       minute,
       offsetMinutes: offset,
-      // The map snapshot is an hourly bucket on the API side, so every
-      // position resolves to the hour that contains it.
+      // The hour the position falls in; its minute picks the window inside it.
       snapshotHour: hour,
       // The closing 18:00 is the next day's, not a second copy of the first.
       date: isRailEnd

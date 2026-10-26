@@ -9,7 +9,7 @@
 | Grey, not red. Red on this map is FAULT, the colour an operator reads as
 | "needs attention now", and this lantern is already known and already
 | handed to maintenance. It counts under OFF > Project / construction, not
-| under Active issues.
+| under FAULT.
 |--------------------------------------------------------------------------
 */
 

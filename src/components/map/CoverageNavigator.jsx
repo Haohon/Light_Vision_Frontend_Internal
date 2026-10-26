@@ -42,6 +42,7 @@ function CoverageNavigator({
   prefetchParliament,
   isLiveDataLoading,
   isLiveDataRefreshing,
+  isLiveDataUnavailable = false,
   liveSnapshotAt,
   searchQuery,
   searchResults,
@@ -65,6 +66,10 @@ function CoverageNavigator({
   fullMapLanternModeVisible,
 }) {
   const listScrollRef = useRef(null);
+  // Until the live data is in, an area's counts are unknown, never 0.
+  const countsUnknown = isLiveDataUnavailable
+    ? 'Lantern count unavailable'
+    : (isLiveDataLoading ? 'Loading lantern count…' : false);
   const [showMapSettings, setShowMapSettings] = useState(false);
 
   useEffect(() => {
@@ -92,7 +97,9 @@ function CoverageNavigator({
       bottomInset={bottomInset}
       onBack={selectedParliamentData ? onBackToAreas : null}
       title={selectedParliamentData ? selectedParliamentData.name : 'Coverage Navigator'}
-      subtitle={isLiveDataLoading
+      subtitle={isLiveDataUnavailable
+        ? 'Live data unavailable · retrying'
+        : isLiveDataLoading
         ? 'Loading trusted live snapshot…'
         : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`}
       openLabel="Show Coverage Navigator"
@@ -168,9 +175,10 @@ function CoverageNavigator({
               issues={parliament.issues}
               onSelect={() => selectParliament(parliament)}
               onPrefetch={() => prefetchParliament?.(parliament.key)}
+              countsUnavailable={countsUnknown}
               meta={(
                 <CountTriplet
-                  values={[
+                  values={countsUnknown ? ['—', '—', '—'] : [
                     parliament.online ?? parliament.operationalStats?.on ?? 0,
                     parliament.off ?? parliament.operationalStats?.off ?? 0,
                     parliament.issues ?? 0,
@@ -197,7 +205,7 @@ function CoverageNavigator({
                   <StatusDot className={group.issues > 0
                     ? 'bg-rose-500'
                     : group.on > 0
-                      ? 'bg-[#e5a50a]'
+                      ? 'bg-[#eab308]'
                       : 'bg-blue-500'} />
                 )}
                 title={group.name}

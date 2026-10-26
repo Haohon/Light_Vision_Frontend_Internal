@@ -153,10 +153,10 @@ export const toRuleRecord = (row = {}) => ({
   /*
    * The control registers, which decide half the workbook.
    *
-   * R04 day burner, R05 AC sensor fault, R07 ZCD fault and R17 relay stuck
+   * R04 day burner, R05 AC sensor fault, R07 ZCD fault and R18 relay stuck
    * closed all turn on whether the lamp was COMMANDED on, and nothing in the
    * supply or power terms can stand in for that. Without them a lantern the
-   * engine has latched as R17 -- commanded off, still drawing lamp load --
+   * engine has latched as R18 -- commanded off, still drawing lamp load --
    * classifies here as an ordinary ON, and the band would contradict the rule
    * named on the card beside it. They are null on the SELMOS copy of a
    * reading and present on the canonical one, which is the row dedupeByInstant
@@ -194,6 +194,11 @@ export const classifyHeartbeatRow = (row = {}) => {
       pfSource: row.pf_source || null,
       ackCode: record.ack_code,
       lampCtrl: record.lamp_ctrl,
+      // "on/dim/off", for naming a reading's own R08 as the node's when its
+      // controller held the lamp off. Null on a row with no status byte.
+      nodeOutputs: [record.on_ctrl, record.dim_ctrl, record.off_ctrl].every((value) => Number.isFinite(value))
+        ? `${record.on_ctrl}/${record.dim_ctrl}/${record.off_ctrl}`
+        : null,
       zcd: record.zcd,
       source: row.source || null,
       receivedAt: row.received_at || null,
@@ -253,9 +258,9 @@ const dedupeByInstant = (rows) => {
  * is clipped to the window's end, never dropped.
  *
  * Touching intervals are merged only when they carry the SAME rule -- the
- * engine re-affirming R17 on a later reading is one fault, not two. Two
+ * engine re-affirming R18 on a later reading is one fault, not two. Two
  * DIFFERENT rules are never merged, even when they abut: node 94D6 hands off
- * R17 to R04 at 08:45, and folding those together made the band report "R17
+ * R18 to R04 at 08:45, and folding those together made the band report "R18
  * Fault Ended" at the instant an R04 day burner ended. Which rule was
  * standing when is the question this panel exists to answer.
  */
@@ -279,6 +284,9 @@ export const normalizeRuleIntervals = (intervals = [], windowStartMs, windowEndM
         endMs: spanEnd,
         ruleId: interval?.rule_id || null,
         status: interval?.status || null,
+        // R08 only: the controller's outputs at the interval's end, which say
+        // whether the lamp or the node was at fault (utils/controllerFault.js).
+        nodeOutputs: interval?.node_outputs ?? null,
         evidence: interval?.evidence || null,
         dataSource: interval?.data_source || null,
         // True when the fault was already running before the window opened,
@@ -412,8 +420,8 @@ export const buildHistoricalStatusTimeline = ({
       // is the lantern being dark BECAUSE it is faulted.
       const standing = findStandingInterval(windowIntervals, point.timestampMs);
       return standing
-        ? { ...point, standingRuleId: standing.ruleId, standingStatus: standing.status }
-        : { ...point, standingRuleId: null, standingStatus: null };
+        ? { ...point, standingRuleId: standing.ruleId, standingStatus: standing.status, standingNodeOutputs: standing.nodeOutputs }
+        : { ...point, standingRuleId: null, standingStatus: null, standingNodeOutputs: null };
     });
 
   // Each observation speaks from its own instant until the next one, and for
@@ -514,6 +522,7 @@ export const buildHistoricalStatusTimeline = ({
     ...span,
     ruleId: span.fault?.ruleId || null,
     ruleStatus: span.fault?.status || null,
+    nodeOutputs: span.fault?.nodeOutputs ?? null,
     durationMs: span.endMs - span.startMs,
     startRatio: (span.startMs - start) / durationMs,
     endRatio: (span.endMs - start) / durationMs,
@@ -534,12 +543,12 @@ export const buildHistoricalStatusTimeline = ({
     const to = segment.state;
     const stateChanged = from !== to;
     // The engine handing one fault off to another is a transition even though
-    // the band stays red: R17 becoming R04 at 08:45 is the single most
+    // the band stays red: R18 becoming R04 at 08:45 is the single most
     // important thing that happened to that lantern that morning.
     // Both sides must NAME a rule. A register-derived fault carries no rule
     // id, so the seam where the engine's interval picks one up is not a
     // handoff -- the band was already red and nothing changed for whoever is
-    // reading it. Node 94D6 drew a spurious "Fault -> R17" at 18:05 for
+    // reading it. Node 94D6 drew a spurious "Fault -> R18" at 18:05 for
     // exactly that seam.
     const ruleChanged = !stateChanged
       && to === OPERATIONAL_STATUS_FAULT
@@ -639,7 +648,7 @@ export const buildHistoricalStatusTimeline = ({
      * The same reading reaches the observation table from two feeds, and only
      * the canonical one carries lamp_ctrl / zcd. A lantern seen all night
      * through the SELMOS copy alone can be classified on its supply and power
-     * terms but never on R04 / R05 / R07 / R17, so its band can read a calm
+     * terms but never on R04 / R05 / R07 / R18, so its band can read a calm
      * ON beside a card naming a relay stuck closed. That is a limit of the
      * stored telemetry, not a disagreement to paper over, and the panel says
      * so rather than letting the two contradict each other silently.

@@ -4,7 +4,6 @@ import { Clock3, Loader2 } from 'lucide-react';
 import {
   HISTORICAL_OPERATIONAL_WINDOW_MINUTES,
   HISTORICAL_RAIL_MINUTES,
-  HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES,
   HISTORICAL_TICK_MAJOR_MINUTES,
   HISTORICAL_TICK_MID_MINUTES,
   HISTORICAL_TICK_MINOR_MINUTES,
@@ -179,10 +178,6 @@ function HistoricalTimelineRail({
     return () => window.removeEventListener('pointercancel', cancel);
   }, [dragOffset]);
 
-  // 15- and 30-minute positions move the cursor, but the snapshot behind them
-  // is an hourly bucket on the API side, so the rail says which hour it is.
-  const showsBucketNote = cursorPosition.minute !== 0
-    && stepMinutes < HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES;
 
   return (
     <div className={`rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur dark:border-white/10 dark:bg-slate-950/90 ${className}`}>
@@ -197,11 +192,6 @@ function HistoricalTimelineRail({
           </span>
           {isFetching && (
             <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" aria-label="Loading snapshot" />
-          )}
-          {showsBucketNote && (
-            <span className="truncate text-[12px] font-bold text-slate-500 dark:text-slate-400">
-              snapshot = {String(cursorPosition.hour).padStart(2, '0')}:00 hour
-            </span>
           )}
         </div>
 

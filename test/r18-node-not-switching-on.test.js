@@ -7,7 +7,7 @@ import {
 } from '../src/utils/streetlightRulePresentation.js';
 
 /*
-| R18: commanded ON and dark, the node reporting its OFF output held and
+| R17: commanded ON and dark, the node reporting its OFF output held and
 | neither ON nor DIM driven. The engine calls it a node fault; every surface
 | that names a rule has to agree, or node 984B reads NODE FAULT on the map and
 | LANTERN FAULT in its own drawer.
@@ -17,8 +17,8 @@ import {
 const node984B = {
   classification_authority: 'streetlight_rule_engine_v2',
   lifecycle_status: 'ACTIVE',
-  active_rule_id: 'R18',
-  rule_id: 'R18',
+  active_rule_id: 'R17',
+  rule_id: 'R17',
   status: 'node_fault',
   effective_command: 'ON',
   vrms: 232.81,
@@ -30,12 +30,12 @@ const node984B = {
   off_ctrl: 1,
 };
 
-test('an active R18 is presented as a node fault', () => {
+test('an active R17 is presented as a node fault', () => {
   const live = getStreetlightV2LiveStatus(node984B);
   assert.equal(live.state, 'NODE_FAULT');
-  assert.equal(live.ruleId, 'R18');
+  assert.equal(live.ruleId, 'R17');
 });
 
-test('R18 is named in plain words', () => {
-  assert.equal(getStreetlightRuleLabel('R18'), 'Controller not switching on');
+test('R17 is named in plain words', () => {
+  assert.equal(getStreetlightRuleLabel('R17'), 'Controller not switching on');
 });

@@ -29,7 +29,7 @@ import {
 
 // Dot equivalents of the TONE text colours, for legends.
 const TONE_DOT = Object.freeze({
-  on: 'bg-[#e5a50a]',
+  on: 'bg-[#eab308]',
   off: 'bg-blue-500',
   affected: 'bg-rose-500',
   recovered: 'bg-emerald-500',
@@ -359,12 +359,16 @@ export const CountLegend = memo(function CountLegend({ items }) {
 });
 
 /** Collapsible section, replacing each mode's own accordion. */
+// `icon` (a lucide component) stands in for the accent dot, coloured by
+// `iconClassName` -- a literal text- class, so Tailwind generates it.
 export const PanelSection = memo(function PanelSection({
   label,
   count = null,
   isOpen,
   onToggle,
   accentClass = 'bg-slate-400',
+  icon: Icon = null,
+  iconClassName = 'text-slate-400',
   children,
 }) {
   return (
@@ -376,7 +380,9 @@ export const PanelSection = memo(function PanelSection({
         className={`group flex w-full items-center justify-between gap-2 border-b border-slate-200 px-3 py-3 text-left transition-colors hover:brightness-110 dark:border-white/[0.07] ${PANEL_HEADING_BAND}`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          <StatusDot className={`${accentClass} h-2.5 w-2.5`} />
+          {Icon
+            ? <Icon className={`h-4 w-4 shrink-0 ${iconClassName}`} aria-hidden="true" />
+            : <StatusDot className={`${accentClass} h-2.5 w-2.5`} />}
           <span className={PANEL_HEADING}>{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">

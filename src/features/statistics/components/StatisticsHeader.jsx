@@ -2,6 +2,14 @@
 import { useEffect, useState } from 'react';
 import { Download, RefreshCw } from 'lucide-react';
 import { formatDateTime } from '../statisticsFormatters';
+import { nightTitle } from '../nightCalendar';
+import NightCalendar from './NightCalendar';
+
+const periodButtonClass = (isActive) => `group relative h-11 overflow-hidden rounded-lg px-5 text-sm font-black transition-all duration-300 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 ${
+  isActive
+    ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 ring-1 ring-amber-200/60'
+    : 'border border-slate-200 bg-white text-slate-700 shadow-sm shadow-slate-900/5 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-200 dark:shadow-slate-950/20 dark:hover:border-slate-700 dark:hover:bg-slate-800'
+}`;
 
 export default function StatisticsHeader({
   displayScope,
@@ -12,18 +20,21 @@ export default function StatisticsHeader({
   isHistoricalNightPeriod,
   isNight,
   lastUpdated,
+  nightDate,
   nightTotal,
+  pendingNote = null,
   period,
   periodTotal,
   periods,
   refetch,
+  pickNight,
   setPeriod,
 }) {
   const [isPeriodBarFloating, setIsPeriodBarFloating] = useState(false);
 
   const exportConfig = isNight
     ? {
-      label: 'Export Last Night Excel',
+      label: nightDate ? `Export ${nightTitle(nightDate)} Excel` : 'Export Last Night Excel',
       onClick: exportLastNightCsv,
       disabled: !nightTotal,
     }
@@ -81,20 +92,17 @@ export default function StatisticsHeader({
       <div className="sticky top-3 z-[90] -mx-1">
         <div className={`flex flex-wrap items-center gap-2 rounded-2xl border px-2 transition-all duration-300 ease-out motion-safe:will-change-transform ${
           isPeriodBarFloating
-            ? 'border-amber-400/25 bg-white/90 py-2 shadow-2xl shadow-slate-900/10 backdrop-blur-xl ring-1 ring-slate-900/5 dark:bg-slate-950/88 dark:shadow-slate-950/45 dark:ring-white/5'
+            ? 'border-amber-400/25 bg-white/90 py-2 shadow-2xl shadow-slate-900/10 backdrop-blur-xl ring-1 ring-slate-900/5 dark:border-amber-400/20 dark:bg-slate-950/90 dark:shadow-slate-950/45 dark:ring-white/5'
             : 'border-transparent bg-transparent py-0 shadow-none'
         }`}>
           {periods.map((item) => {
-            const isActive = period === item.value;
+            // A picked night is the calendar's, not "Last Night"'s.
+            const isActive = period === item.value && !(item.value === 'night' && nightDate);
             return (
               <button
                 key={item.value}
-                onClick={() => setPeriod(item.value)}
-                className={`group relative h-11 overflow-hidden rounded-lg px-5 text-sm font-black transition-all duration-300 ease-out motion-safe:hover:-translate-y-0.5 motion-safe:active:translate-y-0 ${
-                  isActive
-                    ? 'bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/25 ring-1 ring-amber-200/60'
-                    : 'border border-slate-200 bg-white text-slate-700 shadow-sm shadow-slate-900/5 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900/95 dark:text-slate-200 dark:shadow-slate-950/20 dark:hover:border-slate-700 dark:hover:bg-slate-800'
-                }`}
+                onClick={() => (item.value === 'night' ? pickNight(null) : setPeriod(item.value))}
+                className={periodButtonClass(isActive)}
               >
                 <span className={`absolute inset-x-3 bottom-0 h-px transition-opacity duration-300 ${
                   isActive ? 'bg-slate-900/25 opacity-100' : 'bg-amber-400/60 opacity-0 group-hover:opacity-100'
@@ -103,17 +111,33 @@ export default function StatisticsHeader({
               </button>
             );
           })}
-          {exportConfig && (
-            <button
-              type="button"
-              onClick={exportConfig.onClick}
-              disabled={exportConfig.disabled}
-              className="ml-auto inline-flex h-11 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-sm font-black text-cyan-700 shadow-sm shadow-cyan-900/10 dark:text-cyan-200 dark:shadow-cyan-950/20 transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
-            >
-              <Download className="h-4 w-4" />
-              {exportConfig.label}
-            </button>
-          )}
+          <NightCalendar
+            value={nightDate}
+            showingNight={isNight}
+            onPick={pickNight}
+            buttonClassName={periodButtonClass(Boolean(isNight && nightDate))}
+          />
+          <div className="ml-auto flex flex-wrap items-center justify-end gap-2">
+            {/* Says what is still loading, rather than letting one area's
+                numbers stand under another's name (useStatisticsData). */}
+            {pendingNote && (
+              <span role="status" className="inline-flex h-11 items-center gap-2 rounded-lg border border-sky-400/30 bg-sky-400/10 px-3 text-xs font-bold text-sky-700 dark:text-sky-200">
+                <RefreshCw className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                {pendingNote}
+              </span>
+            )}
+            {exportConfig && (
+              <button
+                type="button"
+                onClick={exportConfig.onClick}
+                disabled={exportConfig.disabled}
+                className="inline-flex h-11 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-sm font-black text-cyan-700 shadow-sm shadow-cyan-900/10 dark:text-cyan-200 dark:shadow-cyan-950/20 transition-all duration-300 hover:-translate-y-0.5 hover:border-cyan-400/50 hover:bg-cyan-400/15 disabled:cursor-not-allowed disabled:opacity-40 disabled:hover:translate-y-0"
+              >
+                <Download className="h-4 w-4" />
+                {exportConfig.label}
+              </button>
+            )}
+          </div>
         </div>
       </div>
     </>

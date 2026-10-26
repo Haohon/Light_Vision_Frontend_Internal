@@ -4,6 +4,7 @@
  * 100% Live Backend Integration with SELMOS & S5 Engine APIs
  */
 
+import { isIncidentHiddenForAudience } from '../utils/mapAudience.js';
 import { asArray } from './client.js';
 import {
   listAlerts,
@@ -369,6 +370,8 @@ export async function getLiveSynthesizedIncidents() {
     rawAlerts.forEach((alert) => {
       // Exclude blackout alerts already covered in group incidents
       if (alert.event_code === 'R13' || alert.type?.includes('blackout')) return;
+      // The DBKL role records only site issues and lantern faults here.
+      if (isIncidentHiddenForAudience(alert)) return;
 
       const incId = `INC-AL-${alert.id}`;
       const isExplicitlyResolved = alert.status === 'resolved' || alert.state === 'resolved' || Boolean(alert.resolved_at);
@@ -651,20 +654,17 @@ export const acknowledgeIncident = async (id, data = {}) => {
  */
 export const requestMaintenanceForIncident = async (id, data = {}) => {
   const inc = await getIncident(id);
-  const teamId = data.team_id || 'TEAM-ALPHA';
+  const teamId = data.crew_id ?? null;
 
   const ticket = await createMaintenanceTicket({
     title: data.title || `Maintenance for ${inc.fault_title || inc.incident_id}`,
     priority: data.priority || (inc.severity === 'CRITICAL' ? 'P1' : 'P2'),
     parlimen: inc.parlimen_name,
     group_id: inc.group_id,
-    location: inc.group_name,
     incident_id: inc.incident_id,
-    asset_id: inc.scope_id,
-    assignedTo: data.team_name,
-    assigned_team_id: teamId,
+    asset_id: inc.scope_type === 'NODE' ? inc.scope_id : null,
+    crew_id: data.crew_id ?? null,
     notes: data.notes || data.note,
-    actor: data.actor || 'NOC Operator',
   });
   const ticketId = ticket.ticket_id || ticket.id;
 
@@ -687,7 +687,7 @@ export const requestMaintenanceForIncident = async (id, data = {}) => {
       ticket_ids: [...new Set([...(inc.maintenance?.ticket_ids || []), ticketId])],
       status: MAINTENANCE_STATUS.TODO,
       assigned_team_id: teamId,
-      assigned_team_name: data.team_name || teamId,
+      assigned_team_name: data.team_name || null,
     },
     timeline: [
       ...(inc.timeline || []),
@@ -697,7 +697,7 @@ export const requestMaintenanceForIncident = async (id, data = {}) => {
         source: 'OPERATOR',
         actor: data.actor || 'NOC Operator',
         event: `Maintenance requested: ${ticketId}`,
-        notes: `Work package created for team ${data.team_name || teamId}. Note: ${data.notes || 'Routine field check'}`,
+        notes: `Ticket ${ticketId} raised${data.team_name ? ` for ${data.team_name}` : ''}.${data.notes ? ` Note: ${data.notes}` : ''}`,
       },
     ],
   };
@@ -709,6 +709,7 @@ export const requestMaintenanceForIncident = async (id, data = {}) => {
   return {
     incident: updated,
     ticket_id: ticketId,
+    ticket,
   };
 };
 

@@ -116,14 +116,22 @@ test('historical requests use the V2 replay, not raw telemetry heuristics', () =
   assert.match(mapView, /persisted V2 rule-engine replay/);
 });
 
-test('the fault-type filter counts what the map will draw when pressed', () => {
-  const list = panel.slice(
-    panel.indexOf('HISTORICAL_FAULT_OPTIONS.map('),
-    panel.indexOf('</section>', panel.indexOf('HISTORICAL_FAULT_OPTIONS.map(')),
-  );
-  assert.match(list, /getPointFaultCount\(detectedPoint, opt\.key\)/);
-  // The map and rows use the same fresh-heartbeat dataset.
-  assert.doesNotMatch(list, /getPointFaultCount\(summary/);
+test('the right panel is the live panel, its rows counted from the hour (user spec 2026-10-20)', () => {
+  // The fault-type list went with the old layout: the hex bars stand for all
+  // faults, and the live panel's sections count the reviewed hour.
+  assert.doesNotMatch(panel, /HISTORICAL_FAULT_OPTIONS/);
+  assert.match(panel, /const selectedFaultType = ALL_FAULTS\.key/);
+  assert.match(mapView, /\{isHistoricalMode && \(\s*<MapDataPanel/);
+  assert.match(mapView, /stateCounts=\{historicalArea\.counts\}/);
+  // Its rows filter everywhere (user, 20 Oct): a picked row raises bars of
+  // its own lanterns, or narrows an area's lantern view.
+  assert.match(mapView, /setSelectedMapStatuses=\{setHistoricalMapStatuses\}/);
+  assert.match(mapView, /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/);
+  // The chart below follows the picked row (user, 20 Oct), on its street.
+  assert.match(mapView, /rowTokens=\{historicalMapStatuses\}/);
+  assert.match(mapView, /groupName=\{selectedParliamentData \? selectedHistoricalGroup : null\}/);
+  assert.match(panel, /useHistoricalRowSeries\(/);
+  assert.match(panel, /chartDataKey=\{forRow \? 'value' : 'all_faults'\}/);
 });
 
 test('the headline is the fresh-heartbeat figure', () => {

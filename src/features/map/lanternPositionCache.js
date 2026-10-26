@@ -38,8 +38,13 @@
 |--------------------------------------------------------------------------
 */
 
-import { hasCrossedMorningReset, isPastOperatingWindowReset } from '../../utils/lanternStatus.js';
+import {
+  hasCrossedMorningReset,
+  isBeforeEveningSwitchOn,
+  isPastOperatingWindowReset,
+} from '../../utils/lanternStatus.js';
 import { toOperationalStatus } from './mapConstants.js';
+import { areMapDiagnosticsVisible, MAP_DIAGNOSTIC_STATES } from '../../utils/mapAudience.js';
 
 /*
  * v3, and every bump here has been load-bearing for the same reason: this
@@ -110,6 +115,9 @@ const STATE_TO_CODE = {
   SENSOR_FAULT: 'E',
   BLACKOUT: 'K',
   ASSET_FAULT: 'A',
+  // The stored operating state's other two values (lanternStateService).
+  UNKNOWN: 'U',
+  LIFECYCLE: 'P',
 };
 const CODE_TO_STATE = Object.fromEntries(
   Object.entries(STATE_TO_CODE).map(([state, code]) => [code, state])
@@ -245,7 +253,13 @@ export const readLanternPositions = (parliament) => {
     // One character is an entry written before the issue axis was stored; it
     // stands for both, which is what it meant.
     const displayState = CODE_TO_STATE[code?.[0]];
-    const issueState = CODE_TO_STATE[code?.[1]] || displayState;
+    const storedIssue = CODE_TO_STATE[code?.[1]] || displayState;
+    // The index is per browser, so it can hold a diagnostic written while
+    // another account was signed in. The DBKL role sees the lantern's plain
+    // state instead (utils/mapAudience.js).
+    const issueState = !areMapDiagnosticsVisible() && MAP_DIAGNOSTIC_STATES.has(storedIssue)
+      ? displayState
+      : storedIssue;
     entries.push({
       lat: latitude,
       lon: longitude,
@@ -293,6 +307,8 @@ export const lanternPositionKey = (lon, lat) => {
 const hintState = (state, storedAt = null) => {
   if (!state) return 'OFF';
   if (!LIT_HINT_STATES.has(state)) return state;
+  // Nothing is shown lit before the 19:00 switch-on (isBeforeEveningSwitchOn).
+  if (isBeforeEveningSwitchOn()) return 'OFF';
   const expired = Number.isFinite(storedAt)
     ? hasCrossedMorningReset(storedAt)
     : isPastOperatingWindowReset();
@@ -339,7 +355,15 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
     // gets the morning-reset rule. readLanternPositions has already applied it
     // with the timestamp, and hintState is idempotent.
     const state = hintState(entry.state);
-    const issueState = hintState(entry.issueState) || state;
+    // Placeholders are only ever drawn on an area's first layer (no filter is
+    // applied while they show, see selectLiveLanternCollection), and that
+    // layer is ON or OFF only, with no fault markers (user rule 2026-10-13).
+    // The index stores the operating state; an entry written before it did
+    // can still hold a fault, and a lantern last seen faulty is almost always
+    // dark, so it is drawn OFF until the snapshot says otherwise.
+    const status = state === 'UNKNOWN' || state === 'LIFECYCLE'
+      ? state
+      : (toOperationalStatus(state) === 'ON' ? 'ON' : 'OFF');
     features.push({
       id: `provisional-${index}`,
       type: 'Feature',
@@ -349,12 +373,13 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
         provisional: true,
         state,
         // The three properties the point layers actually read, built exactly
-        // as buildLanternPointsGeoJson builds them for a real device row.
-        // `issueState` draws the fault sprite and tells the blurred shadow to
-        // step aside for it; `status` drives the disc colour and glow; `stale`
-        // fades it, which is honest -- this reading is from the last visit.
-        issueState,
-        status: toOperationalStatus(state),
+        // as buildLanternPointsGeoJson builds them for a real device row on
+        // the first layer: `status` drives the disc colour and glow, and
+        // `issueState` repeats it, so no fault sprite is drawn and no shadow
+        // steps aside for one; `stale` fades it, which is honest -- this
+        // reading is from the last visit.
+        issueState: status,
+        status,
         stale: true,
         label: '',
       },

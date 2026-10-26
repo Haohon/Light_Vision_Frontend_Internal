@@ -128,7 +128,7 @@ export function NightSectionIndicator({ activeSection, visible, sections = NIGHT
   return createPortal(
     <div
       aria-live="polite"
-      className={`pointer-events-none fixed bottom-6 right-4 z-[200] flex max-w-[190px] items-center gap-2.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/10 dark:border-slate-700/80 dark:bg-slate-950/88 dark:shadow-slate-950/50 backdrop-blur-md transition-all duration-300 sm:right-6 lg:bottom-auto lg:right-5 lg:top-1/2 lg:-translate-y-1/2 ${visible ? 'translate-x-0 opacity-100' : 'translate-x-5 opacity-0'
+      className={`pointer-events-none fixed bottom-6 right-4 z-[200] flex max-w-[190px] items-center gap-2.5 rounded-xl border border-slate-200 bg-white/95 px-3 py-2.5 shadow-xl shadow-slate-900/10 dark:border-slate-700/80 dark:bg-slate-950/90 dark:shadow-slate-950/50 backdrop-blur-md transition-all duration-300 sm:right-6 lg:bottom-auto lg:right-5 lg:top-1/2 lg:-translate-y-1/2 ${visible ? 'translate-x-0 opacity-100' : 'translate-x-5 opacity-0'
         }`}
     >
       <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg bg-amber-400/15 text-amber-600 dark:text-amber-300">

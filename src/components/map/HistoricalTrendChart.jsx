@@ -66,6 +66,9 @@ function HistoricalTrendChart({
                     dot={false}
                     activeDot={{ r: 4, strokeWidth: 0 }}
                     connectNulls={false}
+                    // No redraw animation: it replayed on every update (an
+                    // hour step, a picked row) and cost main-thread time.
+                    isAnimationActive={false}
                   />
                   {maxFaultHour && maxHourValue > 0 && (
                     <ReferenceDot

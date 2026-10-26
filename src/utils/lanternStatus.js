@@ -3,6 +3,10 @@
 // Per: Lantern Logic Handover Guide v1.2
 // ============================================================
 
+import { controllerRuleOf } from './controllerFault.js';
+import { DEVICE_CLOCK_AHEAD_TOLERANCE_MS, isAheadOfClock } from './deviceClock.js';
+import { isLitByPower } from './engineLampBand.js';
+import { areMapDiagnosticsVisible, MAP_DIAGNOSTIC_STATES } from './mapAudience.js';
 import {
   getAuthoritativeOverviewState,
   getStreetlightRulePresentation,
@@ -359,56 +363,12 @@ export const isDayBurnerCondition = (device = {}) => {
   if (ruleId === 'R04' || faultCode === 'DAY_BURNING_OBSERVED' || faultCode === 'DAY_BURNER') return true;
   if (device?.is_day_burning === true || device?.is_daylight_burner === true) return true;
   const statusToken = normalizeStatusToken(device?.issue_status || device?.status || device?.health_status || device?.final_status || device?.current_state);
-  if (statusToken === 'DAY_BURNING' || statusToken === 'DAY_BURNER') return true;
-
-  // Everything above is the backend stating its own R04 decision, which the
-  // browser may repeat. Below is the workbook DAY_BURNER row itself, and the
-  // browser may only ever *agree* with the engine on it -- so the whole row has
-  // to hold on reported telemetry:
-  //   206 <= Vrms <= 260, Pwr > 10 W, Irms > 0.100 A,
-  //   lamp_ctrl = 0 (commanded OFF), ZCD = 1,
-  //   asserted after 9AM and cleared before 6PM Malaysia time.
-  // The table has no Off_Ctrl column, so off_ctrl is not a term here. Its
-  // GPS Fix = 0 column is deliberately not required -- see the R04 trigger in
-  // the API's services/streetlightRuleEngineV2.js for why.
-  //
-  // A missing term is not a satisfied term. The previous version asserted a day
-  // burner from power > 10 W (or even a bare 'on' token) inside a 07:00-19:00
-  // window, so it flagged lanterns the engine never classified as R04.
-  const numberOrNull = (value) => {
-    if (value === null || value === undefined || value === '') return null;
-    const parsed = Number(value);
-    return Number.isFinite(parsed) ? parsed : null;
-  };
-  const vrms = numberOrNull(device?.vrms ?? device?.voltage);
-  const power = numberOrNull(device?.pwr ?? device?.power ?? device?.active_power ?? device?.powerW);
-  const irms = numberOrNull(device?.irms ?? device?.current);
-  const zcd = numberOrNull(device?.zcd);
-  const command = String(device?.effective_command || '').trim().toUpperCase();
-  const lampCtrl = numberOrNull(device?.lamp_ctrl ?? device?.lampCtrl ?? device?.lamp_control);
-  const commandedOff = command === 'OFF' || lampCtrl === 0;
-  if (!commandedOff) return false;
-  if ([vrms, power, irms, zcd].some((value) => value === null)) return false;
-
-  // The row is evaluated at the instant the reading was taken, never against
-  // the viewer's clock: a lantern observed at noon stays a noon observation.
-  const observedMs = Date.parse(
-    device?.source_timestamp || device?.raw_reported_at || device?.reported_time
-    || device?.latest_update_at || device?.time_stamp || device?.last_seen || ''
-  );
-  if (!Number.isFinite(observedMs)) return false;
-  const malaysiaTime = new Date(observedMs + MALAYSIA_UTC_OFFSET_MS);
-  const hour = malaysiaTime.getUTCHours()
-    + malaysiaTime.getUTCMinutes() / 60
-    + malaysiaTime.getUTCSeconds() / 3600;
-
-  return hour >= DAY_BURNER_WINDOW_START_HOUR
-    && hour < DAY_BURNER_WINDOW_END_HOUR
-    && vrms >= 206
-    && vrms <= 260
-    && power > 10
-    && irms > 0.100
-    && zcd === 1;
+  // A day burner is the rule engine's R04, stated by the backend above, and
+  // nothing else. Until 23 Oct the browser also judged one from the raw reading
+  // on a copy of the R04 row (over 10 W and 0.1 A while told OFF in the day),
+  // so a 13 W standby reading could show DAY BURNER where the engine, needing
+  // over 20 W, raised nothing.
+  return statusToken === 'DAY_BURNING' || statusToken === 'DAY_BURNER';
 };
 
 // How stale a snapshot's own clock may be before the browser stops trusting the
@@ -553,6 +513,98 @@ export const nextMorningResetMs = (at = Date.now()) => {
 };
 
 const POST_WINDOW_RESET_LIT_STATES = new Set(['ON', 'DIM']);
+
+/**
+ * The evening switch-on hold (user rule, 2026-10-07): no lantern is shown lit
+ * before the 19:00 switch-on. From 19:00 its latest reading decides as before,
+ * so a lantern that lit at 18:53 shows ON at 19:00 with no new heartbeat.
+ *
+ * S3 feeders are energised from about 18:43 and some lamps light as soon as
+ * mains arrives (8F17/8F1B lit themselves at 18:53 on 6 Oct with no GPS time
+ * fix; 9917 drew lamp load at 121 V). Mirrors the API's
+ * isBeforeEveningSwitchOn: 18:00 (where the daytime window ends) to 19:00.
+ */
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+
+// Hours since Malaysia midnight, by arithmetic rather than a Date: this runs
+// for every lantern of every classification pass.
+const malaysiaHourOfDay = (ms) => (((ms + MALAYSIA_UTC_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS / HOUR_MS;
+
+export const isBeforeEveningSwitchOn = (at = Date.now()) => {
+  const ms = at instanceof Date ? at.getTime() : Number(at);
+  if (!Number.isFinite(ms)) return false;
+  const hour = malaysiaHourOfDay(ms);
+  return hour >= DAY_BURNER_WINDOW_END_HOUR && hour < OPERATION_WINDOW_START_HOUR;
+};
+
+/**
+ * When the hold next starts or ends. Both change a lantern's state with no new
+ * data arriving, so the classification caches carry it as a deadline, as they
+ * do the morning reset.
+ */
+export const nextEveningSwitchBoundaryMs = (at = Date.now()) => {
+  const ms = at instanceof Date ? at.getTime() : Number(at);
+  if (!Number.isFinite(ms)) return null;
+  const malaysiaMidnight = ms - malaysiaHourOfDay(ms) * HOUR_MS;
+  return [0, 24]
+    .flatMap((day) => [DAY_BURNER_WINDOW_END_HOUR, OPERATION_WINDOW_START_HOUR]
+      .map((hour) => malaysiaMidnight + (day + hour) * HOUR_MS))
+    .filter((boundary) => boundary > ms)
+    .reduce((earliest, boundary) => Math.min(earliest, boundary), Infinity);
+};
+
+const SWITCH_ON_HELD_STATES = { on: 'ON', dim: 'DIM', ON: 'ON', DIM: 'DIM' };
+
+/**
+ * Applied last, to every display state this module hands out.
+ *
+ * Before 19:00 a lit result reads OFF. The switch-on carry-over is exempt: the
+ * API only sets it once the node's own switch-on has passed.
+ *
+ * From 19:00, a lantern the API held when this snapshot was built (it sends
+ * the held state as `switch_on_state`) is shown with that state straight away,
+ * instead of OFF until the next refetch. Only in the first hour, only while the
+ * record's own reading still shows lamp load, and the next snapshot replaces it.
+ */
+// Which part of the evening a moment falls in: 'hold' (18:00-18:59),
+// 'switch_on' (19:00-19:59) or null. Cached for the span it holds over, since
+// the hold runs for every lantern of every classification pass and the answer
+// only changes at 18:00, 19:00 and 20:00.
+let eveningSpan = { from: 0, until: 0, phase: null };
+const eveningPhase = (ms) => {
+  if (ms >= eveningSpan.from && ms < eveningSpan.until) return eveningSpan.phase;
+  const midnight = ms - malaysiaHourOfDay(ms) * HOUR_MS;
+  const holdStart = midnight + DAY_BURNER_WINDOW_END_HOUR * HOUR_MS;
+  const switchOn = midnight + OPERATION_WINDOW_START_HOUR * HOUR_MS;
+  const switchOnHourEnd = switchOn + HOUR_MS;
+  if (ms < holdStart) eveningSpan = { from: midnight, until: holdStart, phase: null };
+  else if (ms < switchOn) eveningSpan = { from: holdStart, until: switchOn, phase: 'hold' };
+  else if (ms < switchOnHourEnd) eveningSpan = { from: switchOn, until: switchOnHourEnd, phase: 'switch_on' };
+  else eveningSpan = { from: switchOnHourEnd, until: midnight + 24 * HOUR_MS, phase: null };
+  return eveningSpan.phase;
+};
+
+export const applyEveningSwitchOnHold = (device = {}, result, at) => {
+  // Display states here are already upper-case tokens. Most lanterns are OFF
+  // with nothing held, and leave on the first two checks.
+  const state = result?.state;
+  const lit = state === 'ON' || state === 'DIM';
+  const held = !lit && state === 'OFF' ? SWITCH_ON_HELD_STATES[device?.switch_on_state] : null;
+  if ((!lit && !held) || device?.field_report_id) return result;
+  const ms = at === undefined ? Date.now() : (at instanceof Date ? at.getTime() : Number(at));
+  if (!Number.isFinite(ms)) return result;
+  const phase = eveningPhase(ms);
+  if (lit) {
+    if (phase !== 'hold' || device?.power_up_carry) return result;
+    return { ...result, state: 'OFF', displayLabel: 'OFF', isSwitchOnHold: true };
+  }
+  if (phase !== 'switch_on') return result;
+  // Lit by the engine's lamp band (engineLampBand.js), not a line of its own.
+  if (!isLitByPower(device?.pwr ?? device?.power ?? device?.active_power)) return result;
+  return { ...result, state: held, displayLabel: held, isPostWindowReset: false };
+};
+
 const RETAINED_ISSUE_STATES = new Set([
   'CRITICAL',
   'LANTERN_FAULT',
@@ -661,6 +713,99 @@ const outOfServiceDisplayState = (device) => {
   };
 };
 
+/*
+ * For an audience that does not see controller/sensor diagnostics (the DBKL
+ * role, see utils/mapAudience.js), a lantern whose state is one of those is
+ * shown by its own reading instead -- ON, DIM or OFF, under the same daytime
+ * and morning-reset rules as any healthy lantern. Every state this module
+ * hands out passes through here, so the markers, the panels' counts and the
+ * drawer all agree.
+ */
+const withoutHiddenDiagnostic = (device, result) => {
+  if (!result || areMapDiagnosticsVisible() || !MAP_DIAGNOSTIC_STATES.has(result.state)) return result;
+  const reported = getBackendLampState(device);
+  const lampState = ['ON', 'DIM', 'OFF'].includes(reported)
+    ? reported
+    : (['ON', 'DIM', 'OFF'].includes(getLampState(device)) ? getLampState(device) : 'OFF');
+  const plain = { ...result, state: lampState, displayLabel: lampState, ruleId: '' };
+  return result.isStale
+    ? applyPostWindowLitStateReset(device, plain)
+    : applyDaytimeStatusWindow(device, plain);
+};
+
+/*
+ * A past night's R08 whose controller held the lamp off is the R17 it is
+ * (utils/controllerFault.js): a NODE_FAULT shown with R17's id, so the
+ * marker, the card's badge, the lists and the panel's Node fault row all name
+ * the controller (user, 22 Oct: one meaning per rule). Live lanterns carry the
+ * engine's own R17; R18 is a node fault by its own rule. Applied after the
+ * audience filter on purpose: renaming a record must not hide it.
+ */
+const namedForController = (device, result) => {
+  if (!result || result.state !== 'LANTERN_FAULT') return result;
+  const ruleId = controllerRuleOf(device, result.ruleId);
+  return ruleId
+    ? { ...result, state: 'NODE_FAULT', displayLabel: 'NODE FAULT', ruleId, isControllerFault: true }
+    : result;
+};
+
+/*
+ * Whether a lantern with a fault is lit -- its operating state, kept apart
+ * from its health (user rule 2026-10-13). The live map's first layer inside an
+ * area shows every lantern ON or OFF, a faulty one included, and draws fault
+ * markers only once Fault is picked; so a fault needs its own ON/OFF, judged
+ * from the reading behind it rather than from the rule that fired.
+ *
+ *   * A power cut (CRITICAL, BLACKOUT) has no mains, so the lamp is OFF.
+ *   * Otherwise the measured lamp power decides, on the engine's lamp band
+ *     (engineLampBand.js: lit from 15 W) -- the line the lamp-fault rule draws
+ *     (a lamp switched on below 15 W is not lighting) and the night switch-on
+ *     evidence uses. The
+ *     controller's lamp state is not enough on its own: 24 R08 lanterns read
+ *     lamp 'on' at under 15 W on 13 Oct, switched on and dark.
+ *   * With no power reading, the controller's reported lamp state is all
+ *     there is.
+ *
+ * Then the same clock rules as any lantern's reading: a retained lit state
+ * resets at 09:00, in daytime only a current reading that is a day burner is
+ * lit, and nothing is lit 18:00-18:59 (the evening switch-on hold). So a
+ * faulty lantern can never be ON where a healthy one with the same reading
+ * would be OFF.
+ */
+const NO_MAINS_ISSUE_STATES = new Set(['CRITICAL', 'BLACKOUT']);
+
+const readingPowerW = (device) => {
+  for (const value of [
+    device?.pwr,
+    device?.power,
+    device?.active_power,
+    device?.classification_evidence?.power_w,
+  ]) {
+    if (value === null || value === undefined || value === '') continue;
+    const power = Number(value);
+    if (Number.isFinite(power)) return power;
+  }
+  return NaN;
+};
+
+export const getFaultLanternOperatingState = (device = {}, { issueState = '', isStale = false } = {}) => {
+  if (!device || NO_MAINS_ISSUE_STATES.has(issueState)) return 'OFF';
+  const power = readingPowerW(device);
+  let lit;
+  if (Number.isFinite(power)) {
+    lit = isLitByPower(power);
+  } else {
+    const lampState = getBackendLampState(device);
+    lit = lampState === 'ON' || lampState === 'DIM';
+  }
+  if (!lit) return 'OFF';
+  const reading = { state: 'ON', displayLabel: 'ON', isStale };
+  const projected = applyEveningSwitchOnHold(device, isStale
+    ? applyPostWindowLitStateReset(device, reading)
+    : applyDaytimeStatusWindow(device, reading));
+  return ['ON', 'DIM', 'DAY_BURNER'].includes(projected?.state) ? 'ON' : 'OFF';
+};
+
 export const getLanternDisplayState = (device = {}) => {
   if (!device) {
     return isPastOperatingWindowReset()
@@ -670,10 +815,10 @@ export const getLanternDisplayState = (device = {}) => {
   if (isLanternOutOfService(device)) return outOfServiceDisplayState(device);
 
   if (isRecordFreshForDisplay(device)) {
-    return applyDaytimeStatusWindow(
+    return applyEveningSwitchOnHold(device, namedForController(device, withoutHiddenDiagnostic(device, applyDaytimeStatusWindow(
       device,
       { ...getStreetlightV2LiveStatus(device), isStale: false, isFresh: true },
-    );
+    ))));
   }
 
   return getLastKnownLanternDisplayState(device);
@@ -693,7 +838,11 @@ export const getLanternDisplayState = (device = {}) => {
  * Every result is tagged `isStale: true`; callers de-emphasise those markers
  * rather than recolouring them.
  */
-export const getLastKnownLanternDisplayState = (
+export const getLastKnownLanternDisplayState = (device = {}, options = {}) => (
+  applyEveningSwitchOnHold(device, namedForController(device, withoutHiddenDiagnostic(device, lastKnownLanternDisplayState(device, options))))
+);
+
+const lastKnownLanternDisplayState = (
   device = {},
   { maxAgeMs = LAST_STATUS_RETENTION_MS, preserveDaytimeIssue = false } = {}
 ) => {
@@ -707,11 +856,12 @@ export const getLastKnownLanternDisplayState = (
   if (isLanternOutOfService(device)) return outOfServiceDisplayState(device);
 
   const timestamp = getHeartbeatTimeMs(device);
-  // A reading stamped in the future is a broken clock, not a newer
-  // observation, and there is nothing trustworthy to retain from it. The API
-  // rejects these the same way (isUsableObservationTime); without the same
-  // test here the browser kept a fault the backend had already dropped.
-  if (Number.isFinite(timestamp) && timestamp > Date.now()) {
+  // A reading stamped further ahead than a clock runs fast is a broken clock,
+  // not a newer observation, and there is nothing trustworthy to retain from
+  // it. The API rejects these the same way (isUsableObservationTime); without
+  // the same test here the browser kept a fault the backend had already
+  // dropped. One a second or two ahead is a node clock running fast.
+  if (isAheadOfClock(timestamp)) {
     return stale({ state: 'OFFLINE', displayLabel: 'OFFLINE' });
   }
   const age = Number.isFinite(timestamp) ? Math.max(0, Date.now() - timestamp) : Infinity;
@@ -990,6 +1140,32 @@ export const getHeartbeatTimeMs = (heartbeat) => {
 };
 
 /**
+ * The next moment a lantern's classification can change with no new data, for
+ * anything that caches one: the clock boundaries (09:00 morning reset, 18:00
+ * and 19:00 evening hold) and its reading's own deadlines -- going stale, the
+ * latest that can happen once the snapshot clock grace runs out
+ * (isRecordFreshForDisplay), its retained state expiring, and a reading
+ * stamped in the future becoming usable. Infinity when nothing is due.
+ */
+export const nextClassificationDeadlineMs = (device, at = Date.now()) => {
+  let earliest = Math.min(
+    nextMorningResetMs(at) ?? Infinity,
+    nextEveningSwitchBoundaryMs(at) ?? Infinity,
+  );
+  const readingMs = getHeartbeatTimeMs(device);
+  if (!Number.isFinite(readingMs)) return earliest;
+  for (const deadline of [
+    readingMs - DEVICE_CLOCK_AHEAD_TOLERANCE_MS,
+    readingMs + LIGHT_VISION_OFFLINE_THRESHOLD_MS,
+    readingMs + LIGHT_VISION_OFFLINE_THRESHOLD_MS + MAX_SNAPSHOT_CLOCK_GRACE_MS,
+    readingMs + LAST_STATUS_RETENTION_MS,
+  ]) {
+    if (deadline > at && deadline < earliest) earliest = deadline;
+  }
+  return earliest;
+};
+
+/**
  * Use an indexed/realtime heartbeat only when it is at least as recent as the
  * canonical overview row. This prevents an older endpoint snapshot from
  * replacing a fresh overview classification for the same lantern.
@@ -1037,8 +1213,9 @@ export const isHeartbeatRecent = (heartbeat, thresholdMs = LIGHT_VISION_OFFLINE_
   const timestamp = getHeartbeatTimeMs(heartbeat);
   if (!Number.isFinite(timestamp)) return false;
 
+  // A node clock a second or two fast is a reading of now (deviceClock.js).
   const age = Date.now() - timestamp;
-  return age >= 0 && age <= thresholdMs;
+  return !isAheadOfClock(timestamp) && age <= thresholdMs;
 };
 
 /**

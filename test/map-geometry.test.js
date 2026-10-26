@@ -3,7 +3,6 @@ import assert from 'node:assert/strict';
 
 import {
   METERS_PER_DEGREE,
-  areLanternsOnSamePoleLocation,
   buildRoadSegments,
   circlePolygonMeters,
   distanceMeters,
@@ -131,18 +130,6 @@ test('getLanternPosition rejects null island and unusable values', () => {
 test('getLanternPosition memoises per record', () => {
   const lantern = { lat: 3.1, lng: 101.6 };
   assert.strictEqual(getLanternPosition(lantern), getLanternPosition(lantern));
-});
-
-test('areLanternsOnSamePoleLocation treats unknown positions as co-located', () => {
-  const a = { lat: 3.1390, lng: 101.6869 };
-  const b = metersToLngLat([101.6869, 3.1390], 1, 0);
-  const near = { lng: b[0], lat: b[1] };
-  const far = metersToLngLat([101.6869, 3.1390], 50, 0);
-
-  assert.equal(areLanternsOnSamePoleLocation(a, near), true, '1m apart is one pole');
-  assert.equal(areLanternsOnSamePoleLocation(a, { lng: far[0], lat: far[1] }), false, '50m is not');
-  // Layout must not split a pole just because a coordinate is missing.
-  assert.equal(areLanternsOnSamePoleLocation(a, {}), true);
 });
 
 test('getAveragePosition ignores devices without coordinates', () => {

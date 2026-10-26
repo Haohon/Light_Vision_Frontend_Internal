@@ -1,17 +1,28 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import {
+  Archive,
   CalendarClock,
   CarFront,
-  CircleHelp,
+  Clock,
+  ClockAlert,
   Construction,
+  Cpu,
+  Gauge,
   Hand,
-  TriangleAlert,
+  HardHat,
+  Layers,
+  LightbulbOff,
+  PlugZap,
+  SlidersHorizontal,
+  Sparkles,
+  Unplug,
+  Wrench,
+  ZapOff,
 } from 'lucide-react';
 import GlowingBadge from '../common/GlowingBadge';
 import MapSidePanel from './MapSidePanel';
 import {
-  ExpandableFilterRow,
   FilterRow,
   FilterSubRow,
   PanelEmptyState,
@@ -23,34 +34,14 @@ import {
   CARD_INTERACTIVE,
   CARD_SELECTED,
   PANEL_BODY,
-  PANEL_HEADING,
   TEXT_MUTED,
+  TEXT_STRONG,
 } from './mapPanelStyles';
-import {
-  countSiteIssues,
-  FAULT_ISSUE_STATES,
-  ISSUE_STATUS_BUCKETS,
-  LIVE_MAP_DIAGNOSTIC_STATES,
-  SITE_ISSUE_COLOR,
-  SITE_ISSUE_STATE,
-} from '../../features/map/mapConstants';
-import {
-  OFF_REASON_LABELS,
-  OFF_REASON_LIT_HOURS,
-  OFF_REASON_MANUAL_OVERRIDE,
-  OFF_REASON_OUT_OF_SERVICE,
-  OFF_REASON_SCHEDULED,
-} from '../../features/map/offReasons';
+import { SITE_ISSUE_COLOR } from '../../features/map/mapConstants';
 import { OUT_OF_SERVICE_COLOR } from '../../features/map/outOfServiceIcon';
-import { isWithinDayBurnerWindow } from '../../utils/lanternStatus';
-import {
-  isBlackoutIncidentText,
-  isCriticalIncidentText,
-  isSupplyFaultIncidentText,
-  normalizeIncidentText,
-} from '../../utils/incidentSeverity';
+import { STATE_FILTER } from '../../features/map/stateDimensions';
+import { isInferredStatusVisible } from '../../utils/mapAudience';
 
-const FAULT_SET = new Set(FAULT_ISSUE_STATES);
 
 // This panel owns live status and issue filtering: every row below writes the
 // same `selectedMapStatuses` array the map layers read, so the counts on screen
@@ -59,41 +50,42 @@ const sameStatusSet = (left = [], right = []) => (
   left.length === right.length && left.every((status) => right.includes(status))
 );
 
-const ISSUE_ROWS = [
-  { status: SITE_ISSUE_STATE, label: 'Site issue', hint: 'Power loss, blackout or supply fault', color: SITE_ISSUE_COLOR, filterKey: 'siteIssue' },
-  { status: 'LANTERN_FAULT', label: 'Lantern fault', hint: 'Commanded ON/DIM, drew 0.00W', color: '#ff4d61', filterKey: 'lanternFault' },
-  { status: 'DAY_BURNER', label: 'Day burner', hint: 'Lit inside the 9AM-6PM window', color: '#fb923c', filterKey: 'dayBurner' },
+// Asset conditions: one row per field report type. Project /
+// Construction and Accident pole run for the period set in Settings and are
+// then pending review (the Pending Review row at the foot of the section).
+const LIFECYCLE_ROWS = [
+  { key: 'PROJECT', token: STATE_FILTER.LIFECYCLE_PROJECT, label: 'Project / Construction', icon: Construction, hint: 'Out of service for works on site · marked from a field report' },
+  { key: 'ACCIDENT', token: STATE_FILTER.LIFECYCLE_ACCIDENT, label: 'Accident pole', icon: CarFront, hint: 'Pole hit or damaged · marked from a field report' },
+  { key: 'DECOMMISSIONED', token: STATE_FILTER.LIFECYCLE_DECOMMISSIONED, label: 'Decommissioned', icon: Archive, hint: 'Retired from service · still on the register' },
 ];
 
-// R10. Named here so the row, its count and the map filter cannot drift onto
-// different rules.
-const UNDER_VOLTAGE_RULE_ID = 'R10';
-
-// The OFF row's breakdown: why a lantern the map shows as OFF is off. These
-// four add up to the OFF figure; the lit-hours row is the remainder and only
-// appears when there is one.
-const OFF_REASON_ROWS = [
-  { reason: OFF_REASON_SCHEDULED, icon: CalendarClock, color: '#3b82f6', tone: 'off', hint: 'Following the timetable' },
-  { reason: OFF_REASON_MANUAL_OVERRIDE, icon: Hand, color: '#3b82f6', tone: 'off', hint: 'Switched off by hand while the timetable says ON' },
-  { reason: OFF_REASON_LIT_HOURS, icon: CircleHelp, color: '#f59e0b', tone: 'warn', hint: 'Timetable says ON · not reporting, or a fault not confirmed yet' },
-  // Lanterns the field team found broken, marked out of service by an
-  // operator. Drawn with a grey X on the map.
-  { reason: OFF_REASON_OUT_OF_SERVICE, icon: Construction, color: OUT_OF_SERVICE_COLOR, tone: 'off', hint: 'Out of service · marked from a field report' },
+// The Control Profile section (user spec 2026-10-20): the target each lantern
+// should be at now, and what set it. Every tile is a map filter.
+const CONTROL_TARGET_TILES = [
+  { key: 'ON', token: STATE_FILTER.CONTROL_ON, label: 'ON', dot: 'bg-[#eab308]', filterLabel: 'lanterns the timetable has ON now' },
+  { key: 'DIM', token: STATE_FILTER.CONTROL_DIM, label: 'DIM', dot: 'bg-sky-400', filterLabel: 'lanterns the timetable has dimmed now' },
+  { key: 'OFF', token: STATE_FILTER.CONTROL_OFF, label: 'OFF', dot: 'bg-slate-400', filterLabel: 'lanterns the timetable has OFF now' },
+];
+const CONTROL_SOURCE_TILES = [
+  { key: 'TIMETABLE', token: STATE_FILTER.CONTROL_TIMETABLE, label: 'Timetable / Auto', icon: CalendarClock, iconClass: 'text-sky-400', hint: 'Following their profile', filterLabel: 'lanterns following their timetable' },
+  { key: 'MANUAL', token: STATE_FILTER.CONTROL_MANUAL, label: 'Manual Override', icon: Hand, iconClass: 'text-amber-500', hint: 'Held by a manual command', filterLabel: 'lanterns held by a manual command' },
 ];
 
-// Lanterns out because of a fault. Unlike the rows above they are not inside
-// the OFF figure -- ON / OFF / issue partition the lanterns, and these are the
-// issue side -- so the row is a pointer, not a slice. Day burners are left out
-// because they are lit. Node and sensor faults are in, although the Active
-// issues section leaves them out: this row answers "why is it off", and a
-// controller fault is one answer.
-const ACTIVE_ISSUE_OFF_STATUSES = [SITE_ISSUE_STATE, 'LANTERN_FAULT', ...LIVE_MAP_DIAGNOSTIC_STATES];
-
-// Categories the operators track but nothing in the system records yet. Shown
-// so the breakdown is the one they asked for, with a dash rather than a zero.
-const UNTRACKED_OFF_ROWS = [
-  { label: 'Accident pole', icon: CarFront, title: 'No record of poles damaged in an accident yet' },
-];
+// One Control Profile tile: a count that filters the map when pressed.
+function ControlTile({ isActive, onSelect, title, children }) {
+  return (
+    <button
+      type="button"
+      onClick={onSelect}
+      disabled={!onSelect}
+      aria-pressed={isActive}
+      title={title}
+      className={`${isActive ? CARD_SELECTED : CARD_INTERACTIVE} flex min-h-[64px] w-full flex-col gap-1.5 px-2.5 py-2 active:scale-[0.98] disabled:cursor-default`}
+    >
+      {children}
+    </button>
+  );
+}
 
 const INITIAL_LANTERN_ROWS = 24;
 const LANTERN_ROW_BATCH_SIZE = 48;
@@ -136,16 +128,9 @@ const LanternListRow = memo(function LanternListRow({
 });
 
 function MapDataPanel({
-  blackoutGroups,
-  criticalAlerts,
-  flyToPoint,
-  focusDevices,
   formatRelativeTime,
   getGroupName,
   getIncidentAge,
-  getIncidentTargetName,
-  getIncidentTone,
-  isDeviceInGroup,
   getLanternDisplayId,
   getLanternStateInfo,
   getStateBadgeClass,
@@ -153,23 +138,14 @@ function MapDataPanel({
   activeStatusFilterLabel = '',
   onClearStatusFilter,
   lanternListRows,
-  onClearBlackoutSelection,
-  onClearLanternSelection,
-  onSelectAffectedParliament,
   onShowLanternList,
   onOpenLanternDetails,
   onHoverLantern,
   openDataSections,
   overviewSummary,
-  roadImpacts,
-  selectedAffectedRoad,
-  selectedAffectedStatus,
   selectedGroup,
   selectedParliamentData,
   setOpenDataSections,
-  setSelectedAffectedRoad,
-  setSelectedAffectedStatus,
-  setSelectedGroup,
   isOpen,
   onOpen,
   onClose,
@@ -180,12 +156,20 @@ function MapDataPanel({
   setSelectedOffReason,
   selectedFreshness = null,
   setSelectedFreshness,
-  selectedWarning = null,
   setSelectedWarning,
   onIssueFilterChange,
   isLiveDataLoading = false,
-  stats,
-  visibleLanterns,
+  // Nothing has loaded: every count is unknown and shown as a dash, never 0.
+  isLiveDataUnavailable = false,
+  stateCounts = null,
+  // The Historical map renders this same panel for the reviewed hour (user
+  // spec 2026-10-20): its own subtitle ("SEPUTEH · 19 Oct 2026 · 21:00"), the
+  // evening its late power ON row is about, a note when its rows cannot be
+  // pressed, and its faults-per-hour section under the others.
+  subtitleOverride = null,
+  latePowerEveningLabelOverride = null,
+  filtersHint = null,
+  extraSection = null,
 }) {
   const [lanternRowsRenderState, setLanternRowsRenderState] = useState({ source: null, count: 0 });
   const lanternRowsIdleRef = useRef(null);
@@ -249,180 +233,81 @@ function MapDataPanel({
     });
   };
 
-  const getIncidentStatus = (incident = {}) => {
-    const normalized = normalizeIncidentText(
-      incident.type,
-      incident.alert_type,
-      incident.status,
-      incident.severity,
-      incident.title,
-      incident.name,
-    );
-    // 'critical' is part of CRITICAL_INCIDENT_TOKENS, so the separate
-    // includes('critical') check this used to carry is now redundant.
-    if (isCriticalIncidentText(normalized)) return 'CRITICAL';
-    if (isSupplyFaultIncidentText(normalized)) return 'SUPPLY_FAULT';
-    if (normalized.includes('node') || normalized.includes('controller') || normalized.includes('circuit')) return 'NODE_FAULT';
-    if (normalized.includes('sensor') || normalized.includes('meter') || normalized.includes('measurement')) return 'SENSOR_FAULT';
-    if (isBlackoutIncidentText(normalized)) return 'BLACKOUT';
-    if (normalized.includes('fault')) return 'LANTERN_FAULT';
-    return null;
+  /*
+   * The four sections (user rule 2026-10-13): Operating state, Device faults,
+   * Site issues and Asset conditions. Every number is the set of
+   * lanterns its row shows on the map: MapView counts them with the same
+   * classification the filter runs (stateDimensions.js, stateCounts). A dash
+   * means the area's network is still loading -- or, for Late power ON, that
+   * nothing detects it yet.
+   */
+  const counts = stateCounts;
+  const countsPending = isLiveDataLoading || isLiveDataUnavailable || !counts || counts.loading === true;
+  const count = (value) => (countsPending || value === null || value === undefined ? '—' : Number(value));
+  // With thousands separators, as the rows' counts are.
+  const controlCount = (value) => {
+    const shown = count(value);
+    return typeof shown === 'number' ? shown.toLocaleString() : shown;
   };
-
-  const focusGroupByName = (groupName, center, duration = 900, stateFilter = null, fallbackParliamentName = '') => {
-    const devices = groupName
-      ? visibleLanterns.filter((device) => {
-        const inGroup = isDeviceInGroup ? isDeviceInGroup(device, groupName) : getGroupName(device) === groupName;
-        if (!inGroup) return false;
-        return !stateFilter || getLanternStateInfo(device).state === stateFilter;
-      })
-      : [];
-    onSelectAffectedParliament?.(devices, fallbackParliamentName);
-
-    const faultyDevices = !stateFilter
-      ? devices.filter((d) => FAULT_SET.has(getLanternStateInfo(d)?.state))
-      : devices;
-    const targetDevices = faultyDevices.length ? faultyDevices : devices;
-
-    if (targetDevices.length) {
-      focusDevices(targetDevices, duration);
-      return;
-    }
-    const lat = Number(center?.lat);
-    const lng = Number(center?.lng ?? center?.lon);
-    if (Number.isFinite(lat) && Number.isFinite(lng)) flyToPoint(lng, lat);
-  };
-
-  // Node and sensor faults are deliberately absent: they are controller
-  // diagnostics rather than something to dispatch on, and the statistics page
-  // is where they are reported. See LIVE_MAP_DIAGNOSTIC_STATES.
-  const siteIssueCount = countSiteIssues(stats);
-  // Evaluated per render rather than on a timer: the panel re-renders on every
-  // overview refresh, so the row appears and disappears within one cycle of
-  // 9AM and 6PM.
-  const showDayBurnerRow = isWithinDayBurnerWindow();
-  // R04 is only assertable between 9AM and 6PM, so outside that window the day
-  // burner row is not a zero — it does not apply, and the ALL ISSUES row must
-  // not filter for a bucket that cannot be populated.
-  const issueRows = ISSUE_ROWS.filter((row) => showDayBurnerRow || row.status !== 'DAY_BURNER');
-  const issueStatuses = ISSUE_STATUS_BUCKETS.filter((status) => (
-    showDayBurnerRow || status !== 'DAY_BURNER'
-  ));
-  const underVoltageCount = Number(stats.underVoltage || 0);
-  const isUnderVoltageActive = selectedWarning === UNDER_VOLTAGE_RULE_ID;
-  const issueCounts = {
-    [SITE_ISSUE_STATE]: siteIssueCount,
-    LANTERN_FAULT: Number(stats.lanternFault || 0),
-    DAY_BURNER: Number(stats.dayBurner || 0),
-  };
-  // Counts what clicking will reveal — the three presented buckets, not
-  // stats.issues, which still includes node and sensor diagnostics the live
-  // map deliberately does not surface.
-  const visibleIssueTotal = issueStatuses.reduce(
-    (sum, status) => sum + Number(issueCounts[status] || 0),
-    0
-  );
-
-  // Pressing the row a second time clears it, exactly as the freshness tiles
-  // and the issue rows do.
-  const applyWarningFilter = (ruleId) => {
-    if (!setSelectedWarning) return;
-    setSelectedWarning(selectedWarning === ruleId ? null : ruleId);
-  };
-
-  // Every status row also drops an OFF reason, so pressing OFF while one of
-  // its breakdown rows is active widens back to every OFF lantern.
-  const applyStatusFilter = (statuses, issueFilterKey = 'all') => {
+  const isFilterActive = (token) => sameStatusSet(selectedMapStatuses, [token]) && !selectedOffReason;
+  // Pressing a row shows only its lanterns; pressing it again shows them all.
+  const applyStateFilter = (token) => {
     if (!setSelectedMapStatuses) return;
-    const isActive = sameStatusSet(selectedMapStatuses, statuses) && !selectedOffReason;
-    setSelectedMapStatuses(isActive ? [] : statuses);
+    const isActive = isFilterActive(token);
+    setSelectedMapStatuses(isActive ? [] : [token]);
     setSelectedOffReason?.(null);
-    onIssueFilterChange?.(isActive ? 'all' : issueFilterKey);
-  };
-
-  const applyOffReasonFilter = (reason) => {
-    if (!setSelectedMapStatuses || !setSelectedOffReason) return;
-    const isActive = selectedOffReason === reason;
-    setSelectedMapStatuses(isActive ? [] : ['OFF']);
-    setSelectedOffReason(isActive ? null : reason);
+    setSelectedWarning?.(null);
     onIssueFilterChange?.('all');
   };
-
-  // The map's three statuses, and nothing else. During 09:00-17:59, stale or
-  // offline nodes are projected to OFF and fresh lit readings are eligible
-  // only for the DAY_BURNER issue bucket, so this row cannot show a daytime ON.
-  const operatingStateRows = [
-    { label: 'All statuses', statuses: [], value: stats.total, dot: 'bg-sky-400', hint: 'Every lantern on the map' },
-    // Still filters both states; DIM is folded into ON rather than listed.
-    { label: 'ON', statuses: ['ON', 'DIM'], value: stats.on, dot: 'bg-[#e5a50a]', hint: 'Lit, including dimmed output' },
-    {
-      label: 'OFF',
-      statuses: ['OFF'],
-      value: stats.off,
-      dot: 'bg-[#3b82f6]',
-      hint: 'Not lit at the last reading',
-      // Folds open into why: see OFF_REASON_ROWS.
-      hasOffBreakdown: true,
-    },
-  ];
-  const num = (value) => (isLiveDataLoading ? '—' : Number(value || 0));
-  // Null until the overview carries the reason counts; the rows show a dash.
-  const offBreakdown = isLiveDataLoading ? null : stats.offBreakdown;
-  const offReasonRows = OFF_REASON_ROWS.filter((row) => (
-    row.reason !== OFF_REASON_LIT_HOURS || Number(offBreakdown?.[row.reason] || 0) > 0
-  ));
-  const activeIssueOffParts = [
-    ['Lantern', Number(stats.lanternFault || 0)],
-    ['site', siteIssueCount],
-    ['node', Number(stats.nodeFault || 0) + Number(stats.sensorFault || 0)],
-  ];
-  const activeIssueOffTotal = activeIssueOffParts.reduce((sum, [, value]) => sum + value, 0);
-  const isActiveIssueOffActive = sameStatusSet(selectedMapStatuses, ACTIVE_ISSUE_OFF_STATUSES);
-  const offBreakdownRows = (
-    <>
-      {offReasonRows.map(({ reason, icon, color, tone, hint }) => {
-        const isActive = selectedOffReason === reason;
-        const label = OFF_REASON_LABELS[reason];
-        return (
-          <FilterSubRow
-            key={reason}
-            icon={icon}
-            color={color}
-            label={label}
-            hint={hint}
-            count={offBreakdown ? offBreakdown[reason] : '—'}
-            countTone={tone}
-            isActive={isActive}
-            onSelect={setSelectedOffReason && offBreakdown ? () => applyOffReasonFilter(reason) : undefined}
-            title={`${isActive ? 'Clear' : 'Show only'} ${label.toLowerCase()} on the map`}
-          />
-        );
-      })}
-      <FilterSubRow
-        icon={TriangleAlert}
-        color="#f43f5e"
-        label="Active issue OFF"
-        badge="Not in OFF"
-        hint={isLiveDataLoading
-          ? 'Lantern, site or node fault'
-          : activeIssueOffParts.map(([name, value]) => `${name} ${value.toLocaleString()}`).join(' · ')}
-        count={num(activeIssueOffTotal)}
-        countTone="affected"
-        isActive={isActiveIssueOffActive}
-        onSelect={() => applyStatusFilter(ACTIVE_ISSUE_OFF_STATUSES)}
-        title={isActiveIssueOffActive
-          ? 'Clear the filter'
-          : 'Show lanterns out because of a lantern, site or node fault. They are counted under Active issues, not in OFF.'}
-      />
-      {UNTRACKED_OFF_ROWS.map(({ label, icon, title }) => (
-        <FilterSubRow key={label} icon={icon} label={label} hint="Not tracked yet" count="—" title={title} />
-      ))}
-    </>
-  );
-  const staleTelemetryCount = Math.max(
-    0,
-    Number(stats.total || 0) - Number(stats.freshTelemetry || 0),
-  );
+  const deviceFaultTotal = countsPending
+    || counts?.device?.LANTERN === null || counts?.device?.LANTERN === undefined
+    ? null
+    : Number(counts.device.LANTERN || 0) + Number(counts.device.NODE || 0);
+  // Lanterns with a site issue: each has at most one (the rows' precedence),
+  // so the rows' lantern counts add up. Group power loss is counted by its
+  // lanterns here, though its row counts groups.
+  const siteIssueTotal = countsPending || !counts?.site
+    ? null
+    : Object.values(counts.site).reduce((sum, value) => sum + Number(value || 0), 0);
+  /*
+   * A device fault row by how fresh its faults are (lanternStateService):
+   * "12 new · 40 re-confirmed · 18 carried over". Carried over is a fault
+   * kept from an earlier night that no reading has tested in this one.
+   */
+  const faultFreshnessHint = (freshness, base) => {
+    if (countsPending || !freshness) return base;
+    const parts = [
+      ['NEW', 'new'],
+      ['RECONFIRMED', 're-confirmed'],
+      ['CARRIED_OVER', 'carried over'],
+      ['UNVERIFIED', 'unverified'],
+    ].filter(([key]) => Number(freshness[key] || 0) > 0)
+      .map(([key, word]) => `${Number(freshness[key]).toLocaleString()} ${word}`);
+    return parts.length ? parts.join(' · ') : base;
+  };
+  // "Switched on · 412 not yet confirmed by a heartbeat" (set at switch-on).
+  const inferredHint = (inferred, base) => {
+    const n = Number(inferred || 0);
+    if (countsPending || n <= 0 || !isInferredStatusVisible()) return base;
+    return `${base} · ${n.toLocaleString()} not yet confirmed by a heartbeat`;
+  };
+  const rowFilterProps = (token, label) => {
+    const isActive = isFilterActive(token);
+    return {
+      isActive,
+      onSelect: setSelectedMapStatuses ? () => applyStateFilter(token) : undefined,
+      title: isActive ? 'Show every lantern again' : `Show only ${label} on the map`,
+    };
+  };
+  const latePowerStreets = counts?.latePowerOnStreets;
+  // The evening the API judged: tonight once its switch-on has passed, else
+  // last night (latePowerOnService.displayEvening).
+  const todayMyt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(new Date());
+  const latePowerEveningLabel = latePowerEveningLabelOverride
+    || (counts?.latePowerOnEvening === todayMyt ? 'tonight' : 'last night');
+  const underVoltage = Number(counts?.site?.UNDER_VOLTAGE || 0);
+  const overVoltage = Number(counts?.site?.OVER_VOLTAGE || 0);
+  const groupPowerLossLanterns = Number(counts?.site?.GROUP_POWER_LOSS || 0);
 
   // Freshness filters the map on its own axis, so it composes with the
   // ON/OFF/FAULT rows below rather than replacing them: picking ON and then
@@ -441,26 +326,36 @@ function MapDataPanel({
       onClose={onClose}
       bottomInset={bottomInset}
       title="Status & Issues"
-      subtitle={`${selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · updated ${formatRelativeTime(overviewSummary.last_updated)}`}
+      subtitle={subtitleOverride || (isLiveDataUnavailable
+        ? `${selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · live data unavailable`
+        : `${selectedGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · updated ${formatRelativeTime(overviewSummary.last_updated)}`)}
       openLabel="Show Map Data"
       closeLabel="Hide Map Data"
     >
         <div className={PANEL_BODY}>
           <p className="flex items-center gap-1.5 border-b border-slate-200 px-4 py-2 text-[10px] font-black uppercase tracking-[0.12em] text-emerald-600 dark:border-white/10 dark:text-emerald-400">
             <StatusDot className="bg-emerald-500" />
-            Fault authority · Rule Engine V2
+            {/* The engine the API judged every fault by (its ruleset fingerprint). */}
+            Fault authority · Workbook rule engine{overviewSummary?.ruleset ? ` · ${String(overviewSummary.ruleset).split('+')[1] || ''}` : ''}
           </p>
+          {filtersHint && (
+            <p className="border-b border-slate-200 px-4 py-2 text-[11px] font-semibold text-sky-700 dark:border-white/10 dark:text-sky-300">
+              {filtersHint}
+            </p>
+          )}
           <PanelSection
             label="Operating state"
+            iconClassName="text-sky-400"
+            icon={Layers}
             accentClass="bg-sky-400"
             isOpen={openDataSections.summary}
             onToggle={() => toggleSection('summary')}
           >
             <div className="grid grid-cols-2 gap-2">
-              <SummaryTile label="Registered" value={num(stats.total)} />
+              <SummaryTile label="Registered assets" value={count(counts?.total)} />
               <SummaryTile
-                label="Fresh < 1h"
-                value={num(stats.freshTelemetry)}
+                label="Fresh telemetry"
+                value={count(counts?.fresh)}
                 tone="recovered"
                 isActive={selectedFreshness === 'FRESH'}
                 onClick={setSelectedFreshness ? () => applyFreshnessFilter('FRESH') : undefined}
@@ -469,297 +364,259 @@ function MapDataPanel({
                   : 'Show only lanterns that reported within the last hour'}
               />
             </div>
-            {/* The freshness axis, stated next to the state rows below so the
-                two are never read as one number. A lantern in here still
-                appears in ON/OFF/FAULT under the state it last reported (the
-                map draws it faded) until its reading ages past the 48h
-                retention bound, after which there is nothing left to retain
-                and it counts as OFF. */}
-            <div className="grid grid-cols-1 gap-2">
-              <SummaryTile
-                label="Not reporting > 1h"
-                value={num(staleTelemetryCount)}
-                tone="warn"
-                isActive={selectedFreshness === 'STALE'}
-                onClick={setSelectedFreshness ? () => applyFreshnessFilter('STALE') : undefined}
-                title={selectedFreshness === 'STALE'
-                  ? 'Clear the filter and show lanterns whatever their reading age'
-                  : 'Show only lanterns that have not reported for over an hour'}
+            {/* ON + OFF + Project / Construction / Accident + UNKNOWN is every
+                registered lantern, each drawn in its own colour (user rule
+                2026-10-14). The operating state is the API's stored one
+                (lanternStateService): switched on or off by a heartbeat, or
+                by the lantern's own lit cycle starting or ending -- inferred,
+                and ringed on the map, until a heartbeat confirms it. A fault
+                does not change it; faults are in the sections below. */}
+            <div className="space-y-1.5">
+              <FilterRow
+                {...rowFilterProps(STATE_FILTER.ON, 'lanterns switched on')}
+                swatch={<StatusDot className="h-2.5 w-2.5 bg-[#eab308]" />}
+                label="ON"
+                hint={inferredHint(counts?.inferred?.ON, 'Switched on')}
+                count={count(counts?.operating?.ON)}
+                countTone={isFilterActive(STATE_FILTER.ON) ? 'info' : 'neutral'}
+              />
+              <FilterRow
+                {...rowFilterProps(STATE_FILTER.OFF, 'lanterns switched off')}
+                swatch={<StatusDot className="h-2.5 w-2.5 bg-[#3b82f6]" />}
+                label="OFF"
+                // Switched off, or switched on but not operating (an open lamp or
+                // controller fault; user rule, 22 Oct).
+                hint={inferredHint(counts?.inferred?.OFF, 'Switched off')}
+                count={count(counts?.operating?.OFF)}
+                countTone={isFilterActive(STATE_FILTER.OFF) ? 'info' : 'neutral'}
+              />
+              <FilterRow
+                {...rowFilterProps(STATE_FILTER.OUT_OF_SERVICE, 'lanterns out of service')}
+                swatch={<StatusDot className="h-2.5 w-2.5 bg-[#a855f7]" />}
+                label="Project / Construction / Accident"
+                hint="Out of service under a field report"
+                count={count(counts?.operating?.LIFECYCLE)}
+                countTone={isFilterActive(STATE_FILTER.OUT_OF_SERVICE) ? 'info' : 'neutral'}
+              />
+              <FilterRow
+                {...rowFilterProps(STATE_FILTER.UNKNOWN, 'lanterns with no recent reading')}
+                swatch={<StatusDot className="h-2.5 w-2.5 bg-[#92400e]" />}
+                label="UNKNOWN / OFFLINE"
+                hint="No valid heartbeat for 48 hours, or its lighting cannot be verified"
+                count={count(counts?.operating?.UNKNOWN)}
+                countTone={isFilterActive(STATE_FILTER.UNKNOWN) ? 'info' : 'neutral'}
               />
             </div>
-            <div className="space-y-1.5">
-              {operatingStateRows.map((row) => {
-                const isActive = sameStatusSet(selectedMapStatuses, row.statuses) && !selectedOffReason;
-                const rowProps = {
-                  isActive,
-                  onSelect: () => applyStatusFilter(row.statuses),
-                  title: row.statuses.length
-                    ? `${isActive ? 'Clear' : 'Show only'} ${row.label.toLowerCase()} on the map`
-                    : 'Show every lantern on the map',
-                  swatch: <StatusDot className={`${row.dot} h-2.5 w-2.5`} />,
-                  label: row.label,
-                  hint: row.hint,
-                  count: num(row.value),
-                  countTone: isActive ? 'info' : 'neutral',
-                };
-                if (!row.hasOffBreakdown) return <FilterRow key={row.label} {...rowProps} />;
+          </PanelSection>
+
+          {/* What should happen (the timetable, or a manual command), apart
+              from what is happening (Operating state above) and why the two
+              may differ (the sections below). No compliance check. */}
+          <PanelSection
+            label="Control profile"
+            iconClassName="text-sky-400"
+            icon={SlidersHorizontal}
+            accentClass="bg-sky-400"
+            isOpen={openDataSections.control}
+            onToggle={() => toggleSection('control')}
+          >
+            {counts?.controlLine && (
+              <p className={`text-[11px] font-semibold ${TEXT_MUTED}`}>{counts.controlLine}</p>
+            )}
+            <p className={`text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>Effective control target</p>
+            <div className="grid grid-cols-3 gap-2">
+              {CONTROL_TARGET_TILES.map((tile) => (
+                <ControlTile key={tile.key} {...rowFilterProps(tile.token, tile.filterLabel)}>
+                  <span className={`flex items-center justify-center gap-1.5 text-[12px] font-bold ${TEXT_STRONG}`}>
+                    <StatusDot className={`h-2 w-2 ${tile.dot}`} />
+                    {tile.label}
+                  </span>
+                  <strong className={`block text-center text-lg font-black leading-none tabular-nums ${TEXT_STRONG}`}>
+                    {controlCount(counts?.control?.[tile.key])}
+                  </strong>
+                </ControlTile>
+              ))}
+            </div>
+            <p className={`text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>Control source</p>
+            <div className="grid grid-cols-2 gap-2">
+              {CONTROL_SOURCE_TILES.map((tile) => {
+                const Icon = tile.icon;
                 return (
-                  <ExpandableFilterRow
-                    key={row.label}
-                    {...rowProps}
-                    isExpanded={Boolean(openDataSections.offReasons)}
-                    onToggleExpanded={() => toggleSection('offReasons')}
-                    expandTitle={openDataSections.offReasons ? 'Hide why lanterns are off' : 'Show why lanterns are off'}
-                  >
-                    {offBreakdownRows}
-                  </ExpandableFilterRow>
+                  <ControlTile key={tile.key} {...rowFilterProps(tile.token, tile.filterLabel)}>
+                    <span className={`flex items-center gap-1.5 text-left text-[12px] font-bold ${TEXT_STRONG}`}>
+                      <Icon className={`h-3.5 w-3.5 shrink-0 ${tile.iconClass}`} aria-hidden="true" />
+                      {tile.label}
+                    </span>
+                    <strong className={`block text-left text-lg font-black leading-none tabular-nums ${TEXT_STRONG}`}>
+                      {controlCount(counts?.control?.[tile.key])}
+                    </strong>
+                    <span className={`block text-left text-[10px] ${TEXT_MUTED}`}>{tile.hint}</span>
+                  </ControlTile>
                 );
               })}
             </div>
           </PanelSection>
 
           <PanelSection
-            label="Active issues"
-            accentClass={visibleIssueTotal ? 'bg-rose-500' : 'bg-slate-400'}
-            count={isLiveDataLoading ? null : visibleIssueTotal}
-            isOpen={openDataSections.issues}
-            onToggle={() => toggleSection('issues')}
+            label="Device faults"
+            iconClassName="text-rose-500"
+            icon={Wrench}
+            accentClass="bg-rose-500"
+            isOpen={openDataSections.device}
+            onToggle={() => toggleSection('device')}
+            count={deviceFaultTotal}
           >
-            <FilterRow
-              isActive={sameStatusSet(selectedMapStatuses, issueStatuses)}
-              onSelect={() => applyStatusFilter(issueStatuses)}
-              title="Show every issue lantern on the map"
-              swatch={<StatusDot className="h-2.5 w-2.5 bg-rose-500" />}
-              label="All issues"
-              count={num(visibleIssueTotal)}
-              countTone="affected"
-            />
-            {issueRows.map((row) => {
-              const isActive = sameStatusSet(selectedMapStatuses, [row.status]);
-              return (
-                <FilterRow
-                  key={row.status}
-                  isActive={isActive}
-                  onSelect={() => applyStatusFilter([row.status], row.filterKey)}
-                  title={`${isActive ? 'Show all issues' : `Show only ${row.label.toLowerCase()}`} on the map`}
-                  swatch={<StatusDot className="h-2.5 w-2.5" color={row.color} />}
+            {/* The lantern or its controller is broken. Split by the
+                controller's own outputs: a dark lamp it switched on is the
+                lamp's fault; one it holds off is the controller's. */}
+            <div className="space-y-1">
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.DEVICE_LANTERN, 'lantern faults')}
+                icon={LightbulbOff}
+                color="#ff4d61"
+                label="Lantern fault"
+                hint={faultFreshnessHint(counts?.deviceFreshness?.LANTERN, 'Switched on with mains, but the lamp is not lighting')}
+                count={count(counts?.device?.LANTERN)}
+                countTone="affected"
+              />
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.DEVICE_NODE, 'node faults')}
+                icon={Cpu}
+                color="#fb923c"
+                label="Node fault"
+                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE, "Controller holds the lamp off, won't switch it off, or its sensors are wrong")}
+                count={count(counts?.device?.NODE)}
+                countTone="affected"
+              />
+            </div>
+          </PanelSection>
+
+          <PanelSection
+            label="Site issues"
+            iconClassName="text-orange-500"
+            icon={PlugZap}
+            accentClass="bg-orange-500"
+            isOpen={openDataSections.site}
+            onToggle={() => toggleSection('site')}
+            count={siteIssueTotal}
+          >
+            {/* The supply, not the lantern: power missing, late or out of range. */}
+            <div className="space-y-1">
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.SITE_GROUP_POWER_LOSS, 'blackout lanterns')}
+                icon={ZapOff}
+                color="#8b5cf6"
+                label="Group power loss / Blackout"
+                hint={countsPending
+                  ? 'Lanterns on one street that lost power together'
+                  : `${groupPowerLossLanterns.toLocaleString()} ${groupPowerLossLanterns === 1 ? 'lantern' : 'lanterns'} lost power together · counted by group`}
+                count={count(counts?.blackoutGroups)}
+                countTone="affected"
+              />
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.SITE_POWER_LOSS, 'lanterns that lost power')}
+                icon={Unplug}
+                color={SITE_ISSUE_COLOR}
+                label="Individual supply loss"
+                hint="One lantern lost power while its street kept it"
+                count={count(counts?.site?.POWER_LOSS)}
+                countTone="affected"
+              />
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.SITE_LATE_POWER_ON, 'lanterns whose power came late')}
+                icon={Clock}
+                color="#f59e0b"
+                label="Late power ON"
+                hint={countsPending || latePowerStreets === null || latePowerStreets === undefined
+                  ? 'Power came after the timetable switch-on'
+                  : `${latePowerEveningLabel.charAt(0).toUpperCase()}${latePowerEveningLabel.slice(1)} · on ${Number(latePowerStreets).toLocaleString()} ${Number(latePowerStreets) === 1 ? 'street' : 'streets'} · power came after each lantern's timetable switch-on`}
+                count={count(counts?.site?.LATE_POWER_ON)}
+                countTone="affected"
+              />
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.SITE_VOLTAGE, 'lanterns on a bad supply voltage')}
+                icon={Gauge}
+                color="#f59e0b"
+                label="Under-voltage / Over-voltage"
+                hint={countsPending
+                  ? 'Supply below 206 V or above 260 V'
+                  : `Below 206 V: ${underVoltage.toLocaleString()} · above 260 V: ${overVoltage.toLocaleString()}`}
+                count={count(countsPending ? null : underVoltage + overVoltage)}
+                countTone="warn"
+              />
+            </div>
+          </PanelSection>
+
+          <PanelSection
+            label="Asset conditions"
+            iconClassName="text-slate-400"
+            icon={HardHat}
+            accentClass="bg-slate-400"
+            isOpen={openDataSections.lifecycle}
+            onToggle={() => toggleSection('lifecycle')}
+          >
+            {/* Newly Installed first (user, 2026-10-15): in service, drawn in
+                its usual colour with a green ring and badge. Then the lanterns
+                not expected to work, marked from a field report on the
+                lantern's card; they raise no fault and no site issue. */}
+            <div className="space-y-1">
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.NEWLY_INSTALLED, 'newly installed lanterns')}
+                icon={Sparkles}
+                color="#22c55e"
+                label="Newly Installed"
+                hint={`Installed within the last ${counts?.newlyInstalledDays || 90} days`}
+                count={count(counts?.newlyInstalled)}
+                countTone="muted"
+              />
+              {LIFECYCLE_ROWS.map((row) => (
+                <FilterSubRow
+                  key={row.token}
+                  {...rowFilterProps(row.token, row.label.toLowerCase())}
+                  icon={row.icon}
+                  color={OUT_OF_SERVICE_COLOR}
                   label={row.label}
-                  hint={row.hint}
-                  count={num(issueCounts[row.status])}
-                  countTone="affected"
+                  hint={row.key === 'DECOMMISSIONED' && Number(counts?.hiddenFromMap) > 0
+                    ? `${row.hint} · ${Number(counts.hiddenFromMap).toLocaleString()} hidden from the map`
+                    : row.hint}
+                  count={count(counts?.lifecycle?.[row.key])}
+                  countTone="muted"
                 />
+              ))}
+            </div>
+            {/* Pending Review (user, 2026-10-15): the project / construction
+                and accident pole lanterns whose lifecycle period has ended,
+                still out of service as they were until an operator reviews
+                them. The last row of the section, under a divider. Pressing
+                it shows only them on the map. */}
+            {(() => {
+              const pending = rowFilterProps(STATE_FILTER.LIFECYCLE_REVIEW_DUE, 'lanterns pending a lifecycle review');
+              return (
+                <div className="border-t border-slate-200 pt-2 dark:border-white/[0.07]">
+                  <button
+                    type="button"
+                    onClick={pending.onSelect}
+                    aria-pressed={pending.isActive}
+                    title={pending.isActive
+                      ? pending.title
+                      : 'Project / construction and accident pole lanterns whose period has ended. Open one to update, extend, decommission or replace it.'}
+                    className={`flex w-full items-center gap-3 rounded-lg px-2 py-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.04] ${pending.isActive ? 'bg-amber-500/[0.06] ring-1 ring-inset ring-amber-400/50' : ''}`}
+                  >
+                    <ClockAlert className="h-5 w-5 shrink-0 text-amber-500 dark:text-amber-400" aria-hidden="true" />
+                    <span className="min-w-0 flex-1 text-[13px] font-semibold text-slate-800 dark:text-slate-100">Pending Review</span>
+                    <span className="grid h-7 min-w-[1.75rem] place-items-center rounded-full bg-orange-500/15 px-2 text-[12px] font-black tabular-nums text-orange-600 dark:bg-orange-500/20 dark:text-orange-400">
+                      {count(counts?.lifecycleReviewDue)}
+                    </span>
+                  </button>
+                </div>
               );
-            })}
-            {/* Warnings sit below the issue rows and outside their total.
-                Under-voltage is not a dispatchable condition: the lantern is
-                still lit and still counted under ON above, so folding it into
-                the issue total would put it back among the faults it just
-                left. It does filter, though -- on its own axis rather than as
-                a status, so pressing it narrows whatever ON/OFF/Fresh is
-                already showing instead of replacing it. */}
-            {underVoltageCount > 0 && (
-              <div className="mt-1">
-                <FilterRow
-                  isActive={isUnderVoltageActive}
-                  onSelect={setSelectedWarning ? () => applyWarningFilter(UNDER_VOLTAGE_RULE_ID) : undefined}
-                  title={isUnderVoltageActive
-                    ? 'Show lanterns at every supply voltage again'
-                    : 'Show only lanterns warning on supply voltage'}
-                  swatch={<StatusDot className="h-2.5 w-2.5 shrink-0 bg-amber-500" />}
-                  label="Under-voltage"
-                  hint="Warning · supply below 206V, lantern still lit"
-                  count={num(underVoltageCount)}
-                  countTone="warn"
-                />
-              </div>
-            )}
-            {!selectedGroup && !selectedAffectedRoad && (
-              // Sentence case on purpose: field titles are now bright uppercase,
-              // so an uppercase footnote here read as another section title.
-              <p className={`px-0.5 text-[11px] font-medium ${TEXT_MUTED}`}>
-                {blackoutGroups.length}
-                {blackoutGroups.length === 1 ? ' blackout group' : ' blackout groups'} city-wide
-              </p>
-            )}
-          </PanelSection>
-
-          <PanelSection
-            label="Live Incidents"
-            accentClass={criticalAlerts.length ? 'bg-rose-500' : 'bg-slate-400'}
-            count={criticalAlerts.length}
-            isOpen={openDataSections.alerts}
-            onToggle={() => toggleSection('alerts')}
-          >
-                <div className="custom-scrollbar max-h-72 overflow-y-auto space-y-2 pr-1">
-                  {criticalAlerts.length ? criticalAlerts.map((incident) => {
-                    const tone = getIncidentTone(incident.type);
-                    const targetName = getIncidentTargetName(incident);
-                    const incidentStatus = getIncidentStatus(incident);
-                    const isSelected = targetName && selectedAffectedRoad === targetName && selectedAffectedStatus === incidentStatus;
-                    return (
-                      <button
-                        key={incident.id || `${incident.zone}-${incident.type}`}
-                        onClick={() => {
-                          const center = Number.isFinite(Number(incident.lat)) && Number.isFinite(Number(incident.lng))
-                            ? { lat: Number(incident.lat), lng: Number(incident.lng) }
-                            : null;
-                          focusGroupByName(targetName, center, 760, incidentStatus, incident.parlimen || incident.parliament);
-                          onClearLanternSelection?.();
-                          setSelectedAffectedRoad(isSelected ? null : targetName);
-                          setSelectedAffectedStatus(isSelected ? null : incidentStatus);
-                          setSelectedGroup(null);
-                        }}
-                        className={`map-list-row flex w-full items-start justify-between gap-3 rounded-xl border-l-4 px-3 py-3 text-left text-[12px] font-bold shadow-sm transition-all active:scale-[0.98] ${tone.accent} ${tone.card} ${isSelected ? tone.selected : ''}`}
-                      >
-                        <span className="min-w-0 flex-1">
-                          <span className="block break-words leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{incident.title || incident.zone || 'Incident'}</span>
-                          <span className="mt-1 block break-words text-[11px] font-semibold leading-4 text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
-                            {targetName || incident.parlimen || 'Unknown'} | {Number(incident.count || 0)} affected | {Number(incident.duration_minutes || 0)} min
-                          </span>
-                        </span>
-                        <GlowingBadge
-                          status={incidentStatus || tone.label}
-                          className={`shrink-0 ${tone.badge}`}
-                        >
-                          {incidentStatus === 'SUPPLY_FAULT'
-                            ? 'Supply Fault'
-                            : incidentStatus === 'BLACKOUT'
-                              ? 'Blackout'
-                              : incidentStatus === 'LANTERN_FAULT'
-                                ? 'Lantern Fault'
-                                : incidentStatus === 'NODE_FAULT'
-                                  ? 'Node Fault'
-                                  : incidentStatus === 'SENSOR_FAULT'
-                                    ? 'Sensor Fault'
-                                    : tone.label}
-                        </GlowingBadge>
-                      </button>
-                    );
-                  }) : (
-                    <PanelEmptyState>No live incidents.</PanelEmptyState>
-                  )}
-                </div>
-          </PanelSection>
-
-          <PanelSection
-            label="Blackout Groups"
-            accentClass={blackoutGroups.length ? 'bg-rose-500' : 'bg-slate-400'}
-            count={blackoutGroups.length}
-            isOpen={openDataSections.blackout}
-            onToggle={() => toggleSection('blackout')}
-          >
-                <div className="custom-scrollbar max-h-72 overflow-y-auto space-y-2 pr-1">
-                {blackoutGroups.length ? blackoutGroups.map((group) => {
-                  const percentage = group.total ? Math.round((group.blackoutAffected / group.total) * 100) : 0;
-                  const isSelected = selectedAffectedRoad === group.name && selectedAffectedStatus === null;
-                  return (
-                    <button
-                      key={`${group.parlimen}-${group.name}`}
-                      aria-pressed={isSelected}
-                      onClick={() => {
-                        if (isSelected) {
-                          onClearBlackoutSelection?.();
-                          return;
-                        }
-                        focusGroupByName(group.name, group.center, 900, null, group.parlimen);
-                        onClearLanternSelection?.();
-                        setSelectedAffectedRoad(group.name);
-                        setSelectedAffectedStatus(null);
-                        setSelectedGroup(null);
-                      }}
-                      className={`map-list-row w-full px-3 py-2.5 text-left transition-all active:scale-[0.98] ${isSelected ? CARD_SELECTED : CARD_INTERACTIVE} ${isSelected
-                        ? 'border-rose-500 ring-1 ring-rose-500/50 dark:border-rose-400'
-                        : ''
-                        }`}
-                    >
-                      <div className="mb-2 flex items-start justify-between gap-3">
-                        <span className="min-w-0">
-                          <span className="block break-words text-[13px] font-black leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{group.name}</span>
-                          <span className="mt-0.5 block break-words text-[11px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
-                            {group.parlimen}{group.jalan && group.jalan !== group.name ? ` | ${group.jalan}` : ''}
-                          </span>
-                        </span>
-                        <span className="shrink-0 rounded bg-rose-600 px-2 py-1 text-[10px] font-black uppercase text-white">BO-01</span>
-                      </div>
-                      <div className="grid grid-cols-3 gap-2 text-center text-[11px] font-black">
-                        <span className="rounded bg-rose-50 px-2 py-1 text-rose-700 dark:bg-rose-500/10 dark:text-rose-300">{group.blackout}<small className="ml-1 font-bold">group</small></span>
-                        <span className="rounded bg-slate-100 px-2 py-1 text-slate-700 dark:bg-[#111a2b] dark:text-slate-300">{group.total}<small className="ml-1 font-bold">total</small></span>
-                        <span className="rounded bg-slate-100 px-2 py-1 text-slate-700 dark:bg-[#111a2b] dark:text-slate-300">{group.blackoutAffected}/{group.blackoutRequired}<small className="ml-1 font-bold">issue</small></span>
-                      </div>
-                      <div className="mt-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                        {percentage}% affected · largest continuous cluster {group.blackoutLargestCluster}
-                      </div>
-                    </button>
-                  );
-                }) : (
-                  <PanelEmptyState>No blackout groups.</PanelEmptyState>
-                )}
-                </div>
-          </PanelSection>
-
-          <PanelSection
-            label="Affected Zones"
-            accentClass={roadImpacts.length ? 'bg-amber-500' : 'bg-slate-400'}
-            count={roadImpacts.length}
-            isOpen={openDataSections.affected}
-            onToggle={() => toggleSection('affected')}
-          >
-                <div className={`grid grid-cols-[1fr_50px_90px] gap-2 px-2 pb-1 ${PANEL_HEADING}`}>
-                  <span>Zone / Group</span>
-                  <span className="text-right">Affected</span>
-                  <span className="text-right">% Affected</span>
-                </div>
-                <div className="custom-scrollbar max-h-52 overflow-y-auto space-y-1 pr-1">
-                  {roadImpacts.length ? roadImpacts.map((road) => {
-                    const percentageValue = road.total
-                      ? Math.min(100, Math.max(0, (road.affected / road.total) * 100))
-                      : 0;
-                    const percentage = percentageValue.toFixed(2);
-                    const isSelected = selectedAffectedRoad === road.name;
-                    return (
-                      <button
-                        key={road.name}
-                        onClick={() => {
-                          focusGroupByName(road.name, road.center, 900, null, road.parlimen);
-                          onClearLanternSelection?.();
-                          if (isSelected) {
-                            setSelectedAffectedRoad(null);
-                            setSelectedAffectedStatus(null);
-                          }
-                          else {
-                            setSelectedAffectedRoad(road.name);
-                            setSelectedAffectedStatus(null);
-                            setSelectedGroup(null);
-                          }
-                        }}
-                        className={`map-list-row grid w-full grid-cols-[1fr_50px_90px] items-center gap-2 rounded-lg border px-2 py-2 text-left text-[12px] font-bold transition-all active:scale-[0.98] ${isSelected
-                          ? 'border-rose-400 bg-rose-50/80 dark:border-rose-500 dark:bg-[#3a2835]'
-                          : CARD_INTERACTIVE
-                          }`}
-                      >
-                        <span className="break-words leading-4 text-slate-700 [overflow-wrap:anywhere] dark:text-slate-200">{road.name}</span>
-                        <span className="text-right text-rose-500">{road.affected}</span>
-                        <span className="flex items-center justify-end gap-2">
-                          <span className="h-1.5 flex-1 overflow-hidden rounded-full bg-slate-200/50 dark:bg-[#111a2b]">
-                            <span
-                              className="block h-full rounded-full bg-rose-500"
-                              style={{ width: `${road.affected ? Math.max(4, Math.round(percentageValue)) : 0}%` }}
-                            />
-                          </span>
-                          <span className="w-10 text-right text-[11px] text-slate-500 dark:text-slate-400">{percentage}%</span>
-                        </span>
-                      </button>
-                    );
-                  }) : (
-                    <PanelEmptyState>No affected zones.</PanelEmptyState>
-                  )}
-                </div>
+            })()}
           </PanelSection>
 
           <PanelSection
             label="Lantern List"
             accentClass={'bg-sky-400'}
-            count={lanternListRows.length}
+            count={isLiveDataUnavailable ? null : lanternListRows.length}
             isOpen={openDataSections.lanterns}
             onToggle={() => toggleSection('lanterns')}
           >
@@ -798,6 +655,7 @@ function MapDataPanel({
                       : 'No lanterns found for selected parliament.'}</PanelEmptyState>
                 )}
           </PanelSection>
+          {extraSection}
         </div>
     </MapSidePanel>
   );

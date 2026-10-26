@@ -89,11 +89,18 @@ test('MapView applies the freshness axis to the map and the sidebar list', () =>
     mapView,
     /matchesSelectedMapFilters = useCallback\(\(device\) => \(\s*matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)/
   );
-  // Both the map source and the lantern list run the combined predicate.
+  // The lantern list runs the combined predicate; the map runs its display
+  // twin, which composes freshness the same way and only lets a highlighted
+  // Lantern fault / Node fault row keep the other lanterns drawn.
   assert.ok(
-    mapView.split('matchesSelectedMapFilters').length - 1 >= 4,
-    'the combined predicate should be defined and used by the map and the list'
+    mapView.split('filter(matchesSelectedMapFilters)').length - 1 >= 1,
+    'the lantern list should run the combined predicate'
   );
+  assert.match(
+    mapView,
+    /matchesMapDisplayFilters = useCallback\(\(device\) => \(\s*\(highlightsDeviceFaults \|\| matchesSelectedMapStatuses\(device\)\)\s*&&\s*matchesSelectedFreshness\(device\)/
+  );
+  assert.ok(mapView.includes('filter(matchesMapDisplayFilters)'), 'the map source should run the display predicate');
   // A short list has to say why it is short.
   assert.match(mapView, /Reporting < 1h/);
   assert.match(mapView, /Not reporting > 1h/);
@@ -120,5 +127,8 @@ test('the freshness tiles are the control, and show their own pressed state', ()
   // Pressing an active tile clears just that axis.
   assert.match(panel, /setSelectedFreshness\(selectedFreshness === freshness \? null : freshness\)/);
   assert.match(panel, /isActive=\{selectedFreshness === 'FRESH'\}/);
-  assert.match(panel, /isActive=\{selectedFreshness === 'STALE'\}/);
+  // The "Not reporting > 1h" tile gave way to the UNKNOWN / OFFLINE row
+  // (2026-10-13): the panel shows Registered assets and Fresh telemetry.
+  assert.match(panel, /label="Fresh telemetry"/);
+  assert.match(panel, /label="Registered assets"/);
 });

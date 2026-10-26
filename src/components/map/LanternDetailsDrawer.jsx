@@ -1,9 +1,20 @@
 /* eslint-disable react/prop-types */
-import { Component, useEffect, useId, useMemo, useRef, useState } from 'react';
+import { Component, useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
+  Ban,
   CalendarDays,
-  History,
+  ChevronRight,
+  CircleHelp,
+  ClipboardList,
+  Clock3,
+  Lightbulb,
+  LightbulbOff,
+  OctagonAlert,
+  RadioTower,
+  ShieldCheck,
+  Siren,
+  TriangleAlert,
   X,
   Zap,
 } from 'lucide-react';
@@ -21,6 +32,28 @@ import {
 import { getLatestHeartbeats } from '../../api/devices';
 import { getLanternHeartbeatHistory, getLanternRuleTimeline } from '../../api/analytics';
 import { LIGHT_VISION_OFFLINE_THRESHOLD_MS } from '../../utils/lanternStatus';
+import { isLitByPower } from '../../utils/engineLampBand';
+import { getControlPathFaultRule } from '../../utils/controlPathEvidence';
+import { getLanternCountedState, isFaultIssueState } from '../../features/map/lanternStateInfo';
+import {
+  getLanternLifecycle,
+  getLatePowerOnMinutes,
+  getOperatingState,
+  LIFECYCLE_ACCIDENT,
+  LIFECYCLE_DECOMMISSIONED,
+  LIFECYCLE_PROJECT,
+  hasUsableReading,
+  isOperatingStateInferred,
+} from '../../features/map/stateDimensions';
+import {
+  DEVICE_HEALTH,
+  SEVERITY_CRITICAL,
+  SEVERITY_MAJOR,
+  SEVERITY_WARNING,
+  summarizeLanternCard,
+  fieldReportIncidentOf,
+} from '../../features/map/lanternCardSummary';
+import { toOperationalStatus } from '../../features/map/mapConstants';
 import {
   bucketTimetablePointsByHour,
   getMalaysiaDateParts,
@@ -43,17 +76,19 @@ import {
 import { buildTelemetryTableRows } from '../../features/map/lanternTelemetryTable';
 import { asArray } from '../../api/client';
 import { listLanternFieldReports } from '../../api/fieldReports';
+import { getAssetLifecycleSettings } from '../../api/settings';
 import { queryKeys } from '../../query/queryKeys';
 import { useUiStore } from '../../store';
 import { hasPermission } from '../../features/account/accountPermissions';
 import FieldReportPanel from '../../features/map/components/FieldReportPanel';
+import useLanternKafkaHeartbeat from '../../features/map/hooks/useLanternKafkaHeartbeat';
 import HistoricalStatusTimeline from './HistoricalStatusTimeline';
 import { TIMELINE_CARRY_MS } from '../../features/map/historicalStatusTimeline';
 import GlowingBadge from '../common/GlowingBadge';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './mapPanelLayout';
 import {
   getRuleStatePresentation,
-  getStreetlightRuleLabel,
+  getStreetlightRuleLabelFor,
   getStreetlightRulePresentation,
   getStreetlightRuleWarning,
   hasExplicitStreetlightV2Authority,
@@ -97,7 +132,49 @@ class DrawerErrorBoundary extends Component {
 const DETAIL_TAB_PRIMARY = 'primary';
 const DETAIL_TAB_HISTORY = 'history';
 const DETAIL_TAB_TELEMETRY = 'telemetry';
+// Not a tab any more: opened by the Field Report button on the card's header
+// (user spec 2026-10-19), into the same right-hand column.
 const DETAIL_TAB_FIELD_REPORT = 'field-report';
+const CARD_DETAILS_STORAGE_KEY = 'lv.lanternCard.detailsOpen';
+
+// The card's headline cells: ON / OFF / UNKNOWN as the map draws them, and
+// device health and severity in the map's own fault colours.
+const OPERATING_VALUE_CLASS = {
+  ON: 'text-[#8f6608] dark:text-[#f0c552]',
+  OFF: 'text-blue-600 dark:text-blue-300',
+  UNKNOWN: 'text-slate-500 dark:text-slate-300',
+  LIFECYCLE: 'text-slate-500 dark:text-slate-300',
+};
+const OPERATING_ICON = { ON: Lightbulb, OFF: LightbulbOff, UNKNOWN: CircleHelp, LIFECYCLE: Ban };
+const OPERATING_FAULT_CLASS = 'text-rose-600 dark:text-rose-300';
+const HEALTH_TONE_CLASS = {
+  [DEVICE_HEALTH.NORMAL]: 'text-emerald-600 dark:text-emerald-300',
+  [DEVICE_HEALTH.NODE_DEGRADED]: 'text-amber-600 dark:text-amber-300',
+  [DEVICE_HEALTH.NODE_FAULTY]: 'text-rose-600 dark:text-rose-300',
+  [DEVICE_HEALTH.LANTERN_FAULTY]: 'text-rose-600 dark:text-rose-300',
+  [DEVICE_HEALTH.MULTIPLE]: 'text-rose-600 dark:text-rose-300',
+  [DEVICE_HEALTH.UNKNOWN]: 'text-slate-500 dark:text-slate-300',
+};
+const SEVERITY_TONE_CLASS = {
+  [SEVERITY_CRITICAL]: 'text-rose-600 dark:text-rose-400',
+  [SEVERITY_MAJOR]: 'text-orange-600 dark:text-orange-300',
+  [SEVERITY_WARNING]: 'text-amber-600 dark:text-amber-300',
+};
+
+// One of the card's four headline cells.
+const CardFact = ({ label, labelExtra = null, icon: Icon, iconClass, value, valueClass, title, compact = false, children }) => (
+  <div className="min-w-0 rounded-lg border border-cyan-400/20 bg-white/55 px-2 py-1.5 dark:border-cyan-400/15 dark:bg-slate-950/35" title={title}>
+    <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
+      <Icon className={`h-3 w-3 shrink-0 ${iconClass || ''}`} aria-hidden="true" />
+      <span className="truncate">{label}</span>
+      {labelExtra}
+    </div>
+    <div className={`mt-0.5 font-black leading-tight [overflow-wrap:anywhere] ${compact ? 'text-xs sm:text-[13px]' : 'text-sm sm:text-[15px]'} ${valueClass || 'text-slate-950 dark:text-white'}`}>
+      {value}
+    </div>
+    {children}
+  </div>
+);
 
 // Title and subtitle on the left, badges or controls on the right: the same
 // header for all three views, so switching tabs never moves the chart.
@@ -169,6 +246,140 @@ const getTelemetryValue = (...values) => {
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : value;
+};
+
+/*
+ * The stored operating state in a sentence (lanternStateService), or null for
+ * a point without one. Inferred states say they wait for a heartbeat.
+ */
+// lanternStateService: a switch-on is ON only from a heartbeat in the hour
+// before it (SWITCH_ON_EVIDENCE_MS), and a timetable ON no heartbeat has
+// confirmed within SWITCH_ON_CONFIRM_MS of the switch-on is shown OFF.
+const SWITCH_ON_EVIDENCE_MS = 60 * 60 * 1000;
+const SWITCH_ON_CONFIRM_MS = 30 * 60 * 1000;
+const clockTime = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' });
+
+// Node Fault Matrix 7/8 (user, 19 Oct): its lighting cannot be verified.
+// Judged as UNKNOWN; shown Unverified. The packed map payload carries the
+// flag, a full point carries display_state.
+// The same lantern without its open field report: how the rule engine sees
+// it, for the card's health and incident while it is out of service.
+const withoutFieldReport = (node = {}) => ({
+  ...node,
+  field_report_id: null,
+  field_report_type: null,
+  field_report_review_due: false,
+  field_report_hidden: false,
+  operating_state: node.lifecycle_operating_state ?? null,
+  __mapLastKnownState: undefined,
+});
+
+const isLightingUnverified = (node = {}) => node?.lighting_unverified === true
+  || String(node?.display_state || '').toUpperCase() === 'UNVERIFIED';
+
+const describeStoredOperatingState = (node = {}, formatTime = (value) => String(value)) => {
+  const operating = String(node?.operating_state || '').toUpperCase();
+  if (!['ON', 'OFF', 'UNKNOWN'].includes(operating)) return null;
+  const at = (value) => (value ? formatTime(value) : 'an unknown time');
+  const sinceMs = Date.parse(node.state_since || '');
+  const faulty = String(node.health_state || '').toUpperCase() === 'FAULTY';
+  const inferred = node.state_source === 'schedule' && node.state_confirmed === false;
+  const reason = String(node.state_reason || '');
+  // Node Fault Matrix 7/8 (user, 19 Oct): told to light, at mains, but its
+  // current sensor reads nothing and has not read a lit lamp for a week, so
+  // whether it is lit cannot be checked. Judged as UNKNOWN, shown Unverified.
+  if (operating === 'UNKNOWN' && isLightingUnverified(node)) {
+    return {
+      inferred: false,
+      text: 'UNVERIFIED: switched on and on mains, but its current sensor reads nothing and has not seen the lamp lit for 7 days, so whether it is lit cannot be checked. The node needs replacing.',
+    };
+  }
+  // UNKNOWN is otherwise only a lantern with no valid heartbeat for 48 hours
+  // (user rule 2026-10-16); every other case is ON or OFF.
+  if (operating === 'UNKNOWN') {
+    return {
+      inferred: false,
+      text: `UNKNOWN: no valid heartbeat for 48 hours${node.health_validated_at ? ` (last ${at(node.health_validated_at)})` : ''}, so whether it is on is not known.`,
+    };
+  }
+  if (inferred) {
+    const kept = faulty ? ' Its fault is kept open.' : '';
+    if (reason === 'cycle_start' || reason === 'cycle_start_faulty') {
+      const deadline = Number.isFinite(sinceMs) ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.` : '';
+      return { inferred, text: `ON from its switch-on at ${at(node.state_since)}, from its heartbeat at ${at(node.health_validated_at)}${faulty ? ', which was faulty' : ''}. Not yet confirmed by a heartbeat since.${deadline}` };
+    }
+    if (reason === 'cycle_start_last_state') {
+      // User rule 2026-10-16: no heartbeat 18:00-19:00, so the state it ended
+      // last night's cycle in, until 19:30.
+      const window = Number.isFinite(sinceMs) ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}` : ' in the hour before it';
+      const deadline = Number.isFinite(sinceMs) ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.` : '';
+      return { inferred, text: `ON from its switch-on at ${at(node.state_since)}, as it ended last night's cycle: no heartbeat${window} (last valid heartbeat ${at(node.health_validated_at)}). Not yet confirmed.${deadline}${kept}` };
+    }
+    if (reason === 'switch_on_not_confirmed' && Number.isFinite(sinceMs)) {
+      return { inferred, text: `OFF since ${clockTime(sinceMs)}: it was set ON at its switch-on (${clockTime(sinceMs - SWITCH_ON_CONFIRM_MS)}), but no heartbeat confirmed it within 30 minutes (last valid heartbeat ${at(node.health_validated_at)}). Its next heartbeat will set it.${kept}` };
+    }
+    if (reason === 'cycle_start_not_lighting') {
+      // User, 22 Oct: a lamp with an open "not lighting" fault is not assumed
+      // lit at its switch-on.
+      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): its lamp was not lighting when last checked and the fault is still open. A reading showing it lit will set it ON.` };
+    }
+    if (reason === 'cycle_start_no_recent_reading') {
+      // User rule 2026-10-16: no heartbeat in the 30 minutes before its
+      // switch-on, so OFF until its first heartbeat of the cycle.
+      const window = Number.isFinite(sinceMs) ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}` : ' in the hour before it';
+      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): no heartbeat${window}, and it ended last night's cycle OFF (last valid heartbeat ${at(node.health_validated_at)}). Its first heartbeat will set it.${kept}` };
+    }
+    if (reason === 'day_on_not_reconfirmed') {
+      return { inferred, text: `Shown OFF from ${at(node.state_since)}: it was last seen lit after its switch-off and no reading has confirmed it since.${kept}` };
+    }
+    return { inferred, text: `Switched OFF at ${at(node.state_since)} by its timetable. Not yet confirmed by a heartbeat.${kept}` };
+  }
+  // User rule, 22 Oct: ON is the lantern switched on; an open fault overrides
+  // the command -- not operating is OFF, will not switch off is ON.
+  if (reason.endsWith('not_operating_fault')) {
+    return {
+      inferred: false,
+      text: `OFF · switched on, but not operating: its fault is open (reading at ${at(node.state_since)}). It follows its command again once the fault clears.`,
+    };
+  }
+  if (reason.endsWith('stuck_on_fault')) {
+    return {
+      inferred: false,
+      text: `ON · switched off, but it will not go off: its fault is open (reading at ${at(node.state_since)}).`,
+    };
+  }
+  // User rule 2026-10-07: nothing is ON before its switch-on. 8ECA, 22 Oct
+  // 18:46: its lamp flickered on while its street power came up.
+  if (reason === 'held_until_switch_on') {
+    return {
+      inferred: false,
+      text: `OFF · its reading at ${at(node.state_since)} showed it on before its evening switch-on, usually the lamp flickering while the street power comes on. Nothing is shown ON before the switch-on, so it stays OFF until then.`,
+    };
+  }
+  return {
+    inferred: false,
+    text: `${operating} · confirmed by its reading at ${at(node.state_since)}${faulty ? ' · fault open' : ''}.`,
+  };
+};
+
+/*
+ * An open fault's freshness in a sentence (lanternStateService.faultFreshness):
+ * the specification's "a FAULTY result from the previous evening can remain
+ * unresolved, but must be distinguished from a newly confirmed fault".
+ */
+const FAULT_FRESHNESS_WORDS = Object.freeze({
+  NEW: 'new this night',
+  RECONFIRMED: 're-confirmed this night',
+  CARRIED_OVER: 'carried over, not yet re-checked this night',
+  UNVERIFIED: 'unverified: no reading has tested it for 48 hours',
+});
+const describeFaultFreshness = (node = {}, formatTime = (value) => String(value)) => {
+  const freshness = String(node?.fault_freshness || '').toUpperCase();
+  if (!FAULT_FRESHNESS_WORDS[freshness]) return null;
+  const parts = [`Fault ${FAULT_FRESHNESS_WORDS[freshness]}`];
+  if (node.fault_since) parts.push(`since ${formatTime(node.fault_since)}`);
+  if (node.fault_checked_at) parts.push(`last confirmed ${formatTime(node.fault_checked_at)}`);
+  return { stale: freshness === 'CARRIED_OVER' || freshness === 'UNVERIFIED', text: `${parts.join(' · ')}.` };
 };
 
 const getActualBrightnessValue = (node = {}, stateInfo = null) => {
@@ -758,6 +969,11 @@ const flattenRawTelemetry = (value, prefix = '', entries = [], seen = new WeakSe
   return entries;
 };
 
+// The gateway feed's data_source on the heartbeat history (Kafka,
+// s5.telemetry.heartbeat.v1).
+const KAFKA_HEARTBEAT_SOURCE = 'CANONICAL_HEARTBEAT_V1';
+const NO_ROWS = Object.freeze([]);
+
 const SELMOS_DOCUMENTED_TELEMETRY_FIELDS = [
   'time_stamp',
   'dc_status',
@@ -782,6 +998,37 @@ const SELMOS_DOCUMENTED_TELEMETRY_FIELDS = [
   'lamp_ctrl',
   'queue_msg',
 ];
+
+// A gateway heartbeat-history row (GET /analytics/lantern-heartbeat-history)
+// in the documented S3 fields above, so a Kafka lantern's Telemetry tab lists
+// the same 22 parameters, in the same order, as a SELMOS lantern's. Each value
+// is the register as the gateway sent it: dim_ctrl, for one, is a 0/1 bit on
+// Kafka where SELMOS sends a level.
+const canonicalHistoryRowToTelemetry = (row, node = {}) => ({
+  time_stamp: row.received_at || row.timestamp || null,
+  dc_status: row.dc_v ?? null,
+  vrms: row.vrms ?? null,
+  irms: row.irms ?? null,
+  pwr: row.power_w ?? null,
+  pf: row.pf ?? null,
+  node_id: node?.node_id ?? null,
+  ack_code: row.ack_code ?? null,
+  msg_id: row.message_id ?? null,
+  siv: row.siv ?? null,
+  hdop: row.hdop ?? null,
+  gps_timefix: row.gps_timefix ?? null,
+  ac_status: row.ac_status ?? null,
+  zcd: row.zcd ?? null,
+  vsensor: row.vsensor ?? null,
+  off_ctrl: row.off_ctrl ?? null,
+  on_ctrl: row.on_ctrl ?? null,
+  dim_ctrl: row.dim_ctrl ?? null,
+  auto_profile: row.auto_profile ?? null,
+  ctrl_mode: row.ctrl_mode ?? null,
+  lamp_ctrl: row.lamp_ctrl ?? null,
+  queue_msg: row.queue_msg ?? null,
+  pf_source: row.pf_source ?? null,
+});
 
 const selectDocumentedSelmosTelemetry = (telemetry) => {
   if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) return null;
@@ -1288,6 +1535,24 @@ export default function LanternDetailsDrawer({
   // left is the same whichever one is selected.
   const [activeDetailTab, setActiveDetailTab] = useState(DETAIL_TAB_PRIMARY);
   const detailTabIdPrefix = useId();
+  // The card's secondary details, behind the "Lantern Details" chevron. Kept
+  // per browser; closed when nothing was kept.
+  const [cardDetailsOpen, setCardDetailsOpen] = useState(() => {
+    try {
+      return window.localStorage.getItem(CARD_DETAILS_STORAGE_KEY) === '1';
+    } catch {
+      return false;
+    }
+  });
+  const toggleCardDetails = () => {
+    const next = !cardDetailsOpen;
+    setCardDetailsOpen(next);
+    try {
+      window.localStorage.setItem(CARD_DETAILS_STORAGE_KEY, next ? '1' : '0');
+    } catch {
+      // Not kept; the card still opens.
+    }
+  };
   const showHeartbeatHistory = activeDetailTab === DETAIL_TAB_HISTORY;
   const [heartbeatHistoryDate, setHeartbeatHistoryDate] = useState('');
 
@@ -1306,7 +1571,6 @@ export default function LanternDetailsDrawer({
     getProfileId,
     getProfilePayload,
     getProfileStage,
-    getStateBadgeClass,
     getStateDotClass,
     isProfileStageEnabled,
     TIMETABLE_KEYS,
@@ -1319,22 +1583,6 @@ export default function LanternDetailsDrawer({
     if (fromHistory) return fromHistory;
     return isSelmosNode && selectedNode ? selectedNode : null;
   }, [isSelmosNode, selectedNode, selectedNodeHistory]);
-  const rawTelemetry = isSelmosNode
-    ? selmosRawTelemetry
-    : ((historyContext ? null : latestHeartbeat) || selectedNode);
-  const rawTelemetryFields = isSelmosNode
-    ? selectDocumentedSelmosTelemetry(rawTelemetry)
-    : rawTelemetry;
-  const rawTelemetryEntries = useMemo(
-    () => flattenRawTelemetry(rawTelemetryFields),
-    [rawTelemetryFields]
-  );
-  const rawTelemetryLoading = isSelmosNode
-    ? selectedNodeHistoryLoading
-    : latestHeartbeatLoading;
-  const rawTelemetryError = isSelmosNode
-    ? selectedNodeHistoryError
-    : latestHeartbeatError;
 
   /*
    * The lantern's own aliases, as a stable comma-joined identity key.
@@ -1423,7 +1671,98 @@ export default function LanternDetailsDrawer({
     staleTime: 60_000,
     gcTime: 5 * 60_000,
     retry: 1,
+    // Opening History asks for 30 days instead of 2. A lantern nobody opened
+    // lately takes 2.6-10.5 s to read from disk (19 Oct), and the tab sat on
+    // "Loading" while the 2 days it already had -- which hold the night it
+    // shows first -- were thrown away. Keep them up meanwhile, for this same
+    // lantern only (key[1] is its identities), never in a Historical review.
+    placeholderData: (previousData, previousQuery) => (
+      !historicalWindow && previousQuery?.queryKey?.[1] === heartbeatHistoryIdentities
+        ? previousData
+        : undefined
+    ),
   });
+  /*
+   * The newest gateway (Kafka) heartbeat, however old (user rule 2026-10-12).
+   *
+   * A lantern the gateway feed carries is a Kafka lantern, whichever side of
+   * the overview merge it is on, and everything its drawer shows comes from
+   * that feed: the Telemetry tab lists this reading in the 22 documented
+   * fields a SELMOS lantern uses, the card's readings and Last Seen are this
+   * reading's, and the History tab draws only gateway heartbeats. Nothing is
+   * taken from the frozen SELMOS feed (stopped 29 Sep), even where its row
+   * looks newer.
+   *
+   * The two-day history above usually holds this reading already; this covers
+   * a lantern whose gateway has been down longer (s3-gw-65, from 8 Oct). The
+   * API answers a lantern Kafka never carried from memory, without reading
+   * its SELMOS rows.
+   */
+  const kafkaHeartbeatQuery = useQuery({
+    queryKey: ['lantern-kafka-heartbeat', heartbeatHistoryIdentities],
+    queryFn: ({ signal }) => getLanternHeartbeatHistory({
+      identities: heartbeatHistoryIdentities,
+      days: 90,
+      limit: 1,
+      source: KAFKA_HEARTBEAT_SOURCE,
+      signal,
+    }),
+    enabled: Boolean(heartbeatHistoryIdentities) && !historyContext,
+    staleTime: 30_000,
+    // The gateway reports every 15-25 minutes at night; an open drawer keeps
+    // up without a refresh.
+    refetchInterval: isOpen ? 60_000 : false,
+    gcTime: 5 * 60_000,
+    retry: 1,
+  });
+  const kafkaReading = useMemo(() => {
+    if (historyContext) return null;
+    let newest = null;
+    let newestMs = -Infinity;
+    [...asArray(kafkaHeartbeatQuery.data?.rows), ...asArray(heartbeatHistoryQuery.data?.rows)].forEach((row) => {
+      if (row?.source !== KAFKA_HEARTBEAT_SOURCE) return;
+      const readingMs = parseHistoryTimestamp(row.received_at || row.timestamp);
+      if (Number.isFinite(readingMs) && readingMs > newestMs) {
+        newest = row;
+        newestMs = readingMs;
+      }
+    });
+    return newest ? { row: newest, readingMs: newestMs } : null;
+  }, [heartbeatHistoryQuery.data, historyContext, kafkaHeartbeatQuery.data]);
+  const kafkaTelemetry = useMemo(
+    () => (kafkaReading ? canonicalHistoryRowToTelemetry(kafkaReading.row, selectedNode) : null),
+    [kafkaReading, selectedNode]
+  );
+  const isKafkaLantern = Boolean(kafkaTelemetry);
+  const kafkaGatewayId = isKafkaLantern
+    ? (kafkaReading.row.gateway_id || String(selectedNode?.otbr_id || '').trim() || null)
+    : null;
+  // Until the lookup answers, any lantern may still turn out to be a Kafka
+  // one: SELMOS's row and the fleet-wide heartbeat download wait for it, so
+  // neither flashes up before the gateway reading replaces it.
+  const kafkaLookupSettled = Boolean(historyContext)
+    || !heartbeatHistoryIdentities
+    || kafkaHeartbeatQuery.isFetched
+    || kafkaHeartbeatQuery.isError;
+
+  const rawTelemetry = isKafkaLantern
+    ? kafkaTelemetry
+    : (isSelmosNode
+      ? (kafkaLookupSettled ? selmosRawTelemetry : null)
+      : ((historyContext ? null : latestHeartbeat) || selectedNode));
+  const rawTelemetryFields = (isSelmosNode || isKafkaLantern)
+    ? selectDocumentedSelmosTelemetry(rawTelemetry)
+    : rawTelemetry;
+  const rawTelemetryEntries = useMemo(
+    () => flattenRawTelemetry(rawTelemetryFields),
+    [rawTelemetryFields]
+  );
+  const rawTelemetryLoading = isKafkaLantern
+    ? false
+    : (!kafkaLookupSettled || (isSelmosNode ? selectedNodeHistoryLoading : latestHeartbeatLoading));
+  const rawTelemetryError = isKafkaLantern
+    ? null
+    : (isSelmosNode ? selectedNodeHistoryError : latestHeartbeatError);
   /*
    * The rule engine's own fault intervals for the reviewed window.
    *
@@ -1459,10 +1798,17 @@ export default function LanternDetailsDrawer({
     ? asArray(ruleTimelineQuery.data.intervals)
     : null;
 
-  const heartbeatHistoryRows = useMemo(
-    () => asArray(heartbeatHistoryQuery.data?.rows || heartbeatHistoryQuery.data),
-    [heartbeatHistoryQuery.data]
-  );
+  // A Kafka lantern's history is its gateway heartbeats only: the same
+  // feed, and the same register meanings, as everything else on its drawer.
+  const heartbeatHistoryRows = useMemo(() => {
+    const rows = asArray(heartbeatHistoryQuery.data?.rows || heartbeatHistoryQuery.data);
+    return isKafkaLantern ? rows.filter((row) => row?.source === KAFKA_HEARTBEAT_SOURCE) : rows;
+  }, [heartbeatHistoryQuery.data, isKafkaLantern]);
+  // MapView's one-row live snapshot is SELMOS's status history for a lantern
+  // on the SELMOS side of the merge; a Kafka lantern there leaves it out. An
+  // adopted lantern's snapshot is the heartbeat the consumer stored from
+  // Kafka, and stays.
+  const liveSnapshotRows = isKafkaLantern && isSelmosNode ? NO_ROWS : selectedNodeHistory;
   const electricalHistoryRows = useMemo(
     () => {
       // The history endpoint may return a compact row, while the existing
@@ -1470,7 +1816,7 @@ export default function LanternDetailsDrawer({
       // heartbeat time so a compact API row never turns available current or
       // power-factor values into `--` in the chart tooltip.
       const byTimestamp = new Map();
-      [...normalizeElectricalHistoryRows(heartbeatHistoryRows), ...normalizeElectricalHistoryRows(selectedNodeHistory)]
+      [...normalizeElectricalHistoryRows(heartbeatHistoryRows), ...normalizeElectricalHistoryRows(liveSnapshotRows)]
         .forEach((row) => {
           const previous = byTimestamp.get(row.timestampMs);
           byTimestamp.set(row.timestampMs, {
@@ -1484,7 +1830,7 @@ export default function LanternDetailsDrawer({
         });
       return Array.from(byTimestamp.values()).sort((a, b) => a.timestampMs - b.timestampMs);
     },
-    [heartbeatHistoryRows, selectedNodeHistory]
+    [heartbeatHistoryRows, liveSnapshotRows]
   );
   // These are night-window START dates (18:00 on the day named), newest first.
   const heartbeatHistoryDates = useMemo(() => (
@@ -1510,9 +1856,17 @@ export default function LanternDetailsDrawer({
 
       // A SELMOS node carries its telemetry inline, and a historical review is
       // pinned to a past hour — neither should pull the live heartbeat feed.
-      if (isSelmosNode || historyContext) {
+      // Nor should a Kafka lantern, whose own newest gateway reading the
+      // drawer already holds: this download is every lantern's row.
+      if (isSelmosNode || historyContext || isKafkaLantern) {
         setLatestHeartbeat(null);
         setLatestHeartbeatLoading(false);
+        setLatestHeartbeatError(null);
+        return;
+      }
+      if (!kafkaLookupSettled) {
+        setLatestHeartbeat(null);
+        setLatestHeartbeatLoading(true);
         setLatestHeartbeatError(null);
         return;
       }
@@ -1548,7 +1902,7 @@ export default function LanternDetailsDrawer({
     return () => {
       cancelled = true;
     };
-  }, [historyContext, isSelmosNode, selectedNode]);
+  }, [historyContext, isKafkaLantern, isSelmosNode, kafkaLookupSettled, selectedNode]);
 
   // A newly selected lantern opens on the default view, as it did when History
   // and Telemetry were overlays that closed on selection.
@@ -1594,6 +1948,46 @@ export default function LanternDetailsDrawer({
   });
   const accountUser = useUiStore((state) => state.accountUser);
   const queryClient = useQueryClient();
+  // The Newly Installed highlight period set under Settings › Asset
+  // lifecycle, for when a lantern's highlight ends. Asked only for a lantern
+  // that has one; above the early return below, like every hook here.
+  const lifecycleSettingsQuery = useQuery({
+    queryKey: queryKeys.settings.assetLifecycle,
+    queryFn: ({ signal }) => getAssetLifecycleSettings({ signal }),
+    enabled: isOpen && !historyContext && selectedNode?.newly_installed === true,
+    staleTime: 5 * 60_000,
+    retry: 1,
+  });
+
+  /*
+   * Real time for a Kafka lantern (user rule 2026-10-12). The moment the
+   * gateway delivers this lantern's next reading the API says so
+   * ('lantern:kafka-heartbeat'), and everything the drawer shows from it is
+   * fetched again: the Kafka reading behind the card and the Telemetry tab,
+   * the heartbeat history behind the History tab and the timetable, and the
+   * engine's rule state. The card's state follows the map's point, which the
+   * socket's 'heartbeat' keeps current. The 60 s poll on the Kafka reading
+   * stays as the fallback for a dropped socket.
+   */
+  const refreshFromKafkaHeartbeat = useCallback(() => {
+    queryClient.invalidateQueries({ queryKey: ['lantern-kafka-heartbeat', heartbeatHistoryIdentities] });
+    queryClient.invalidateQueries({ queryKey: ['lantern-heartbeat-history', heartbeatHistoryIdentities] });
+    // Only the open lantern's rule state is an active query.
+    queryClient.invalidateQueries({ queryKey: ['streetlight-health-state'] });
+  }, [heartbeatHistoryIdentities, queryClient]);
+  useLanternKafkaHeartbeat(heartbeatHistoryIdentities, refreshFromKafkaHeartbeat, {
+    enabled: isOpen && !historyContext,
+  });
+
+  // "2m ago" and Online / Offline are measured against now, so a live drawer
+  // re-renders twice a minute: between readings they would otherwise freeze
+  // at whatever they said when the last one arrived.
+  const [, setClockTick] = useState(0);
+  useEffect(() => {
+    if (!isOpen || historyContext) return undefined;
+    const timer = window.setInterval(() => setClockTick((tick) => tick + 1), 30_000);
+    return () => window.clearInterval(timer);
+  }, [historyContext, isOpen]);
 
   if (!selectedNode) {
     return (
@@ -1614,7 +2008,11 @@ export default function LanternDetailsDrawer({
   const selectedNodeTimestamp = getRowTimestamp(selectedNode);
   const rawTelemetryTime = parseHistoryTimestamp(rawTelemetryTimestamp);
   const selectedNodeTime = parseHistoryTimestamp(selectedNodeTimestamp);
+  // Never for a Kafka lantern, and not before the lookup has said whether
+  // this is one (see kafkaReading).
   const hasNewerSelmosTelemetry = isSelmosNode
+    && !isKafkaLantern
+    && kafkaLookupSettled
     && selmosRawTelemetry
     && Number.isFinite(rawTelemetryTime)
     && (!Number.isFinite(selectedNodeTime) || rawTelemetryTime >= selectedNodeTime);
@@ -1622,8 +2020,21 @@ export default function LanternDetailsDrawer({
     ? { ...selectedNode, ...selmosRawTelemetry }
     : (selectedNode || {});
 
+  // Newly Installed: when its highlight ends (lifecycleSettingsQuery).
+  const isNewlyInstalledNode = !historyContext && effectiveNode?.newly_installed === true && Boolean(effectiveNode?.installed_at);
+  const highlightDays = Number(lifecycleSettingsQuery.data?.newly_installed?.days);
+  const installedAtMs = Date.parse(effectiveNode?.installed_at || '');
+  const highlightEndsLabel = isNewlyInstalledNode && Number.isFinite(highlightDays) && Number.isFinite(installedAtMs)
+    ? new Date(installedAtMs + highlightDays * 86400000).toLocaleDateString('en-GB', { day: '2-digit', month: 'short', year: 'numeric' })
+    : null;
+
   const fieldReports = asArray(fieldReportsQuery.data?.rows);
   const openFieldReport = fieldReports.find((report) => report.status === 'open') || null;
+  // Its project / construction / accident period has ended (user, 2026-10-15):
+  // the operator is asked, on the report tab, to extend it or decommission.
+  const lifecycleReviewDue = !historyContext && (fieldReportsQuery.isSuccess
+    ? openFieldReport?.review_due === true
+    : selectedNode?.field_report_review_due === true);
   const canManageFieldReports = hasPermission(accountUser, 'incidents.manage');
   const onFieldReportsChanged = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.fieldReports.all });
@@ -1644,7 +2055,79 @@ export default function LanternDetailsDrawer({
 
   // The live classifier resolves against "now", which would report a past hour
   // as simply offline. A historical review supplies the state it held then.
-  const stateInfo = historyContext?.stateInfo || getLanternStateInfo(stateNode);
+  const projectedStateInfo = historyContext?.stateInfo || getLanternStateInfo(stateNode);
+  const kafkaRule = getStreetlightRulePresentation(stateNode);
+  const kafkaControlFaultRule = !historyContext && isKafkaLantern
+    ? getControlPathFaultRule(kafkaTelemetry)
+    : null;
+  const kafkaReadingAgeMs = kafkaReading ? Date.now() - kafkaReading.readingMs : Infinity;
+  const kafkaEvidenceIsFresh = kafkaReadingAgeMs >= 0
+    && kafkaReadingAgeMs < LIGHT_VISION_OFFLINE_THRESHOLD_MS;
+  // A stale heartbeat cannot create a new live fault. If the engine already
+  // says an open fault was carried forward, its retained Kafka registers can
+  // identify that fault for the drawer while keeping its stale status visible.
+  const carriesOpenFault = ['CARRIED_OVER', 'UNVERIFIED'].includes(
+    String(effectiveNode.fault_freshness || '').toUpperCase(),
+  ) && Boolean(effectiveNode.fault_since);
+  const canProjectKafkaControlFault = Boolean(kafkaControlFaultRule)
+    && !kafkaRule.isActive
+    && !kafkaRule.isCandidate
+    && (!kafkaRule.ruleId || kafkaRule.isNormal)
+    && (kafkaEvidenceIsFresh || carriesOpenFault);
+  const stateInfo = canProjectKafkaControlFault
+    ? {
+        ...projectedStateInfo,
+        state: 'NODE_FAULT',
+        displayLabel: 'NODE FAULT',
+        ruleId: kafkaControlFaultRule,
+        lifecycle: kafkaEvidenceIsFresh ? 'ACTIVE' : 'UNKNOWN',
+        isConfirmed: kafkaEvidenceIsFresh,
+        isFresh: kafkaEvidenceIsFresh,
+        isStale: !kafkaEvidenceIsFresh,
+        isTelemetryContradiction: true,
+      }
+    : projectedStateInfo;
+  // The badge follows the map's schedule-aware operating state, so the two
+  // agree across daytime and switch-on boundaries. Faults and out of service
+  // keep their own badge.
+  const storedBadgeState = !historyContext && !stateInfo.isOutOfService && toOperationalStatus(stateInfo.state) !== 'FAULT'
+    ? getOperatingState(stateNode)
+    : null;
+  const derivedOperating = ['OFFLINE', 'UNKNOWN'].includes(stateInfo.state) ? 'UNKNOWN' : toOperationalStatus(stateInfo.state);
+  const badgeFollowsStored = ['ON', 'OFF', 'UNKNOWN'].includes(storedBadgeState) && storedBadgeState !== derivedOperating;
+  const badgeState = badgeFollowsStored ? storedBadgeState : stateInfo.state;
+  /*
+   * The operating state as the map draws it (stateDimensions.getOperatingState):
+   * the API's stored ON / OFF / UNKNOWN whatever the lantern's health, with
+   * the fault reported beside it under Device Health and Incident (user,
+   * 2026-10-16: "include the operating state, not only the node fault"). A
+   * reviewed hour has no stored state: ON / OFF from the state it held, and a
+   * fault's from its reading's power, the live map's lit threshold.
+   */
+  const historicalState = stateInfo.state === 'POWER_CUT' ? 'CRITICAL' : stateInfo.state;
+  const historicalOperatingState = () => {
+    // The lantern view's own classification of that hour, when it sent one.
+    if (['ON', 'OFF', 'UNKNOWN'].includes(historyContext?.operatingState)) return historyContext.operatingState;
+    if (historyContext?.operatingState === 'LIFECYCLE') return 'UNKNOWN';
+    if (['ON', 'DIM'].includes(historicalState)) return 'ON';
+    if (['OFF', 'CRITICAL', 'BLACKOUT'].includes(historicalState)) return 'OFF';
+    if (!isFaultIssueState(historicalState)) return 'UNKNOWN';
+    const power = getTelemetryValue(effectiveNode?.pwr, effectiveNode?.power, effectiveNode?.active_power);
+    if (typeof power !== 'number') return 'UNKNOWN';
+    return isLitByPower(power) ? 'ON' : 'OFF';
+  };
+  const liveOperatingState = historyContext || stateInfo.isOutOfService ? null : getOperatingState(stateNode);
+  // Out of service (Accident, Project / Construction): the state it is in
+  // underneath, which the API sends beside LIFECYCLE (user mock-ups, 20 Oct:
+  // the asset condition is a tag by the title, the four facts stay real).
+  const lifecycleOperating = String(stateNode?.lifecycle_operating_state || '').toUpperCase();
+  const cardOperatingState = stateInfo.isOutOfService
+    ? (['ON', 'OFF', 'UNKNOWN'].includes(lifecycleOperating) ? lifecycleOperating : 'UNKNOWN')
+    : historyContext
+      ? historicalOperatingState()
+      // A stored LIFECYCLE that no open report backs any more (closed a
+      // moment ago): the reading's own state until the map catches up.
+      : (liveOperatingState === 'LIFECYCLE' ? (derivedOperating === 'ON' ? 'ON' : 'OFF') : liveOperatingState);
   const rule = getStreetlightRulePresentation(effectiveNode);
   // When the backend has explicitly classified this lantern under V2, its
   // verdict is final. A cleared/NORMAL decision must not be re-presented as an
@@ -1652,12 +2135,13 @@ export default function LanternDetailsDrawer({
   // other than ON/OFF/DIM (OFFLINE, UNKNOWN, or a legacy raw fault token).
   // Without this the card showed "RULE STATE: ACTIVE" with a rule id while the
   // API projection and streetlight_rule_states both recorded NORMAL.
-  // A live reading that contradicts the persisted decision — R17 relay stuck
+  // A live reading that contradicts the persisted decision — R18 relay stuck
   // closed, or a supply voltage outside the workbook's 206-260 V band — is
   // named by the telemetry, not by the backend rule row, so it must survive
   // the backendClearedFault test below. Without this the card kept printing
   // "RULE STATE: NORMAL" next to an out-of-band voltage (node 87B2, 22.07 V).
   const telemetryDetectedFault = stateInfo?.ruleId === 'R17'
+    || stateInfo?.ruleId === 'R18'
     || stateInfo?.isTelemetryContradiction === true;
   const backendClearedFault = hasExplicitStreetlightV2Authority(effectiveNode)
     && !rule.isActive
@@ -1676,13 +2160,15 @@ export default function LanternDetailsDrawer({
     || (derivedFaultState && !backendClearedFault)
   );
 
+  const operatingNote = describeStoredOperatingState(effectiveNode, formatLanternLastSeen);
+  const faultFreshnessNote = describeFaultFreshness(effectiveNode, formatLanternLastSeen);
   const actualDimValue = getActualBrightnessValue(effectiveNode, stateInfo);
   const formattedDim = actualDimValue !== null ? `${Math.round(actualDimValue)}%` : (stateInfo.state === 'OFF' ? '0%' : '—');
 
   // The same contract the hover popup reads. A lantern the engine can no
   // longer evaluate keeps the rule it last held, and that has to be named
   // here too: printing "Dim / Brightness 100%" and "RULE STATE: NORMAL" next
-  // to a retained R17 is what made the popup and this card contradict each
+  // to a retained R18 is what made the popup and this card contradict each
   // other on node 7D13.
   const ruleStatePresentation = getRuleStatePresentation(effectiveNode, stateInfo);
   const showsRetainedRule = !hasActiveOrPendingFault && ruleStatePresentation.isRetained;
@@ -1695,18 +2181,20 @@ export default function LanternDetailsDrawer({
     : (historyContext?.ruleId || rule.ruleId || null);
   const slot3Value = hasActiveOrPendingFault
     ? (resolvedRuleId
-      ? `${resolvedRuleId} · ${getStreetlightRuleLabel(resolvedRuleId)}`
+      ? `${resolvedRuleId} · ${getStreetlightRuleLabelFor(effectiveNode, resolvedRuleId)}`
       // A reviewed hour may predate rule ids; its own fault label still names
       // what the backend concluded at the time, and a telemetry contradiction
       // the workbook has no row for names the reading that caused it.
       : (historyContext?.faultLabel || `— · ${stateInfo?.label || rule.label}`))
     : (showsRetainedRule
-      ? `${ruleStatePresentation.ruleId} · ${getStreetlightRuleLabel(ruleStatePresentation.ruleId)}`
+      ? `${ruleStatePresentation.ruleId} · ${getStreetlightRuleLabelFor(effectiveNode, ruleStatePresentation.ruleId)}`
       : formattedDim);
-  const slot3Class = hasActiveOrPendingFault && rule.isCandidate
-    ? 'text-amber-600 dark:text-amber-300'
-    : hasActiveOrPendingFault && rule.isActive
+  const slot3Class = hasActiveOrPendingFault && telemetryDetectedFault && stateInfo?.isStale
+    ? 'text-slate-500 dark:text-slate-400'
+    : hasActiveOrPendingFault && (telemetryDetectedFault || rule.isActive)
       ? 'text-rose-600 dark:text-rose-300'
+      : hasActiveOrPendingFault && rule.isCandidate
+        ? 'text-amber-600 dark:text-amber-300'
       // Muted on purpose: a retained rule is what the engine last held, not a
       // fault it is asserting now.
       : showsRetainedRule
@@ -1715,7 +2203,9 @@ export default function LanternDetailsDrawer({
 
   const slot4Label = 'Rule State';
   const slot4Value = hasActiveOrPendingFault
-    ? (rule.isCandidate
+    ? (telemetryDetectedFault && stateInfo?.isStale
+      ? 'CARRIED OVER'
+      : rule.isCandidate
       ? 'PENDING CONFIRMATION'
       // Telemetry the engine deliberately leaves unclassified (out-of-band
       // Vrms matching no workbook row) is not an ACTIVE rule decision.
@@ -1724,7 +2214,9 @@ export default function LanternDetailsDrawer({
     // the lifecycle it actually holds (UNKNOWN for a stale record) so this
     // card and the hover popup say the same thing.
     : ruleStatePresentation.ruleState;
-  const slot4Class = hasActiveOrPendingFault && rule.isCandidate
+  const slot4Class = hasActiveOrPendingFault && telemetryDetectedFault && stateInfo?.isStale
+    ? 'text-slate-500 dark:text-slate-400'
+    : hasActiveOrPendingFault && rule.isCandidate
     ? 'text-amber-600 dark:text-amber-300'
     : hasActiveOrPendingFault && rule.isActive
       ? 'text-rose-600 dark:text-rose-300'
@@ -1744,7 +2236,15 @@ export default function LanternDetailsDrawer({
   // SELMOS operational cards must match the map's authoritative parliament
   // bulk-status snapshot. Raw status-history (including provider FAKE
   // placeholders) is intentionally confined to the telemetry inspector.
-  const telemetrySource = (isSelmosNode || historyContext)
+  // A Kafka lantern's readings and Last Seen are its newest gateway
+  // heartbeat's -- unless the map's point already carries a newer one. The
+  // control-path matrix is evaluated from that same register row above; the
+  // UI never interprets Kafka's dim_ctrl as a brightness percentage.
+  const kafkaCardSource = isKafkaLantern
+    && (!Number.isFinite(selectedNodeTime) || kafkaReading.readingMs >= selectedNodeTime)
+    ? { ...kafkaTelemetry, last_seen: new Date(kafkaReading.readingMs).toISOString() }
+    : null;
+  const telemetrySource = kafkaCardSource || ((isSelmosNode || historyContext)
     ? effectiveNode
     : (
         latestHeartbeat
@@ -1752,22 +2252,32 @@ export default function LanternDetailsDrawer({
         || selectedNode?.latestHeartbeat
         || selectedNode?.live
         || selectedNode
-      );
+      ));
   const telemetryTimestamp = getRowTimestamp(telemetrySource);
   const lastSeenRaw = telemetryTimestamp || getLanternLastSeenRaw(selectedNodeProfile, selectedNode);
-  const powerFactorSource = isSelmosNode && (
+  // The SELMOS row's label only while the card shows the SELMOS row: once a
+  // newer gateway reading is on the card, its power factor is that reading's.
+  const powerFactorSource = isSelmosNode && hasNewerSelmosTelemetry && (
     selmosRawTelemetry?.power_factor != null
     || selmosRawTelemetry?.pf != null
   )
     ? selmosRawTelemetry?.power_factor_source
-    : telemetrySource?.power_factor_source || selectedNode?.power_factor_source;
+    : (telemetrySource?.power_factor_source || telemetrySource?.pf_source || selectedNode?.power_factor_source);
+  // 'derived' (heartbeat history) and 'derived_*' (the API's card policy).
+  const isDerivedPowerFactor = powerFactorSource === 'derived' || String(powerFactorSource || '').startsWith('derived_');
   const electricalDetails = [
     ['Voltage', formatMaybeNumber(getTelemetryValue(telemetrySource?.vrms, telemetrySource?.voltage, telemetrySource?.line_voltage, telemetrySource?.mains_voltage), 2, 'V')],
     ['Current', formatMaybeNumber(getTelemetryValue(telemetrySource?.irms, telemetrySource?.current, telemetrySource?.current_a, telemetrySource?.load_current), 3, 'A')],
     ['Power', formatMaybeNumber(getTelemetryValue(telemetrySource?.pwr, telemetrySource?.powerW, telemetrySource?.power, telemetrySource?.power_consumption, telemetrySource?.active_power), 2, 'W')],
-    [powerFactorSource?.startsWith('derived_') ? 'Power Factor (Derived)' : 'Power Factor', formatMaybeNumber(getTelemetryValue(telemetrySource?.pf, telemetrySource?.power_factor, telemetrySource?.powerFactor), 3)],
+    [isDerivedPowerFactor ? 'Power Factor (Derived)' : 'Power Factor', formatMaybeNumber(getTelemetryValue(telemetrySource?.pf, telemetrySource?.power_factor, telemetrySource?.powerFactor), 3)],
   ];
   const groupName = getGroupName(selectedNode);
+  // The card's subtitle: "PARLIAMENT | GROUP X". getNodeZone falls back to the
+  // group, which the subtitle already names.
+  const cardAreaLabel = (() => {
+    const zone = getNodeZone(selectedNode);
+    return zone && zone !== 'Unassigned' ? zone : null;
+  })();
   const nodeIdentifier = formatDetailValue(selectedNode.node_id || selectedNode.eui64);
   const lastSeenDisplay = formatLanternLastSeen(lastSeenRaw);
   // The Operational Map presents a silent lantern as OFF -- connectivity is not
@@ -1783,24 +2293,126 @@ export default function LanternDetailsDrawer({
   const connectivityLabel = historyContext
     ? null
     : (Number.isFinite(lastSeenTimeMs) ? (isNodeOnline ? 'ONLINE' : 'OFFLINE') : 'NO DATA');
-  // Only for a live view: a reviewed historical hour is a statement about
-  // that hour, not about a state being retained now.
-  const showsLastKnownState = !historyContext
-    && Number.isFinite(lastSeenTimeMs)
-    && !isNodeOnline
-    && stateInfo.state !== 'OFFLINE';
   const connectivityClass = isNodeOnline
     ? 'border-emerald-400/40 bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
     : 'border-slate-400/40 bg-slate-500/15 text-slate-600 dark:text-slate-300';
-  const selmosTelemetryMeta = selmosRawTelemetry?.__telemetryMeta || {};
+
+  /*
+   * The card's headline (user spec 2026-10-19): Device Health, Severity and
+   * the Incident, judged on the state the live map counts this lantern under
+   * (getLanternCountedState) so the card and the right panel's Device faults /
+   * Site issues rows cannot disagree. No reading the map can stand on (48 h),
+   * or out of service: Unknown, as neither raises a fault there. A reviewed
+   * hour is judged on the state it held then.
+   */
+  const latePowerOnMinutes = getLatePowerOnMinutes(effectiveNode);
+  const cardSummary = summarizeLanternCard({
+    record: stateNode,
+    // A lantern out of service is judged as if it were not: its field report
+    // is the tag by the title, not a reason to hide its faults.
+    state: historyContext
+      ? historicalState
+      : telemetryDetectedFault
+        ? stateInfo.state
+        : getLanternCountedState(stateInfo.isOutOfService ? withoutFieldReport(stateNode) : stateNode),
+    ruleId: resolvedRuleId,
+    judgeable: historyContext
+      ? !['UNKNOWN', 'OFFLINE', 'NO_DATA', 'INCOMPLETE_TELEMETRY'].includes(historicalState)
+      : (hasUsableReading(stateNode)
+        && (telemetryDetectedFault || String(stateNode?.health_state || '').toUpperCase() !== 'UNKNOWN')),
+    pending: !historyContext && rule.isCandidate ? (rule.candidateRuleId || rule.ruleId) : null,
+    warningRuleId: warning?.ruleId || null,
+    latePowerOnMinutes,
+    latePowerOnDetail: latePowerOnMinutes === null ? null
+      : `The supply reached this lantern ${latePowerOnMinutes} minutes after its timetable switch-on, so it could not light on time. Judged from the node's first power-up of the evening.${Number(effectiveNode.late_power_on_nights) > 1 ? ` Late on ${effectiveNode.late_power_on_nights} of the last 7 nights.` : ''}`,
+  });
+  const operatingQualifiers = [
+    !historyContext && ['ON', 'OFF', 'UNKNOWN'].includes(cardOperatingState) && isOperatingStateInferred(stateNode) && {
+      key: 'inferred',
+      label: 'Not confirmed',
+      title: "Set at this lantern's switch-on or switch-off time, not yet by a heartbeat. Its next heartbeat confirms or corrects it; a switch-on not confirmed within 30 minutes is shown OFF.",
+    },
+    // Node Fault Matrix 7/8: judged UNKNOWN, shown Unverified.
+    !historyContext && cardOperatingState === 'UNKNOWN' && isLightingUnverified(stateNode) && {
+      key: 'unverified',
+      label: 'Unverified',
+      title: 'Its current sensor has not measured a lamp load for 7 days, so whether this lantern lights cannot be checked.',
+    },
+    cardOperatingState === 'ON' && (historyContext ? historicalState : stateInfo.state) === 'DIM' && {
+      key: 'dim',
+      label: actualDimValue !== null ? `Dimmed ${formattedDim}` : 'Dimmed',
+      title: 'Lit at reduced brightness by its timetable.',
+    },
+  ].filter(Boolean);
+  const cardOperatingLabel = cardOperatingState;
+  /*
+   * The asset condition, beside the title (user mock-ups, 20 Oct): New
+   * Lantern in green; Accident and Project/Construction, which are out of
+   * service under a field report, in red; Decommissioned in grey.
+   */
+  const assetLifecycle = historyContext ? null : getLanternLifecycle(stateNode);
+  const assetTag = {
+    [LIFECYCLE_ACCIDENT]: { label: 'Accident', className: 'text-rose-600 dark:text-rose-400', title: 'Out of service: accident pole, under a field report' },
+    [LIFECYCLE_PROJECT]: { label: 'Project/Construction', className: 'text-rose-600 dark:text-rose-400', title: 'Out of service for works on site, under a field report' },
+    [LIFECYCLE_DECOMMISSIONED]: { label: 'Decommissioned', className: 'text-slate-500 dark:text-slate-400', title: 'Retired from service, still on the register' },
+  }[assetLifecycle] || (isNewlyInstalledNode
+    ? {
+      label: 'New Lantern',
+      className: 'text-emerald-600 dark:text-emerald-400',
+      title: `Newly installed ${formatLanternLastSeen(effectiveNode.installed_at)}${highlightEndsLabel ? `; highlighted until ${highlightEndsLabel}` : ''}`,
+    }
+    : null);
+  const healthTitle = {
+    [DEVICE_HEALTH.NORMAL]: 'No fault on the node or the lantern.',
+    [DEVICE_HEALTH.NODE_DEGRADED]: 'The node has a fault, but the lantern still lights.',
+    [DEVICE_HEALTH.NODE_FAULTY]: 'The node is keeping the lantern from lighting, or can no longer check it.',
+    [DEVICE_HEALTH.LANTERN_FAULTY]: 'The lamp or its driver has failed.',
+    [DEVICE_HEALTH.MULTIPLE]: 'Both the node and the lantern have a fault.',
+    [DEVICE_HEALTH.UNKNOWN]: 'No valid heartbeat to judge it on.',
+  }[cardSummary.health];
+  const HealthIcon = {
+    [DEVICE_HEALTH.NORMAL]: ShieldCheck,
+    [DEVICE_HEALTH.NODE_DEGRADED]: TriangleAlert,
+    [DEVICE_HEALTH.NODE_FAULTY]: RadioTower,
+    [DEVICE_HEALTH.LANTERN_FAULTY]: LightbulbOff,
+    [DEVICE_HEALTH.MULTIPLE]: OctagonAlert,
+    [DEVICE_HEALTH.UNKNOWN]: CircleHelp,
+  }[cardSummary.health] || CircleHelp;
+  const SeverityIcon = cardSummary.severity === SEVERITY_CRITICAL ? OctagonAlert : Siren;
+  const OperatingIcon = OPERATING_ICON[cardOperatingState] || CircleHelp;
+  // An OFF lamp caused by an active lantern fault is a failed light, not an
+  // ordinary switch-off. Match the incident's red health treatment.
+  const operatingToneClass = cardOperatingState === 'OFF'
+    && [DEVICE_HEALTH.LANTERN_FAULTY, DEVICE_HEALTH.MULTIPLE].includes(cardSummary.health)
+    ? OPERATING_FAULT_CLASS
+    : OPERATING_VALUE_CLASS[cardOperatingState];
+  // Out of service under a Project / Construction report: its note says why
+  // (user, 21 Oct), and any fault it still has moves behind "+N more".
+  const fieldReportIncident = !historyContext && stateInfo.isOutOfService
+    ? fieldReportIncidentOf(openFieldReport)
+    : null;
+  const incidentMore = fieldReportIncident ? cardSummary.incidents : cardSummary.more;
+  // Two lines: what it means for the lantern, then the evidence.
+  const incidentHeadline = fieldReportIncident?.headline
+    || cardSummary.primary?.headline
+    || (cardSummary.pending ? `${cardSummary.pending.headline} (awaiting confirmation)` : null)
+    || (cardSummary.health === DEVICE_HEALTH.UNKNOWN ? 'Cannot be judged' : 'No active incident');
+  const incidentDetail = fieldReportIncident?.detail
+    || cardSummary.primary?.detail
+    || cardSummary.pending?.detail
+    || (cardSummary.health === DEVICE_HEALTH.UNKNOWN ? 'No valid heartbeat for 48 hours' : null);
+  const incidentMoreTitle = incidentMore.map((entry) => entry.text).join('\n');
+  const selmosTelemetryMeta = isKafkaLantern ? {} : (selmosRawTelemetry?.__telemetryMeta || {});
   const selmosTelemetrySource = String(selmosTelemetryMeta.source || 'unknown');
   // The raw panel's own record can be older than the electrical summary above
   // it (see hasNewerSelmosTelemetry) — surface that gap explicitly so an
   // operator doesn't assume both blocks describe the same moment.
-  const rawTelemetryStaleNote = (!hasNewerSelmosTelemetry && rawTelemetryTimestamp && Number.isFinite(rawTelemetryTime))
+  const rawTelemetryStaleNote = (!isKafkaLantern && kafkaLookupSettled && !hasNewerSelmosTelemetry && rawTelemetryTimestamp && Number.isFinite(rawTelemetryTime))
     ? `Recorded ${formatLanternLastSeen(rawTelemetryTimestamp)}${Number.isFinite(selectedNodeTime) && selectedNodeTime > rawTelemetryTime ? ' — older than the reading shown above' : ''}`
     : null;
-  const rawTelemetrySourceLabel = isSelmosNode
+  const rawTelemetrySourceLabel = isKafkaLantern
+    ? `Kafka gateway heartbeat${kafkaGatewayId ? ` · ${kafkaGatewayId}` : ''} · documented 22 fields`
+    : isSelmosNode
     ? ({
         raw_status_history: 'Live SELMOS status-history · documented 22 fields',
         live_status_fallback: 'Live SELMOS node-status fallback · documented schema',
@@ -1809,7 +2421,7 @@ export default function LanternDetailsDrawer({
         stored_bulk_snapshot: 'Background-synced SELMOS telemetry · documented 22 fields',
       }[selmosTelemetrySource] || 'SELMOS telemetry · documented 22 fields')
     : (historyContext?.telemetryLabel || 'Native latest heartbeat');
-  const isSelmosFallback = isSelmosNode && [
+  const isSelmosFallback = isSelmosNode && !isKafkaLantern && [
     'live_status_fallback',
     'stored_raw_fallback',
     'stored_selmos_snapshot',
@@ -1854,16 +2466,22 @@ export default function LanternDetailsDrawer({
     },
     { id: DETAIL_TAB_HISTORY, label: 'History' },
     { id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' },
-    ...(historyContext ? [] : [{
-      id: DETAIL_TAB_FIELD_REPORT,
-      label: openFieldReport
-        ? 'Out of service'
-        : (isNarrowDrawer ? 'Report' : 'Field report'),
-    }]),
   ];
   const detailTabDomId = (tabId) => `${detailTabIdPrefix}-tab-${tabId}`;
   const detailPanelDomId = (tabId) => `${detailTabIdPrefix}-panel-${tabId}`;
-  const isPrimaryTabActive = activeDetailTab === DETAIL_TAB_PRIMARY;
+  const fieldReportButtonId = `${detailTabIdPrefix}-field-report-button`;
+  const cardDetailsId = `${detailTabIdPrefix}-card-details`;
+  // Out of service on a field report -- Project / Construction, Accident pole,
+  // Decommissioned; Newly Installed is no report -- the report is all that
+  // is relevant: the column opens on it and the timetable, history and
+  // telemetry tabs are not offered (user, 21 Oct).
+  const fieldReportOnly = !historyContext && stateInfo.isOutOfService === true;
+  const activeTab = fieldReportOnly ? DETAIL_TAB_FIELD_REPORT : activeDetailTab;
+  const isPrimaryTabActive = activeTab === DETAIL_TAB_PRIMARY;
+  const isFieldReportOpen = activeTab === DETAIL_TAB_FIELD_REPORT && !historyContext;
+  // With the field report open no tab is selected; the first one keeps the
+  // tab row reachable from the keyboard.
+  const tabStopId = detailTabs.some((tab) => tab.id === activeDetailTab) ? activeDetailTab : DETAIL_TAB_PRIMARY;
   const onDetailTabKeyDown = (event) => {
     const index = detailTabs.findIndex((tab) => tab.id === activeDetailTab);
     const nextIndex = {
@@ -1879,7 +2497,7 @@ export default function LanternDetailsDrawer({
     document.getElementById(detailTabDomId(nextTab.id))?.focus();
   };
   // Built only while its tab is open: it is the one view that walks every field.
-  const telemetryTable = activeDetailTab === DETAIL_TAB_TELEMETRY
+  const telemetryTable = activeTab === DETAIL_TAB_TELEMETRY
     ? buildTelemetryTableRows(rawTelemetryEntries, {
       powerFactorSource: rawTelemetry?.power_factor_source ?? rawTelemetry?.pf_source ?? null,
       formatTimestamp: (value) => {
@@ -1890,9 +2508,11 @@ export default function LanternDetailsDrawer({
     : null;
   const heartbeatHistoryNightLabel = formatNightWindowLabel(heartbeatHistoryDate, { compact: true });
   const heartbeatHistorySubtitle = [
-    'Voltage and power from each heartbeat',
+    isKafkaLantern ? 'Voltage and power from each Kafka gateway heartbeat' : 'Voltage and power from each heartbeat',
     heartbeatHistoryNightLabel || '18:00 to 18:00 next day',
-    heartbeatHistoryQuery.data?.truncated ? 'older not shown' : null,
+    // The two days already loaded stand in until the 30 days arrive.
+    heartbeatHistoryQuery.isPlaceholderData ? 'loading older days…' : null,
+    heartbeatHistoryQuery.data?.truncated && !heartbeatHistoryQuery.isPlaceholderData ? 'older not shown' : null,
   ].filter(Boolean).join(' · ');
   // In the wide layout the close button sits at the end of the tab row. In
   // the single-column layout the tabs are below the fold of the card, so it
@@ -1930,72 +2550,182 @@ export default function LanternDetailsDrawer({
             <DrawerErrorBoundary resetKey={selectedNode?.eui64 || selectedNode?.node_id || selectedNode?.id}>
               <div className="h-full min-w-0">
                 <div className={`grid ${isCompactDrawer ? '' : 'h-full'} min-w-0 gap-2.5 ${primaryGridClass}`}>
-                  <div className="relative flex flex-col justify-between min-w-0 overflow-hidden rounded-xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-2.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
-                    <div className="min-w-0">
-                      <div className="flex flex-wrap items-center gap-2">
-                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(stateInfo.state)}`} />
-                        <div className="text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
+                  {/* The Lantern Details card (user spec 2026-10-19): four
+                      headline facts and the incident. Everything else is
+                      behind the "Lantern Details" chevron; the electrical
+                      readings are on the Telemetry tab. */}
+                  <div className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-2.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
+                    <div className="flex min-w-0 items-center justify-between gap-2">
+                      <button
+                        type="button"
+                        onClick={toggleCardDetails}
+                        aria-expanded={cardDetailsOpen}
+                        aria-controls={cardDetailsId}
+                        title={cardDetailsOpen ? 'Hide the other details' : 'Show the other details: connection, group, node, rule state'}
+                        className="group flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+                      >
+                        <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(badgeState)}`} />
+                        <span className="truncate text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 group-hover:text-cyan-900 dark:text-cyan-300 dark:group-hover:text-cyan-100">
                           {historyContext?.label || 'Lantern Details'}
-                        </div>
-                        {/* Out of service is grey on the map (an X, not a
-                            fault), so it is grey here too rather than OFF blue. */}
-                        <GlowingBadge status={stateInfo.state} className={`${stateInfo.isOutOfService ? 'bg-slate-500 text-white dark:bg-slate-600' : getStateBadgeClass(stateInfo.state)} text-xs px-2.5 py-0.5`}>
-                          {stateInfo.displayLabel}
-                        </GlowingBadge>
-                        {/* The state above is what the last heartbeat
-                            reported, and it is kept when the node goes quiet
-                            rather than being rewritten to OFF. Say so, so the
-                            badge is never read as a current observation. */}
-                        {warning && (
-                          <span
-                            title={`${warning.label}: the supply is outside the normal band, but this lantern is still lit. A warning, not a fault -- it is not counted as an active issue.`}
-                            className="rounded border border-amber-400/40 bg-amber-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-amber-700 dark:text-amber-300"
-                          >
-                            {warning.label}
-                          </span>
-                        )}
-                        {showsLastKnownState && (
-                          <span
-                            title="No heartbeat within the last hour. This is the state the last valid heartbeat reported; it will only change when a new one arrives."
-                            className="rounded border border-slate-400/40 bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-slate-600 dark:text-slate-300"
-                          >
-                            Last known
-                          </span>
-                        )}
-                        {/* Shortcuts to the right-hand tabs of the same name.
-                            They used to open an overlay on top of this card;
-                            now only the right-hand column changes. */}
+                        </span>
+                        <ChevronRight className={`h-3.5 w-3.5 shrink-0 text-cyan-700 transition-transform dark:text-cyan-300 ${cardDetailsOpen ? 'rotate-90' : ''}`} aria-hidden="true" />
+                      </button>
+                      {/* Opens the field report in the right-hand column; a
+                          second press goes back to the timetable. */}
+                      {!historyContext && (
                         <button
                           type="button"
-                          onClick={() => setActiveDetailTab(DETAIL_TAB_TELEMETRY)}
-                          aria-controls={detailPanelDomId(DETAIL_TAB_TELEMETRY)}
-                          className={`ml-auto relative z-10 cursor-pointer rounded-lg border border-violet-400/35 bg-violet-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-violet-700 transition hover:bg-violet-500/25 active:scale-95 dark:text-violet-200 ${activeDetailTab === DETAIL_TAB_TELEMETRY ? 'ring-2 ring-violet-400/60' : ''}`}
-                          title={`Show all fields from ${rawTelemetrySourceLabel}`}
+                          id={fieldReportButtonId}
+                          onClick={() => {
+                            if (!fieldReportOnly) setActiveDetailTab(isFieldReportOpen ? DETAIL_TAB_PRIMARY : DETAIL_TAB_FIELD_REPORT);
+                          }}
+                          aria-pressed={isFieldReportOpen}
+                          aria-controls={detailPanelDomId(DETAIL_TAB_FIELD_REPORT)}
+                          title={lifecycleReviewDue
+                            ? 'The period of this out-of-service report has ended. Open the report to extend it or decommission the lantern.'
+                            : (openFieldReport
+                              ? 'This lantern is out of service on a field report. Open the report.'
+                              : 'Problems the field team found on site')}
+                          className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 active:scale-[0.98] ${isFieldReportOpen
+                            ? 'border-sky-500 bg-sky-600 text-white shadow-[0_0_16px_-4px_rgba(56,189,248,0.85)] dark:border-sky-300/70 dark:bg-sky-500 dark:text-slate-950'
+                            : (lifecycleReviewDue
+                              ? 'border-amber-400/50 bg-amber-500/15 text-amber-700 hover:bg-amber-500/25 dark:text-amber-300'
+                              : 'border-slate-200/80 bg-white/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/70 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white')}`}
                         >
-                          {rawTelemetryLoading
-                            ? 'Telemetry…'
-                            : `Telemetry${rawTelemetryEntries.length ? ` ${rawTelemetryEntries.length}` : ''}`}
+                          <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
+                          {isNarrowDrawer ? 'Report' : 'Field Report'}
+                          {(lifecycleReviewDue || openFieldReport) && (
+                            <span className={`rounded px-1 py-px text-[8.5px] ${lifecycleReviewDue ? 'bg-amber-500/25' : 'bg-slate-500/20'}`}>
+                              {lifecycleReviewDue ? 'Review due' : 'Open'}
+                            </span>
+                          )}
                         </button>
-                        <button
-                          type="button"
-                          onClick={() => setActiveDetailTab(DETAIL_TAB_HISTORY)}
-                          aria-controls={detailPanelDomId(DETAIL_TAB_HISTORY)}
-                          className={`relative z-10 flex shrink-0 cursor-pointer items-center gap-1 rounded-lg border border-cyan-400/35 bg-cyan-500/15 px-2.5 py-1 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] text-cyan-700 transition hover:bg-cyan-500/25 active:scale-95 dark:text-cyan-200 ${activeDetailTab === DETAIL_TAB_HISTORY ? 'ring-2 ring-cyan-400/60' : ''}`}
-                          title="Show this lantern's heartbeat history"
-                        >
-                          <History className="h-3 w-3" />
-                          History
-                        </button>
-                      </div>
-                      <div className="mt-1 text-xl sm:text-2xl font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{dossierTitle}</div>
-                      <div className="mt-0.5 flex flex-wrap gap-x-2 gap-y-0.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-slate-500 dark:text-slate-400">
-                        <span className="max-w-full [overflow-wrap:anywhere]">{getNodeZone(selectedNode)}</span>
-                      </div>
-                      <div className="mt-1.5 flex min-w-0 flex-wrap items-center justify-between gap-x-2 gap-y-1 rounded-lg border border-cyan-400/20 bg-cyan-400/10 px-2 py-1 shadow-sm shadow-cyan-950/10">
-                        <div className="flex shrink-0 items-center gap-1.5">
-                          <div className="text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
-                            {historyContext ? 'Last Heartbeat' : 'Last Seen'}
+                      )}
+                    </div>
+
+                    <div className="mt-1 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-0.5">
+                      <div className="min-w-0 text-xl sm:text-2xl font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{dossierTitle}</div>
+                      {assetTag && (
+                        <span title={assetTag.title} className={`text-base sm:text-lg font-black leading-tight ${assetTag.className}`}>
+                          {assetTag.label}
+                        </span>
+                      )}
+                    </div>
+                    <div className="mt-0.5 text-[10px] sm:text-[11px] font-extrabold uppercase tracking-wide text-slate-500 [overflow-wrap:anywhere] dark:text-slate-400">
+                      {cardAreaLabel && cardAreaLabel !== groupName && (
+                        <>
+                          {cardAreaLabel}
+                          <span className="mx-1.5 text-slate-400/70 dark:text-slate-600" aria-hidden="true">|</span>
+                        </>
+                      )}
+                      {groupName === 'Unassigned group' ? 'No group' : `Group ${groupName}`}
+                    </div>
+
+                    <div className="mt-2 grid min-w-0 grid-cols-2 gap-1.5">
+                      <CardFact
+                        label="Operating State"
+                        icon={OperatingIcon}
+                        iconClass={operatingToneClass}
+                        value={cardOperatingLabel}
+                        valueClass={operatingToneClass}
+                        title={historyContext
+                          ? 'Whether it was lit in the reviewed hour.'
+                          : 'Whether it is lit, as the map draws it. A fault is reported under Device Health and Incident.'}
+                      >
+                        {operatingQualifiers.length > 0 && (
+                          <div className="mt-0.5 flex flex-wrap gap-1">
+                            {operatingQualifiers.map((qualifier) => (
+                              <span
+                                key={qualifier.key}
+                                title={qualifier.title}
+                                className="rounded border border-slate-400/40 bg-slate-500/15 px-1 py-px text-[8.5px] font-black uppercase tracking-[0.06em] text-slate-600 dark:text-slate-300"
+                              >
+                                {qualifier.label}
+                              </span>
+                            ))}
                           </div>
+                        )}
+                      </CardFact>
+                      <CardFact
+                        label={historyContext ? 'Last Heartbeat' : 'Last Update'}
+                        labelExtra={connectivityLabel === 'OFFLINE' && (
+                          <span className="ml-auto shrink-0 text-[9px] font-black uppercase tracking-[0.08em] text-rose-600 dark:text-rose-400">
+                            Offline
+                          </span>
+                        )}
+                        icon={Clock3}
+                        value={lastSeenDisplay}
+                        compact
+                        title="When the newest heartbeat from this lantern was received."
+                      />
+                      <CardFact
+                        label="Device Health"
+                        icon={HealthIcon}
+                        iconClass={HEALTH_TONE_CLASS[cardSummary.health]}
+                        value={cardSummary.health}
+                        valueClass={HEALTH_TONE_CLASS[cardSummary.health]}
+                        title={healthTitle}
+                      />
+                      <CardFact
+                        label="Severity"
+                        icon={SeverityIcon}
+                        iconClass={SEVERITY_TONE_CLASS[cardSummary.severity] || 'text-slate-400'}
+                        value={cardSummary.severity || '—'}
+                        valueClass={SEVERITY_TONE_CLASS[cardSummary.severity] || 'text-slate-500 dark:text-slate-400'}
+                        title="The highest of its open incidents. Critical: the lantern is out of service or its supply is lost. Warning: it still lights."
+                      />
+                    </div>
+
+                    <div
+                      className="mt-1.5 min-w-0 rounded-lg border border-cyan-400/20 bg-white/55 px-2 py-1.5 dark:border-cyan-400/15 dark:bg-slate-950/35"
+                      title={(fieldReportIncident ? fieldReportIncident.headline : cardSummary.primary?.title) || undefined}
+                    >
+                      <div className="flex min-w-0 items-center justify-between gap-2">
+                        <div className="text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">Incident</div>
+                        {incidentMore.length > 0 && (
+                          <button
+                            type="button"
+                            onClick={() => { if (!cardDetailsOpen) toggleCardDetails(); }}
+                            title={incidentMoreTitle}
+                            className="shrink-0 rounded border border-slate-400/40 bg-slate-500/15 px-1.5 py-px text-[9px] font-black uppercase tracking-[0.06em] text-slate-600 transition hover:bg-slate-500/25 dark:text-slate-300"
+                          >
+                            +{incidentMore.length} more
+                          </button>
+                        )}
+                      </div>
+                      <div className={`mt-0.5 text-xs sm:text-[13px] font-black leading-snug [overflow-wrap:anywhere] ${fieldReportIncident
+                        ? 'text-slate-950 dark:text-white'
+                        : cardSummary.primary
+                        ? (SEVERITY_TONE_CLASS[cardSummary.primary.severity] || 'text-slate-950 dark:text-white')
+                        : (cardSummary.pending ? 'text-amber-600 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400')}`}
+                      >
+                        {incidentHeadline}
+                      </div>
+                      {incidentDetail && (
+                        <div className="mt-0.5 text-[11px] font-semibold leading-snug text-slate-600 [overflow-wrap:anywhere] dark:text-slate-300">
+                          {incidentDetail}
+                        </div>
+                      )}
+                      {!fieldReportIncident && cardSummary.primary && activeSinceDisplay && (
+                        // "Ongoing since", never "since" alone or "last
+                        // confirmed": both were read as the latest contact,
+                        // when this is when the fault FIRST started.
+                        <div className="mt-0.5 text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
+                          Ongoing since {activeSinceDisplay}
+                        </div>
+                      )}
+                    </div>
+
+                    {historyContext?.windowLabel && (
+                      <div className="mt-1.5 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-2 py-1">
+                        <div className="shrink-0 text-[9px] font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">Reviewed Hour</div>
+                        <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{historyContext.windowLabel}</div>
+                      </div>
+                    )}
+
+                    <div id={cardDetailsId} hidden={!cardDetailsOpen} className="mt-1.5 min-w-0 space-y-1">
+                      {(connectivityLabel || isKafkaLantern) && (
+                        <div className="flex min-w-0 flex-wrap items-center gap-1.5">
                           {connectivityLabel && (
                             <span
                               title={isNodeOnline
@@ -2006,19 +2736,76 @@ export default function LanternDetailsDrawer({
                               {connectivityLabel}
                             </span>
                           )}
-                        </div>
-                        <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{lastSeenDisplay}</div>
-                      </div>
-                      {historyContext?.windowLabel && (
-                        <div className="mt-1 flex min-w-0 items-center justify-between gap-2 rounded-lg border border-violet-400/25 bg-violet-400/10 px-2 py-1">
-                          <div className="shrink-0 text-[9px] font-black uppercase tracking-[0.1em] text-violet-700 dark:text-violet-300">Reviewed Hour</div>
-                          <div className="min-w-0 text-right text-xs font-black text-slate-950 [overflow-wrap:anywhere] dark:text-white">{historyContext.windowLabel}</div>
+                          {isKafkaLantern && (
+                            <span
+                              title={`Received from this lantern's gateway heartbeat on Kafka${kafkaGatewayId ? ` (${kafkaGatewayId})` : ''}, not from SELMOS`}
+                              className="inline-flex items-center gap-1 rounded border border-emerald-400/40 bg-emerald-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-200"
+                            >
+                              <RadioTower className="h-2.5 w-2.5" aria-hidden="true" />
+                              Kafka{kafkaGatewayId ? ` · ${kafkaGatewayId}` : ''}
+                            </span>
+                          )}
                         </div>
                       )}
-                    </div>
-
-                    <div className="mt-2 grid min-w-0 grid-cols-[1fr_1.1fr] gap-2.5">
-                      <div className="grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-1.5">
+                      {cardSummary.incidents.length > (fieldReportIncident ? 0 : 1) && (
+                        <ul className="min-w-0 space-y-0.5 rounded-lg border border-cyan-400/20 bg-white/55 px-2 py-1 dark:border-cyan-400/15 dark:bg-slate-950/35">
+                          {cardSummary.incidents.map((entry) => (
+                            <li key={entry.key} title={entry.title || undefined} className="flex min-w-0 items-start justify-between gap-2 text-[10px] font-semibold leading-snug text-slate-700 dark:text-slate-200">
+                              <span className="min-w-0 [overflow-wrap:anywhere]">{entry.text}</span>
+                              <span className={`shrink-0 font-black uppercase ${SEVERITY_TONE_CLASS[entry.severity] || ''}`}>{entry.severity}</span>
+                            </li>
+                          ))}
+                        </ul>
+                      )}
+                      {/* How the stored operating state was reached
+                          (lanternStateService): a heartbeat, or the lantern's
+                          own lit cycle starting or ending -- inferred until a
+                          heartbeat confirms it. */}
+                      {!historyContext && operatingNote && (
+                        <div className={`rounded-lg border px-2 py-1 text-[10px] font-semibold leading-snug ${operatingNote.inferred
+                          ? 'border-amber-400/30 bg-amber-400/10 text-amber-800 dark:text-amber-200'
+                          : 'border-slate-300/50 bg-slate-100/60 text-slate-600 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-300'}`}
+                        >
+                          {operatingNote.text}
+                        </div>
+                      )}
+                      {/* Newly Installed (within the highlight period set in
+                          Settings): when, where the date comes from, and when
+                          the highlight ends. */}
+                      {isNewlyInstalledNode && (
+                        <div className="rounded-lg border border-emerald-400/40 bg-emerald-500/10 px-2 py-1 text-[10px] font-semibold leading-snug text-emerald-700 dark:text-emerald-200">
+                          Newly installed · {formatLanternLastSeen(effectiveNode.installed_at)} · {effectiveNode.installed_source === 'asset_register'
+                            ? 'recorded in the asset register'
+                            : effectiveNode.installed_source === 'replaced' ? 'replaced on site' : 'first heard on the network'}
+                          {highlightEndsLabel && ` · highlight ends ${highlightEndsLabel}`}
+                        </div>
+                      )}
+                      {!historyContext && faultFreshnessNote && (
+                        <div className={`rounded-lg border px-2 py-1 text-[10px] font-semibold leading-snug ${faultFreshnessNote.stale
+                          ? 'border-rose-400/25 bg-rose-400/5 text-rose-700/80 dark:text-rose-200/80'
+                          : 'border-rose-400/40 bg-rose-500/10 text-rose-700 dark:text-rose-200'}`}
+                        >
+                          {faultFreshnessNote.text}
+                        </div>
+                      )}
+                      {/* 19:00 carry-over (s5-api powerUpCarryOverService): the
+                          state comes from last night, not from the dark reading
+                          (an E1, H1 or H2 before the node's own switch-on),
+                          until tonight's first reading. */}
+                      {!historyContext && !operatingNote && effectiveNode.power_up_carry && ['ON', 'DIM'].includes(stateInfo?.state) && (
+                        <div className="rounded-lg border border-amber-400/30 bg-amber-400/10 px-2 py-1 text-[10px] font-semibold leading-snug text-amber-800 dark:text-amber-200">
+                          Shown {stateInfo.state} from last night: its last report before switch-on ({formatLanternLastSeen(effectiveNode.power_up_carry)}) showed the node working with mains OK. Tonight&apos;s first reading has not arrived yet.
+                        </div>
+                      )}
+                      {/* Evening switch-on hold (isBeforeEveningSwitchOn): the
+                          reading shows the lamp lit, but nothing is shown ON
+                          before 19:00. */}
+                      {!historyContext && !operatingNote && stateInfo?.isSwitchOnHold && (
+                        <div className="rounded-lg border border-sky-400/30 bg-sky-400/10 px-2 py-1 text-[10px] font-semibold leading-snug text-sky-800 dark:text-sky-200">
+                          The lamp is already drawing power, but lanterns are shown ON only from 19:00, when they are scheduled to switch on.
+                        </div>
+                      )}
+                      <div className="grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-1.5 pt-0.5">
                         <div className="min-w-0">
                           <div className="text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">Group</div>
                           <div className="mt-0.5 text-xs sm:text-[13px] font-black leading-tight text-slate-950 [overflow-wrap:anywhere] dark:text-white">{groupName}</div>
@@ -2038,38 +2825,10 @@ export default function LanternDetailsDrawer({
                           <div className={`mt-0.5 text-xs sm:text-[13px] font-black leading-tight ${slot4Class}`}>
                             {slot4Value}
                           </div>
-                          {activeSinceDisplay && (
-                            // Deliberately not phrased "last confirmed" or
-                            // "since" alone -- both read as if this were the
-                            // most recent contact, when it's actually when
-                            // the fault FIRST started. Confirmed this was
-                            // misread that way; the wording has to make the
-                            // direction unambiguous on first read.
-                            <div className="mt-0.5 text-[10px] font-semibold leading-tight text-slate-500 dark:text-slate-400">
-                              Ongoing since {activeSinceDisplay}
-                            </div>
-                          )}
-                        </div>
-                      </div>
-                      <div className="min-w-0 rounded-lg border border-amber-400/20 bg-amber-50/45 p-2 dark:border-amber-400/20 dark:bg-slate-950/40">
-                        <div className="mb-1 flex items-center gap-1.5">
-                          <span className="grid h-4 w-4 shrink-0 place-items-center rounded-md bg-amber-400/10 text-amber-600 dark:text-amber-300">
-                            <Zap className="h-3 w-3" />
-                          </span>
-                          <h3 className="text-[10px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">Electrical</h3>
-                        </div>
-                        <div className="grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-1">
-                          {electricalDetails.map(([label, value]) => (
-                            <div key={label} className="min-w-0 border-b border-amber-400/15 pb-0.5 dark:border-slate-800/80">
-                              <div className="text-[8.5px] font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">{label}</div>
-                              <div className="mt-0.5 text-xs sm:text-[13px] font-black leading-tight text-amber-600 dark:text-amber-300 [overflow-wrap:anywhere]">{value}</div>
-                            </div>
-                          ))}
                         </div>
                       </div>
                     </div>
                     {selectedNodeProfileError && <div className="mt-1 rounded-md border border-amber-400/40 bg-amber-400/10 px-2 py-1 text-xs font-bold text-amber-600 dark:text-amber-300">{selectedNodeProfileError}</div>}
-
                   </div>
 
                   {/* The right-hand column: three views behind tabs. Picking a
@@ -2086,13 +2845,22 @@ export default function LanternDetailsDrawer({
                       ? 'border-cyan-400/25 bg-cyan-50/25 shadow-cyan-950/5 dark:border-cyan-400/20 dark:bg-slate-900/45'
                       : 'border-amber-400/25 bg-amber-50/35 shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45'}`}
                   >
+                    {fieldReportOnly ? (
+                      <div className="mb-2 flex min-w-0 items-start gap-2">
+                        <div className="min-w-0 flex-1">
+                          <DetailPanelHeader
+                            title="Field Report"
+                            subtitle="Problems the field team found on site"
+                          />
+                        </div>
+                        {!isCompactDrawer && renderCloseButton('relative')}
+                      </div>
+                    ) : (
                     <div className="mb-2 flex min-w-0 items-center gap-2">
                       <div
                         role="tablist"
                         aria-label="Lantern detail views"
-                        className={`grid min-w-0 flex-1 gap-1 ${detailTabs.length > 3
-                          ? 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1.1fr)]'
-                          : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]'}`}
+                        className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1"
                       >
                         {detailTabs.map((tab) => {
                           const selected = activeDetailTab === tab.id;
@@ -2104,7 +2872,7 @@ export default function LanternDetailsDrawer({
                               id={detailTabDomId(tab.id)}
                               aria-selected={selected}
                               aria-controls={detailPanelDomId(tab.id)}
-                              tabIndex={selected ? 0 : -1}
+                              tabIndex={tab.id === tabStopId ? 0 : -1}
                               onClick={() => setActiveDetailTab(tab.id)}
                               onKeyDown={onDetailTabKeyDown}
                               className={`min-w-0 truncate rounded-lg border px-2 py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 active:scale-[0.98] ${selected
@@ -2118,6 +2886,7 @@ export default function LanternDetailsDrawer({
                       </div>
                       {!isCompactDrawer && renderCloseButton('relative')}
                     </div>
+                    )}
 
                     {/* The first view stays mounted underneath the other two
                         so the column keeps its height; they are laid over it.
@@ -2176,10 +2945,10 @@ export default function LanternDetailsDrawer({
                               {profile ? (
                                 <TimetableChart
                                   stages={timetableStages}
-                                  actualHistory={selectedNodeHistory}
-                                  actualNode={isSelmosNode && selmosRawTelemetry ? selmosRawTelemetry : selectedNode}
+                                  actualHistory={liveSnapshotRows}
+                                  actualNode={isSelmosNode && !isKafkaLantern && selmosRawTelemetry ? selmosRawTelemetry : selectedNode}
                                   actualAt={lastSeenRaw}
-                                  actualSeriesLabel={isSelmosNode ? 'Commanded dim' : 'Reported dim'}
+                                  actualSeriesLabel={isSelmosNode && !isKafkaLantern ? 'Commanded dim' : 'Reported dim'}
                                   dutyHistoryRows={heartbeatHistoryRows}
                                   isNarrow={isNarrowDrawer}
                                 />
@@ -2193,7 +2962,7 @@ export default function LanternDetailsDrawer({
                         </DrawerErrorBoundary>
                       </div>
 
-                      {activeDetailTab === DETAIL_TAB_HISTORY && (
+                      {activeTab === DETAIL_TAB_HISTORY && (
                         <div
                           id={detailPanelDomId(DETAIL_TAB_HISTORY)}
                           role="tabpanel"
@@ -2255,21 +3024,23 @@ export default function LanternDetailsDrawer({
                         </div>
                       )}
 
-                      {activeDetailTab === DETAIL_TAB_FIELD_REPORT && !historyContext && (
+                      {isFieldReportOpen && (
                         <div
                           id={detailPanelDomId(DETAIL_TAB_FIELD_REPORT)}
-                          role="tabpanel"
-                          aria-labelledby={detailTabDomId(DETAIL_TAB_FIELD_REPORT)}
+                          role="region"
+                          aria-labelledby={fieldReportButtonId}
                           className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
                         >
                           <DrawerErrorBoundary
                             resetKey={`${selectedNodeKey}:${activeDetailTab}`}
                             message="Unable to show the field reports for this lantern."
                           >
-                            <DetailPanelHeader
-                              title="Field Report"
-                              subtitle="Problems the field team found on site"
-                            />
+                            {!fieldReportOnly && (
+                              <DetailPanelHeader
+                                title="Field Report"
+                                subtitle="Problems the field team found on site"
+                              />
+                            )}
                             <FieldReportPanel
                               node={selectedNode}
                               reports={fieldReports}
@@ -2282,7 +3053,7 @@ export default function LanternDetailsDrawer({
                         </div>
                       )}
 
-                      {activeDetailTab === DETAIL_TAB_TELEMETRY && (
+                      {activeTab === DETAIL_TAB_TELEMETRY && (
                         <div
                           id={detailPanelDomId(DETAIL_TAB_TELEMETRY)}
                           role="tabpanel"
@@ -2297,12 +3068,38 @@ export default function LanternDetailsDrawer({
                               title="Latest Telemetry"
                               subtitle={`Most recent values from this lantern · ${rawTelemetrySourceLabel}`}
                             >
+                              {isKafkaLantern && (
+                                <span
+                                  title={`Received from this lantern's gateway heartbeat on Kafka${kafkaGatewayId ? ` (${kafkaGatewayId})` : ''}, not from SELMOS`}
+                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-200"
+                                >
+                                  <RadioTower className="h-3 w-3" aria-hidden="true" />
+                                  Kafka heartbeat
+                                </span>
+                              )}
                               {rawTelemetryEntries.length > 0 && (
                                 <span className="rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-200">
                                   {rawTelemetryEntries.length} field{rawTelemetryEntries.length === 1 ? '' : 's'}
                                 </span>
                               )}
                             </DetailPanelHeader>
+                            {/* The electrical readings the card used to carry
+                                (user spec 2026-10-19: on this tab only), from
+                                the same reading as the card's Last Update. */}
+                            <div className="mb-1.5 min-w-0 rounded-lg border border-amber-400/20 bg-amber-50/45 px-2 py-1 dark:border-amber-400/20 dark:bg-slate-950/40">
+                              <div className="flex items-center gap-1.5">
+                                <Zap className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300" aria-hidden="true" />
+                                <h3 className="text-[9px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">Electrical</h3>
+                              </div>
+                              <div className="mt-0.5 grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-0.5 sm:grid-cols-4">
+                                {electricalDetails.map(([label, value]) => (
+                                  <div key={label} className="min-w-0">
+                                    <div className="truncate text-[8.5px] font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400" title={label}>{label}</div>
+                                    <div className="truncate text-xs sm:text-[13px] font-black leading-tight text-amber-600 dark:text-amber-300" title={String(value)}>{value}</div>
+                                  </div>
+                                ))}
+                              </div>
+                            </div>
                             {rawTelemetryStaleNote && (
                               <div className="mb-1 truncate text-[10px] font-bold text-amber-600 dark:text-amber-300" title={rawTelemetryStaleNote}>
                                 {rawTelemetryStaleNote}

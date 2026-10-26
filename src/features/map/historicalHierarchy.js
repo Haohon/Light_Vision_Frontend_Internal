@@ -109,6 +109,22 @@ export const historicalFeatureState = (properties = {}) => String(
   properties.state || historicalStatusToLanternState(properties.status || properties.final_status)
 ).toUpperCase();
 
+/*
+ * Whether a feature belongs under a picked fault type. Blackout is the
+ * blackout group: its lanterns are Critical Faults carrying the group's id
+ * (blackout_group_id, s5-api markHistoricalBlackoutRows), so picking Blackout
+ * shows the critical faults inside the groups, and the hour's Blackout count
+ * is the number of groups among them.
+ */
+export const matchesHistoricalFaultType = (properties = {}, faultType = null) => {
+  const state = historicalFeatureState(properties);
+  if (!isHistoricalFaultState(state)) return false;
+  const wanted = String(faultType || '').toUpperCase();
+  if (!wanted || wanted === 'ALL_FAULTS') return true;
+  if (wanted === 'BLACKOUT') return Boolean(properties.blackout_group_id) || state === 'BLACKOUT';
+  return state === wanted;
+};
+
 export const historicalFeatureGroupId = (properties = {}) => String(
   properties.group_id
   || properties.group_name
@@ -162,8 +178,7 @@ export const buildHistoricalGroupHierarchy = (features, {
     if (properties.kind === 'aggregate') return;
 
     const state = historicalFeatureState(properties);
-    if (!isHistoricalFaultState(state)) return;
-    if (wantedState && state !== wantedState) return;
+    if (!matchesHistoricalFaultType(properties, wantedState)) return;
 
     if (wantedParliament) {
       const area = properties.parliament || properties.parlimen || properties.PARLIMEN || properties.region;

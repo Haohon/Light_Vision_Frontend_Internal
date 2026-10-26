@@ -10,15 +10,17 @@ import {
   toOperationalStatus,
 } from './mapConstants.js';
 import {
-  getHeartbeatTimeMs,
+  applyEveningSwitchOnHold,
+  getFaultLanternOperatingState,
   getLanternDisplayState,
   getLanternIssueState,
   getLastKnownLanternDisplayState,
+  isBeforeEveningSwitchOn,
   isRecordFreshForDisplay,
   isWithinDayBurnerWindow,
-  LIGHT_VISION_OFFLINE_THRESHOLD_MS,
-  nextMorningResetMs,
+  nextClassificationDeadlineMs,
 } from '../../utils/lanternStatus.js';
+import { getMapAudienceVersion } from '../../utils/mapAudience.js';
 
 const FAULT_ISSUE_STATE_SET = new Set(FAULT_ISSUE_STATES);
 
@@ -40,7 +42,11 @@ const getMapLanternStateInfo = (device) => {
     // the daytime window so stale ON/DIM/fault states cannot survive the
     // morning boundary merely because the map object was reused.
     if (isWithinDayBurnerWindow()) return getMapLastKnownLanternDisplayState(device);
-    return device.__mapLastKnownState || getMapLastKnownLanternDisplayState(device);
+    // The state cached on the map object can predate 18:00 or 19:00, so the
+    // evening hold is judged again now.
+    return device.__mapLastKnownState
+      ? applyEveningSwitchOnHold(device, device.__mapLastKnownState)
+      : getMapLastKnownLanternDisplayState(device);
   }
   return getLanternDisplayState(device);
 };
@@ -63,27 +69,138 @@ export const getLanternStateInfo = (device) => {
 
   const now = Date.now();
   const cached = lanternStateInfoCache.get(device);
-  if (cached && now < cached.expiresAt) return cached.info;
+  // An entry is also only good for the audience it was computed for: the
+  // DBKL role sees a diagnostic lantern by its plain reading.
+  const audience = getMapAudienceVersion();
+  if (cached && now < cached.expiresAt && cached.audience === audience) return cached.info;
 
   const info = computeLanternStateInfo(device);
-  const heartbeatTime = getHeartbeatTimeMs(device);
-  // The morning reset is a deadline like the other two: a retained lit state
-  // changes at 09:00 with no new data arriving, so a cache keyed on heartbeat
-  // ages alone would show last night's ON all morning in a tab left open.
-  const deadlines = [
-    ...(Number.isFinite(heartbeatTime)
-      ? [
-        heartbeatTime + LIGHT_VISION_OFFLINE_THRESHOLD_MS,
-        heartbeatTime + MAP_LAST_STATUS_RETENTION_MS,
-      ]
-      : []),
-    nextMorningResetMs(now),
-  ].filter((deadline) => Number.isFinite(deadline) && deadline > now);
+  // The morning reset is a deadline like the reading's own: a retained lit
+  // state changes at 09:00 with no new data arriving, so a cache keyed on
+  // heartbeat ages alone would show last night's ON all morning in a tab left
+  // open. So are 18:00 and 19:00, where the evening switch-on hold starts and
+  // ends. Record objects are kept across polls while their content is
+  // unchanged (mapData.js), so every deadline has to be here: the snapshot
+  // clock grace and a future-stamped reading were once covered only by a new
+  // object arriving each minute.
   lanternStateInfoCache.set(device, {
     info,
-    expiresAt: deadlines.length ? Math.min(...deadlines) + 50 : Number.POSITIVE_INFINITY,
+    audience,
+    expiresAt: nextClassificationDeadlineMs(device, now) + 50,
   });
   return info;
+};
+
+/*
+ * getLanternIssueState, cached on the same entry and so under the same
+ * deadlines as getLanternStateInfo: both read one reading, its age and the
+ * clock boundaries. The live map classifies every drawn lantern's issue state
+ * on each refresh, and most refreshes hand back the same record objects --
+ * 7 ms of the ~53 ms a Seputeh refresh cost (4,770 lanterns, 2026-10-12).
+ */
+export const getCachedLanternIssueState = (device) => {
+  if (!device || typeof device !== 'object') return getLanternIssueState(device);
+  const info = getLanternStateInfo(device);
+  const entry = lanternStateInfoCache.get(device);
+  if (entry && entry.info === info && entry.issueState !== undefined) return entry.issueState;
+  const issueState = getLanternIssueState(device);
+  if (entry && entry.info === info) entry.issueState = issueState;
+  return issueState;
+};
+
+/*
+ * The state a lantern is COUNTED under: its fault when it has one, else its
+ * operating state.
+ *
+ * In daytime a stale fault is OFF as an operating state but keeps its fault as
+ * its issue state (getLanternIssueState), which is what the map's fault markers
+ * and the API's area counters show. Counting group rows from the operating
+ * state dropped those faults: SEPUTEH's card read 63 while its group rows
+ * summed to 1. Every count of "issues" must go through here.
+ *
+ * Cached on the same entry, and so under the same deadlines, as
+ * getLanternStateInfo. Only stale non-fault records pay for the second pass.
+ */
+export const getLanternCountedState = (device) => {
+  const info = getLanternStateInfo(device);
+  if (!device || typeof device !== 'object' || !info.isStale || isFaultIssueState(info.state)) {
+    return info.state;
+  }
+  const entry = lanternStateInfoCache.get(device);
+  if (entry && entry.info === info && entry.countedState !== undefined) return entry.countedState;
+  const issueState = getCachedLanternIssueState(device);
+  const counted = isFaultIssueState(issueState) ? issueState : info.state;
+  if (entry && entry.info === info) entry.countedState = counted;
+  return counted;
+};
+
+/*
+ * The lantern's operating state, ON or OFF, whatever its health (user rule
+ * 2026-10-13: operating state is kept apart from health state).
+ *
+ * A healthy lantern is ON when it is presented lit. A faulty one -- a fault
+ * on the issue axis, the one getLanternCountedState counts -- is lit or not
+ * by its own reading (getFaultLanternOperatingState), which for most faults
+ * is OFF. This is what the live map draws inside an area until Fault is
+ * picked, and what its ON / OFF figures count; the fault is still counted
+ * under Fault, so a faulty lantern is in both.
+ *
+ * Cached on the same entry as getLanternStateInfo, under the same deadlines.
+ */
+// The API's stored operating state (lanternStateService), when the point
+// carries one: ON / OFF / UNKNOWN / LIFECYCLE (Project / Construction /
+// Accident). This raw value is kept for details and transition context.
+const STORED_OPERATING_STATES = new Set(['ON', 'OFF', 'UNKNOWN', 'LIFECYCLE']);
+export const getStoredOperatingState = (device) => {
+  const value = typeof device?.operating_state === 'string' ? device.operating_state.toUpperCase() : '';
+  return STORED_OPERATING_STATES.has(value) ? value : null;
+};
+
+export const getLanternOperatingState = (device, at = Date.now()) => {
+  const stored = getStoredOperatingState(device);
+  // A recent heartbeat can leave the stored state ON while the timetable says
+  // the lamp should be dark. Match the live map's daytime and pre-switch
+  // projection. A confirmed daytime fault remains ON when its reading says it
+  // is lit (for example, an R04 day burner).
+  if (stored === 'UNKNOWN' || stored === 'LIFECYCLE') return stored;
+  if (stored && isWithinDayBurnerWindow(at)) {
+    const info = getLanternStateInfo(device);
+    const counted = getLanternCountedState(device);
+    return isFaultIssueState(counted)
+      ? getFaultLanternOperatingState(device, { issueState: counted, isStale: info.isStale === true })
+      : 'OFF';
+  }
+  if (stored && isBeforeEveningSwitchOn(at)) {
+    const held = applyEveningSwitchOnHold(device, { state: stored, displayLabel: stored }, at);
+    return ['ON', 'DIM'].includes(held?.state) ? 'ON' : 'OFF';
+  }
+  if (stored) return stored;
+  const info = getLanternStateInfo(device);
+  if (!device || typeof device !== 'object') {
+    return toOperationalStatus(info.state) === 'ON' ? 'ON' : 'OFF';
+  }
+  const entry = lanternStateInfoCache.get(device);
+  if (entry && entry.info === info && entry.operatingState !== undefined) return entry.operatingState;
+  const counted = getLanternCountedState(device);
+  const operating = isFaultIssueState(counted)
+    ? getFaultLanternOperatingState(device, { issueState: counted, isStale: info.isStale === true })
+    : (toOperationalStatus(toVisibleMapLanternState(info.state)) === 'ON' ? 'ON' : 'OFF');
+  if (entry && entry.info === info) entry.operatingState = operating;
+  return operating;
+};
+
+// Faulty lanterns split by operating state, for figures that come from the
+// API: its ON counts no fault, so its lit faults join ON from here, and the
+// dark ones are OFF's "Off with a fault" row.
+export const countFaultsByOperatingState = (devices = []) => {
+  let onFault = 0;
+  let offFault = 0;
+  (Array.isArray(devices) ? devices : []).forEach((device) => {
+    if (!device || !isFaultIssueState(getLanternCountedState(device))) return;
+    if (getLanternOperatingState(device) === 'ON') onFault += 1;
+    else offFault += 1;
+  });
+  return { onFault, offFault };
 };
 
 // OFFLINE is not an operational status on this map. A silent lantern -- and a
@@ -97,8 +214,15 @@ export const toVisibleMapLanternState = (state) => (
 
 // The state info the map's own panels render: same collapse as the markers, so
 // a row's badge can never say OFFLINE next to a lantern the map drew as OFF.
+// A stale fault is listed under its fault, as it is counted and as its marker
+// is drawn (see getLanternCountedState), never as the OFF its daytime
+// operating state reads.
 export const getMapDisplayStateInfo = (device) => {
   const info = getLanternStateInfo(device);
+  const counted = getLanternCountedState(device);
+  if (counted !== info.state && isFaultIssueState(counted)) {
+    return { ...info, state: counted, displayLabel: counted.replaceAll('_', ' ') };
+  }
   if (!isConnectivityOnlyState(info.state)) return info;
   return { ...info, state: 'OFF', displayLabel: 'OFF' };
 };
@@ -106,9 +230,12 @@ export const getMapDisplayStateInfo = (device) => {
 // The sweep's twin of getPositionIndexAxes below. Same rule, stated once per
 // scope because the sweep runs over raw payload points, before they are ever
 // committed as device rows, so it cannot use the memoized state maps.
+//
+// `state` is the operating state (ON / OFF): the index paints an area's first
+// layer, which shows nothing else. `issueState` still records the fault.
 export const getLanternPositionIndexAxes = (device) => {
-  const state = toVisibleMapLanternState(getLanternStateInfo(device).state);
-  const issueState = getLanternIssueState(device);
+  const state = getLanternOperatingState(device);
+  const issueState = getCachedLanternIssueState(device);
   return { state, issueState: isFaultIssueState(issueState) ? issueState : state };
 };
 
@@ -125,7 +252,7 @@ export const matchesAffectedStatus = (device, state, selectedStatus) => {
 export const getStateDotClass = (state) => {
   // DIM is not shown separately: a dimmed lantern is ON, and the pair uses
   // DIM's amber (LANTERN_ON_COLORS.ui) so the sidebar matches the 3D model.
-  if (['ON', 'DIM'].includes(state)) return 'bg-[#e5a50a] shadow-[0_0_8px_rgba(229,165,10,0.8)]';
+  if (['ON', 'DIM'].includes(state)) return 'bg-[#eab308] shadow-[0_0_8px_rgba(234,179,8,0.8)]';
   if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-300 shadow-[0_0_8px_rgba(209,213,219,0.8)]';
   // Every dispatch category is one FAULT red on this map. The category itself
   // is still named on the row and on the lantern's card.
@@ -145,7 +272,7 @@ export const getStateTextClass = (state) => {
 };
 
 export const getStateBadgeClass = (state) => {
-  if (['ON', 'DIM'].includes(state)) return 'bg-[#e5a50a] text-slate-950';
+  if (['ON', 'DIM'].includes(state)) return 'bg-[#eab308] text-slate-950';
   if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
   if (toOperationalStatus(state) === 'FAULT') return 'bg-rose-600 text-white dark:bg-rose-500';
   if (state === 'PENDING_CONFIRMATION') return 'bg-amber-400 text-slate-950';

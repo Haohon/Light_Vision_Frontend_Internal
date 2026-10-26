@@ -7,47 +7,13 @@ import {
   writePageUrl,
 } from '../utils/pageRoutes';
 import { hasPermission } from '../features/account/accountPermissions';
+import {
+  readCachedAccountSession,
+  writeAccountOwner,
+  writeCachedAccountSession,
+} from '../features/account/accountSessionCache.js';
 
 const STORAGE_KEY = 'app_theme_preference';
-const ACCOUNT_SESSION_CACHE_KEY = 'account_session_snapshot';
-const ACCOUNT_SESSION_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
-
-const readCachedAccountSession = () => {
-  if (typeof window === 'undefined') return null;
-  try {
-    const cached = JSON.parse(sessionStorage.getItem(ACCOUNT_SESSION_CACHE_KEY) || 'null');
-    const cachedAt = Number(cached?.cached_at);
-    if (!cached?.user || !Number.isFinite(cachedAt) || Date.now() - cachedAt >= ACCOUNT_SESSION_CACHE_MAX_AGE_MS) {
-      sessionStorage.removeItem(ACCOUNT_SESSION_CACHE_KEY);
-      return null;
-    }
-    return cached;
-  } catch {
-    try {
-      sessionStorage.removeItem(ACCOUNT_SESSION_CACHE_KEY);
-    } catch {
-      // Storage may be unavailable.
-    }
-    return null;
-  }
-};
-
-const writeCachedAccountSession = (session = {}) => {
-  if (typeof window === 'undefined') return;
-  try {
-    if (!session?.user) {
-      sessionStorage.removeItem(ACCOUNT_SESSION_CACHE_KEY);
-      return;
-    }
-    sessionStorage.setItem(ACCOUNT_SESSION_CACHE_KEY, JSON.stringify({
-      user: session.user,
-      can_manage_users: session.can_manage_users === true,
-      cached_at: Date.now(),
-    }));
-  } catch {
-    // Storage may be unavailable.
-  }
-};
 
 const getTimeBasedTheme = () => {
   if (typeof window === 'undefined') return 'dark';
@@ -127,6 +93,7 @@ export const useUiStore = create((set) => ({
   setAccountSession: (session = {}) => {
     const user = session?.user || null;
     writeCachedAccountSession(user ? { ...session, user } : null);
+    writeAccountOwner(user);
     set({
       accountUser: user,
       accountReady: true,

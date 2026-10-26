@@ -10,6 +10,7 @@ import {
   LIVE_MAP_OVERVIEW_PARAMS,
   matchesMapDetailClassificationScope,
 } from '../features/map/liveMapOverviewQuery';
+import { withoutStoredLanternState } from '../features/map/storedLanternState';
 
 const OVERVIEW_INVALIDATION_DELAY_MS = 500;
 // Matches the server: it bumps the overview revision at most once a minute
@@ -41,6 +42,8 @@ const heartbeatIdentityKeys = (heartbeat = {}) => [
   ...(Array.isArray(heartbeat.aliases) ? heartbeat.aliases : []),
 ].map(normalizeIdentity).filter(Boolean);
 
+// A heartbeat is spread onto the lantern rows, so it may carry nothing of the
+// stored state: ON / OFF is the API's (storedLanternState.js).
 const normalizeRealtimeHeartbeat = (heartbeat = {}) => {
   const timestamp = heartbeat.ts_ms
     || heartbeat.timestamp_ms
@@ -49,7 +52,7 @@ const normalizeRealtimeHeartbeat = (heartbeat = {}) => {
     || heartbeat.reported_time
     || Date.now();
   return {
-    ...heartbeat,
+    ...withoutStoredLanternState(heartbeat),
     controller_status: heartbeat.controller_status || 'online',
     availability_status: heartbeat.availability_status || 'ONLINE',
     online: heartbeat.online !== false,
@@ -163,11 +166,13 @@ const patchDeviceRowsById = (rows, updatesById) => {
   return nextRows;
 };
 
+// Every live update reaches the lantern rows here, and none may carry the
+// stored state (storedLanternState.js).
 const updateRowsBatch = (value, updates = []) => {
   const updatesById = new Map(
     updates
       .filter((update) => update?.id !== null && update?.id !== undefined)
-      .map((update) => [update.id, update])
+      .map((update) => [update.id, withoutStoredLanternState(update)])
   );
   if (!updatesById.size) return value;
   if (Array.isArray(value)) {
@@ -271,6 +276,53 @@ const scheduleDetailOverviewInvalidation = (update = {}) => {
     flushDetailOverviewInvalidation,
     OVERVIEW_INVALIDATION_DELAY_MS
   );
+};
+
+/*
+ * A timetable switch-on or switch-off (s5-api lanternStateService, emitted as
+ * lantern-state:cycle-update): thousands of lanterns change state at once, so
+ * open maps fetch now instead of waiting out the one-minute cooldown above
+ * (user, 20 Oct: switch on at 19:00, not two minutes later). A random spread
+ * keeps every open tab from asking in the same instant. A fetch already
+ * running when the event arrives may carry the states from before it, so
+ * anything still older than the event is asked for again once it settles.
+ */
+const STATE_CYCLE_REFRESH_SPREAD_MS = 2_000;
+const STATE_CYCLE_RECHECK_MS = [10_000, 30_000];
+
+const invalidateOverviewsOlderThan = (eventAtMs) => queryClient.invalidateQueries({
+  queryKey: queryKeys.analytics.overviews,
+  refetchType: 'active',
+  predicate: (query) => query.state.fetchStatus !== 'fetching'
+    && Number(query.state.dataUpdatedAt || 0) < eventAtMs,
+}, { cancelRefetch: false });
+
+const refreshForStateCycle = () => {
+  const eventAtMs = Date.now();
+  if (document.hidden) {
+    // Fetched when the tab is shown again (bindVisibilityRefresh).
+    overviewRefreshPending = true;
+    detailRefreshPending = true;
+    pendingDetailParliaments.clear();
+    pendingDetailParliaments.add('');
+    return;
+  }
+  window.setTimeout(() => {
+    window.clearTimeout(overviewInvalidationTimer);
+    overviewInvalidationTimer = null;
+    window.clearTimeout(detailInvalidationTimer);
+    detailInvalidationTimer = null;
+    pendingDetailParliaments.clear();
+    overviewRefreshPending = false;
+    detailRefreshPending = false;
+    detailLastInvalidatedAt = Date.now();
+    invalidateOverviewsOlderThan(eventAtMs);
+  }, Math.random() * STATE_CYCLE_REFRESH_SPREAD_MS);
+  STATE_CYCLE_RECHECK_MS.forEach((delayMs) => {
+    window.setTimeout(() => {
+      if (!document.hidden) invalidateOverviewsOlderThan(eventAtMs);
+    }, delayMs);
+  });
 };
 
 const bindVisibilityRefresh = () => {
@@ -421,6 +473,10 @@ export const initializeSocket = async () => {
     // node from the raw sweep, the sync and every open drawer's status poll,
     // and refetching on each one re-downloaded the 3.7MB overview several
     // times a minute in every tab -- hidden ones included.
+    socket.on('lantern-state:cycle-update', () => {
+      refreshForStateCycle();
+    });
+
     socket.on('selmos:status-update', (data) => {
       scheduleOverviewInvalidation();
       scheduleDetailOverviewInvalidation(data);

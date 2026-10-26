@@ -116,7 +116,8 @@ body .app-header-nav .font-black {
   color: #64748b !important;
 }
 
-.theme-light input,
+/* Not a slider: its background is its track (Settings › Asset conditions). */
+.theme-light input:not([type="range"]),
 .theme-light select,
 .theme-light textarea {
   background-color: #ffffff !important;

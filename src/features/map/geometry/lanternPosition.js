@@ -11,7 +11,7 @@
 |--------------------------------------------------------------------------
 */
 
-import { distanceMeters, metersToLngLatByBearing } from './coordinates.js';
+import { metersToLngLatByBearing } from './coordinates.js';
 
 const lanternPositionCache = new WeakMap();
 
@@ -46,24 +46,6 @@ export const getLanternPosition = (lantern) => {
   return position;
 };
 
-/**
- * Whether two lanterns sit on the same pole.
- *
- * Returns true when either position is unknown: co-location is the safe
- * assumption for arm-slot layout, which is what this feeds.
- */
-export const areLanternsOnSamePoleLocation = (a, b, toleranceMeters = 3) => {
-  const posA = getLanternPosition(a);
-  const posB = getLanternPosition(b);
-  if (!posA || !posB) return true;
-  // Fast float rejection: 8 meters is ~0.0001 degrees
-  const degTol = (toleranceMeters * 0.000015);
-  if (Math.abs(posA[0] - posB[0]) > degTol || Math.abs(posA[1] - posB[1]) > degTol) {
-    return false;
-  }
-  return distanceMeters(posA, posB) <= toleranceMeters;
-};
-
 /** Centroid of every device that has a usable position, or null. */
 export const getAveragePosition = (devices = []) => {
   const positions = devices.map(getLanternPosition).filter(Boolean);
@@ -72,155 +54,141 @@ export const getAveragePosition = (devices = []) => {
   return [lngTotal / positions.length, latTotal / positions.length];
 };
 
-// Two records count as standing in the same place at about 11cm, which is the
-// precision the fleet's stacked coordinates match to -- they are identical,
-// not merely close.
-export const POSITION_KEY_PRECISION = 6;
-const positionKey = (position) => (
-  Array.isArray(position) && Number.isFinite(position[0]) && Number.isFinite(position[1])
-    ? `${position[0].toFixed(POSITION_KEY_PRECISION)},${position[1].toFixed(POSITION_KEY_PRECISION)}`
-    : null
-);
-
 /**
- * Every device that stands on the exact same spot as another one in `devices`.
- *
- * The same question `buildLanternGroundPositions` answers, asked WITHOUT the
- * 3D structures -- which exist only at close zoom. The paint needs the answer
- * at every zoom the points are drawn at, because a radius that changes branch
- * partway through a zoom gesture cannot be made continuous by any curve: the
- * ground-locked size is ramped in across the zoom levels just below the one
- * the marks separate at, and the ramp only works if the flag is already there.
- *
- * Coincidence is the rule both of that function's branches come down to: a
- * multi-arm pole gives every lantern on it the pole's own coordinate, and its
- * `solitary` branch groups whatever is left by this very key. So this is the
- * same set, minus any pole the structure grouper clusters from coordinates
- * that are merely near each other -- which is why MapView unions the two
- * rather than replacing one with the other.
- *
- * @param {Array}    devices     Displayed lanterns.
- * @param {Function} getPosition Position accessor, `[lng, lat]` or null.
- * @returns {WeakSet} Devices sharing a spot.
- */
-export const findCoincidentLanterns = (devices = [], getPosition = getLanternPosition) => {
-  const byKey = new Map();
-  (devices || []).forEach((device) => {
-    if (!device || typeof device !== 'object') return;
-    const key = positionKey(getPosition(device));
-    if (!key) return;
-    const existing = byKey.get(key);
-    if (existing) existing.push(device);
-    else byKey.set(key, [device]);
-  });
-
-  const shared = new WeakSet();
-  byKey.forEach((group) => {
-    if (group.length < 2) return;
-    group.forEach((device) => shared.add(device));
-  });
-  return shared;
-};
-
-/**
- * How far a lamp head sits from the middle of its pole. The 3D head is drawn
- * at this reach and so is the ground mark of a lantern sharing its pole, so
- * the mark cannot drift out from under the head it belongs to.
+ * How far a lamp head sits from the middle of its pole when nothing else
+ * places it: a single-arm pole's head, and the fan records stacked on one
+ * spot are spread to (so a stack pole's arms are exactly this long).
  */
 export const LANTERN_ARM_HEAD_REACH_M = 1.75;
 
 /**
- * Where each lantern on a shared pole puts its mark on the ground.
+ * Where each lantern's mark -- its disc, shadow and click target -- is drawn.
  *
- * A pole carrying two or more arms gives every lantern on it the same
- * coordinate -- the pole's -- so their marks land exactly on top of one
- * another: one shadow for two lanterns, and one click target, leaving the
- * lantern underneath unreachable. The 3D model has always drawn those arms
- * apart; this puts the ground in step with it by moving each lantern's mark
- * out under its own head, at the reach and bearing the arm is already drawn
- * with.
+ * Its own recorded coordinate, at EVERY zoom (user report 2026-10-12: "the
+ * shadow spot moves when the 3D lantern level shows, and stays moved when I
+ * zoom out -- the location is not reliable"). Marks used to be moved out
+ * under the 3D lamp heads, which exist only at close zoom: two lanterns
+ * within 8 m of each other became one pole at their midpoint and each mark
+ * was pushed 1.75 m from it -- 2,021 of Seputeh's 4,770 lanterns, a median
+ * 2.9 m and up to 8.7 m from where they are recorded, and only after the 3D
+ * threshold had been crossed. The 3D model is built around the marks now
+ * (lanternStructures.js), never the other way round.
  *
- * Nothing is invented. The marks end up exactly as far apart as the heads
- * above them, so they separate as the camera comes down to pole height and
- * merge again on the way out -- which is honest: at parliament zoom a whole
- * pole is a couple of pixels, and two marks there would claim a distinction
- * nobody can see or click.
+ * The one exception is records standing on (nearly) the same spot -- within
+ * LANTERN_STACK_RADIUS_M of another, ~31 in Seputeh, most of them the same
+ * place filed twice. One mark between them would leave all but one record
+ * unreachable, and an arm cannot reach a head that close to its pole. They
+ * are fanned evenly at LANTERN_ARM_HEAD_REACH_M around their centre, starting
+ * due east, in the order of their identity: computed from the coordinates
+ * alone, so the fan is the same at every zoom, in every view and whatever
+ * order the records arrive in.
  *
- * Single-arm poles are absent from the result and keep their own coordinate.
- *
- * @returns {WeakMap} device object -> `[lng, lat]`
+ * @returns {WeakMap} device -> `[lng, lat]`, for fanned records only.
  */
-export const buildLanternGroundPositions = (
-  structures = [],
-  reachMeters = LANTERN_ARM_HEAD_REACH_M,
-  /*
-   * Optional WeakSet, filled with every device whose mark was moved off the
-   * pole centre because it shares that spot with another record. The paint
-   * expressions need it: a mark on a shared pole is drawn at a ground-locked
-   * size so the marks stay separable, where a lone mark keeps the full disc
-   * (SHARED_MARK_* in LanternLayers). Without it, four marks 2.4m apart sat
-   * under discs four times wider than the gap and read as one blob.
-   */
-  sharedMarks = null,
+export const LANTERN_STACK_FAN_BASE_BEARING = 90;
+export const LANTERN_STACK_RADIUS_M = 1.2;
+
+// The order a stack is fanned in: by the lantern's own id, never by the
+// order the records arrive in.
+export const lanternStackOrderKey = (device) => String(
+  device.lantern_id || device.node_id || device.eui64 || device.id || ''
+).toUpperCase();
+
+// Flat metres around Kuala Lumpur's latitude: cheap enough for every lantern
+// in the city on every refresh, and exact to well under a centimetre at the
+// few-metre distances these functions compare.
+const METERS_PER_DEGREE_LAT = 111320;
+const METERS_PER_DEGREE_LNG = METERS_PER_DEGREE_LAT * Math.cos((3.1 * Math.PI) / 180);
+export const nearMeters = ([lngA, latA], [lngB, latB]) => Math.hypot(
+  (lngB - lngA) * METERS_PER_DEGREE_LNG,
+  (latB - latA) * METERS_PER_DEGREE_LAT,
+);
+// A numeric grid cell key; columns and rows stay well below 2^26 for KL.
+export const gridCellOf = ([lng, lat], cellMeters) => [
+  Math.floor((lng * METERS_PER_DEGREE_LNG) / cellMeters),
+  Math.floor((lat * METERS_PER_DEGREE_LAT) / cellMeters),
+];
+export const gridKey = (cx, cy) => (cx * 67108864) + cy;
+
+export const buildLanternMarkPositions = (
+  devices = [],
+  {
+    positionOf = getLanternPosition,
+    reachMeters = LANTERN_ARM_HEAD_REACH_M,
+    stackRadiusMeters = LANTERN_STACK_RADIUS_M,
+    // Optional WeakSet, given every fanned record: they share a spot, so they
+    // are drawn at the shared-pole mark size (lanternMarkRadius).
+    stacked = null,
+  } = {},
 ) => {
-  const positions = new WeakMap();
-  const solitary = new Map();
-  const markShared = (device) => { if (sharedMarks) sharedMarks.add(device); };
-
-  (structures || []).forEach((structure) => {
-    if (!structure?.position) return;
-    const arms = structure.devices?.length || 0;
-    if (!arms) return;
-
-    // A pole the grouper already recognised as multi-arm: each lantern goes
-    // under the head that is drawn for it.
-    if (arms > 1) {
-      structure.devices.forEach((entry) => {
-        if (!entry?.device || typeof entry.device !== 'object') return;
-        if (!Number.isFinite(entry.bearing)) return;
-        positions.set(
-          entry.device,
-          metersToLngLatByBearing(structure.position, reachMeters, entry.bearing),
-        );
-        markShared(entry.device);
-      });
-      return;
-    }
-
-    // Everything else is collected by where it stands, because the grouper
-    // does not catch every stack. It clusters by pole id, or by proximity
-    // WITHIN one group name -- so two records of the same spot filed under
-    // different group names (the fleet's SELMOS "SP_SJRB" beside the
-    // canonical "Jalan Radin Bagus 3", 15 such places) stay separate
-    // structures and land on the exact same coordinate, one mark and one
-    // click target between them.
-    const key = positionKey(structure.position);
-    if (!key) return;
-    if (!solitary.has(key)) solitary.set(key, []);
-    solitary.get(key).push(structure);
+  const items = [];
+  const cells = new Map();
+  (devices || []).forEach((device) => {
+    if (!device || typeof device !== 'object') return;
+    const position = positionOf(device);
+    if (!position) return;
+    const [cx, cy] = gridCellOf(position, stackRadiusMeters);
+    const index = items.length;
+    items.push({ device, position, cx, cy, parent: index });
+    const key = gridKey(cx, cy);
+    const cell = cells.get(key);
+    if (cell) cell.push(index);
+    else cells.set(key, [index]);
   });
 
-  // Whatever is left sharing a spot gets fanned evenly around it, so each
-  // record keeps a mark of its own to be clicked. The fan says nothing about
-  // how the poles are built -- the 3D model is untouched -- only that these
-  // are separate records standing in the same place and an operator must be
-  // able to reach either one.
-  solitary.forEach((group) => {
-    if (group.length < 2) return;
-    const base = Number.isFinite(group[0].devices[0]?.bearing)
-      ? group[0].devices[0].bearing
-      : 0;
-    const step = 360 / group.length;
-    group.forEach((structure, index) => {
-      const entry = structure.devices[0];
-      if (!entry?.device || typeof entry.device !== 'object') return;
-      positions.set(
-        entry.device,
-        metersToLngLatByBearing(structure.position, reachMeters, base + (index * step)),
+  const find = (index) => {
+    let root = index;
+    while (items[root].parent !== root) root = items[root].parent;
+    while (items[index].parent !== root) {
+      const next = items[index].parent;
+      items[index].parent = root;
+      index = next;
+    }
+    return root;
+  };
+  let anyStack = false;
+  items.forEach((item, index) => {
+    for (let dx = -1; dx <= 1; dx += 1) {
+      for (let dy = -1; dy <= 1; dy += 1) {
+        const cell = cells.get(gridKey(item.cx + dx, item.cy + dy));
+        if (!cell) continue;
+        for (const other of cell) {
+          if (other <= index) continue;
+          if (nearMeters(item.position, items[other].position) <= stackRadiusMeters) {
+            const a = find(index);
+            const b = find(other);
+            if (a !== b) items[b].parent = a;
+            anyStack = true;
+          }
+        }
+      }
+    }
+  });
+
+  const marks = new WeakMap();
+  if (!anyStack) return marks;
+  const stacks = new Map();
+  items.forEach((item, index) => {
+    const root = find(index);
+    if (root === index && !stacks.has(root)) return;
+    if (!stacks.has(root)) stacks.set(root, [items[root]]);
+    if (root !== index) stacks.get(root).push(item);
+  });
+  stacks.forEach((members) => {
+    if (members.length < 2) return;
+    const centre = [
+      members.reduce((sum, member) => sum + member.position[0], 0) / members.length,
+      members.reduce((sum, member) => sum + member.position[1], 0) / members.length,
+    ];
+    const ordered = [...members].sort((a, b) => lanternStackOrderKey(a.device).localeCompare(lanternStackOrderKey(b.device)));
+    const step = 360 / ordered.length;
+    ordered.forEach((member, index) => {
+      marks.set(
+        member.device,
+        metersToLngLatByBearing(centre, reachMeters, LANTERN_STACK_FAN_BASE_BEARING + (index * step)),
       );
-      markShared(entry.device);
+      stacked?.add(member.device);
     });
   });
-
-  return positions;
+  return marks;
 };

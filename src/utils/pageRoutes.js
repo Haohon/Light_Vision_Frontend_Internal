@@ -10,7 +10,7 @@ export const PAGE_ROUTES = {
   schedules: 'schedules',
   alerts: 'incidents',
   reports: 'reports',
-  account: 'account-settings',
+  account: 'settings',
 };
 
 export const PAGE_TITLES = {
@@ -21,7 +21,7 @@ export const PAGE_TITLES = {
   schedules: 'Schedules',
   alerts: 'Incidents',
   reports: 'Reports',
-  account: 'Account Settings',
+  account: 'Settings',
 };
 
 const ROUTE_PAGES = Object.entries(PAGE_ROUTES).reduce((routes, [page, route]) => {
@@ -29,6 +29,8 @@ const ROUTE_PAGES = Object.entries(PAGE_ROUTES).reduce((routes, [page, route]) =
   return routes;
 }, {});
 ROUTE_PAGES.zone = 'groups';
+// The page was "Account settings" until 2026-10-16; old links still open it.
+ROUTE_PAGES['account-settings'] = 'account';
 
 export const isPageId = (page) => Object.prototype.hasOwnProperty.call(PAGE_ROUTES, page);
 

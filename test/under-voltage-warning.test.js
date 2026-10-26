@@ -6,8 +6,6 @@ import {
   getStreetlightRulePresentation,
   getStreetlightRuleWarning,
   getStreetlightV2LiveStatus,
-  getSupplyVoltageProjection,
-  isScheduledSupplyOff,
   STREETLIGHT_RULES,
 } from '../src/utils/streetlightRulePresentation.js';
 import { getLanternDisplayState } from '../src/utils/lanternStatus.js';
@@ -109,71 +107,51 @@ test('over-voltage is untouched and stays a supply fault', () => {
   assert.ok(FAULT_ISSUE_STATES.includes('SUPPLY_FAULT'));
 });
 
-test('the detection threshold is unchanged', () => {
+/*
+| The supply is the rule engine's to judge (user, 23 Oct: no copies of the
+| rules outside the engine). Until then the browser kept its own 120 / 206 /
+| 260 V rows and raised a power loss, a supply fault or a sensor fault from the
+| raw voltage on a record, ahead of the engine's verdict -- and gated the
+| scheduled daytime switch-off with its own copy of the engine's test. The
+| engine applies its thresholds and the timetable; the browser shows the
+| verdict.
+*/
+test('the browser holds no supply thresholds of its own', () => {
   const presentation = read('src/utils/streetlightRulePresentation.js');
-  // The workbook band is still 206-260 V; only the verdict's name moved.
-  assert.match(presentation, /V2_VOLTAGE_LOW_MAX_EXCLUSIVE = 206/);
-  assert.match(presentation, /V2_VOLTAGE_HIGH_MAX_INCLUSIVE = 260/);
-  assert.match(presentation, /V2_VOLTAGE_LOSS_MAX_EXCLUSIVE = 120/);
+  assert.doesNotMatch(presentation, /V2_VOLTAGE_(LOW|HIGH|LOSS)/);
+  assert.doesNotMatch(presentation, /getSupplyVoltageProjection|isScheduledSupplyOff/);
 });
 
-/*
-| A scheduled daytime switch-off is not a power cut.
-|
-| Outside the lit window the feeder is de-energised, so no volts and no
-| zero-cross (often with an explicit E2 ack) is the switch-off rather than an
-| outage. The lantern's own timetable decides, never the clock, and only an
-| explicit "expected off" suppresses -- a record that cannot say what was
-| expected still reports the power loss, so a real outage is never hidden by
-| missing schedule data.
-*/
-test('a de-energised lantern expected OFF is not projected as a power loss', () => {
+test('a de-energised reading is a power loss only on the engine\'s word', () => {
   const deEnergised = (extra = {}) => ({
     classification_authority: 'streetlight_rule_engine_v2',
-    vrms: 0,
-    irms: 0.016,
-    pwr: 0,
-    zcd: 0,
-    ack_code_label: 'E2',
-    ...extra,
+    vrms: 0, irms: 0.016, pwr: 0, zcd: 0, ack_code_label: 'E2', ...extra,
   });
-
-  // Expected OFF: no supply projection at all, so the record keeps its own
-  // state instead of being called CRITICAL.
-  assert.equal(getSupplyVoltageProjection(deEnergised({ expected_lantern_on: false })), null);
-  assert.equal(isScheduledSupplyOff(deEnergised({ expected_lantern_on: false })), true);
-
-  // Expected ON: the same reading is a real power loss.
-  const outage = getSupplyVoltageProjection(deEnergised({ expected_lantern_on: true }));
-  assert.equal(outage.ruleId, 'R12');
+  // Expected ON or OFF, with no verdict: a dark lamp, not CRITICAL.
+  for (const expected of [true, false, undefined]) {
+    assert.equal(getStreetlightV2LiveStatus(deEnergised({ expected_lantern_on: expected })).state, 'OFF');
+  }
+  // The engine's R12 is shown as a power loss.
+  const outage = getStreetlightV2LiveStatus(deEnergised({ lifecycle_status: 'ACTIVE', active_rule_id: 'R12' }));
   assert.equal(outage.state, 'CRITICAL');
-
-  // No expectation fails closed.
-  assert.equal(isScheduledSupplyOff(deEnergised()), false);
-  assert.equal(getSupplyVoltageProjection(deEnergised()).ruleId, 'R12');
+  assert.equal(outage.ruleId, 'R12');
 });
 
-test('the engine and the browser gate the scheduled switch-off the same way', () => {
-  const presentation = read('src/utils/streetlightRulePresentation.js');
-  assert.match(presentation, /if \(isScheduledSupplyOff\(record\)\) return null;/);
-  // Only an explicit expectation counts, on both sides.
-  assert.match(presentation, /if \(value === false\) return true;/);
-  assert.match(presentation, /if \(value === true\) return false;/);
-});
-
-test('the panel counts the warning apart from issues', () => {
+test('the panel counts the warning under Site issues, never as a device fault', () => {
+  // User rule 2026-10-13: under- and over-voltage are one Site issues row.
+  // Under-voltage is still a warning on a lit lantern: it is counted under ON
+  // and no device fault, and it stays out of Live Incidents.
   const panel = read('src/components/map/MapDataPanel.jsx');
-  assert.match(panel, /const underVoltageCount = Number\(stats\.underVoltage \|\| 0\)/);
-  assert.match(panel, /Under-voltage/);
-  // Not folded into the issue total, or it would be back among the faults.
-  const issueTotal = panel.slice(
-    panel.indexOf('const visibleIssueTotal'),
-    panel.indexOf('const applyStatusFilter')
-  );
-  assert.ok(!issueTotal.includes('underVoltage'));
+  assert.match(panel, /label="Under-voltage \/ Over-voltage"/);
+  assert.match(panel, /const underVoltage = Number\(counts\?\.site\?\.UNDER_VOLTAGE \|\| 0\)/);
+  const dimensions = read('src/features/map/stateDimensions.js');
+  assert.match(dimensions, /getStreetlightRuleWarning\(device\)\?\.ruleId === 'R10'\) return SITE_UNDER_VOLTAGE/);
+  const incidents = read('src/features/map/liveIncidentLanterns.js');
+  assert.ok(!incidents.includes('SITE_UNDER_VOLTAGE,'), 'not an incident');
 
+  // The city view, which has no warning points, takes the API's count.
   const mapView = read('src/components/MapView.jsx');
-  assert.match(mapView, /underVoltage: Number\(overviewSummary\.warning_counts\?\.under_voltage \|\| 0\)/);
+  assert.match(mapView, /overviewSummary\?\.warning_counts\?\.under_voltage/);
 });
 
 test('the drawer does not present a warning as a fault', () => {
@@ -193,20 +171,15 @@ test('the drawer does not present a warning as a fault', () => {
 | freshness, and the three compose.
 */
 
-test('the warning row filters, on its own axis rather than as a status', () => {
+test('the voltage row filters through the same classification it counts with', () => {
   const panel = read('src/components/map/MapDataPanel.jsx');
-  const row = panel.slice(
-    panel.indexOf('{underVoltageCount > 0 && ('),
-    panel.indexOf('{!selectedGroup && !selectedAffectedRoad && ('),
+  assert.match(panel, /rowFilterProps\(STATE_FILTER\.SITE_VOLTAGE/);
+  const dimensions = read('src/features/map/stateDimensions.js');
+  const filter = dimensions.slice(
+    dimensions.indexOf('case STATE_FILTER.SITE_VOLTAGE'),
+    dimensions.indexOf('case STATE_FILTER.LIFECYCLE_PROJECT'),
   );
-  assert.ok(row.length, 'the under-voltage row should be found');
-  assert.match(row, /<FilterRow/);
-  assert.match(row, /applyWarningFilter\(UNDER_VOLTAGE_RULE_ID\)/);
-  assert.match(row, /isActive=\{isUnderVoltageActive\}/);
-  // Pressing it again clears it, like every other filter in the panel.
-  assert.match(panel, /setSelectedWarning\(selectedWarning === ruleId \? null : ruleId\)/);
-  // One rule id for the row, its count and the map.
-  assert.match(panel, /const UNDER_VOLTAGE_RULE_ID = 'R10'/);
+  assert.match(filter, /SITE_OVER_VOLTAGE \|\| condition === SITE_UNDER_VOLTAGE/);
 });
 
 test('the filter asks the same question the count does', () => {

@@ -1,99 +1,104 @@
 /**
- * S5 Street Light Platform - Maintenance Operations Domain Models & Constants
- * Specification: v1.0 (Work-ticket creation, consolidation, Kanban execution, field activity & Incident integration)
+ * Maintenance tickets: statuses, priorities and the words the board uses.
+ * The server owns the tickets (see api/maintenance.js); this is presentation.
  */
 
+import { CONTROLLER_HELD_OFF_PROBLEM_NAME } from '../../utils/controllerFault.js';
+
 export const TICKET_STATUS = {
-  TODO: 'open', // mapping 'TODO' internally to 'open' for backward compatibility or explicit TODO
+  TODO: 'todo',
   IN_PROGRESS: 'in_progress',
   ON_HOLD: 'on_hold',
   RESOLVED: 'resolved',
 };
 
-export const CANONICAL_TICKET_STATUS = {
-  TODO: 'TODO',
-  IN_PROGRESS: 'IN_PROGRESS',
-  ON_HOLD: 'ON_HOLD',
-  RESOLVED: 'RESOLVED',
-};
+export const OPEN_TICKET_STATUSES = Object.freeze([TICKET_STATUS.TODO, TICKET_STATUS.IN_PROGRESS, TICKET_STATUS.ON_HOLD]);
 
-export const CREATION_SOURCE = {
-  INCIDENT_AUTO: 'INCIDENT_AUTO',
-  INCIDENT_MANUAL_REQUEST: 'INCIDENT_MANUAL_REQUEST',
-  LIVE_ALERT_POLICY: 'LIVE_ALERT_POLICY',
-  MANUAL_MAINTENANCE: 'MANUAL_MAINTENANCE',
-  SCHEDULE: 'SCHEDULE',
-};
+// The board's columns, in order, with the one line that says what each means.
+export const BOARD_COLUMNS = Object.freeze([
+  { id: TICKET_STATUS.TODO, label: 'To-do', hint: 'Waiting for a crew to start' },
+  { id: TICKET_STATUS.IN_PROGRESS, label: 'In progress', hint: 'A crew is working on it' },
+  { id: TICKET_STATUS.ON_HOLD, label: 'On hold', hint: 'Blocked, waiting on something' },
+  { id: TICKET_STATUS.RESOLVED, label: 'Resolved', hint: 'Closed in the last 7 days' },
+]);
 
-export const TICKET_RESOLUTION_SOURCE = {
-  FIELD_WORK_COMPLETED: 'FIELD_WORK_COMPLETED',
-  SOURCE_INCIDENT_AUTO_RESOLVED: 'SOURCE_INCIDENT_AUTO_RESOLVED',
-  NO_FAULT_FOUND: 'NO_FAULT_FOUND',
-  DUPLICATE_MERGED: 'DUPLICATE_MERGED',
-  CANCELLED_BY_POLICY: 'CANCELLED_BY_POLICY',
-  OTHER: 'OTHER',
-};
+export const STATUS_LABELS = Object.freeze({
+  todo: 'To-do',
+  in_progress: 'In progress',
+  on_hold: 'On hold',
+  resolved: 'Resolved',
+});
 
-export const RELATIONSHIP_TYPE = {
-  PRIMARY_WORK: 'PRIMARY_WORK',
-  SUPPORTING_WORK: 'SUPPORTING_WORK',
-  SHARED_VISIT: 'SHARED_VISIT',
-  FOLLOW_UP: 'FOLLOW_UP',
-};
+export const PRIORITY_META = Object.freeze({
+  P1: { label: 'Urgent', short: 'P1' },
+  P2: { label: 'High', short: 'P2' },
+  P3: { label: 'Normal', short: 'P3' },
+});
+export const PRIORITY_OPTIONS = Object.freeze(['P1', 'P2', 'P3']);
 
-export const PRIORITY_CODE = {
-  P1: 'P1',
-  P2: 'P2',
-  P3: 'P3',
-  P4: 'P4',
-};
+export const HOLD_REASONS = Object.freeze([
+  { id: 'ACCESS_RESTRICTED', label: 'Cannot get to the pole (access restricted)' },
+  { id: 'UTILITY_COORDINATION', label: 'Waiting for TNB or another utility' },
+  { id: 'PARTS_AWAITING', label: 'Waiting for parts' },
+  { id: 'SAFETY_HAZARD', label: 'Unsafe to work on site' },
+  { id: 'WEATHER_DELAY', label: 'Weather or flooding' },
+  { id: 'APPROVAL_PENDING', label: 'Waiting for approval' },
+  { id: 'OTHER', label: 'Something else' },
+]);
+export const holdReasonLabel = (id) => HOLD_REASONS.find((reason) => reason.id === id)?.label || id || null;
 
-export const PRIORITY_META = {
-  P1: { label: 'P1 Critical', badge: 'bg-rose-500 text-white', tone: 'rose' },
-  P2: { label: 'P2 High', badge: 'bg-amber-500 text-white', tone: 'amber' },
-  P3: { label: 'P3 Medium', badge: 'bg-cyan-500 text-slate-950', tone: 'cyan' },
-  P4: { label: 'P4 Low', badge: 'bg-slate-400 text-slate-950', tone: 'slate' },
-};
+// How a crew closes a ticket. fault_cleared is the rule engine's own close.
+export const RESOLVE_OUTCOMES = Object.freeze([
+  { id: 'repaired', label: 'Repaired', hint: 'The crew fixed it. If a later reading still shows the fault, the ticket reopens.' },
+  { id: 'no_fault_found', label: 'No fault found', hint: 'Nothing wrong on site. It reopens if the fault is still reported later.' },
+  { id: 'duplicate', label: 'Duplicate', hint: 'Another ticket covers the same work.' },
+  { id: 'cancelled', label: 'Cancelled', hint: 'Not needed, or not our asset.' },
+]);
+export const RESOLUTION_LABELS = Object.freeze({
+  fault_cleared: 'Working again',
+  repaired: 'Repaired',
+  no_fault_found: 'No fault found',
+  duplicate: 'Duplicate',
+  cancelled: 'Cancelled',
+});
 
-export const HOLD_REASONS = [
-  { id: 'ACCESS_RESTRICTED', label: 'Access Restricted / Gated Area' },
-  { id: 'UTILITY_COORDINATION', label: 'TNB / Upstream Utility Coordination' },
-  { id: 'PARTS_AWAITING', label: 'Awaiting Replacement Parts / Driver' },
-  { id: 'SAFETY_HAZARD', label: 'Site Safety Hazard / Electrical Hazard' },
-  { id: 'WEATHER_DELAY', label: 'Inclement Weather / Flood' },
-  { id: 'APPROVAL_PENDING', label: 'Supervisory / Municipal Approval' },
-  { id: 'OTHER', label: 'Other Blocker' },
-];
+// Crew colours, as Tailwind classes written out in full so they are built.
+export const CREW_COLORS = Object.freeze({
+  sky: { dot: 'bg-sky-500', chip: 'bg-sky-50 text-sky-800 ring-sky-200 dark:bg-sky-400/10 dark:text-sky-200 dark:ring-sky-400/30' },
+  violet: { dot: 'bg-violet-500', chip: 'bg-violet-50 text-violet-800 ring-violet-200 dark:bg-violet-400/10 dark:text-violet-200 dark:ring-violet-400/30' },
+  emerald: { dot: 'bg-emerald-500', chip: 'bg-emerald-50 text-emerald-800 ring-emerald-200 dark:bg-emerald-400/10 dark:text-emerald-200 dark:ring-emerald-400/30' },
+  amber: { dot: 'bg-amber-500', chip: 'bg-amber-50 text-amber-900 ring-amber-200 dark:bg-amber-400/10 dark:text-amber-200 dark:ring-amber-400/30' },
+  rose: { dot: 'bg-rose-500', chip: 'bg-rose-50 text-rose-800 ring-rose-200 dark:bg-rose-400/10 dark:text-rose-200 dark:ring-rose-400/30' },
+  teal: { dot: 'bg-teal-500', chip: 'bg-teal-50 text-teal-800 ring-teal-200 dark:bg-teal-400/10 dark:text-teal-200 dark:ring-teal-400/30' },
+  indigo: { dot: 'bg-indigo-500', chip: 'bg-indigo-50 text-indigo-800 ring-indigo-200 dark:bg-indigo-400/10 dark:text-indigo-200 dark:ring-indigo-400/30' },
+  orange: { dot: 'bg-orange-500', chip: 'bg-orange-50 text-orange-900 ring-orange-200 dark:bg-orange-400/10 dark:text-orange-200 dark:ring-orange-400/30' },
+});
+export const CREW_COLOR_IDS = Object.freeze(Object.keys(CREW_COLORS));
+export const crewColor = (id) => CREW_COLORS[id] || CREW_COLORS.sky;
 
-export const ROOT_CAUSE_TAXONOMY = [
-  { id: 'RC_POWER_SUPPLY_LOSS', label: 'Upstream Feeder / Mains Power Cut' },
-  { id: 'RC_LED_DRIVER_FAILURE', label: 'LED Driver / Power Supply Failure' },
-  { id: 'RC_LANTERN_MODULE_BURN', label: 'LED Array / Lamp Module Burnout' },
-  { id: 'RC_CONTROLLER_OFFLINE', label: 'Zigbee/Mesh Node Failure / Controller Fault' },
-  { id: 'RC_WIRING_SHORT_CIRCUIT', label: 'Internal Cable Short / Broken Neutral' },
-  { id: 'RC_PHYSICAL_IMPACT_POLE', label: 'Vehicle Collision / Structural Pole Damage' },
-  { id: 'RC_FUSE_TRIPPED', label: 'MCB / Cutout Fuse Tripped' },
-  { id: 'RC_PHOTOCELL_DAYBURN', label: 'Photocell Sensor Sticking / Dayburner' },
-  { id: 'RC_NO_FAULT_FOUND', label: 'No Fault Found / Intermittent Transient' },
-  { id: 'RC_OTHER', label: 'Other Unclassified Fault' },
-];
+// What each automatic problem means, for the ticket panel.
+// A controller that will not switch the lamp on (R17) has its own ticket
+// since 22 Oct; older lamp-not-lighting tickets the API had retitled to it
+// read the same, so both say to check the node.
+export const CONTROLLER_HELD_OFF_EXPLANATION = 'The lantern was told to switch on, but its controller never switched the lamp on: its ON output stays off while DIM or OFF is set, and the lamp draws only a few watts. Check the controller (node) first, not the lamp.';
 
-export const CORRECTIVE_ACTION_TAXONOMY = [
-  { id: 'ACT_REPLACED_DRIVER', label: 'Replaced LED Driver' },
-  { id: 'ACT_REPLACED_LANTERN', label: 'Replaced Complete Lantern Fixture' },
-  { id: 'ACT_REPLACED_NODE', label: 'Replaced Smart Node / Controller' },
-  { id: 'ACT_RESET_BREAKER', label: 'Reset MCB / Replaced Cutout Fuse' },
-  { id: 'ACT_REPAIRED_WIRING', label: 'Repaired Underground / Pole Wiring' },
-  { id: 'ACT_ALIGNED_POLE', label: 'Re-aligned Leaning Pole / Structural Repair' },
-  { id: 'ACT_UTILITY_RESTORED', label: 'Coordinated with Utility Provider' },
-  { id: 'ACT_INSPECTED_HEALTHY', label: 'Inspected and Confirmed Healthy' },
-  { id: 'ACT_RECONFIGURED', label: 'Remote / Local Configuration Correction' },
-  { id: 'ACT_OTHER', label: 'Other Corrective Work' },
-];
+export const problemExplanationOf = (ticket = {}) => (
+  ticket.rule_id === 'R17' || (ticket.rule_id === 'R08' && ticket.title === CONTROLLER_HELD_OFF_PROBLEM_NAME)
+    ? CONTROLLER_HELD_OFF_EXPLANATION
+    : PROBLEM_EXPLANATIONS[ticket.rule_id]
+);
 
-export const MAINTENANCE_TEAMS = [
-  { id: 'TEAM-ALPHA', name: 'Alpha Fast-Response Crew (KL Central)' },
-  { id: 'TEAM-BRAVO', name: 'Bravo Heavy-Duty / Pole Crew' },
-  { id: 'TEAM-CHARLIE', name: 'Charlie Electrical & Feeder Specialists' },
-  { id: 'TEAM-DELTA', name: 'Delta Night Shift Patrol' },
-];
+export const PROBLEM_EXPLANATIONS = Object.freeze({
+  R04: 'The lantern is lit during the day, when its timetable says it should be off.',
+  R08: 'The lantern was told to switch on but draws almost no power, so the lamp or its driver has likely failed.',
+  R09: 'The lamp does not light when it is dimmed.',
+  R11: 'The supply voltage is above the safe limit for the lantern.',
+  R12: 'The lantern reports no mains power during its lit hours.',
+  R13: 'A whole area lost power together.',
+  R14: 'A sensor on the pole reported an impact, a fall or the pole leaning.',
+  R15: 'The power supply is unstable and the lamp flickers.',
+  R16: 'The current sensor in the node has failed, so whether the lamp lights cannot be read. Replace or repair the node.',
+  R17: 'The lantern was told to switch on, but its controller never switched the lamp on. Check the controller (node) first, not the lamp.',
+  R18: 'The lantern stays lit after it was told to switch off.',
+  R20: 'Both the controller and its current sensor have failed, so neither switching nor lighting can be checked. Replace the node.',
+});

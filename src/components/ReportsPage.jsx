@@ -31,6 +31,7 @@ import {
   isUptimeAliasedToReporting,
 } from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
+import { useUiStore } from '../store';
 
 const TIME_ZONE = 'Asia/Kuala_Lumpur';
 
@@ -356,6 +357,8 @@ function DataTable({ title, rows, columns, emptyText }) {
 export default function ReportsPage() {
   const [operationDate, setOperationDate] = useState(getDefaultOperationDate);
   const [exporting, setExporting] = useState(null);
+  const [pdfError, setPdfError] = useState(null);
+  const accountUser = useUiStore((state) => state.accountUser);
 
   const reportQuery = useQuery({
     queryKey: ['reports', 'night-operation-summary', operationDate],
@@ -416,6 +419,31 @@ export default function ReportsPage() {
 
   const completionDate = shiftIsoDate(operationDate, 1);
   const hasReport = Boolean(report.operation_date || counts.total > 0);
+
+  // A designed A4 document built from the report's figures, not a print of
+  // this screen (features/reports/nightReportPdf.js, loaded on demand).
+  const downloadPdf = async () => {
+    setExporting('pdf');
+    setPdfError(null);
+    try {
+      const { downloadNightReportPdf } = await import('../features/reports/nightReportPdf');
+      await downloadNightReportPdf({
+        report,
+        counts,
+        turnOn,
+        historyRows,
+        uptimeByParliament,
+        uptimeByJalan,
+        uptimeIsReportingOnly,
+        operationDate,
+        generatedBy: accountUser?.display_name || accountUser?.username || null,
+      });
+    } catch (error) {
+      setPdfError(error?.message || 'The PDF could not be created.');
+    } finally {
+      setExporting(null);
+    }
+  };
 
   const exportReport = async (type) => {
     setExporting(type);
@@ -490,15 +518,22 @@ export default function ReportsPage() {
             </button>
             <button
               type="button"
-              onClick={() => window.print()}
-              disabled={!hasReport}
+              onClick={downloadPdf}
+              disabled={!hasReport || exporting}
+              title="Download the night report as a PDF document"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              <Printer className="h-4 w-4" />
+              {exporting === 'pdf' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
               PDF
             </button>
           </div>
         </header>
+
+        {pdfError ? (
+          <div className="rounded-lg border border-rose-200 bg-rose-50 px-4 py-3 text-sm font-semibold text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200">
+            {pdfError}
+          </div>
+        ) : null}
 
         {reportQuery.isError ? (
           <ErrorState message={reportQuery.error?.message || 'Unable to load daily report'} onRetry={() => reportQuery.refetch()} />

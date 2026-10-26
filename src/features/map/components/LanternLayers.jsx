@@ -1,4 +1,5 @@
 /* eslint-disable react/prop-types */
+import { FAULT_OVERVIEW_MAX_ZOOM } from '../mapConstants.js';
 import { memo, useMemo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
 import CommittedGeoJsonSource from './CommittedGeoJsonSource';
@@ -14,7 +15,7 @@ import {
 } from '../lanternPaint';
 import {
   FAULT_OVERVIEW_ICON_IMAGE,
-  FAULT_OVERVIEW_STATES,
+  FAULT_OVERVIEW_MARKER_STATES,
 } from '../faultOverviewIcons';
 import { OUT_OF_SERVICE_ICON_ID } from '../outOfServiceIcon';
 
@@ -174,15 +175,18 @@ const CORE_RADIUS = [
   22, 19,
 ];
 
-// Eased off at close zoom, as the old dot was: by then the disc beneath it and
-// the 3D model above it are both carrying the lantern.
+// Near-solid, as the user's palette draws it (2026-10-15), but just under
+// full strength so the fault sprites -- the one marker that never fades --
+// still stand out from the network around them; eased a little at pole zoom,
+// where the 3D model above it carries the lantern too.
 const CORE_OPACITY = [
   'interpolate', ['linear'], ['zoom'],
-  10, 0.88,
-  14, 0.85,
-  17, 0.7,
-  20, 0.58,
+  10, 0.92,
+  17, 0.94,
+  20, 0.85,
 ];
+
+
 
 // OFF is by far the largest population -- an entire city of unlit lanterns in
 // daylight -- so its shadows are held back a little. Enough to keep a lit or
@@ -292,7 +296,6 @@ const staleOpacity = (base) => {
 // shadow so the solid icon marker from faultOverviewIcons reads cleanly,
 // letting an operator tell the fault type apart from far away. The core still
 // draws underneath it, and stays the hit-test target.
-const FAULT_OVERVIEW_MAX_ZOOM = 16.5;
 
 // NOT expressed as a zoom condition inside the filter. Mapbox rejects
 // ["zoom"] anywhere except as the input to a top-level "step"/"interpolate"
@@ -309,7 +312,7 @@ const FAULT_OVERVIEW_MAX_ZOOM = 16.5;
 //   close     everything, because past the threshold no sprite is drawn
 const HIDE_FAULT_OVERVIEW_STATES_FILTER = [
   '!',
-  ['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_STATES]],
+  ['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_MARKER_STATES]],
 ];
 
 // Solid overview fault icon, sized to stay legible in dense multi-fault
@@ -325,15 +328,54 @@ const FAULT_OVERVIEW_ICON_SIZE = [
 
 // The X on an out-of-service lantern. Unlike the fault sprites it is drawn at
 // every zoom, because at street level it is the only thing that says the
-// lantern is not in use -- its disc underneath is an ordinary OFF.
+// lantern is not in use -- its disc underneath is an ordinary OFF. About the
+// size of a lantern dot (user, 2026-10-16: "quite bigger, adjust a bit
+// smaller"): the 34 px sprite is 12 px at zoom 15 (dots ~9 px) and 20 px at
+// 18 (dots 22 px); it was 19 and 25.
 const OUT_OF_SERVICE_ICON_SIZE = [
   'interpolate', ['linear'], ['zoom'],
-  8, 0.3,
-  12, 0.42,
-  15, 0.55,
-  18, 0.72,
-  21, 0.9,
+  8, 0.2,
+  12, 0.27,
+  15, 0.36,
+  18, 0.58,
+  21, 0.72,
 ];
+
+/*
+ * Newly Installed (user, 2026-10-15, "Option B"): the dot keeps its operating
+ * colour, with a green ring around it and a small green badge at its top
+ * right. Both scale with the dot, from CORE_RADIUS.
+ */
+const NEWLY_INSTALLED_GREEN = '#22c55e';
+const NEWLY_INSTALLED_FILTER = ['==', ['get', 'newly_installed'], true];
+const scaleCurve = (curve, factor) => {
+  const scaled = curve.slice(0, 3);
+  for (let index = 3; index < curve.length; index += 2) scaled.push(curve[index], curve[index + 1] * factor);
+  return scaled;
+};
+const NEW_RING_RADIUS = scaleCurve(CORE_RADIUS, 1.55);
+const NEW_RING_WIDTH = scaleCurve(CORE_RADIUS, 0.32);
+const NEW_BADGE_RADIUS = scaleCurve(CORE_RADIUS, 0.42);
+
+/*
+ * A lantern the selected Device fault or Site issue row names (user,
+ * 2026-10-16): drawn in its operating colour like every other lantern, with
+ * a red ring around it rather than as a red dot. Inside the green Newly
+ * Installed ring, so a lantern can show both.
+ */
+const FILTER_MATCH_RED = '#ef4444';
+const FILTER_MATCH_FILTER = ['==', ['get', 'highlighted'], true];
+const MATCH_RING_RADIUS = scaleCurve(CORE_RADIUS, 1.35);
+const MATCH_RING_WIDTH = scaleCurve(CORE_RADIUS, 0.26);
+// Up and to the right of the dot's centre, onto the ring.
+const NEW_BADGE_TRANSLATE = (() => {
+  const translate = ['interpolate', ['linear'], ['zoom']];
+  for (let index = 3; index < CORE_RADIUS.length; index += 2) {
+    const offset = CORE_RADIUS[index + 1] * 1.1;
+    translate.push(CORE_RADIUS[index], ['literal', [offset, -offset]]);
+  }
+  return translate;
+})();
 
 const EMPTY_SELECTION_DATA = { type: 'FeatureCollection', features: [] };
 const SELECTION_RING_STROKE_OPACITY = 0.95;
@@ -455,7 +497,7 @@ function LanternLayers({
           paint={{
             'circle-color': LANTERN_CORE_COLOR,
             'circle-radius': sharedAwareRadius(CORE_RADIUS, 1.4),
-            'circle-blur': 0.15,
+            'circle-blur': 0,
             // Deliberately NOT stale-aware, unlike every other disc here.
             // This dot says "there is a pole at this coordinate", which no
             // amount of radio silence makes less true; the shadow under it is
@@ -465,7 +507,70 @@ function LanternLayers({
             // parliament in daylight saw its faults floating on bare ground:
             // 4137 OFF lanterns painted at 0.365 opacity in a 1.8px dot,
             // against full-opacity fault sprites.
+            // A solid dot in its status colour, with no ring (user palette,
+            // 2026-10-15) -- except a state inferred from the lit cycle and
+            // not yet confirmed by a heartbeat (lanternStateService), or a
+            // fault carried over, which keeps its half-transparent white ring.
             'circle-opacity': CORE_OPACITY,
+            'circle-stroke-width': ['case', ['boolean', ['get', 'inferred'], false], 1.2, 0],
+            'circle-stroke-color': '#ffffff',
+            'circle-stroke-opacity': 0.5,
+            'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
+          }}
+        />
+
+        {/* The selected Device fault / Site issue row's lanterns: a red ring
+            around their operating-coloured dot. Never a hit-test target. */}
+        <Layer
+          id="lantern-filter-match-ring"
+          type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={FILTER_MATCH_FILTER}
+          layout={{ visibility: lanternLayerVisibility() }}
+          paint={{
+            'circle-color': 'rgba(0,0,0,0)',
+            'circle-radius': MATCH_RING_RADIUS,
+            'circle-stroke-color': FILTER_MATCH_RED,
+            'circle-stroke-width': MATCH_RING_WIDTH,
+            'circle-stroke-opacity': 0.95,
+            'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
+          }}
+        />
+
+        {/* Newly Installed: a green ring around the dot and a green badge at
+            its top right (installed within the highlight period set in
+            Settings). Drawn above the dot and never a hit-test target, so a
+            click still lands on lantern-core. */}
+        <Layer
+          id="lantern-new-install-ring"
+          type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={NEWLY_INSTALLED_FILTER}
+          layout={{ visibility: lanternLayerVisibility() }}
+          paint={{
+            'circle-color': 'rgba(0,0,0,0)',
+            'circle-radius': NEW_RING_RADIUS,
+            'circle-stroke-color': NEWLY_INSTALLED_GREEN,
+            'circle-stroke-width': NEW_RING_WIDTH,
+            'circle-stroke-opacity': 1,
+            'circle-pitch-alignment': 'map',
+            'circle-pitch-scale': 'map',
+          }}
+        />
+        <Layer
+          id="lantern-new-install-badge"
+          type="circle"
+          minzoom={pointLayerMinZoom}
+          filter={NEWLY_INSTALLED_FILTER}
+          layout={{ visibility: lanternLayerVisibility() }}
+          paint={{
+            'circle-color': NEWLY_INSTALLED_GREEN,
+            'circle-radius': NEW_BADGE_RADIUS,
+            'circle-translate': NEW_BADGE_TRANSLATE,
+            'circle-stroke-color': isDarkMode ? '#0f172a' : '#ffffff',
+            'circle-stroke-width': 1,
             'circle-pitch-alignment': 'map',
             'circle-pitch-scale': 'map',
           }}
@@ -490,7 +595,7 @@ function LanternLayers({
           type="symbol"
           minzoom={pointLayerMinZoom}
           maxzoom={FAULT_OVERVIEW_MAX_ZOOM}
-          filter={['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_STATES]]}
+          filter={['in', ['get', 'issueState'], ['literal', FAULT_OVERVIEW_MARKER_STATES]]}
           layout={{
             visibility: lanternLayerVisibility(),
             'icon-image': FAULT_OVERVIEW_ICON_IMAGE,

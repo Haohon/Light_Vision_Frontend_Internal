@@ -35,7 +35,8 @@ import {
   OPERATIONAL_STATUS_FAULT,
   OPERATIONAL_STATUS_ON,
 } from '../../features/map/mapConstants';
-import { getStreetlightRuleLabel } from '../../utils/streetlightRulePresentation';
+import { getStreetlightRuleLabelFor } from '../../utils/streetlightRulePresentation';
+import { shownRuleId } from '../../utils/controllerFault';
 
 const NO_DATA_FILL = 'repeating-linear-gradient(135deg, rgba(100,116,139,0.38) 0 5px, rgba(100,116,139,0.1) 5px 10px)';
 
@@ -212,13 +213,13 @@ function HeartbeatTooltip({ point, pinned, anchor }) {
             Rule engine · fault standing
           </div>
           <div className="text-[10px] font-black text-rose-700 dark:text-rose-200">
-            {point.standingRuleId} · {getStreetlightRuleLabel(point.standingRuleId)}
+            {shownRuleId({ node_outputs: point.standingNodeOutputs }, point.standingRuleId)} · {getStreetlightRuleLabelFor({ node_outputs: point.standingNodeOutputs }, point.standingRuleId)}
           </div>
         </div>
       )}
       {point.ruleId && point.ruleId !== point.standingRuleId && (
         <div className="mt-0.5 text-[9.5px] font-bold text-slate-500 dark:text-slate-400">
-          Reading projects {point.ruleId} · {getStreetlightRuleLabel(point.ruleId)}
+          Reading projects {shownRuleId({ node_outputs: point.telemetry?.nodeOutputs }, point.ruleId)} · {getStreetlightRuleLabelFor({ node_outputs: point.telemetry?.nodeOutputs }, point.ruleId)}
         </div>
       )}
       <div className="mt-1 border-t border-slate-200/70 pt-1 dark:border-slate-800">
@@ -506,7 +507,7 @@ export default function HistoricalStatusTimeline({
                   key={segment.key}
                   className="absolute inset-y-0"
                   title={`${TIMELINE_STATE_META[segment.state].label}${
-                    segment.ruleId ? ` · ${segment.ruleId} ${getStreetlightRuleLabel(segment.ruleId)}` : ''
+                    segment.ruleId ? ` · ${shownRuleId({ node_outputs: segment.nodeOutputs }, segment.ruleId)} ${getStreetlightRuleLabelFor({ node_outputs: segment.nodeOutputs }, segment.ruleId)}` : ''
                   } · ${formatTimelineClock(segment.startMs)}–${formatTimelineClock(segment.endMs)} (${formatTimelineDuration(segment.durationMs)})${
                     segment.state === OPERATIONAL_STATUS_FAULT && segment.litState !== OPERATIONAL_STATUS_FAULT
                       ? ` · lamp ${TIMELINE_STATE_META[segment.litState].label.toLowerCase()} while faulted`

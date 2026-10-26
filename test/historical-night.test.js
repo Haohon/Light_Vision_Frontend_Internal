@@ -5,7 +5,6 @@ import {
   HISTORICAL_ISSUE_CACHE_VERSION,
   HISTORICAL_NIGHT_HOURS,
   HISTORICAL_OPERATIONAL_WINDOW_MINUTES,
-  HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES,
   buildHistoricalTimeSteps,
   formatHistoricalStamp,
   getHistoricalNightHourAtIndex,
@@ -20,6 +19,7 @@ import {
   isStandingAtHistoricalCursor,
   resolveHistoricalCalendarDate,
   resolveHistoricalRequestDate,
+  historicalWindowParams,
 } from '../src/features/map/historicalNight.js';
 import {
   normalize24HourTrendData,
@@ -115,15 +115,18 @@ test('30-minute stepping walks 21:30 to 22:00 to 22:30, as specified', () => {
   );
 });
 
-test('a sub-hour position resolves to the hour bucket the API actually serves', () => {
-  // The snapshot window is a fixed :00:00-:59:59 hour; `minute` is ignored by
-  // the endpoint. So 22:15 and 22:45 are the same map, and the UI has to say so.
+// Until 23 Oct every request was a whole hour, so 22:15 and 22:45 were the
+// same map. Each 15- and 30-minute position is now its own window.
+test('a sub-hour position asks for its own window inside its hour', () => {
   const steps = buildHistoricalTimeSteps('2026-09-07', 15);
   const quarterPast = steps.find((step) => step.label === '22:15');
   const quarterTo = steps.find((step) => step.label === '22:45');
   assert.equal(quarterPast.snapshotHour, 22);
   assert.equal(quarterTo.snapshotHour, 22);
-  assert.equal(HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES, 60);
+  assert.deepEqual(historicalWindowParams(15, quarterPast.minute), { minute: 15, span: 15 });
+  assert.deepEqual(historicalWindowParams(15, quarterTo.minute), { minute: 45, span: 15 });
+  assert.deepEqual(historicalWindowParams(30, 45), { minute: 30, span: 30 }, 'aligned to its span');
+  assert.deepEqual(historicalWindowParams(60, 30), {}, 'a whole hour adds nothing');
 });
 
 test('the scrub stamp names the date as well as the time', () => {

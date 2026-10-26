@@ -5,6 +5,7 @@ import {
   INCIDENT_NIGHT_TYPES,
   INCIDENT_NIGHT_TYPE_ORDER,
 } from '../../features/incidents/incidentNightMap';
+import { areMapDiagnosticsVisible, AUDIENCE_INCIDENT_NIGHT_TYPES } from '../../utils/mapAudience';
 import MapSidePanel from './MapSidePanel';
 import IncidentNightGlyph from './IncidentNightGlyph';
 import {
@@ -109,7 +110,15 @@ function IncidentNightSummaryPanel({
               label="All Types"
               count={typeTotals?.all}
             />
-            {INCIDENT_NIGHT_TYPE_ORDER.map((key) => {
+            {/* The DBKL role is shown only site issues and lantern faults
+                (an asset event, filed under Other, still appears if one exists).
+                A lamp fault the controller caused, or a stuck relay, is filed
+                under Controller Fault (utils/controllerFault.js); the API
+                sends DBKL no other controller rule, so that row appears for
+                it only when it holds those. */}
+            {INCIDENT_NIGHT_TYPE_ORDER.filter((key) => areMapDiagnosticsVisible()
+              || AUDIENCE_INCIDENT_NIGHT_TYPES.includes(key)
+              || ((key === 'other' || key === 'controller_fault') && Number(typeTotals?.[key] || 0) > 0)).map((key) => {
               const meta = INCIDENT_NIGHT_TYPES[key];
               const isActive = filters.type === key;
               return (

@@ -1,10 +1,14 @@
-import { lazy, Suspense, useEffect } from 'react';
+import { lazy, Suspense, useEffect, useRef, useState } from 'react';
 import { useUiStore } from './store';
 import Header from './components/Header';
 import { getPageFromPath, updateDocumentTitle, writePageUrl } from './utils/pageRoutes';
 import { preloadPageModule, schedulePageModulePreloads } from './utils/pageModules';
 import useAccountSession from './features/account/hooks/useAccountSession';
 import { hasPermission, PAGE_PERMISSIONS } from './features/account/accountPermissions';
+import { setInferredStatusVisible, setMapDiagnosticsVisible } from './utils/mapAudience';
+import { queryClient } from './query/queryClient';
+import { queryKeys } from './query/queryKeys';
+import { clearCachedLiveMapOverviews } from './features/map/firstPaintCache';
 import LoginPage from './components/LoginPage';
 import './App.css';
 
@@ -20,6 +24,19 @@ const ReportsPage = lazy(() => preloadPageModule('reports'));
 const NotificationsCenter = lazy(() => preloadPageModule('alerts'));
 const MaintenancePage = lazy(() => preloadPageModule('groups'));
 const AccountSettingsPage = lazy(() => preloadPageModule('account'));
+// Loaded on the first F press, so the window costs the main bundle nothing.
+const HeartbeatSimulator = lazy(() => import('./features/simulation/HeartbeatSimulator'));
+
+// F opens the heartbeat simulator -- but never while someone is typing, and
+// never with a modifier (Ctrl+F is the browser's find).
+function isSimulatorShortcut(event) {
+  if (event.key !== 'f' && event.key !== 'F') return false;
+  if (event.ctrlKey || event.metaKey || event.altKey || event.repeat) return false;
+  const target = event.target;
+  if (target?.isContentEditable) return false;
+  const tag = String(target?.tagName || '').toLowerCase();
+  return !['input', 'textarea', 'select'].includes(tag);
+}
 
 function PageLoadingState() {
   return (
@@ -75,6 +92,47 @@ export default function App() {
   const accountReady = useUiStore((state) => state.accountReady);
   const isMapPage = currentPage === 'map';
   const sessionQuery = useAccountSession();
+  const canSimulate = hasPermission(accountUser, 'simulation.run');
+  // Before anything below renders: the map and its panels read this while
+  // deriving every lantern's state. The DBKL role sees no controller/sensor
+  // diagnostics and no warnings. Keyed on the role, not on a missing
+  // permission: the browser starts from a cached session, and one saved
+  // before map.diagnostics existed lacks it for every role. (Extra per-user
+  // permissions only ever add, so only a DBKL account can lack it; an admin
+  // granting it to one shows it the diagnostics again.) Idempotent.
+  const diagnosticsVisible = accountUser?.role !== 'dbkl' || hasPermission(accountUser, 'map.diagnostics');
+  setMapDiagnosticsVisible(diagnosticsVisible);
+  // DBKL sees no "not yet confirmed" ring or counts (user, 26 Oct).
+  setInferredStatusVisible(accountUser?.role !== 'dbkl');
+
+  // The audience changed without a sign-out here -- another tab signed in as
+  // a different account, and this tab's session check just found out. Data
+  // fetched for the previous audience must not stay on screen until the next
+  // poll: drop it, and the saved first-paint copies, so the map refetches now.
+  const previousDiagnosticsVisible = useRef(diagnosticsVisible);
+  useEffect(() => {
+    if (previousDiagnosticsVisible.current === diagnosticsVisible) return;
+    previousDiagnosticsVisible.current = diagnosticsVisible;
+    clearCachedLiveMapOverviews();
+    queryClient.resetQueries({ queryKey: queryKeys.analytics.all });
+  }, [diagnosticsVisible]);
+  const [simulatorOpen, setSimulatorOpen] = useState(false);
+  const [simulatorLoaded, setSimulatorLoaded] = useState(false);
+
+  useEffect(() => {
+    if (!canSimulate) {
+      setSimulatorOpen(false);
+      return undefined;
+    }
+    const onKeyDown = (event) => {
+      if (!isSimulatorShortcut(event)) return;
+      event.preventDefault();
+      setSimulatorLoaded(true);
+      setSimulatorOpen((open) => !open);
+    };
+    window.addEventListener('keydown', onKeyDown);
+    return () => window.removeEventListener('keydown', onKeyDown);
+  }, [canSimulate]);
 
   useEffect(() => {
     if (themePreference !== 'auto') return undefined;
@@ -179,6 +237,12 @@ export default function App() {
             </Suspense>
           </div>
         </main>
+
+        {canSimulate && simulatorLoaded ? (
+          <Suspense fallback={null}>
+            <HeartbeatSimulator open={simulatorOpen} onClose={() => setSimulatorOpen(false)} />
+          </Suspense>
+        ) : null}
 
         {/* Toast Notifications */}
         <div className="fixed bottom-4 right-4 z-50 space-y-2">

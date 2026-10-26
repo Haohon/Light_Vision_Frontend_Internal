@@ -7,7 +7,6 @@ import {
   getStreetlightV2LiveStatus,
   hasExplicitStreetlightV2Authority,
 } from '../src/utils/streetlightRulePresentation.js';
-import { calculateLanternState } from '../src/utils/lanternStatus.js';
 import { FAULT_ISSUE_STATES } from '../src/features/map/mapConstants.js';
 
 const v2 = (fields) => ({
@@ -15,25 +14,41 @@ const v2 = (fields) => ({
   ...fields,
 });
 
+/*
+ * The live status is the rule engine's verdict, never one of the browser's
+ * own (user, 23 Oct: no copies of the rules outside the engine). In order: the
+ * overview's resolved status, an ACTIVE fault rule, a NORMAL R01 / R02 / R03
+ * verdict; a record no verdict covers is the lamp lit or dark by its reading
+ * on the engine's lamp band (engineLampBand.js: lit from 15 W), never a
+ * fault. Until 23 Oct the browser also re-judged readings ahead of the engine:
+ * a supply fault, power loss or sensor fault from the raw voltage, a day
+ * burner and a "won't switch off" from copies of the R04 / R18 rows, ON / OFF
+ * on the retired V2 engine's 10 W line, and an invented R16 for anything else.
+ */
+
 test('legacy and raw telemetry can report operation but cannot claim a fault status', () => {
   assert.equal(hasExplicitStreetlightV2Authority({ rule_id: 'R04' }), false);
   assert.equal(getStreetlightV2LiveStatus({ status: 'faulty', pwr: 180 }).state, 'ON');
   assert.equal(getStreetlightV2LiveStatus({ rule_id: 'R04', pwr: 0 }).state, 'OFF');
 });
 
-test('explicit V2 records never expose an unclassified UI state', () => {
+test('a record the engine has not settled shows its lamp, never an invented rule', () => {
   const result = getStreetlightV2LiveStatus(v2({
     lifecycle_status: 'CANDIDATE', candidate_rule_id: 'R08', lamp_state: 'off',
   }));
-  assert.equal(result.state, 'INCOMPLETE_TELEMETRY');
-  assert.equal(result.ruleId, 'R16');
+  assert.equal(result.state, 'OFF');
   assert.equal(result.lifecycle, 'CANDIDATE');
-  assert.equal(result.isConfirmed, true);
+  assert.notEqual(result.ruleId, 'R16', 'no incomplete-telemetry rule the engine did not raise');
+  assert.ok(!FAULT_ISSUE_STATES.includes(result.state));
 });
 
-test('raw power and a definite OFF report resolve below lamp-load threshold', () => {
-  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 15.2 }).state, 'OFF');
+test('a bare reading is lit or dark by the engine\'s lamp band', () => {
+  // From 15 W lit, whatever a provider's own text says; under it dark.
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 15.2 }).state, 'ON');
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 3.2 }).state, 'OFF');
+  // 6AA9 all night: 13 W is a powered driver with its lamp dark.
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 13 }).state, 'OFF');
+  assert.equal(getStreetlightV2LiveStatus({ effective_command: 'DIM', pwr: 90 }).state, 'DIM');
 });
 
 test('all active V2 fault rules map to the documented map categories', () => {
@@ -104,7 +119,10 @@ test('ON, DIM and OFF require NORMAL V2 rules R02, R03 and R01', () => {
   assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'NORMAL', rule_id: 'R01' })).state, 'OFF');
   assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'NORMAL', rule_id: 'R02' })).state, 'ON');
   assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'NORMAL', rule_id: 'R03' })).state, 'DIM');
-  assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'NORMAL', lamp_state: 'on' })).state, 'INCOMPLETE_TELEMETRY');
+  // NORMAL with no rule to read: the lamp as reported, no rule invented.
+  const unnamed = getStreetlightV2LiveStatus(v2({ lifecycle_status: 'NORMAL', lamp_state: 'on' }));
+  assert.equal(unnamed.state, 'ON');
+  assert.equal(unnamed.ruleId, null);
 });
 
 test('persisted R01 always overrides stale provider ON text on first render', () => {
@@ -119,168 +137,73 @@ test('persisted R01 always overrides stale provider ON text on first render', ()
   assert.equal(result.ruleId, 'R01');
 });
 
-test('R04 requires the complete updated daytime electrical and control evidence', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'UNKNOWN',
-    health_status: 'UNKNOWN',
-    effective_command: 'OFF',
-    lamp_ctrl: 0,
-    off_ctrl: 0,
-    pwr: 10.8,
-    irms: 0.101,
-    vrms: 252.37,
-    zcd: 1,
-    source_timestamp: '2026-08-13T02:00:01.000Z', // 10:00:01 MYT
+test('the browser never judges a day burner or a stuck-ON control from a reading', () => {
+  // Lit while told OFF in the day (the R04 row) and at 08:02 with the OFF bit
+  // failed (the R18 row): the engine's to raise, so here only a lit lamp.
+  for (const source_timestamp of ['2026-08-13T02:00:01.000Z', '2026-08-28T00:02:16.000Z']) {
+    for (const record of [
+      v2({ lifecycle_status: 'UNKNOWN', effective_command: 'OFF', lamp_ctrl: 0, off_ctrl: 0, on_ctrl: 1, dim_ctrl: 1, pwr: 173.5, irms: 0.733, vrms: 243.91, zcd: 1, source_timestamp }),
+      { lamp_ctrl: 0, off_ctrl: 0, on_ctrl: 1, dim_ctrl: 1, pwr: 173.5, irms: 0.733, vrms: 243.91, source_timestamp },
+    ]) {
+      const result = getStreetlightV2LiveStatus(record);
+      assert.equal(result.state, 'ON');
+      assert.ok(!['R04', 'R18'].includes(result.ruleId));
+    }
+  }
+  // The engine's own R04 and R18 are shown as it has them.
+  assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R04' })).state, 'DAY_BURNER');
+  const r18 = getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R18' }));
+  // R18 is the controller's (Rule Matrix: Node Degraded), user 22 Oct.
+  assert.equal(r18.state, 'NODE_FAULT');
+  assert.equal(r18.ruleId, 'R18');
+});
+
+test('a reading the engine has not judged invents no normal rule', () => {
+  // E5B2: 4.9 W -- dark by the band, and no R01 claimed for it.
+  const e5b2 = getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'UNKNOWN', effective_command: 'OFF', pwr: 4.9, irms: 0.025, vrms: 252.16, zcd: 1,
   }));
-  assert.equal(result.state, 'DAY_BURNER');
-  assert.equal(result.ruleId, 'R04');
+  assert.equal(e5b2.state, 'OFF');
+  assert.equal(e5b2.ruleId, null);
+  assert.equal(e5b2.lifecycle, 'UNKNOWN');
+  // The newest power on the record, not a persisted evidence snapshot.
+  assert.equal(getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'RESOLVED', effective_command: 'ON', pwr: 0,
+    classification_evidence: { power_w: 169.3, effective_command: 'ON' },
+  })).state, 'OFF');
 });
 
-test('R04 UI fallback rejects current, voltage, control, ZCD and time boundary misses', () => {
-  const valid = {
-    lifecycle_status: 'UNKNOWN', health_status: 'UNKNOWN', effective_command: 'OFF',
-    lamp_ctrl: 0, off_ctrl: 0, pwr: 10.8, irms: 0.101, vrms: 230, zcd: 1,
-    source_timestamp: '2026-08-13T02:00:01.000Z',
-  };
-  const state = (overrides) => getStreetlightV2LiveStatus(v2({ ...valid, ...overrides })).state;
-
-  assert.notEqual(state({ irms: 0.100 }), 'DAY_BURNER');
-  assert.notEqual(state({ vrms: 205.99 }), 'DAY_BURNER');
-  assert.equal(state({ vrms: 206 }), 'DAY_BURNER');
-  assert.equal(state({ vrms: 260 }), 'DAY_BURNER');
-  assert.notEqual(state({ vrms: 260.01 }), 'DAY_BURNER');
-  assert.notEqual(state({ off_ctrl: 1 }), 'DAY_BURNER');
-  assert.notEqual(state({ zcd: 0 }), 'DAY_BURNER');
-  assert.equal(state({ source_timestamp: '2026-08-13T01:00:00.000Z' }), 'DAY_BURNER'); // 09:00 MYT
-  assert.equal(state({ source_timestamp: '2026-08-13T01:00:01.000Z' }), 'DAY_BURNER'); // 09:00:01 MYT
-  assert.notEqual(state({ source_timestamp: '2026-08-13T10:00:00.000Z' }), 'DAY_BURNER'); // 18:00 MYT
-});
-
-test('E5B2-style V2 evidence at or below 10 W resolves to R01 OFF', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'UNKNOWN',
-    effective_command: 'OFF',
-    pwr: 4.9,
-    irms: 0.025,
-    vrms: 252.16,
-    zcd: 1,
+test('the engine\'s verdict and the API\'s status are shown, not overruled by a reading', () => {
+  // A NORMAL R02 stands; the stored operating state, not this, says whether
+  // the lantern is on now.
+  assert.equal(getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL', rule_id: 'R02', effective_command: 'ON', pwr: 0,
+    classification_evidence: { power_w: 131.9, effective_command: 'ON' },
+  })).state, 'ON');
+  // The overview's resolved status is the API's: no browser R01 or R18 over it.
+  const overview = (fields) => getStreetlightV2LiveStatus(v2({
+    status_source: 'analytics_overview_v2', status: 'on', lifecycle_status: 'NORMAL', rule_id: 'R02', ...fields,
   }));
-  assert.equal(result.state, 'OFF');
-  assert.equal(result.ruleId, 'R01');
-  assert.equal(result.lifecycle, 'NORMAL');
+  assert.equal(overview({ vrms: 9.26, irms: 0.115, pwr: 5.4 }).state, 'ON');
+  const lampCtrlOff = overview({ vrms: 236.68, irms: 0.751, pwr: 172.2, on_ctrl: 1, dim_ctrl: 1, off_ctrl: 0, lamp_ctrl: 0 });
+  assert.equal(lampCtrlOff.state, 'ON');
+  assert.notEqual(lampCtrlOff.ruleId, 'R18');
 });
 
-test('latest telemetry 22 power wins over stale persisted classification evidence', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'RESOLVED',
-    effective_command: 'ON',
-    pwr: 0,
-    classification_evidence: {
-      power_w: 169.3,
-      effective_command: 'ON',
-    },
-  }));
-  assert.equal(result.state, 'OFF');
-  assert.equal(result.ruleId, 'R01');
-});
-
-test('new parliament OFF reading overrides an older normal R02 decision', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'NORMAL',
-    rule_id: 'R02',
-    effective_command: 'ON',
-    pwr: 0,
-    classification_evidence: {
-      power_w: 131.9,
-      effective_command: 'ON',
-    },
-  }));
-  assert.equal(result.state, 'OFF');
-  assert.equal(result.ruleId, 'R01');
-});
-
-test('new SELMOS standby telemetry overrides an older authoritative overview ON label', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    status_source: 'analytics_overview_v2',
-    status: 'on',
-    lifecycle_status: 'NORMAL',
-    rule_id: 'R02',
-    vrms: 9.26,
-    irms: 0.115,
-    pwr: 5.4,
-  }));
-  assert.equal(result.state, 'OFF');
-  assert.equal(result.ruleId, 'R01');
-});
-
-test('lamp_ctrl=0 with a real load overrides an older authoritative R02/ON label', () => {
-  const result = getStreetlightV2LiveStatus(v2({
-    status_source: 'analytics_overview_v2',
-    status: 'on',
-    lifecycle_status: 'NORMAL',
-    rule_id: 'R02',
-    vrms: 236.68,
-    irms: 0.751,
-    pwr: 172.2,
-    on_ctrl: 1,
-    lamp_ctrl: 0,
-  }));
-  assert.equal(result.state, 'LANTERN_FAULT');
-  assert.equal(result.ruleId, 'R17');
-});
-
-test('E2 telemetry unconditionally classifies as CRITICAL R12 regardless of power, dim, voltage, or lamp state', () => {
-  // E2 in ack_code with zero power, zero voltage, zero brightness, and OFF lamp state
-  const res1 = getStreetlightV2LiveStatus({
-    ack_code: 'E2',
-    pwr: 0,
-    vrms: 0,
-    brightness: 0,
-    lamp_state: 'OFF',
-    expected_lantern_on: false,
-  });
-  assert.equal(res1.state, 'CRITICAL');
-  assert.equal(res1.ruleId, 'R12');
-
-  // E2 in status with other operational fields
-  const res2 = getStreetlightV2LiveStatus({
-    status: 'E2',
-    power: 0,
-    dim_level: 0,
-    lantern_actual_state: 'OFF',
-  });
-  assert.equal(res2.state, 'CRITICAL');
-  assert.equal(res2.ruleId, 'R12');
-
-  // E2 in status_code
-  const res3 = getStreetlightV2LiveStatus({
-    status_code: 'E2',
-    actual_lantern_on: false,
-    voltage: 0,
-  });
-  assert.equal(res3.state, 'CRITICAL');
-  assert.equal(res3.ruleId, 'R12');
-
-  // E2 in heartbeat_status
-  const res4 = getStreetlightV2LiveStatus({
-    heartbeat_status: 'E2',
-    pwr: 0,
-  });
-  assert.equal(res4.state, 'CRITICAL');
-  assert.equal(res4.ruleId, 'R12');
-
-  // calculateLanternState with E2 in fresh heartbeat
-  const freshTime = new Date().toISOString();
-  const res5 = calculateLanternState({
-    timestamp: freshTime,
-    ack_code: 'E2',
-    lamp_state: 'OFF',
-    brightness: 0,
-    power: 0,
-  });
-  assert.equal(res5.state, 'CRITICAL');
-  assert.equal(res5.displayLabel, 'CRITICAL');
-  assert.equal(res5.isTrusted, true);
+test('a power-cut message alone is not a power loss in the browser', () => {
+  // E2 with no engine verdict: the lamp is dark, and a power loss is the
+  // engine's R12 to raise (it does, while the lantern is due on).
+  for (const record of [
+    { ack_code: 'E2', pwr: 0, vrms: 0, brightness: 0, lamp_state: 'OFF', expected_lantern_on: false },
+    { status: 'E2', power: 0, dim_level: 0, lantern_actual_state: 'OFF' },
+    { status_code: 'E2', actual_lantern_on: false, voltage: 0 },
+    { heartbeat_status: 'E2', pwr: 0 },
+  ]) {
+    const result = getStreetlightV2LiveStatus(record);
+    assert.equal(result.state, 'OFF');
+    assert.notEqual(result.ruleId, 'R12');
+  }
+  assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R12' })).state, 'CRITICAL');
 });
 
 test('lamp_ctrl=0 or standby power <= 10 W strictly evaluates as OFF even if dim_ctrl is 100', () => {
@@ -304,57 +227,6 @@ test('lamp_ctrl=0 or standby power <= 10 W strictly evaluates as OFF even if dim
     dim: 100,
   });
   assert.equal(standby.state, 'OFF');
-});
-
-test('lamp_ctrl=0 with real load classifies as R17 lantern fault, not plain ON', () => {
-  // Bug report: node 94D6 at 08:02:16 MYT, commanded OFF (lamp_ctrl=0,
-  // off_ctrl=0, on_ctrl=0) but drawing 173.5 W -- outside R04's 9am-6pm
-  // day-burner detection window, so it must not silently fall through to ON.
-  const result = getStreetlightV2LiveStatus(v2({
-    node_id: '94D6',
-    lifecycle_status: 'UNKNOWN',
-    effective_command: 'OFF',
-    lamp_ctrl: 0,
-    off_ctrl: 0,
-    on_ctrl: 0,
-    pwr: 173.5,
-    irms: 0.733,
-    vrms: 243.91,
-    zcd: 1,
-    source_timestamp: '2026-08-28T00:02:16.000Z', // 08:02:16 MYT
-  }));
-  assert.equal(result.state, 'LANTERN_FAULT');
-  assert.equal(result.ruleId, 'R17');
-
-  // The same symptom during R04's window is still Day Burner, not R17.
-  const daytime = getStreetlightV2LiveStatus(v2({
-    node_id: '94D6',
-    lifecycle_status: 'UNKNOWN',
-    effective_command: 'OFF',
-    lamp_ctrl: 0,
-    off_ctrl: 0,
-    on_ctrl: 0,
-    pwr: 173.5,
-    irms: 0.733,
-    vrms: 243.91,
-    zcd: 1,
-    source_timestamp: '2026-08-28T02:02:16.000Z', // 10:02:16 MYT
-  }));
-  assert.equal(daytime.state, 'DAY_BURNER');
-  assert.equal(daytime.ruleId, 'R04');
-
-  // The legacy/no-V2-authority path must reach the same fault conclusion.
-  const legacy = getStreetlightV2LiveStatus({
-    node_id: '94D6',
-    lamp_ctrl: 0,
-    off_ctrl: 0,
-    on_ctrl: 0,
-    pwr: 173.5,
-    irms: 0.733,
-    vrms: 243.91,
-  });
-  assert.equal(legacy.state, 'LANTERN_FAULT');
-  assert.equal(legacy.ruleId, 'R17');
 });
 
 test('a cleared V2 decision is not overridden by stale legacy power-loss heartbeat evidence', () => {
@@ -406,94 +278,40 @@ test('a cleared V2 decision is not overridden by stale legacy power-loss heartbe
     current_state: 'power_loss',
   }).state, 'CRITICAL');
 
-  // Records with no V2 decision keep the legacy power-cut fallback.
+  // A record with no engine verdict has no power-cut fallback of its own any
+  // more (23 Oct): a dark lamp, and the engine's R12 where there is one.
   assert.equal(getStreetlightV2LiveStatus({
     lantern_id: 'LEGACY-01',
     power_loss_status: 'ACTIVE',
     pwr: 0,
     lamp_state: 'OFF',
-  }).state, 'CRITICAL');
+  }).state, 'OFF');
 });
 
-test('87B2: a lamp load reported on a 22 V supply is never a normal ON', () => {
-  // Live drawer reading for node 87B2 (SETIAWANGSA, 04 Sept 08:10): 22.07 V,
-  // 0.959 A, 42.70 W. Every normal workbook row requires 206 V <= Vrms <= 260 V,
-  // so the engine leaves this unclassified — the browser used to project R02/ON
-  // from the 42.70 W alone and print "RULE STATE: NORMAL" beside the 22.07 V.
-  const result = getStreetlightV2LiveStatus(v2({
-    status_source: 'analytics_overview_v2',
-    status: 'on',
-    lifecycle_status: 'NORMAL',
-    rule_id: 'R02',
-    effective_command: 'ON',
-    vrms: 22.07,
-    irms: 0.959,
-    pwr: 42.70,
+test('the browser holds no supply rows of its own: the supply is the engine\'s to judge', () => {
+  const normal = (fields) => getStreetlightV2LiveStatus(v2({
+    lifecycle_status: 'NORMAL', rule_id: 'R02', effective_command: 'ON', irms: 0.751, pwr: 172.2, ...fields,
   }));
-  assert.notEqual(result.state, 'ON');
-  assert.equal(result.state, 'UNKNOWN');
-  assert.equal(result.ruleId, null);
-  assert.equal(result.lifecycle, 'HELD');
-  assert.equal(result.isTelemetryContradiction, true);
-});
-
-test('the 206-260 V band is the only supply a normal lamp row may claim', () => {
-  const state = (fields) => getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'NORMAL',
-    rule_id: 'R02',
-    effective_command: 'ON',
-    irms: 0.751,
-    pwr: 172.2,
-    ...fields,
-  }));
-
-  assert.equal(state({ vrms: 206 }).state, 'ON');
-  assert.equal(state({ vrms: 236.68 }).state, 'ON');
-  assert.equal(state({ vrms: 260 }).state, 'ON');
-
-  // Under-voltage no longer displaces the lamp projection: the threshold is
-  // unchanged (206 V is still the boundary) but the result is a warning, so a
-  // lantern drawing a real load below it still reads ON.
-  const low = state({ vrms: 205.99 });
+  // A NORMAL verdict stands whatever the raw voltage on the record: 87B2's
+  // 22 V, under-voltage, over-voltage, and below 120 V with or without a
+  // zero-cross. The engine holds an impossible reading and raises R10, R11,
+  // R12 or R05 itself; the browser used to raise them from the record.
+  for (const vrms of [22.07, 120, 205.99, 206, 236.68, 260, 260.01, 300, 3.2]) {
+    const result = normal({ vrms, zcd: 0 });
+    assert.equal(result.state, 'ON', `${vrms} V`);
+    assert.equal(result.ruleId, 'R02');
+  }
+  assert.equal(normal({ vrms: undefined }).state, 'ON');
+  // The engine's supply verdicts are shown as it has them.
+  assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R11' })).state, 'SUPPLY_FAULT');
+  assert.equal(getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R05' })).state, 'SENSOR_FAULT');
+  // Under-voltage stays a warning beside a lit lamp.
+  const low = getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R10', rule_id: 'R10', pwr: 172.2, effective_command: 'ON' }));
   assert.equal(low.state, 'ON');
   assert.ok(!FAULT_ISSUE_STATES.includes(low.state));
-
-  // Over-voltage is untouched -- it damages hardware.
-  const high = state({ vrms: 260.01 });
-  assert.equal(high.state, 'SUPPLY_FAULT');
-  assert.equal(high.ruleId, 'R11');
-
-  // R11 carries no power term, so a dark lantern on an over-voltage supply is
-  // still a supply fault rather than a normal OFF.
-  assert.equal(state({ vrms: 300, pwr: 0, irms: 0 }).ruleId, 'R11');
-
-  // A record with no Vrms at all keeps the existing power projection.
-  assert.equal(state({ vrms: undefined }).state, 'ON');
 });
 
-test('below 120 V the workbook row depends on ZCD, and a dark lantern still reads OFF', () => {
-  const powerLoss = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'NORMAL', rule_id: 'R02', effective_command: 'ON',
-    vrms: 3.2, zcd: 0, irms: 0.9, pwr: 41.5,
-  }));
-  assert.equal(powerLoss.state, 'CRITICAL');
-  assert.equal(powerLoss.ruleId, 'R12');
-
-  const sensorFault = getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'NORMAL', rule_id: 'R01', effective_command: 'OFF',
-    vrms: 5.1, zcd: 1, irms: 0.002, pwr: 0.4,
-  }));
-  assert.equal(sensorFault.state, 'SENSOR_FAULT');
-  assert.equal(sensorFault.ruleId, 'R05');
-
-  // No ZCD and no load: unclassified by the engine, reported OFF by the
-  // overview builder, so the browser keeps agreeing with it.
-  assert.equal(getStreetlightV2LiveStatus(v2({
-    lifecycle_status: 'NORMAL', rule_id: 'R02', vrms: 9.26, irms: 0.115, pwr: 5.4,
-  })).state, 'OFF');
-});
-
-test('an ACTIVE backend rule still outranks the browser supply projection', () => {
+test('an ACTIVE backend rule is shown whatever the reading on the record', () => {
   const result = getStreetlightV2LiveStatus(v2({
     lifecycle_status: 'ACTIVE',
     active_rule_id: 'R08',

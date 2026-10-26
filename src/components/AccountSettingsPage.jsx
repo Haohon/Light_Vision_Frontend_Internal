@@ -13,7 +13,9 @@ import {
   Palette,
   Plus,
   Search,
+  Settings,
   ShieldCheck,
+  Sparkles,
   Sun,
   UserCog,
   Users,
@@ -28,6 +30,7 @@ import {
 import useAccountSession from '../features/account/hooks/useAccountSession';
 import { hasPermission, roleDefinition } from '../features/account/accountPermissions';
 import { useUiStore } from '../store';
+import AssetLifecycleTab from '../features/settings/components/AssetLifecycleTab';
 
 const EMPTY_USER = {
   display_name: '',
@@ -70,12 +73,12 @@ function PageHeader({ user }) {
     <div className="flex flex-col gap-5 border-b border-slate-200 px-5 py-5 dark:border-white/10 sm:flex-row sm:items-center sm:justify-between lg:px-7">
       <div>
         <div className="mb-1 flex items-center gap-2 text-[10px] font-black uppercase tracking-[0.18em] text-amber-600 dark:text-amber-400">
-          <ShieldCheck className="h-4 w-4" />
-          Identity and access
+          <Settings className="h-4 w-4" />
+          Account and system
         </div>
-        <h1 className="text-2xl font-black tracking-tight text-slate-950 dark:text-white">Account settings</h1>
+        <h1 className="text-2xl font-black tracking-tight text-slate-950 dark:text-white">Settings</h1>
         <p className="mt-1 text-sm text-slate-500 dark:text-slate-400">
-          Manage your profile, preferences, and authorized system users.
+          Manage your profile, preferences, asset conditions and authorized system users.
         </p>
       </div>
       <div className="flex items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 px-4 py-3 dark:border-white/10 dark:bg-white/5">
@@ -431,6 +434,8 @@ export default function AccountSettingsPage() {
   const sessionQuery = useAccountSession();
   const accountUser = useUiStore((state) => state.accountUser);
   const canManageUsers = useUiStore((state) => state.canManageUsers);
+  const canSeeLifecycle = hasPermission(accountUser, 'map.view');
+  const canEditLifecycle = hasPermission(accountUser, 'assets.manage');
   const themePreference = useUiStore((state) => state.themePreference || state.theme);
   const effectiveTheme = useUiStore((state) => state.theme);
   const setTheme = useUiStore((state) => state.setTheme);
@@ -445,8 +450,11 @@ export default function AccountSettingsPage() {
     { id: 'profile', label: 'My profile', icon: CircleUserRound },
     { id: 'access', label: 'Access & role', icon: ShieldCheck },
     { id: 'appearance', label: 'Preferences', icon: Palette },
+    // The map's asset lifecycle periods: read by anyone who sees the map,
+    // changed with assets.manage.
+    ...(canSeeLifecycle ? [{ id: 'lifecycle', label: 'Asset conditions', icon: Sparkles }] : []),
     ...(canManageUsers ? [{ id: 'users', label: 'User management', icon: Users }] : []),
-  ], [canManageUsers]);
+  ], [canManageUsers, canSeeLifecycle]);
 
   useEffect(() => {
     if (!tabs.some((tab) => tab.id === activeTab)) setActiveTab('profile');
@@ -550,6 +558,7 @@ export default function AccountSettingsPage() {
               </div>
             </div>
           )}
+          {activeTab === 'lifecycle' && canSeeLifecycle && <AssetLifecycleTab canEdit={canEditLifecycle} />}
           {activeTab === 'users' && canManageUsers && <UserManagementTab roles={rolesQuery.data?.roles || []} />}
         </main>
       </div>

@@ -23,6 +23,12 @@ export const ROLE_DEFINITIONS = {
     description: 'Read-only 24/7 monitoring with a continuously renewed session.',
     tone: 'bg-emerald-500 text-slate-950',
   },
+  dbkl: {
+    id: 'dbkl',
+    label: 'DBKL',
+    description: 'Read-only monitoring and reporting. The live map shows every issue; statuses not yet confirmed by a heartbeat are not ringed.',
+    tone: 'bg-sky-600 text-white',
+  },
   viewer: {
     id: 'viewer',
     label: 'Viewer',

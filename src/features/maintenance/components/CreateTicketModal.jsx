@@ -1,192 +1,93 @@
 /* eslint-disable react/prop-types */
-import { useState } from 'react';
-import { Plus, X } from 'lucide-react';
-import { MAINTENANCE_TEAMS } from '../maintenanceConstants';
+import { useMemo, useState } from 'react';
+import { PRIORITY_META, PRIORITY_OPTIONS } from '../maintenanceConstants';
+import { Button, Dialog, Field, inputClass, textareaClass, textMuted, textPrimary } from './maintenanceUi';
 
-export default function CreateTicketModal({ onClose, onCreate, isSubmitting }) {
+/*
+ * A ticket raised by hand, for work the rule engine does not detect (a broken
+ * pole door, a request from the council). Only the description is required.
+ */
+export default function CreateTicketModal({ crews = [], onClose, onSubmit, isSubmitting }) {
   const [title, setTitle] = useState('');
+  const [lantern, setLantern] = useState('');
+  const [street, setStreet] = useState('');
   const [priority, setPriority] = useState('P2');
-  const [parlimen, setParlimen] = useState('Batu');
-  const [location, setLocation] = useState('');
-  const [assetId, setAssetId] = useState('');
-  const [workType, setWorkType] = useState('LANTERN_REPAIR');
-  const [teamId, setTeamId] = useState('TEAM-ALPHA');
-  const [notes, setNotes] = useState('');
+  const [crewId, setCrewId] = useState('');
+  const [memberIds, setMemberIds] = useState([]);
+  const [description, setDescription] = useState('');
+  const crew = useMemo(() => crews.find((c) => String(c.id) === String(crewId)) || null, [crews, crewId]);
 
-  const handleSubmit = (e) => {
-    e.preventDefault();
+  const toggleMember = (id) => setMemberIds((current) => (current.includes(id) ? current.filter((m) => m !== id) : [...current, id]));
+  const submit = (event) => {
+    event.preventDefault();
     if (!title.trim()) return;
-    const team = MAINTENANCE_TEAMS.find((t) => t.id === teamId);
-    onCreate({
+    onSubmit({
       title: title.trim(),
+      lantern: lantern.trim() || null,
+      group_id: street.trim() || null,
       priority,
-      parlimen,
-      location: location.trim() || 'Site area',
-      asset_id: assetId.trim() || 'Manual Asset',
-      work_type: workType,
-      assigned_team_id: teamId,
-      assignedTo: team?.name || teamId,
-      notes: notes.trim(),
-      actor: 'Operator',
+      crew_id: crew ? crew.id : null,
+      member_ids: crew ? memberIds : [],
+      description: description.trim() || null,
     });
   };
 
   return (
-    <div className="fixed inset-0 z-[150] grid place-items-center bg-slate-950/70 p-4 backdrop-blur-sm" onMouseDown={(e) => e.target === e.currentTarget && onClose()}>
-      <div className="w-full max-w-lg overflow-hidden rounded-3xl border border-slate-200 bg-white text-slate-900 shadow-2xl dark:border-white/10 dark:bg-[#0b1728] dark:text-white">
-        <header className="flex items-center justify-between border-b border-slate-200 p-5 dark:border-white/10">
-          <div className="flex items-center gap-3">
-            <span className="grid h-10 w-10 place-items-center rounded-xl bg-cyan-500/10 text-cyan-500">
-              <Plus className="h-5 w-5" />
-            </span>
-            <div>
-              <h3 className="text-base font-black">Create Maintenance Ticket</h3>
-              <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
-                Manual work order or inspection dispatch
-              </p>
+    <Dialog
+      title="New ticket"
+      description="For work the system does not detect on its own. Faults the rule engine confirms get a ticket automatically."
+      onClose={onClose}
+      width="max-w-xl"
+      footer={(
+        <>
+          <Button onClick={onClose}>Cancel</Button>
+          <Button tone="primary" type="submit" form="create-ticket-form" disabled={!title.trim() || isSubmitting}>
+            {isSubmitting ? 'Creating…' : 'Create ticket'}
+          </Button>
+        </>
+      )}
+    >
+      <form id="create-ticket-form" onSubmit={submit} className="grid gap-4">
+        <Field label="What needs doing?" htmlFor="ticket-title">
+          <input id="ticket-title" className={inputClass} value={title} onChange={(e) => setTitle(e.target.value)} placeholder="For example: pole door missing" autoFocus />
+        </Field>
+        <div className="grid gap-4 sm:grid-cols-2">
+          <Field label="Lantern or node ID" hint="Optional. Fills in the street and parliament." htmlFor="ticket-lantern">
+            <input id="ticket-lantern" className={inputClass} value={lantern} onChange={(e) => setLantern(e.target.value)} placeholder="For example: BF0B" />
+          </Field>
+          <Field label="Street / group" hint="Optional" htmlFor="ticket-street">
+            <input id="ticket-street" className={inputClass} value={street} onChange={(e) => setStreet(e.target.value)} placeholder="For example: SP_JKLM" />
+          </Field>
+        </div>
+        <Field label="Priority" htmlFor="ticket-priority">
+          <select id="ticket-priority" className={inputClass} value={priority} onChange={(e) => setPriority(e.target.value)}>
+            {PRIORITY_OPTIONS.map((p) => <option key={p} value={p}>{PRIORITY_META[p].label}</option>)}
+          </select>
+        </Field>
+        <Field label="Crew" hint={crews.length ? 'Optional. You can assign it later.' : 'No crews yet. Create one in the Crews tab.'} htmlFor="ticket-crew">
+          <select id="ticket-crew" className={inputClass} value={crewId} onChange={(e) => { setCrewId(e.target.value); setMemberIds([]); }} disabled={!crews.length}>
+            <option value="">Not assigned</option>
+            {crews.map((c) => <option key={c.id} value={c.id}>{c.name}</option>)}
+          </select>
+        </Field>
+        {crew && crew.members.length > 0 && (
+          <fieldset className="grid gap-2">
+            <legend className={`mb-1 text-sm font-medium ${textPrimary}`}>Who is going?</legend>
+            <div className="flex flex-wrap gap-2">
+              {crew.members.map((member) => (
+                <label key={member.id} className={`flex cursor-pointer items-center gap-2 rounded-lg border px-3 py-1.5 text-sm ${memberIds.includes(member.id) ? 'border-sky-500 bg-sky-50 text-sky-900 dark:border-sky-400 dark:bg-sky-400/10 dark:text-sky-100' : 'border-slate-200 text-slate-800 dark:border-[#2a3756] dark:text-slate-100'}`}>
+                  <input type="checkbox" checked={memberIds.includes(member.id)} onChange={() => toggleMember(member.id)} className="h-4 w-4 accent-sky-600" />
+                  {member.name}
+                  {member.role && <span className={`text-[13px] ${textMuted}`}>{member.role}</span>}
+                </label>
+              ))}
             </div>
-          </div>
-          <button type="button" onClick={onClose} className="grid h-8 w-8 place-items-center rounded-lg bg-slate-100 text-slate-500 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-400">
-            <X className="h-4 w-4" />
-          </button>
-        </header>
-
-        <form onSubmit={handleSubmit} className="space-y-4 p-5">
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-              Work Title / Description
-            </label>
-            <input
-              required
-              value={title}
-              onChange={(e) => setTitle(e.target.value)}
-              placeholder="e.g. Inspect damaged feeder pillar box / Replace LED module"
-              className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none focus:border-cyan-400 dark:border-white/10 dark:bg-[#07111f]"
-            />
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Parliament Area
-              </label>
-              <select
-                value={parlimen}
-                onChange={(e) => setParlimen(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none dark:border-white/10 dark:bg-[#07111f]"
-              >
-                {['Batu', 'Bukit Bintang', 'Cheras', 'Kepong', 'Lembah Pantai', 'Segambut', 'Seputeh', 'Setiawangsa', 'Titiwangsa', 'Wangsa Maju'].map((p) => (
-                  <option key={p} value={p}>{p}</option>
-                ))}
-              </select>
-            </div>
-
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Priority
-              </label>
-              <div className="mt-1.5 grid grid-cols-4 gap-1.5">
-                {['P1', 'P2', 'P3', 'P4'].map((p) => (
-                  <button
-                    key={p}
-                    type="button"
-                    onClick={() => setPriority(p)}
-                    className={`rounded-lg py-2 text-center text-xs font-black transition ${
-                      priority === p ? 'bg-cyan-500 text-slate-950 ring-2 ring-cyan-400' : 'bg-slate-100 text-slate-600 dark:bg-white/5 dark:text-slate-300'
-                    }`}
-                  >
-                    {p}
-                  </button>
-                ))}
-              </div>
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Jalan / Location Context
-              </label>
-              <input
-                value={location}
-                onChange={(e) => setLocation(e.target.value)}
-                placeholder="e.g. Jalan Ipoh / Near Junction 4"
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none dark:border-white/10 dark:bg-[#07111f]"
-              />
-            </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Asset ID / Pole ID (Optional)
-              </label>
-              <input
-                value={assetId}
-                onChange={(e) => setAssetId(e.target.value)}
-                placeholder="e.g. P-BT-1024 or Node ID"
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none dark:border-white/10 dark:bg-[#07111f]"
-              />
-            </div>
-          </div>
-
-          <div className="grid gap-3 sm:grid-cols-2">
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Assign Team
-              </label>
-              <select
-                value={teamId}
-                onChange={(e) => setTeamId(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none dark:border-white/10 dark:bg-[#07111f]"
-              >
-                {MAINTENANCE_TEAMS.map((t) => (
-                  <option key={t.id} value={t.id}>{t.name}</option>
-                ))}
-              </select>
-            </div>
-            <div>
-              <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-                Work Type
-              </label>
-              <select
-                value={workType}
-                onChange={(e) => setWorkType(e.target.value)}
-                className="mt-1.5 h-10 w-full rounded-xl border border-slate-200 bg-white px-3 text-xs font-semibold outline-none dark:border-white/10 dark:bg-[#07111f]"
-              >
-                <option value="LANTERN_REPAIR">Lantern Repair</option>
-                <option value="POLE_STRUCTURAL">Structural Pole Repair</option>
-                <option value="FEEDER_CABINET">Feeder Cabinet</option>
-                <option value="PREVENTIVE_INSPECTION">Preventive Inspection</option>
-              </select>
-            </div>
-          </div>
-
-          <div>
-            <label className="block text-[10px] font-black uppercase tracking-wider text-slate-500">
-              Work Instructions
-            </label>
-            <textarea
-              rows={3}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Provide details on required replacement parts or inspection procedure."
-              className="mt-1.5 w-full rounded-xl border border-slate-200 bg-white p-3 text-xs font-medium outline-none transition focus:border-cyan-400 dark:border-white/10 dark:bg-[#07111f]"
-            />
-          </div>
-
-          <footer className="flex items-center justify-end gap-2 pt-2">
-            <button type="button" onClick={onClose} className="h-10 rounded-xl px-4 text-xs font-bold text-slate-500">
-              Cancel
-            </button>
-            <button
-              type="submit"
-              disabled={isSubmitting}
-              className="flex h-10 items-center gap-2 rounded-xl bg-cyan-500 px-5 text-xs font-black text-slate-950 transition hover:bg-cyan-400 disabled:opacity-50"
-            >
-              <Plus className="h-4 w-4" />
-              Create Ticket
-            </button>
-          </footer>
-        </form>
-      </div>
-    </div>
+          </fieldset>
+        )}
+        <Field label="Details (optional)" htmlFor="ticket-description">
+          <textarea id="ticket-description" rows={3} className={textareaClass} value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Anything the crew should know" />
+        </Field>
+      </form>
+    </Dialog>
   );
 }

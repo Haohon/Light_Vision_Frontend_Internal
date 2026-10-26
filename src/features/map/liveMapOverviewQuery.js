@@ -1,6 +1,12 @@
 import { getLanternOverview } from '../../api/analytics.js';
 import { queryKeys } from '../../query/queryKeys.js';
 import { normalizeLanternOverview } from './mapData.js';
+import { areMapDiagnosticsVisible } from '../../utils/mapAudience.js';
+import {
+  LIVE_MAP_OVERVIEW_SESSION_KEY,
+  MAP_DETAIL_SESSION_KEY,
+  onFirstPaintCacheCleared,
+} from './firstPaintCache.js';
 
 // normalizeLanternOverview unpacks ~3.5k packed rows of 49 fields, filters and
 // sorts them -- measured at ~55ms on a server CPU, several times that on a
@@ -35,37 +41,66 @@ export const LIVE_MAP_OVERVIEW_PARAMS = Object.freeze({
 // can render immediately while the server evaluates a newer snapshot. This is
 // intentionally session-scoped: closing the tab clears it, and the normal
 // query always revalidates on the next mount.
-const LIVE_MAP_OVERVIEW_SESSION_KEY = 's5.live-map-overview.v2';
+
+/*
+ * Both first-paint slots belong to the audience that fetched them.
+ *
+ * They are per browser TAB and outlive a change of account: sign-out cleared
+ * the in-memory query cache but not these, so a DBKL account signing in where
+ * an administrator had been first painted the administrator's figures --
+ * Seputeh 61 issues against its own 26, OFF 40,428 against 40,463 -- until
+ * the network answered a few seconds later. A failed write (the slot is
+ * ~2.4 MB) could also leave the older audience's copy in place across
+ * refreshes. Each slot now records its audience and is only read back by the
+ * same one; a slot without one (written before this) is discarded.
+ */
+const firstPaintAudience = () => (areMapDiagnosticsVisible() ? 'full' : 'without-diagnostics');
 const LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS = 5 * 60_000;
 
-// The full raw overview can contain thousands of point rows and exceed the
-// browser's roughly 5 MB session-storage limit. Retain only the fields the
-// overview glow/3D preview needs, so selecting a parliament after refresh has
-// visible lanterns before the full live response returns.
-const FIRST_PAINT_POINT_FIELDS = [
-  'id', 'lantern_id', 'node_id', 'eui64',
-  'display_lat', 'display_lon', 'location_lat', 'location_lon', 'location_lng',
-  'latitude', 'longitude', 'lat', 'lng', 'lon', 'gps_latitude', 'gps_longitude',
-  'gps_lat', 'gps_lng', 'parlimen', 'parliament', 'region', 'zone',
-  'status', 'status_source', 'status_evaluated_at', 'controller_status',
-  'availability_status', 'last_heartbeat_at', 'last_seen_at', 'sampled_at',
-  'group_id', 'group_name', 'group', 'jalan', 'road_name', 'pole_id',
-  'visual_bearing', 'lantern_bearing', 'bearing', 'arm_slot',
-];
-
-const toFirstPaintPoint = (point = {}) => FIRST_PAINT_POINT_FIELDS.reduce((compact, field) => {
-  if (point[field] !== undefined && point[field] !== null) compact[field] = point[field];
-  return compact;
-}, {});
+/*
+ * What the slots keep of a point: everything the map reads, packed as the
+ * API packs it (field list + rows) so a field name is not repeated per point
+ * -- minus the few heavy fields nothing on first paint reads.
+ *
+ * They used to keep a short list of position fields and the legacy `status`
+ * only. The map has classified on `operating_state`, the fault and site
+ * fields and `field_report_id` since the 13 Oct right panel, so a slot painted
+ * every lantern blue with every count Unknown -- and since the slot was
+ * re-written from itself while it was on screen, it renewed its own 5-minute
+ * age and outlived reloads (user report, 21 Oct: searching 7304 from the KL
+ * view turned the whole area OFF).
+ */
+const FIRST_PAINT_DROPPED_FIELDS = new Set([
+  'classification_evidence', 'rule_version', 'config_version', 'classification_authority',
+  'power_factor_source', 'power_factor_confidence', 'secondary_faults', 'unverified_fault_evidence',
+]);
+// About 2.6 MB: an area this big is not kept, and paints from the network.
+const FIRST_PAINT_MAX_CHARS = 2_600_000;
 
 const toFirstPaintOverview = (payload = {}) => {
   const normalized = normalizeLanternOverview(payload);
+  const points = normalized.points || [];
+  const fields = [];
+  const seen = new Set();
+  for (const point of points) {
+    for (const key of Object.keys(point || {})) {
+      if (seen.has(key) || FIRST_PAINT_DROPPED_FIELDS.has(key)) continue;
+      seen.add(key);
+      fields.push(key);
+    }
+  }
   return {
     summary: normalized.summary || {},
     zones: normalized.zones || [],
     incidents: (normalized.incidents || []).slice(0, 250),
-    points: (normalized.points || []).map(toFirstPaintPoint),
+    lantern_point_fields: fields,
+    lantern_light_points: points.map((point) => fields.map((field) => point?.[field] ?? null)),
   };
+};
+
+const firstPaintJson = (record) => {
+  const json = JSON.stringify(record);
+  return json.length > FIRST_PAINT_MAX_CHARS ? null : json;
 };
 
 export const readCachedLiveMapOverview = () => {
@@ -75,6 +110,7 @@ export const readCachedLiveMapOverview = () => {
     const cachedAt = Number(cached?.cached_at);
     if (
       !cached?.payload
+      || cached.audience !== firstPaintAudience()
       || !Number.isFinite(cachedAt)
       || Date.now() - cachedAt > LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS
     ) {
@@ -115,14 +151,23 @@ export const readCachedLiveMapOverview = () => {
 let pendingOverviewPersist = null;
 let lastPersistedOverview = null;
 
-const writeFirstPaintOverview = (payload) => {
+const writeFirstPaintOverview = (payload, audience) => {
   try {
-    window.sessionStorage.setItem(LIVE_MAP_OVERVIEW_SESSION_KEY, JSON.stringify({
+    const json = firstPaintJson({
       cached_at: Date.now(),
+      audience,
       payload: toFirstPaintOverview(payload),
-    }));
+    });
+    if (!json) throw new Error('first-paint slot too large');
+    window.sessionStorage.setItem(LIVE_MAP_OVERVIEW_SESSION_KEY, json);
   } catch {
     // A large browser storage payload should never block live data rendering.
+    // Drop the slot rather than leave an older one standing in for this.
+    try {
+      window.sessionStorage.removeItem(LIVE_MAP_OVERVIEW_SESSION_KEY);
+    } catch {
+      // Storage unavailable; first paint falls back to the network.
+    }
   }
 };
 
@@ -132,13 +177,15 @@ export const persistLiveMapOverview = (payload) => {
   // second caller for this fetch has nothing to add.
   if (payload === lastPersistedOverview || payload === pendingOverviewPersist) return;
   pendingOverviewPersist = payload;
+  // Taken now, with the response: by the idle frame the account may differ.
+  const audience = firstPaintAudience();
   runWhenIdle(() => {
     // A newer response overtook this one while it waited. Writing the older
     // snapshot now would leave the slot behind the live data on purpose.
     if (pendingOverviewPersist !== payload) return;
     pendingOverviewPersist = null;
     lastPersistedOverview = payload;
-    writeFirstPaintOverview(payload);
+    writeFirstPaintOverview(payload, audience);
   });
 };
 
@@ -152,7 +199,6 @@ export const persistLiveMapOverview = (payload) => {
 // area you were just looking at. It is deliberately a single slot rather than
 // all eleven -- a parliament's compacted points run to roughly 1 MB and the
 // browser gives the whole origin about 5 MB.
-const MAP_DETAIL_SESSION_KEY = 's5.live-map-detail.v1';
 const MAP_DETAIL_SESSION_MAX_AGE_MS = 5 * 60_000;
 
 export const readCachedMapDetailOverview = (parliament) => {
@@ -162,6 +208,7 @@ export const readCachedMapDetailOverview = (parliament) => {
     const cachedAt = Number(cached?.cached_at);
     if (
       !cached?.payload
+      || cached.audience !== firstPaintAudience()
       || normalizeParliament(cached.parliament) !== normalizeParliament(parliament)
       || !Number.isFinite(cachedAt)
       || Date.now() - cachedAt > MAP_DETAIL_SESSION_MAX_AGE_MS
@@ -176,13 +223,16 @@ export const readCachedMapDetailOverview = (parliament) => {
   }
 };
 
-const writeMapDetailOverview = (parliament, payload) => {
+const writeMapDetailOverview = (parliament, payload, audience) => {
   try {
-    window.sessionStorage.setItem(MAP_DETAIL_SESSION_KEY, JSON.stringify({
+    const json = firstPaintJson({
       cached_at: Date.now(),
+      audience,
       parliament: String(parliament),
       payload: toFirstPaintOverview(payload),
-    }));
+    });
+    if (!json) throw new Error('first-paint slot too large');
+    window.sessionStorage.setItem(MAP_DETAIL_SESSION_KEY, json);
   } catch {
     // Over quota: drop the previous slot and retry once, so the area the
     // operator is looking at now replaces the one they have left.
@@ -207,12 +257,20 @@ export const persistMapDetailOverview = (parliament, payload) => {
   if (!payload || typeof payload !== 'object' || !payload.points?.length) return;
   if (pendingDetailPersist === payload) return;
   pendingDetailPersist = payload;
+  const audience = firstPaintAudience();
   runWhenIdle(() => {
     if (pendingDetailPersist !== payload) return;
     pendingDetailPersist = null;
-    writeMapDetailOverview(parliament, payload);
+    writeMapDetailOverview(parliament, payload, audience);
   });
 };
+
+// A clear (firstPaintCache.js) also cancels writes still waiting for idle.
+onFirstPaintCacheCleared(() => {
+  pendingOverviewPersist = null;
+  pendingDetailPersist = null;
+  lastPersistedOverview = null;
+});
 
 const normalizeParliament = (value) => String(value || '').trim().toUpperCase();
 
@@ -264,10 +322,20 @@ export const buildMapDetailOverviewQueryKey = (parliament = null) => (
 );
 
 export const fetchMapDetailOverview = async (parliament = null, { signal } = {}) => {
-  return getLanternOverview({
+  const payload = await getLanternOverview({
     ...buildMapDetailOverviewParams(parliament),
     signal,
   });
+  // getLanternOverview answers `{}` instead of throwing when the route is
+  // unavailable (an HTML error page mid API restart, a 404 cooldown). Stored
+  // as data, that empty object replaced the area's network: the map fell back
+  // to the city's issue-only points and a filter ran on those (2026-10-12).
+  // A failure keeps the previous snapshot in the query cache instead.
+  const points = payload?.lantern_light_points ?? payload?.points ?? payload?.lanterns;
+  if (!Array.isArray(points)) {
+    throw new Error('lantern overview unavailable');
+  }
+  return payload;
 };
 
 export const prefetchMapDetailOverview = (queryClient, parliament) => {
@@ -290,6 +358,15 @@ export const fetchLiveMapOverview = () => {
   if (!liveMapOverviewRequest) {
     liveMapOverviewRequest = getLanternOverview(LIVE_MAP_OVERVIEW_PARAMS)
       .then((payload) => {
+        // The same guard as fetchMapDetailOverview: getLanternOverview
+        // answers `{}` rather than throwing when the route fails, and stored
+        // as data that empty answer drew "0 lanterns" in every area (QA, 20
+        // Oct). Thrown, the query keeps any earlier snapshot and the map says
+        // the data is unavailable.
+        const points = payload?.lantern_light_points ?? payload?.points ?? payload?.lanterns;
+        if (!Array.isArray(points) || !payload?.summary) {
+          throw new Error('lantern overview unavailable');
+        }
         persistLiveMapOverview(payload);
         return payload;
       })

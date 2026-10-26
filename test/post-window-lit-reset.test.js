@@ -178,17 +178,26 @@ test('a stale lantern claiming its timetable still expects it lit resets anyway'
   assert.equal(display.isPostWindowReset, true);
 });
 
-test('a fresh R04 reading after 09:00 is shown as a day burner, not ON', () => {
+// A day burner is the rule engine's R04 alone (23 Oct). Lit while told OFF
+// after 09:00 is shown DAY BURNER when the engine raised it, and OFF -- the
+// daytime reset -- when it did not; the browser no longer judges the R04 row
+// from the reading itself.
+test('a fresh lit reading after 09:00 is a day burner only when the engine says so', () => {
   at(MYT(9, 30));
-  const device = retainedOn({
+  const reading = {
     expected_lantern_on: true,
     effective_command: 'OFF',
     lamp_ctrl: 0,
     zcd: 1,
     last_seen: new Date(MYT(9, 25)).toISOString(),
-  });
+  };
+  const device = retainedOn(reading);
   assert.equal(getLanternFreshness(device), 'FRESH');
-  assert.equal(getLanternDisplayState(device).state, 'DAY_BURNER');
+  assert.equal(getLanternDisplayState(device).state, 'OFF');
+  const raised = retainedOn({
+    ...reading, status: 'day_burning', lifecycle_status: 'ACTIVE', active_rule_id: 'R04', rule_id: 'R04',
+  });
+  assert.equal(getLanternDisplayState(raised).state, 'DAY_BURNER');
 });
 
 test('any stale state is OFF during the daytime window', () => {
@@ -202,8 +211,8 @@ test('any stale state is OFF during the daytime window', () => {
     const device = retainedOn({
       status,
       lifecycle_status: 'ACTIVE',
-      active_rule_id: 'R17',
-      rule_id: 'R17',
+      active_rule_id: 'R18',
+      rule_id: 'R18',
     });
     const display = getLanternDisplayState(device);
     assert.equal(display.state, 'OFF', `${status} must be OFF when stale during daytime`);
@@ -216,12 +225,14 @@ test('a stale fault is OFF operationally but keeps its last issue state', () => 
   const device = retainedOn({
     status: 'faulty',
     lifecycle_status: 'ACTIVE',
-    active_rule_id: 'R17',
-    rule_id: 'R17',
+    active_rule_id: 'R18',
+    rule_id: 'R18',
   });
 
   assert.equal(getLanternDisplayState(device).state, 'OFF');
-  assert.equal(getLanternIssueState(device), 'LANTERN_FAULT');
+  // R18 is the node's relay, so its retained fault is a node fault
+  // (utils/controllerFault.js).
+  assert.equal(getLanternIssueState(device), 'NODE_FAULT');
 });
 
 test('a stale ordinary ON has no retained issue state', () => {

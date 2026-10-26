@@ -15,6 +15,7 @@ import { NightReportSection, StatCard, CustomTooltip } from './StatisticsPrimiti
 import LazyChartMount from './LazyChartMount';
 import { formatNumber } from '../statisticsFormatters';
 import { asArray } from '../../../api/client';
+import { PROBLEM_NAMES } from '../../../utils/problemNames';
 
 const INITIAL_CHART_DIMENSION = { width: 1, height: 1 };
 const STREET_PAGE_SIZE = 10;
@@ -30,23 +31,6 @@ const FLOW_COLORS = {
   fixed: '#10b981',
   newly_broken: '#f43f5e',
   stopped_reporting: '#64748b',
-};
-
-// Rule ids mean nothing to the people reading this page; name the problem.
-const PROBLEM_NAMES = {
-  R04: 'Light on during the day',
-  R05: 'Sensor problem',
-  R06: 'Controller clock problem',
-  R07: 'Sensor problem',
-  R08: 'Lamp not lighting',
-  R09: 'Lamp not lighting when dimmed',
-  R11: 'Voltage too high',
-  R12: 'No power',
-  R13: 'Area blackout',
-  R14: 'Pole or equipment problem',
-  R15: 'Unstable power (flickering)',
-  R17: "Light won't switch off",
-  R18: "Controller won't switch lamp on",
 };
 
 function countFrom(value) {

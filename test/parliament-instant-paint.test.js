@@ -39,7 +39,7 @@ const {
   readLanternPositions,
   rememberLanternPositions,
 } = await import('../src/features/map/lanternPositionCache.js');
-const { FAULT_ISSUE_STATES, toOperationalStatus } = await import('../src/features/map/mapConstants.js');
+const { FAULT_ISSUE_STATES } = await import('../src/features/map/mapConstants.js');
 
 const MYT = (hour, minute = 0) => Date.UTC(2026, 8, 11, hour - 8, minute, 0);
 const NIGHT = MYT(23, 5);
@@ -138,29 +138,26 @@ test('placeholders stay unselectable however much state they carry', () => {
   assert.equal(feature.properties.stale, true);
 });
 
-test('a placeholder paints the remembered fault, not an anonymous disc', () => {
+test('a placeholder paints ON or OFF only, with no fault sprite', () => {
+  /*
+   * Placeholders are only drawn on an area's first layer, which shows every
+   * lantern ON or OFF and no fault markers until Fault is picked (user rule
+   * 2026-10-13). The sprite layer filters on issueState, so it carries the
+   * same ON/OFF as status. An entry written before the index stored the
+   * operating state can still hold a fault as its state; it is drawn OFF.
+   */
   mock.timers.enable({ apis: ['Date'], now: MORNING });
   const features = buildProvisionalLanternGeoJson([
     { lat: 3.07, lon: 101.69, state: 'OFF', issueState: 'LANTERN_FAULT' },
     { lat: 3.08, lon: 101.70, state: 'OFF', issueState: 'DAY_BURNER' },
     { lat: 3.09, lon: 101.71, state: 'OFF', issueState: 'OFF' },
+    { lat: 3.10, lon: 101.72, state: 'LANTERN_FAULT', issueState: 'LANTERN_FAULT' },
   ]).features;
 
-  /*
-   * The three properties the point layers read, built as
-   * buildLanternPointsGeoJson builds them for a real device row: the sprite
-   * layer filters on issueState, the disc colour comes from status. A stale
-   * fault is OFF to look at with its category underneath -- so these must NOT
-   * come out as status FAULT, or every pole would flip colour a second later
-   * when the scoped snapshot lands.
-   */
-  assert.deepEqual(features.map((f) => f.properties.issueState),
-    ['LANTERN_FAULT', 'DAY_BURNER', 'OFF']);
-  assert.deepEqual(features.map((f) => f.properties.status), ['OFF', 'OFF', 'OFF']);
-  assert.deepEqual(features.map((f) => f.properties.state), ['OFF', 'OFF', 'OFF']);
-  // And the status really is what the real builder would derive.
+  assert.deepEqual(features.map((f) => f.properties.issueState), ['OFF', 'OFF', 'OFF', 'OFF']);
+  assert.deepEqual(features.map((f) => f.properties.status), ['OFF', 'OFF', 'OFF', 'OFF']);
   features.forEach((f) => {
-    assert.equal(f.properties.status, toOperationalStatus(f.properties.state));
+    assert.ok(!FAULT_ISSUE_STATES.includes(f.properties.issueState), 'no sprite');
   });
 });
 
@@ -172,28 +169,24 @@ test("a stored ON hint does not outlive the night", () => {
   assert.equal(buildProvisionalLanternGeoJson(entries).features[0].properties.status, 'OFF');
   assert.equal(buildProvisionalLanternGeoJson(entries).features[0].properties.issueState, 'OFF');
 
-  // A remembered FAULT is not a lit state and stands through the reset, the
-  // same rule the lantern reset itself applies.
+  // A remembered fault is not drawn on the first layer at all: its lantern is
+  // painted by its operating state.
   const faulted = [{ lat: 3.07, lon: 101.69, state: 'OFF', issueState: 'SUPPLY_FAULT' }];
-  assert.equal(
-    buildProvisionalLanternGeoJson(faulted).features[0].properties.issueState,
-    'SUPPLY_FAULT',
-  );
+  assert.equal(buildProvisionalLanternGeoJson(faulted).features[0].properties.issueState, 'OFF');
 
   mock.timers.reset();
   mock.timers.enable({ apis: ['Date'], now: NIGHT });
   assert.equal(buildProvisionalLanternGeoJson(entries).features[0].properties.status, 'ON');
 
-  // A lantern lit in daylight is not a leftover to retire -- it is a day
-  // burner, and the issue axis is where that is said.
+  // A hint with no storage time is judged by the clock alone, so even a
+  // remembered day burner's ON expires at the reset.
   mock.timers.reset();
   mock.timers.enable({ apis: ['Date'], now: MORNING });
   const [dayBurner] = buildProvisionalLanternGeoJson([
     { lat: 3.07, lon: 101.69, state: 'ON', issueState: 'DAY_BURNER' },
   ]).features;
-  assert.equal(dayBurner.properties.issueState, 'DAY_BURNER');
-  // Its own display axis still expires, exactly as the reset requires.
   assert.equal(dayBurner.properties.status, 'OFF');
+  assert.equal(dayBurner.properties.issueState, 'OFF');
 });
 
 /*

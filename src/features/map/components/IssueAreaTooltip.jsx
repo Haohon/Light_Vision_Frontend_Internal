@@ -1,12 +1,15 @@
 /* eslint-disable react/prop-types */
 import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
-// Same live-map taxonomy the summary panel and legend use: the four
-// infrastructure states are one Site issue row, and node/sensor diagnostics
-// are not an operator category here. Each row sums its own property keys.
+// The infrastructure states are one Site issue row. Node fault is the
+// controller's (stateDimensions.getDeviceFault): its own diagnostics, and a
+// lamp-not-lighting or relay fault the node is to blame for, which the
+// lantern state names NODE_FAULT (utils/controllerFault.js). Each row sums
+// its own property keys.
 const ISSUE_ROWS = [
   [['critical', 'blackoutLanterns', 'assetFault', 'supplyFault'], 'Site issue', 'bg-[#ff334e]'],
   [['lanternFault'], 'Lantern fault', 'bg-rose-500'],
+  [['nodeFault', 'sensorFault'], 'Node fault', 'bg-purple-400'],
   [['dayBurner'], 'Day burner', 'bg-orange-400'],
 ];
 
@@ -24,7 +27,10 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
   const properties = feature?.properties;
   if (!properties || !point) return null;
 
-  const rows = ISSUE_ROWS
+  // A bar raised by one panel row (Historical) is that row's lanterns: named
+  // by the row, with no fault breakdown.
+  const filterLabel = properties.filterLabel || null;
+  const rows = filterLabel ? [] : ISSUE_ROWS
     .map(([keys, label, color]) => [
       label,
       keys.reduce((sum, key) => sum + Number(properties[key] || 0), 0),
@@ -88,12 +94,12 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
     >
       <div className="min-w-[208px] border border-slate-200 dark:border-black/20 bg-white/95 dark:bg-[#2f2f2f]/95 px-2.5 py-2 text-slate-900 dark:text-white shadow-xl">
         <div className="flex items-baseline justify-between gap-4 font-serif text-base leading-tight">
-          <span>Affected lanterns</span>
+          <span>{filterLabel || 'Affected lanterns'}</span>
           <span>{properties.count || 0}</span>
         </div>
         <div className="mt-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
           {properties.count || 0} of {properties.totalCount || properties.count || 0} registered
-          {' · '}{properties.faultPct || 0}% affected
+          {' · '}{properties.faultPct || 0}%{filterLabel ? ' of them' : ' affected'}
         </div>
         <div className="mt-1 space-y-0.5 font-serif text-[15px] leading-tight">
           {rows.map(([label, count, color]) => (

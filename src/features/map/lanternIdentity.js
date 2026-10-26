@@ -159,6 +159,9 @@ const getDeviceGroupNames = (device = {}) => {
   }
   const names = [
     device.blackout_group_id,
+    // The blackout group from unexpected power cuts (blackoutClusters.js):
+    // selecting that group's row selects exactly these lanterns.
+    device.blackout_cluster_id,
     device.group_id,
     device.zone_name,
     device.zone,

@@ -113,9 +113,48 @@ const MOCK_BLACKOUT_GROUPS = [
   },
 ];
 
+// A small in-memory stand-in for the maintenance ticket API
+// (/api/maintenance/tickets), which owns tickets since they moved off the
+// browser.
+const fakeTickets = new Map();
+let nextFakeTicketId = 1;
+const fakeTicketJson = (ticket) => ({ ...ticket, ticket_no: `MT-${String(ticket.id).padStart(5, '0')}` });
+const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), {
+  status,
+  headers: { 'Content-Type': 'application/json' },
+});
+function fakeMaintenanceApi(urlStr, options) {
+  const path = new URL(urlStr).pathname.replace(/^\/api/, '');
+  const method = String(options.method || 'GET').toUpperCase();
+  const body = typeof options.body === 'string' && options.body ? JSON.parse(options.body) : {};
+  const now = new Date().toISOString();
+  if (path === '/maintenance/tickets' && method === 'POST') {
+    const ticket = {
+      id: nextFakeTicketId++, status: 'todo', source: 'manual', title: body.title, priority: body.priority,
+      parlimen: body.parlimen, group_id: body.group_id, crew: null, members: [], incident_ref: body.incident_ref, opened_at: now,
+    };
+    fakeTickets.set(ticket.id, ticket);
+    return jsonResponse({ ticket: fakeTicketJson(ticket), events: [] }, 201);
+  }
+  if (path === '/maintenance/tickets' && method === 'GET') {
+    return jsonResponse({ tickets: [...fakeTickets.values()].map(fakeTicketJson), counts: {} });
+  }
+  const action = path.match(/^\/maintenance\/tickets\/(\d+)\/(start|hold|resume|resolve)$/);
+  if (action) {
+    const ticket = fakeTickets.get(Number(action[1]));
+    if (!ticket) return jsonResponse({ error: 'Ticket not found' }, 404);
+    if (action[2] === 'start' || action[2] === 'resume') { ticket.status = 'in_progress'; ticket.started_at ||= now; }
+    if (action[2] === 'hold') { ticket.status = 'on_hold'; ticket.hold_reason = body.reason; }
+    if (action[2] === 'resolve') { ticket.status = 'resolved'; ticket.resolution = body.outcome; ticket.resolved_at = now; }
+    return jsonResponse({ ticket: fakeTicketJson(ticket), events: [] });
+  }
+  return jsonResponse({ error: 'Not found' }, 404);
+}
+
 const originalFetch = globalThis.fetch;
 globalThis.fetch = async (url, options = {}) => {
   const urlStr = String(url);
+  if (urlStr.includes('/maintenance/')) return fakeMaintenanceApi(urlStr, options);
   if (urlStr.includes('/analytics/lantern-overview')) {
     return new Response(JSON.stringify(MOCK_MAP_OVERVIEW), {
       status: 200,
@@ -156,10 +195,7 @@ import {
   RESOLUTION_SOURCE,
 } from '../src/features/incidents/incidentConstants.js';
 
-import {
-  TICKET_STATUS,
-  TICKET_RESOLUTION_SOURCE,
-} from '../src/features/maintenance/maintenanceConstants.js';
+import { TICKET_STATUS } from '../src/features/maintenance/maintenanceConstants.js';
 
 import {
   listIncidents,
@@ -171,7 +207,6 @@ import {
 } from '../src/api/incidents.js';
 
 import {
-  listMaintenanceTickets,
   createMaintenanceTicket,
   startMaintenanceTicket,
   holdMaintenanceTicket,
@@ -216,11 +251,10 @@ test('IM11-004 & IM11-005: Acknowledge incident changes status to ACKNOWLEDGED w
 test('IM11-006 & MO-001: Request maintenance creates and links ticket (M:N)', async () => {
   const result = await requestMaintenanceForIncident('INC-AL-1042', {
     priority: 'P1',
-    team_id: 'TEAM-ALPHA',
     note: 'Lantern failure needs physical inspection',
-    actor: 'NOC Operator',
   });
   assert.ok(result.ticket_id, 'Ticket ID must be returned');
+  assert.equal(result.ticket.incident_ref, 'INC-AL-1042', 'The ticket records the incident it came from');
   assert.equal(result.incident.maintenance_required, true);
   assert.ok(result.incident.maintenance.ticket_ids.includes(result.ticket_id));
 });
@@ -234,35 +268,29 @@ test('IM11-007, MO-005, MO-006, MO-007: Maintenance ticket Kanban lifecycle (TOD
   });
   assert.equal(ticket.status, TICKET_STATUS.TODO);
 
-  const started = await startMaintenanceTicket(ticket.id, { note: 'Technician started inspection' });
+  const { ticket: started } = await startMaintenanceTicket(ticket.id, { note: 'Technician started inspection' });
   assert.equal(started.status, TICKET_STATUS.IN_PROGRESS);
   assert.ok(started.work_started_at);
 
-  const held = await holdMaintenanceTicket(ticket.id, {
-    hold_reason: 'ACCESS_RESTRICTED',
+  const { ticket: held } = await holdMaintenanceTicket(ticket.id, {
+    reason: 'ACCESS_RESTRICTED',
     note: 'Security gate locked',
   });
   assert.equal(held.status, TICKET_STATUS.ON_HOLD);
   assert.equal(held.hold_reason, 'ACCESS_RESTRICTED');
 
-  const resumed = await resumeMaintenanceTicket(ticket.id, { note: 'Gate opened' });
+  const { ticket: resumed } = await resumeMaintenanceTicket(ticket.id, { note: 'Gate opened' });
   assert.equal(resumed.status, TICKET_STATUS.IN_PROGRESS);
 });
 
 test('IM11-008, IM11-009, IM11-010 & MO-009: Maintenance ticket RESOLVED triggers Incident MONITORING, then verified to RESOLVED', async () => {
   // 1. Create and link ticket to INC-AL-1042
-  const linkRes = await requestMaintenanceForIncident('INC-AL-1042', {
-    priority: 'P1',
-    team_id: 'TEAM-ALPHA',
-  });
-  const ticketId = linkRes.ticket_id;
+  const linkRes = await requestMaintenanceForIncident('INC-AL-1042', { priority: 'P1' });
 
   // 2. Resolve maintenance ticket
-  const resolvedTicket = await resolveMaintenanceTicket(ticketId, {
-    root_cause_code: 'RC_LED_DRIVER_FAILURE',
-    corrective_action_code: 'ACT_REPLACED_DRIVER',
-    resolution_source: TICKET_RESOLUTION_SOURCE.FIELD_WORK_COMPLETED,
-    notes: 'Replaced LED driver and tested light on.',
+  const { ticket: resolvedTicket } = await resolveMaintenanceTicket(linkRes.ticket.id, {
+    outcome: 'repaired',
+    note: 'Replaced LED driver and tested light on.',
   });
   assert.equal(resolvedTicket.status, TICKET_STATUS.RESOLVED);
 
@@ -291,18 +319,14 @@ test('IM11-018: Privileged Force-Resolve sets OPERATOR_OVERRIDE with audit reaso
   assert.equal(forceResolved.resolution_note, 'Site cleared by supervisor override');
 });
 
-test('Pole Leaning (R15 / Structural) is categorized as CRITICAL in Incidents and P1 in Maintenance', async () => {
+// Maintenance tickets are no longer built in the browser from alerts; the
+// server opens them from the rule engine (pole events are R14, P1 there).
+test('Pole Leaning (R15 / Structural) is categorized as CRITICAL in Incidents', async () => {
   const incRes = await listIncidents();
   const poleInc = incRes.items.find((i) => i.primary_rule_id === 'R15' || i.fault_code === 'POLE_LEANING');
   assert.ok(poleInc, 'Must have R15 Pole Leaning incident');
   assert.equal(poleInc.severity, 'CRITICAL', 'Pole leaning incident severity must be CRITICAL');
   assert.equal(poleInc.primary_rule_id, 'R15');
-
-  const maintRes = await listMaintenanceTickets();
-  const poleTicket = maintRes.issues.find((t) => t.work_type === 'STRUCTURAL_POLE' || t.title.includes('Pole Leaning'));
-  assert.ok(poleTicket, 'Must have Structural Pole Leaning maintenance ticket');
-  assert.equal(poleTicket.priority, 'P1', 'Pole leaning maintenance priority must be P1 Critical');
-  assert.equal(poleTicket.priority_code, 'P1');
 });
 
 test('Parliament resolution: Never displays generic "Kuala Lumpur" and accurately maps group prefixes to 11 official parliaments', async () => {

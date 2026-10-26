@@ -5,13 +5,13 @@ import {
   ArrowRight,
   Eye,
   EyeOff,
-  Lightbulb,
   LockKeyhole,
   ShieldCheck,
   UserRound,
 } from 'lucide-react';
 import { registerAccount, signIn } from '../api/account';
 import { useUiStore } from '../store';
+import BrandLogo from './common/BrandLogo';
 
 const errorMessage = (error, fallback) => error?.body?.error || error?.message || fallback;
 
@@ -79,14 +79,8 @@ export default function LoginPage() {
           <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_20%_20%,rgba(251,191,36,.28),transparent_32%),radial-gradient(circle_at_80%_80%,rgba(14,165,233,.18),transparent_35%)]" />
           <div className="absolute inset-0 opacity-[0.08] [background-image:linear-gradient(rgba(255,255,255,.7)_1px,transparent_1px),linear-gradient(90deg,rgba(255,255,255,.7)_1px,transparent_1px)] [background-size:40px_40px]" />
 
-          <div className="relative flex items-center gap-3">
-            <div className="grid h-11 w-11 place-items-center rounded-xl bg-amber-400 text-slate-950 shadow-lg shadow-amber-500/20">
-              <Lightbulb className="h-6 w-6" fill="currentColor" />
-            </div>
-            <div>
-              <div className="text-xl font-black tracking-tight"><span className="text-amber-400">KL</span> Light Vision</div>
-              <div className="text-xs font-bold uppercase tracking-[0.18em] text-slate-400">Street lighting operations</div>
-            </div>
+          <div className="relative">
+            <BrandLogo className="h-16 rounded-xl xl:h-[72px]" />
           </div>
 
           <div className="relative max-w-xl">
@@ -109,11 +103,8 @@ export default function LoginPage() {
 
         <main className="flex min-h-screen items-center justify-center p-5 sm:p-8">
           <div className="w-full max-w-md">
-            <div className="mb-8 flex items-center gap-3 lg:hidden">
-              <div className="grid h-10 w-10 place-items-center rounded-xl bg-amber-400 text-slate-950">
-                <Lightbulb className="h-5 w-5" fill="currentColor" />
-              </div>
-              <div className="text-lg font-black"><span className="text-amber-500">KL</span> Light Vision</div>
+            <div className="mb-8 lg:hidden">
+              <BrandLogo className="h-11" />
             </div>
 
             <div className="rounded-3xl border border-slate-200 bg-white p-6 shadow-xl shadow-slate-900/5 dark:border-white/10 dark:bg-[#0b1422] dark:shadow-black/20 sm:p-8">

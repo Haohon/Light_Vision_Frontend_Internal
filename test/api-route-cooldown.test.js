@@ -75,9 +75,9 @@ test('the cooldown covers nested paths under the failing prefix', () => {
 test('routes this backend never implements stay permanently suppressed', () => {
   clearRouteCooldowns();
 
-  // Incidents, parliament summaries and maintenance are synthesised from
-  // /alerts client-side, so these must not expire on a timer.
-  for (const route of ['/incidents', '/parlimens', '/maintenance']) {
+  // Incidents and parliament summaries are synthesised from /alerts
+  // client-side, so these must not expire on a timer.
+  for (const route of ['/incidents', '/parlimens']) {
     assert.equal(isRouteKnownUnavailable(route), true, `${route} should be suppressed`);
     assert.equal(isRouteKnownUnavailable(`${route}/42`), true, `${route}/42 should be suppressed`);
   }
@@ -85,6 +85,10 @@ test('routes this backend never implements stay permanently suppressed', () => {
   withClockAt(Date.now() + ROUTE_COOLDOWN_MS * 100, () => {
     assert.equal(isRouteKnownUnavailable('/incidents'), true);
   });
+
+  // Maintenance has real endpoints now: tickets and crews must reach the API.
+  assert.equal(isRouteKnownUnavailable('/maintenance/tickets'), false);
+  assert.equal(isRouteKnownUnavailable('/maintenance/crews'), false);
 });
 
 test('marking an unimplemented route does not create an expiring entry', () => {

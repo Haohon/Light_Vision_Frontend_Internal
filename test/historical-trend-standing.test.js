@@ -80,8 +80,11 @@ test('the panel names the V2 series for what it plots', () => {
   assert.match(navigator, /V2 heartbeat issues \/ hour/);
   assert.doesNotMatch(navigator, /newly confirmed \/ hour/);
   assert.match(navigator, /Peak V2 heartbeat issues at/);
-  // Both figures still reach the tiles, from their own accessors.
-  assert.match(navigator, /detectedOnTrend=\{currentHourCount\}/);
+  // Both figures still reach the tiles, from their own accessors. Blackout's
+  // series counts groups, so its tile is checked against the critical faults
+  // inside them; every other type against its own count.
+  assert.match(navigator, /detectedOnTrend=\{reviewedTrendCount\}/);
+  assert.match(navigator, /blackout_lanterns \?\? null\)\s*: currentHourCount;/);
 
   const chart = read('src/components/map/HistoricalTrendChart.jsx');
   assert.match(chart, /:00 · V2 heartbeat issues/);

@@ -14,7 +14,7 @@
 |--------------------------------------------------------------------------
 */
 
-import { FAULT_ISSUE_STATES, SITE_ISSUE_COLOR } from './mapConstants.js';
+import { FAULT_ISSUE_STATES, SITE_ISSUE_COLOR, SITE_ISSUE_STATE } from './mapConstants.js';
 
 const DISC_DIAMETER = 34;
 const SCALE = 3;
@@ -141,6 +141,10 @@ export const FAULT_OVERVIEW_ICON_IDS = Object.freeze({
 // this list stopped at the three dispatch buckets -- 71 lanterns in SEPUTEH
 // alone, on 2026-09-25.
 export const FAULT_OVERVIEW_STATES = FAULT_ISSUE_STATES;
+// Also drawn: a lantern a Site issue row highlights whose own issue state is
+// not a fault (late power ON, under-voltage), marked with the site-issue icon
+// (mapGeoJson's highlightFallbackIssueState; user, 2026-10-16).
+export const FAULT_OVERVIEW_MARKER_STATES = Object.freeze([...FAULT_OVERVIEW_STATES, SITE_ISSUE_STATE]);
 
 // icon-image match expression, mirroring the state->colour match expressions
 // already used for circle-color throughout LanternLayers.jsx.
@@ -154,6 +158,7 @@ export const FAULT_OVERVIEW_ICON_IMAGE = [
   'DAY_BURNER', FAULT_OVERVIEW_ICON_IDS.dayBurner,
   'NODE_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
   'SENSOR_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
+  SITE_ISSUE_STATE, FAULT_OVERVIEW_ICON_IDS.siteIssue,
   FAULT_OVERVIEW_ICON_IDS.siteIssue,
 ];
 

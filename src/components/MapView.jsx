@@ -11,8 +11,11 @@ import { MapPin } from 'lucide-react';
 import Map, { Source, Layer, Marker, NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import { asArray } from '../api/client';
-import { getHistoricalIssueMap, getHistoricalLanternSnapshot } from '../api/analytics';
-import { getHeartbeatHistory } from '../api/devices';
+import {
+  getHistoricalIssueMap,
+  getHistoricalLanternSnapshot,
+  getLanternHeartbeatHistory,
+} from '../api/analytics';
 import { getSelmosNodeStatusHistory } from '../api/selmos';
 import { getPopupSummary, resolveActiveProfile } from '../api/timeProfiles';
 import { getStreetlightHealthState } from '../api/streetlightHealth';
@@ -35,6 +38,7 @@ import {
   projectStreetlightRuleState,
   resolveStreetlightIdentity,
 } from '../features/map/streetlightRuleState';
+import BlackoutZoneLayers from '../features/map/components/BlackoutZoneLayers';
 import BoundaryLayers from '../features/map/components/BoundaryLayers';
 import IssueAreaLayers from '../features/map/components/IssueAreaLayers';
 import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
@@ -58,10 +62,12 @@ import {
   LIVE_HEX_COLUMN_STATES,
   MAP_STYLES,
   MAPBOX_TOKEN,
+  SITE_ISSUE_STATE,
   toLiveMapStatusBucket,
   toOperationalStatus,
 } from '../features/map/mapConstants';
 import {
+  OFF_REASON_FAULT,
   OFF_REASON_LABELS,
   OFF_REASON_MANUAL_OVERRIDE,
   OFF_REASON_OUT_OF_SERVICE,
@@ -96,6 +102,7 @@ import {
   historicalRetainedColor,
   isHistoricalFaultState,
   isWithinHistoricalGeometryBounds,
+  matchesHistoricalFaultType,
   padHistoricalGeometryBounds,
 } from '../features/map/historicalHierarchy';
 import {
@@ -109,7 +116,7 @@ import {
   HISTORICAL_HOURS,
   HISTORICAL_ISSUE_CACHE_VERSION,
   HISTORICAL_OPERATION_START_HOUR,
-  HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES,
+  historicalWindowParams,
   isStandingAtHistoricalCursor,
   resolveHistoricalCalendarDate,
   resolveHistoricalRequestDate,
@@ -127,13 +134,20 @@ import {
   LANTERN_ORIENTATION_EVENT,
   loadLanternBearings,
 } from '../utils/lanternOrientation';
-import { getStreetlightRuleWarning } from '../utils/streetlightRulePresentation';
+import {
+  getStreetlightRulePresentation,
+  getStreetlightRuleWarning,
+} from '../utils/streetlightRulePresentation';
+import { getControlPathFaultRule } from '../utils/controlPathEvidence';
 import {
   getHeartbeatTimeMs,
   getLanternFreshness,
   getLanternIssueState,
+  LIGHT_VISION_OFFLINE_THRESHOLD_MS,
+  isBeforeEveningSwitchOn,
   isRecordFreshForDisplay,
   isWithinDayBurnerWindow,
+  nextEveningSwitchBoundaryMs,
   nextMorningResetMs,
   selectNewerHeartbeatSnapshot,
 } from '../utils/lanternStatus';
@@ -146,15 +160,13 @@ import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
 import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
 import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
 import IncidentNightSummaryPanel from './map/IncidentNightSummaryPanel';
-import { MapPanelSkeleton } from './map/MapPanelPrimitives';
+import { MapPanelSkeleton, PanelSection } from './map/MapPanelPrimitives';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './map/mapPanelLayout';
 import {
-  buildLanternGroundPositions,
+  buildLanternMarkPositions,
   buildRoadSegments,
-  findCoincidentLanterns,
   getAveragePosition,
   getLanternPosition,
-  LANTERN_ARM_HEAD_REACH_M,
   normalizeBearing,
 } from '../features/map/geometry/index.js';
 import { normalizeIdentifier } from '../features/map/recordFields';
@@ -174,7 +186,6 @@ import {
 } from '../features/map/lanternIdentity';
 import {
   buildCanonicalSelmosTelemetryRow,
-  extractHeartbeatHistoryRows,
   extractSelmosStatusHistoryRows,
 } from '../features/map/lanternHistoryRows';
 import {
@@ -205,7 +216,11 @@ import {
   STALE_HEARTBEAT_SECONDS,
 } from '../features/map/lanternDetailsFormat';
 import {
+  countFaultsByOperatingState,
+  getCachedLanternIssueState,
+  getLanternOperatingState,
   getLanternPositionIndexAxes,
+  getLanternCountedState,
   getLanternStateInfo,
   getMapDisplayStateInfo,
   getMapLastKnownLanternDisplayState,
@@ -217,7 +232,6 @@ import {
   matchesAffectedStatus,
   toVisibleMapLanternState,
 } from '../features/map/lanternStateInfo';
-import { getIncidentTargetName, getIncidentTone } from '../features/map/incidentTone';
 import {
   calculateBBox,
   getDeviceBounds,
@@ -228,6 +242,7 @@ import {
   withDisplayPositions,
 } from '../features/map/lanternAreas';
 import {
+  buildLanternMarkLayout,
   buildLanternStructureParts,
   buildLanternStructures,
 } from '../features/map/lanternStructures';
@@ -283,14 +298,50 @@ import {
 } from '../features/map/mapViewSettings';
 import { registerIncidentLanternIcon } from '../features/map/incidentLanternIcons';
 import { runWhenIdle, useDeferredUntilIdle } from '../features/map/hooks/useDeferredUntilIdle';
+import { lanternHexScopeFor } from '../features/map/lanternHexScope';
+import { clusterBlackoutRows, clusterStartClock, getBlackoutClusters } from '../features/map/blackoutClusters';
+import { blackoutZoneSignature, buildBlackoutZones, collectMemberPositions } from '../features/map/blackoutZones';
+import { issueCellParliamentKey } from '../features/map/issueCellParliament';
+import useLanternKafkaHeartbeat from '../features/map/hooks/useLanternKafkaHeartbeat';
+import useControlClock from '../features/map/hooks/useControlClock';
+import useHistoricalAreaState from '../features/map/hooks/useHistoricalAreaState';
+import { historicalStateInfoOf } from '../features/map/historicalStateDimensions';
+import { describeDefaultProfile, setControlProfiles } from '../features/map/controlProfile';
+import {
+  countStateDimensions,
+  isControlFilter,
+  isDeviceFilter,
+  isMarkerFilter,
+  isSiteFilter,
+  isStateFilterToken,
+  lifecycleOfReport,
+  matchesStateFilter,
+  STATE_FILTER,
+  isHiddenFromMap,
+  STATE_FILTER_LABELS,
+} from '../features/map/stateDimensions';
+import { listOpenFieldReports } from '../api/fieldReports';
+import { queryKeys } from '../query/queryKeys';
 import {
   LatestHeartbeatBridge,
   SelmosRawTelemetryBridge,
 } from '../features/map/components/LiveDataBridges';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
+const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
 const IncidentNightNavigator = lazy(() => import('./map/IncidentNightNavigator'));
 const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsPanel'));
+
+/*
+ * Whether lanterns can be picked (clicked, hovered) at the camera's zoom right
+ * now. Read from the map at the moment of the click, never from
+ * isFullMapLanternZoom: that state only follows the camera at settle, and a
+ * selection committed at settle with the camera already at pole zoom used to
+ * leave it off -- every lantern on screen then ignored clicks until the
+ * operator zoomed out and back in (reported 2026-10-12, "sometimes cannot
+ * click the lantern"). Same threshold as that flag's hysteresis floor.
+ */
+const isLanternPickZoom = (map) => Number(map?.getZoom?.()) >= FULL_MAP_LANTERN_ZOOM - 0.35;
 
 function MapView() {
   const mapRef = useRef();
@@ -303,6 +354,8 @@ function MapView() {
   const parliamentStepAtRef = useRef(0);
   const mapMovingRef = useRef(false);
   const initialCameraAppliedRef = useRef(false);
+  // Set by any camera movement before the map's load event (see onLoad).
+  const cameraMovedBeforeLoadRef = useRef(false);
   const parliamentSelectionFrameRef = useRef(0);
   const resetCommitFrameRef = useRef(0);
   const resetSourceCleanupRef = useRef(null);
@@ -354,6 +407,7 @@ function MapView() {
   const heartbeatCommitDelayRef = useRef(MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS);
   const mapHeartbeatIndexCacheRef = useRef({ rows: [], byIdentity: new globalThis.Map() });
   const mapVisibleLanternCacheRef = useRef({ entries: new globalThis.Map(), devices: [] });
+  const lanternMarkLayoutRef = useRef(null);
   const hoverFrameRef = useRef(0);
   const cameraLayerVisibilityRef = useRef(new globalThis.Map());
   const cameraLayerRestoreTimerRef = useRef(null);
@@ -406,9 +460,15 @@ function MapView() {
   // at settle is a pure layer-visibility flip with no work behind it.
   const [parliamentFlightActive, setParliamentFlightActive] = useState(false);
   const [fullMapLanternDisplayMode, setFullMapLanternDisplayMode] = useState('issues');
+  // Only Operating state opens by default; the other sections open on a click
+  // (Control profile closed too, user 21 Oct -- Live and Historical share this).
   const [openDataSections, setOpenDataSections] = useState({
     summary: true,
-    issues: true,
+    control: false,
+    trend: true,
+    device: false,
+    site: false,
+    lifecycle: false,
     alerts: false,
     blackout: false,
     affected: false,
@@ -420,7 +480,11 @@ function MapView() {
   const [selectedHistoricalGroup, setSelectedHistoricalGroup] = useState(null);
   const pendingHistoricalGroupCameraRef = useRef(null);
 
-  const shouldLoadDetailPoints = mapTimelineMode !== 'incidents' && Boolean(
+  // Live only (performance pass, user 21 Oct): Historical draws its own data
+  // -- hex bars, panel, lantern view, list and drawer all come from the
+  // historical endpoints -- yet an area click there still pulled the area's
+  // ~3.5 MB live snapshot and spent ~300 ms building live lanterns nobody saw.
+  const shouldLoadDetailPoints = mapTimelineMode === 'live' && Boolean(
     selectedParliament
     || parliamentVisualTarget
     || searchQuery.trim()
@@ -430,13 +494,16 @@ function MapView() {
   );
   const {
     bootstrapOverview,
-    dataError,
     geoJsonData,
     hasDetailOverview,
+    isDetailFromSessionSlot,
     detailStatus,
     isFetching: isLiveOverviewFetching,
     isPending: isLiveOverviewPending,
+    layerError,
+    liveDataStatus,
     overview,
+    refetchOverview,
     roadsGeoJson,
   } = useMapData({
     // Observe the destination query as soon as navigation begins. The
@@ -470,10 +537,18 @@ function MapView() {
   // all 12 at once on login competed with the fast bootstrap query for the same
   // 8-slot backend snapshot cache and delayed first paint on every login.
 
-  const [lanterns, setLanterns] = useState([]);
+  const [overviewLanterns, setOverviewLanterns] = useState([]);
+  const [controlPathOverlays, setControlPathOverlays] = useState(() => new globalThis.Map());
   const [overviewIncidents, setOverviewIncidents] = useState([]);
   const [overviewZones, setOverviewZones] = useState([]);
   const [overviewSummary, setOverviewSummary] = useState({});
+  // The Control Profile section reads the profiles the latest overview sent
+  // (controlProfile.js); its clock moves only when a timetable changes target.
+  const controlProfilesKey = useMemo(() => {
+    setControlProfiles(overviewSummary?.control_profiles);
+    return JSON.stringify(overviewSummary?.control_profiles || null);
+  }, [overviewSummary?.control_profiles]);
+  const controlClock = useControlClock(controlProfilesKey);
 
   const [selectedGroup, setSelectedGroup] = useState(null);
   const [selectedAffectedRoad, setSelectedAffectedRoad] = useState(null);
@@ -545,6 +620,11 @@ function MapView() {
     HISTORICAL_DEFAULT_STEP_MINUTES
   );
   const [selectedHistoricalFaultType, setSelectedHistoricalFaultType] = useState('ALL_FAULTS');
+  // Inside an area the reviewed hour can be drawn as lanterns, the live map's
+  // glow, instead of the hex bars (user spec 2026-10-20); only then do the
+  // right panel's rows filter, with their own tokens.
+  const [historicalLanternView, setHistoricalLanternView] = useState(false);
+  const [historicalMapStatuses, setHistoricalMapStatuses] = useState([]);
   const [incidentDate, setIncidentDate] = useState(lastCompletedNightDate());
   const [selectedHistoricalLantern, setSelectedHistoricalLantern] = useState(null);
   // Historical per-lantern incident view: one unclustered marker per lantern.
@@ -573,6 +653,156 @@ function MapView() {
     () => projectStreetlightRuleState(selectedNode, selectedRuleStateQuery.data),
     [selectedNode, selectedRuleStateQuery.data]
   );
+  // The drawer reads the same query key. Sharing it here lets the selected
+  // lantern's Kafka evidence reach the map/sidebar classifier without a
+  // second history request or a separate interpretation of the rule.
+  const selectedKafkaHeartbeatIdentities = useMemo(() => {
+    const candidates = [selectedNode?.node_id, selectedNode?.eui64, selectedNode?.lantern_id]
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean);
+    return [...new Set(candidates.map((value) => value.toUpperCase()))].join(',');
+  }, [selectedNode]);
+  const selectedKafkaHeartbeatQuery = useQuery({
+    queryKey: ['lantern-kafka-heartbeat', selectedKafkaHeartbeatIdentities],
+    queryFn: ({ signal }) => getLanternHeartbeatHistory({
+      identities: selectedKafkaHeartbeatIdentities,
+      days: 90,
+      limit: 1,
+      source: 'CANONICAL_HEARTBEAT_V1',
+      signal,
+    }),
+    enabled: mapTimelineMode === 'live' && Boolean(selectedKafkaHeartbeatIdentities),
+    staleTime: 30_000,
+    gcTime: 5 * 60_000,
+    retry: 1,
+  });
+  const selectedControlPathOverlay = useMemo(() => {
+    if (!selectedNode || mapTimelineMode !== 'live') return null;
+    const heartbeat = (Array.isArray(selectedKafkaHeartbeatQuery.data?.rows)
+      ? selectedKafkaHeartbeatQuery.data.rows
+      : []).find((row) => row?.source === 'CANONICAL_HEARTBEAT_V1');
+    const controlRuleId = heartbeat ? getControlPathFaultRule(heartbeat) : null;
+    const rulePresentation = getStreetlightRulePresentation(selectedNodeWithRuleState || selectedNode);
+    const heartbeatAt = heartbeat
+      ? getHeartbeatTimeMs({ last_seen: heartbeat.received_at || heartbeat.timestamp })
+      : NaN;
+    const evidenceIsFresh = Number.isFinite(heartbeatAt)
+      && heartbeatAt <= Date.now()
+      && Date.now() - heartbeatAt < LIGHT_VISION_OFFLINE_THRESHOLD_MS;
+    const carriesOpenFault = ['CARRIED_OVER', 'UNVERIFIED'].includes(
+      String(selectedNodeWithRuleState?.fault_freshness || selectedNode?.fault_freshness || '').toUpperCase(),
+    ) && Boolean(selectedNodeWithRuleState?.fault_since || selectedNode?.fault_since);
+    const canUseControlEvidence = Boolean(controlRuleId)
+      && !rulePresentation.isActive
+      && !rulePresentation.isCandidate
+      && (!rulePresentation.ruleId || rulePresentation.isNormal)
+      && (evidenceIsFresh || carriesOpenFault);
+    const ruleId = rulePresentation.isActive
+      ? rulePresentation.activeRuleId || rulePresentation.ruleId
+      : canUseControlEvidence ? controlRuleId : null;
+    if (!ruleId) {
+      return selectedKafkaHeartbeatQuery.isSuccess
+        ? { node: selectedNode, patch: null }
+        : null;
+    }
+
+    const retainFaultWithoutLiveRegisters = rulePresentation.isActive || carriesOpenFault;
+    const telemetryPatch = heartbeat
+      ? Object.fromEntries([
+        ['last_seen', heartbeat.received_at || heartbeat.timestamp],
+        ['time_stamp', heartbeat.received_at || heartbeat.timestamp],
+        ['pwr', heartbeat.power_w],
+        ['irms', heartbeat.irms],
+        ['ac_status', heartbeat.ac_status],
+        ['vsensor', heartbeat.vsensor],
+        ['zcd', heartbeat.zcd],
+        ['on_ctrl', heartbeat.on_ctrl],
+        ['off_ctrl', heartbeat.off_ctrl],
+        ['dim_ctrl', heartbeat.dim_ctrl],
+        ['lamp_ctrl', heartbeat.lamp_ctrl],
+      ].filter(([, value]) => value !== null && value !== undefined))
+      : {};
+    const faultPatch = retainFaultWithoutLiveRegisters
+      ? {
+        status: String(rulePresentation.isActive ? rulePresentation.state || 'NODE_FAULT' : 'NODE_FAULT').toLowerCase(),
+        active_rule_id: ruleId,
+        rule_id: ruleId,
+        lifecycle_status: 'ACTIVE',
+        classification_freshness: evidenceIsFresh ? 'FRESH' : 'STALE',
+        health_status: rulePresentation.isActive ? rulePresentation.state || 'NODE_FAULT' : 'NODE_FAULT',
+      }
+      : {};
+    return {
+      node: selectedNode,
+      readingAt: Number.isFinite(heartbeatAt) ? heartbeatAt : getHeartbeatTimeMs(selectedNode),
+      patch: {
+        ...telemetryPatch,
+        ...faultPatch,
+        __mapLastKnownState: undefined,
+      },
+    };
+  // dataUpdatedAt re-runs this on a refetch that returned the same reading.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [
+    mapTimelineMode,
+    selectedKafkaHeartbeatQuery.data,
+    selectedKafkaHeartbeatQuery.dataUpdatedAt,
+    selectedKafkaHeartbeatQuery.isSuccess,
+    selectedNode,
+    selectedNodeWithRuleState,
+  ]);
+  useEffect(() => {
+    if (!selectedControlPathOverlay?.node) return;
+    const overlayKey = getLanternIdentityKeys(selectedControlPathOverlay.node)
+      .map((identity) => identity.toUpperCase())
+      .find(Boolean);
+    if (!overlayKey) return;
+    setControlPathOverlays((current) => {
+      const existing = current.get(overlayKey);
+      if (selectedControlPathOverlay.patch) {
+        const signature = JSON.stringify({
+          patch: selectedControlPathOverlay.patch,
+          readingAt: selectedControlPathOverlay.readingAt,
+        });
+        if (existing?.signature === signature) return current;
+        const next = new globalThis.Map(current);
+        next.delete(overlayKey);
+        next.set(overlayKey, { ...selectedControlPathOverlay, signature });
+        if (next.size > 200) next.delete(next.keys().next().value);
+        return next;
+      }
+      if (!existing) return current;
+      const next = new globalThis.Map(current);
+      next.delete(overlayKey);
+      return next;
+    });
+  }, [selectedControlPathOverlay]);
+  const controlPathOverlaysByIdentity = useMemo(() => {
+    const byIdentity = new globalThis.Map();
+    controlPathOverlays.forEach((overlay) => {
+      getLanternIdentityKeys(overlay.node).forEach((identity) => {
+        byIdentity.set(identity.toUpperCase(), overlay);
+      });
+    });
+    return byIdentity;
+  }, [controlPathOverlays]);
+  const lanterns = useMemo(() => {
+    if (!controlPathOverlaysByIdentity.size) return overviewLanterns;
+    let changed = false;
+    const next = overviewLanterns.map((lantern) => {
+      const overlay = getLanternIdentityKeys(lantern)
+        .map((identity) => controlPathOverlaysByIdentity.get(identity.toUpperCase()))
+        .find((candidate) => candidate?.patch);
+      if (!overlay?.patch) return lantern;
+      const baseReadingAt = getHeartbeatTimeMs(lantern);
+      if (Number.isFinite(baseReadingAt)
+        && Number.isFinite(overlay.readingAt)
+        && baseReadingAt > overlay.readingAt) return lantern;
+      changed = true;
+      return { ...lantern, ...overlay.patch };
+    });
+    return changed ? next : overviewLanterns;
+  }, [controlPathOverlaysByIdentity, overviewLanterns]);
   const [mapHeartbeats, setMapHeartbeats] = useState([]);
   const wheelActiveRef = useRef(false);
   const wheelTimeoutRef = useRef(0);
@@ -887,6 +1117,12 @@ function MapView() {
       issues_only: true,
     };
   }, [historicalAreaBounds, historicalDate]);
+  // The window the step reviews: the whole hour, or a 15- / 30-minute window
+  // inside it (user, 23 Oct). Every Historical request carries it.
+  const historicalWindow = useMemo(
+    () => historicalWindowParams(historicalStepMinutes, historicalMinute),
+    [historicalMinute, historicalStepMinutes]
+  );
   const historicalMapParams = useMemo(() => {
     if (!historicalMapBaseParams) return null;
     return {
@@ -896,8 +1132,9 @@ function MapView() {
       // on its own (see resolveHistoricalRequestDate).
       date: resolveHistoricalRequestDate(historicalDate, historicalHour),
       hour: historicalHour,
+      ...historicalWindow,
     };
-  }, [historicalDate, historicalHour, historicalMapBaseParams]);
+  }, [historicalDate, historicalHour, historicalMapBaseParams, historicalWindow]);
 
   // Per-lantern state + last heartbeat for the reviewed hour. Only worth
   // fetching once the camera is close enough to draw the 3D lanterns.
@@ -915,12 +1152,13 @@ function MapView() {
     return {
       date: resolveHistoricalRequestDate(historicalDate, historicalHour),
       hour: historicalHour,
+      ...historicalWindow,
       north,
       south,
       east,
       west,
     };
-  }, [historicalDate, historicalHour, historicalViewport, isHistoricalLanternZoom, isHistoricalMode]);
+  }, [historicalDate, historicalHour, historicalViewport, historicalWindow, isHistoricalLanternZoom, isHistoricalMode]);
 
   const historicalLanternQuery = useQuery({
     queryKey: ['analytics', 'historical-lantern-snapshot', historicalLanternParams],
@@ -1004,7 +1242,7 @@ function MapView() {
   // would stack them. A superseded chain only finishes the hour already in
   // flight.
   const historicalPrefetchGenerationRef = useRef(0);
-  const prefetchHistoricalHours = useCallback((centerHour = historicalHour) => {
+  const prefetchHistoricalHours = useCallback((centerHour = historicalHour, radius = HISTORICAL_PREFETCH_RADIUS_HOURS) => {
     if (!historicalMapBaseParams) return Promise.resolve();
     const now = new Date();
 
@@ -1014,7 +1252,7 @@ function MapView() {
         const hDate = resolveHistoricalCalendarDate(historicalDate, hour);
         const hStart = new Date(`${hDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`);
         return hStart <= now
-          && Math.abs(index - centerIndex) <= HISTORICAL_PREFETCH_RADIUS_HOURS;
+          && Math.abs(index - centerIndex) <= radius;
       })
       .sort((hourA, hourB) => (
         Math.abs(getHistoricalHourIndex(hourA) - centerIndex)
@@ -1042,6 +1280,52 @@ function MapView() {
       generation === historicalPrefetchGenerationRef.current ? prefetchHour(hour) : undefined
     )), Promise.resolve());
   }, [historicalDate, historicalHour, historicalMapBaseParams, queryClient]);
+
+  // On 15- and 30-minute steps, the windows either side of the one on screen,
+  // once it has landed and one at a time: each is its own query on the API
+  // (about 2 s cold), so a step finds the next one ready.
+  const historicalMapLanded = historicalMapQuery.isSuccess && !historicalMapQuery.isPlaceholderData;
+  useEffect(() => {
+    if (!isHistoricalMode || !historicalMapBaseParams || !historicalWindow.span || !historicalMapLanded) return undefined;
+    const steps = buildHistoricalTimeSteps(historicalDate, historicalStepMinutes);
+    const index = steps.findIndex((step) => step.hour === historicalHour && step.minute === historicalWindow.minute);
+    if (index < 0) return undefined;
+    let cancelled = false;
+    const timer = window.setTimeout(async () => {
+      for (const offset of [1, -1]) {
+        const step = steps[index + offset];
+        if (cancelled || !step) continue;
+        const startsAt = Date.parse(`${resolveHistoricalCalendarDate(historicalDate, step.hour)}T${String(step.hour).padStart(2, '0')}:${String(step.minute).padStart(2, '0')}:00+08:00`);
+        if (!Number.isFinite(startsAt) || startsAt > Date.now()) continue;
+        const params = {
+          ...historicalMapBaseParams,
+          date: resolveHistoricalRequestDate(historicalDate, step.hour),
+          hour: step.hour,
+          ...historicalWindowParams(historicalStepMinutes, step.minute),
+        };
+        await queryClient.prefetchQuery({
+          queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
+          queryFn: () => getHistoricalIssueMap(params),
+          staleTime: HISTORICAL_CACHE_STALE_MS,
+          gcTime: HISTORICAL_CACHE_GC_MS,
+          structuralSharing: false,
+        }).catch(() => {});
+      }
+    }, 400);
+    return () => {
+      cancelled = true;
+      window.clearTimeout(timer);
+    };
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalMapBaseParams,
+    historicalMapLanded,
+    historicalStepMinutes,
+    historicalWindow,
+    isHistoricalMode,
+    queryClient,
+  ]);
 
   // A rail can extend past "now" -- tonight's does, and so does any date whose
   // 24 hours have not fully elapsed. Pull the cursor back to the latest
@@ -1126,7 +1410,7 @@ function MapView() {
     const nextPoints = asArray(nextOverview.points);
     if (appliedOverviewPointsRef.current !== nextPoints) {
       appliedOverviewPointsRef.current = nextPoints;
-      setLanterns(withDisplayPositions(nextPoints));
+      setOverviewLanterns(withDisplayPositions(nextPoints));
     }
     const nextIncidents = asArray(nextOverview.incidents);
     const nextZones = asArray(nextOverview.zones);
@@ -1182,13 +1466,17 @@ function MapView() {
     hasRevealedOverviewRef.current = true;
     // Only claim the scope once its OWN detail snapshot is what is being
     // committed. Marking it on the bootstrap would spend the area's one
-    // high-priority commit on the very fallback this exists to replace.
-    if (hasDetailOverview) revealedDetailScopeRef.current = scopeKey;
+    // high-priority commit on the very fallback this exists to replace --
+    // and the session slot is such a fallback too: claimed on it, the live
+    // response could only commit as a transition, and a starved transition
+    // left the slot on screen (21 Oct).
+    if (hasDetailOverview && !isDetailFromSessionSlot) revealedDetailScopeRef.current = scopeKey;
     applyOverviewSnapshot(nextOverview);
   }, [
     applyOverviewSnapshot,
     commitOverviewSnapshot,
     hasDetailOverview,
+    isDetailFromSessionSlot,
     visualSelectedParliament,
   ]);
 
@@ -1675,6 +1963,7 @@ function MapView() {
 
   const parliaments = useMemo(() => {
     if (!geoJsonData?.features) return [];
+    const holdScheduledOn = isWithinDayBurnerWindow() || isBeforeEveningSwitchOn();
     const parliamentFeatures = geoJsonData.features;
     const parliamentKeys = new Set(
       parliamentFeatures.map((feature) => normalizeName(getParliamentName(feature)))
@@ -1739,17 +2028,30 @@ function MapView() {
         offScheduled: 0,
         offManualOverride: 0,
         offReasonsKnown: false,
+        // Faulty lanterns by their operating state (user rule 2026-10-13: ON
+        // and OFF count every lantern, a faulty one by whether it is lit, and
+        // Fault counts it again as health). The API's breakdown counts faults
+        // in neither ON nor OFF, so these are what turn its figures into
+        // operating ones: `onFault` joins its ON, and `offFault` is the OFF
+        // breakdown's "Off with a fault". Counted from the faults the browser
+        // holds -- every one, since the city bootstrap carries all of them.
+        onFault: 0,
+        offFault: 0,
       };
       let online = 0;
       let issues = 0;
       nodes.forEach((node) => {
-        const state = getLanternStateInfo(node).state;
-        if (['ON', 'DIM'].includes(state)) online += 1;
-        if (isFaultIssueState(state)) issues += 1;
+        const state = getLanternCountedState(node);
+        const isLit = getLanternOperatingState(node) === 'ON';
+        const hasFault = isFaultIssueState(state);
+        if (isLit) online += 1;
+        if (hasFault) issues += 1;
 
-        if (['ON', 'DIM'].includes(state)) operationalStats.on += 1;
-        else if (state === 'OFF') operationalStats.off += 1;
-        else if (state === 'CRITICAL') operationalStats.critical += 1;
+        if (isLit) operationalStats.on += 1;
+        else operationalStats.off += 1;
+        if (hasFault && isLit) operationalStats.onFault += 1;
+        if (hasFault && !isLit) operationalStats.offFault += 1;
+        if (state === 'CRITICAL') operationalStats.critical += 1;
         else if (state === 'LANTERN_FAULT') operationalStats.lanternFault += 1;
         else if (state === 'SUPPLY_FAULT') operationalStats.supplyFault += 1;
         else if (state === 'DAY_BURNER') operationalStats.dayBurner += 1;
@@ -1775,16 +2077,19 @@ function MapView() {
           on: 0,
           off: 0,
           issues: 0,
+          onFault: 0,
           offline: 0,
         };
         group.devices.push(node);
         group.total += 1;
-        // Three statuses, no leftover bucket: anything neither lit nor faulty
-        // is OFF, which is where the old `offline` else-branch went. `offline`
-        // is still counted, as connectivity, because it orders the group list.
-        if (['ON', 'DIM'].includes(state)) group.on += 1;
-        else if (isFaultIssueState(state)) group.issues += 1;
+        // ON or OFF by operating state, so every lantern is in one of the two,
+        // and a fault is counted again under issues (see onFault above).
+        // `offline` is still counted, as connectivity, because it orders the
+        // group list.
+        if (isLit) group.on += 1;
         else group.off += 1;
+        if (hasFault) group.issues += 1;
+        if (hasFault && isLit) group.onFault += 1;
         if (isConnectivityOnlyState(state)) group.offline += 1;
         groupsByName.set(groupKey, group);
       });
@@ -1811,7 +2116,7 @@ function MapView() {
           const groupName = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
           const groupKey = normalizeGroupName(groupName);
           const groupTotal = Number(zone.total || zone.total_lanterns || 0);
-          const groupOn = isWithinDayBurnerWindow()
+          const groupOn = holdScheduledOn
             ? 0
             : Number(zone.on || zone.on_count || 0) + Number(zone.dim || 0);
           const groupOff = Number(zone.off || zone.off_count || 0);
@@ -1836,7 +2141,9 @@ function MapView() {
             parliamentName: name,
             devices: existing?.devices || [],
             total: hasLoadedDevices ? existing.total : groupTotal,
-            on: hasLoadedDevices ? existing.on : groupOn,
+            // The zone counts no fault as ON; the group's lit faults are
+            // among the fault rows the browser already holds.
+            on: hasLoadedDevices ? existing.on : groupOn + Number(existing?.onFault || 0),
             off: hasLoadedDevices ? existing.off : groupOff,
             issues: hasLoadedDevices ? existing.issues : groupIssues,
             offline: hasLoadedDevices ? existing.offline : groupOffline,
@@ -1858,10 +2165,18 @@ function MapView() {
         operationalStats.total = Number(
           canonical.total_lanterns || (hasScopedDeviceRows ? nodes.length : 0)
         );
-        operationalStats.on = isWithinDayBurnerWindow()
+        operationalStats.on = (holdScheduledOn
           ? 0
-          : Number(counts.on || 0) + Number(counts.dim || 0);
+          : Number(counts.on || 0) + Number(counts.dim || 0)) + operationalStats.onFault;
         operationalStats.off = Number(counts.off || 0);
+        // The stored operating state (lanternStateService) when the API sends
+        // it. Before the switch-on, only lit fault points remain ON.
+        if (canonical.operating_counts && Number.isFinite(Number(canonical.operating_counts.ON))) {
+          operationalStats.on = holdScheduledOn
+            ? operationalStats.onFault
+            : Number(canonical.operating_counts.ON || 0);
+          operationalStats.off = Number(canonical.operating_counts.OFF || 0);
+        }
         operationalStats.critical = Number(counts.critical || 0);
         operationalStats.lanternFault = Number(counts.lantern_fault || 0);
         operationalStats.supplyFault = Number(counts.supply_fault || 0);
@@ -1901,7 +2216,10 @@ function MapView() {
         issues = operationalStats.issues;
       } else if (!hasScopedDeviceRows && matchingZones.length > 0) {
         operationalStats.total = matchingZones.reduce((sum, zone) => sum + Number(zone.total || 0), 0);
-        operationalStats.on = matchingZones.reduce((sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0), 0);
+        operationalStats.on = (holdScheduledOn
+          ? 0
+          : matchingZones.reduce((sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0), 0))
+          + operationalStats.onFault;
         operationalStats.off = matchingZones.reduce((sum, zone) => sum + Number(zone.off || 0), 0);
         operationalStats.offline = matchingZones.reduce((sum, zone) => sum + Number(zone.offline || 0), 0);
         operationalStats.issues = matchingZones.reduce((sum, zone) => sum
@@ -1916,9 +2234,9 @@ function MapView() {
         issues = operationalStats.issues;
       }
 
-      // Whichever branch above supplied the counts, OFF is the remainder of the
-      // partition, so the area row's three figures always add up to its
-      // lantern total and silent lanterns are inside OFF rather than beside it.
+      // Whichever branch above supplied the counts, OFF is the remainder of ON,
+      // so ON and OFF always add up to the area's lantern total, with silent
+      // and dark faulty lanterns inside OFF rather than beside it.
       operationalStats.off = countOperationalOff(operationalStats);
 
       // Group rows get the same treatment, and they need it more: until the
@@ -1948,9 +2266,41 @@ function MapView() {
         issues,
       };
     }).sort((a, b) => a.name.localeCompare(b.name));
-  }, [effectiveOverviewZones, geoJsonData, lanterns, parliamentSummaryByKey]);
+  // controlClock is not read here: its tick re-runs the time-dependent
+  // operating states (switch-on, schedule) these counts are built from.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controlClock, effectiveOverviewZones, geoJsonData, lanterns, parliamentSummaryByKey]);
 
   const selectedParliamentData = useMemo(() => parliaments.find((p) => p.key === selectedParliament) || null, [parliaments, selectedParliament]);
+
+  // The lantern view belongs to one area; the picked rows carry over from the
+  // city into an area (as the live map's do) and end with the Historical tab.
+  useEffect(() => {
+    setHistoricalLanternView(false);
+  }, [isHistoricalMode, selectedParliament]);
+  useEffect(() => {
+    if (!isHistoricalMode) setHistoricalMapStatuses([]);
+  }, [isHistoricalMode]);
+  const historicalArea = useHistoricalAreaState({
+    enabled: isHistoricalMode,
+    requestDate: resolveHistoricalRequestDate(historicalDate, historicalHour),
+    operationDate: historicalDate,
+    hour: historicalHour,
+    minute: historicalMinute,
+    stepMinutes: historicalStepMinutes,
+    parliament: selectedParliamentData?.name || null,
+    group: selectedHistoricalGroup,
+    lanternView: historicalLanternView && Boolean(selectedParliamentData),
+    filters: historicalMapStatuses,
+  });
+  const showsHistoricalLanterns = isHistoricalMode && historicalLanternView && Boolean(selectedParliamentData);
+  const showsHistoricalLanternToggle = isHistoricalMode && Boolean(selectedParliamentData);
+  const historicalPanelDateLabel = useMemo(() => {
+    const parsed = Date.parse(`${historicalDate}T12:00:00+08:00`);
+    return Number.isFinite(parsed)
+      ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' }).format(parsed)
+      : historicalDate;
+  }, [historicalDate]);
 
   // Warm every area's full detail snapshot once per session, in the
   // background, well after the click that would need it. Without this, a
@@ -2040,6 +2390,7 @@ function MapView() {
      */
     const SWEEP_CONCURRENCY = 1;
     const SWEEP_START_DELAY_MS = 4000;
+    const POSITION_INDEX_SLICE = 800;
     const queue = [...keys];
 
     // As each area lands, record its coordinates in the position index. This
@@ -2057,20 +2408,29 @@ function MapView() {
       const points = normalizeLanternOverview(payload)?.points;
       if (!points?.length) return;
       const entries = [];
-      points.forEach((point) => {
-        const position = getLanternPosition(point);
-        if (!position) return;
-        entries.push({
-          lon: position[0],
-          lat: position[1],
-          // Both state tokens, not toOperationalStatus's collapse of them: the
-          // index has to be able to repaint each fault's own sprite over the
-          // disc colour the display axis gives it, not just a red dot. See the
-          // format note in lanternPositionCache.
-          ...getLanternPositionIndexAxes(point),
-        });
-      });
-      rememberLanternPositions(key, entries);
+      // A slice per idle callback: one area in one go was a ~400 ms task
+      // (26 Oct, headless), and a click landing in it waited that long.
+      const indexSlice = (start) => {
+        if (cancelled) return;
+        const end = Math.min(points.length, start + POSITION_INDEX_SLICE);
+        for (let index = start; index < end; index += 1) {
+          const point = points[index];
+          const position = getLanternPosition(point);
+          if (!position) continue;
+          entries.push({
+            lon: position[0],
+            lat: position[1],
+            // Both state tokens, not toOperationalStatus's collapse of them: the
+            // index has to be able to repaint each fault's own sprite over the
+            // disc colour the display axis gives it, not just a red dot. See the
+            // format note in lanternPositionCache.
+            ...getLanternPositionIndexAxes(point),
+          });
+        }
+        if (end < points.length) runWhenIdle(() => indexSlice(end));
+        else rememberLanternPositions(key, entries);
+      };
+      indexSlice(0);
     });
 
     // Yield to the operator. SWEEP_CONCURRENCY leaves connections free, but
@@ -2197,6 +2557,30 @@ function MapView() {
 
   const visibleLanterns = visibleLanternScope.devices;
   const isShowingIssueOnlyFallback = visibleLanternScope.isIssueOnlyFallback;
+  /*
+   * Whether the selected area is drawn from less than its full network: its
+   * scoped snapshot has not arrived, the selection fell back to the city's
+   * issue points, or the applied lantern list IS the city's issue-only
+   * bootstrap (the selection's own nodes are then just its faults, so
+   * nothing above can tell).
+   *
+   * A status or freshness filter must not run on such a list as if it were
+   * the area. Reported 2026-10-12: "Fresh < 1h" drew 61CC and a test gateway
+   * node (B0A604FFFE99B19C, which only the city list carries) instead of
+   * Seputeh's 20 fresh lanterns -- the 19 lit-or-off ones are not faults, so
+   * the issue-only list has none of them. displayedMapLanterns draws nothing
+   * under a filter until the full network is in, and the badge says why.
+   */
+  const isAppliedIssueOnlyNetwork = Boolean(
+    visualSelectedParliament
+    && bootstrapOverview?.points?.length
+    && appliedOverviewPointsRef.current === asArray(bootstrapOverview.points)
+  );
+  const isAreaNetworkPartial = Boolean(
+    visualSelectedParliament
+    && !usesHistoricalSnapshot
+    && (!hasDetailOverview || isShowingIssueOnlyFallback || isAppliedIssueOnlyNetwork)
+  );
 
   /*
   |--------------------------------------------------------------------------
@@ -2227,22 +2611,42 @@ function MapView() {
   | timer wake-ups per selection and does nothing at all.
   */
   useEffect(() => {
-    // Only the stuck case: the area on screen is rendering its faults alone
-    // while its own scoped snapshot is already in hand.
-    if (!isShowingIssueOnlyFallback || !hasDetailOverview || !overview) return undefined;
+    // Two stuck cases, while the area's own scoped snapshot is in hand:
+    //  - the selection fell back to the city's issue points
+    //    (isShowingIssueOnlyFallback), or
+    //  - the applied lantern list is another snapshot altogether. The city's
+    //    issue-only bootstrap lands first whenever the scoped query has no
+    //    data for a moment (a refetch after every analytics query is reset,
+    //    as an audience change does), and the scoped commit that follows is a
+    //    transition the 1.5s heartbeat can keep pre-empting. Nothing flags
+    //    it: the area's lantern list simply IS the issue points, so its rows
+    //    and counts look whole. Reported 2026-10-12: "Fresh < 1h" drew two
+    //    faults instead of the area's 19 fresh lanterns, and the Under-voltage
+    //    row (counted from that list) had vanished.
+    // The check is by reference: applyOverviewSnapshot records the points it
+    // handed to setLanterns, and `lanterns` changes with them.
+    if (!hasDetailOverview || !overview) return undefined;
+    const isBehind = () => appliedOverviewPointsRef.current !== asArray(overview.points);
+    if (!isShowingIssueOnlyFallback && !isBehind()) return undefined;
 
-    const timer = window.setTimeout(() => {
-      // The camera-settle path still owns the commit; it will re-arm this
-      // effect when it lands, because the fallback flag changes with it.
-      if (mapMovingRef.current) return;
+    let timer = 0;
+    const reconcile = () => {
+      // The camera holds commits while it flies; wait for it, then retry
+      // rather than relying on another path to re-arm this.
+      if (mapMovingRef.current) {
+        timer = window.setTimeout(reconcile, OVERVIEW_RECONCILE_DELAY_MS);
+        return;
+      }
+      if (!isShowingIssueOnlyFallback && !isBehind()) return;
       // Normal priority, like every other first reveal. A transition here
       // could be pre-empted by the 1.5s heartbeat exactly as the commit this
       // is recovering from may have been.
       applyOverviewSnapshot(overview);
-    }, OVERVIEW_RECONCILE_DELAY_MS);
+    };
+    timer = window.setTimeout(reconcile, OVERVIEW_RECONCILE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, overview]);
+  }, [applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, lanterns, overview]);
 
   // Group aggregates come from the server's complete canonical snapshot.
   // The fast bootstrap intentionally contains issue-only points, so deriving
@@ -2446,7 +2850,8 @@ function MapView() {
       ].join('|');
       const heartbeatTime = getHeartbeatTimeMs(nextDevice);
       // Plus the morning reset, for the same reason as the classification
-      // cache above: 09:00 changes a retained lit state on its own.
+      // cache above: 09:00 changes a retained lit state on its own, and so do
+      // 18:00 and 19:00 (the evening switch-on hold).
       const futureStateDeadlines = [
         ...(Number.isFinite(heartbeatTime)
           ? [
@@ -2455,6 +2860,7 @@ function MapView() {
           ]
           : []),
         nextMorningResetMs(now),
+        nextEveningSwitchBoundaryMs(now),
       ].filter((deadline) => Number.isFinite(deadline) && deadline > now);
       const recheckAt = futureStateDeadlines.length
         ? Math.min(...futureStateDeadlines) + 50
@@ -2488,14 +2894,18 @@ function MapView() {
     const visible = new WeakMap();
     const raw = new WeakMap();
     const issue = new WeakMap();
+    const operating = new WeakMap();
     mapVisibleLanterns.forEach((device) => {
       const rawState = getLanternStateInfo(device).state;
       raw.set(device, rawState);
       visible.set(device, toVisibleMapLanternState(rawState));
-      issue.set(device, getLanternIssueState(device));
+      issue.set(device, getCachedLanternIssueState(device));
+      operating.set(device, getLanternOperatingState(device));
     });
-    return { visible, raw, issue };
-  }, [mapVisibleLanterns]);
+    return { visible, raw, issue, operating };
+  // controlClock's tick re-runs the time-dependent operating states.
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [controlClock, mapVisibleLanterns]);
 
   const getVisibleMapLanternState = useCallback(
     (device) => (
@@ -2507,6 +2917,12 @@ function MapView() {
 
   const getMapLanternIssueState = useCallback(
     (device) => mapLanternStates.issue.get(device) || getLanternIssueState(device),
+    [mapLanternStates]
+  );
+
+  // ON or OFF, a faulty lantern by whether it is lit (getLanternOperatingState).
+  const getMapLanternOperatingState = useCallback(
+    (device) => mapLanternStates.operating.get(device) || getLanternOperatingState(device),
     [mapLanternStates]
   );
 
@@ -2534,30 +2950,46 @@ function MapView() {
    * answers "is it lit". A hint needs the first, and falls back to the second
    * for everything that is not a fault.
    */
+  //
+  // `state` is the operating state: the index paints an area's first layer,
+  // which shows ON or OFF only (user rule 2026-10-13).
   const getPositionIndexAxes = useCallback((device) => {
-    const state = getVisibleMapLanternState(device);
+    const state = getMapLanternOperatingState(device);
     const issueState = getMapLanternIssueState(device);
     return { state, issueState: isFaultIssueState(issueState) ? issueState : state };
-  }, [getMapLanternIssueState, getVisibleMapLanternState]);
+  }, [getMapLanternIssueState, getMapLanternOperatingState]);
 
   // The single rule for "does this lantern belong to the active filter".
   // The map layers and the right panel's lantern list both run it, so a filter
   // pressed in the left sidebar narrows the map and the list to exactly the
   // same set — they can never disagree about what is being shown.
   //
-  // Filters run on the same presented state the map paints, so a stale
-  // lantern is matched by the OFF filter like any other unlit one. There is no
-  // Offline filter to route it to any more, and routing it anywhere else would
-  // have made every silent lantern unreachable from the sidebar.
+  // ON and OFF run on the operating state the area's first layer paints, a
+  // faulty lantern by whether it is lit (user rule 2026-10-13), so a stale or
+  // faulty lantern drawn OFF is matched by the OFF filter like any other unlit
+  // one. Fault and its rows run on the issue axis.
+  //
+  // The right panel's rows (stateDimensions.js) carry their own tokens, and
+  // the panel counts its rows with the same matchesStateFilter, so a row's
+  // number is the set of lanterns it leaves on the map.
   const matchesSelectedMapStatuses = useCallback((device) => {
     if (!selectedMapStatuses.length) return true;
+    if (selectedMapStatuses.every(isStateFilterToken)) {
+      // A Control Profile row is judged at its clock, so the map changes at
+      // the timetable's switching times with the row's count.
+      return selectedMapStatuses.some((token) => matchesStateFilter(
+        device,
+        token,
+        isControlFilter(token) ? Math.max(Date.now(), controlClock) : undefined,
+      ));
+    }
     const state = isIssueStatusSelection(selectedMapStatuses)
       ? getMapLanternIssueState(device)
-      : getVisibleMapLanternState(device);
+      : getMapLanternOperatingState(device);
     // The sidebar offers one Site issue tile for the four infrastructure
     // states, so match on the bucket rather than the raw state.
     return selectedMapStatuses.includes(toLiveMapStatusBucket(state));
-  }, [getMapLanternIssueState, getVisibleMapLanternState, selectedMapStatuses]);
+  }, [controlClock, getMapLanternIssueState, getMapLanternOperatingState, selectedMapStatuses]);
 
   const matchesSelectedFreshness = useCallback((device) => {
     if (!selectedFreshness) return true;
@@ -2585,6 +3017,84 @@ function MapView() {
     !activeOffReason || getLanternOffReason(device) === activeOffReason
   ), [activeOffReason]);
 
+  /*
+   * How a live area draws its lanterns (user rule 2026-10-13: operating state
+   * apart from health). Its first layer shows every lantern ON or OFF only --
+   * a faulty one by whether it is lit -- with no red and no fault sprites.
+   * Fault markers come in only with a fault filter: Fault, one of its rows,
+   * or OFF's "Off with a fault". The city view and Historical keep drawing
+   * faults as they always have (presentation undefined).
+   */
+  // Late power ON is not a fault: its lanterns are lit or not like any other,
+  // and a device fault some of them also have would put red markers on a view
+  // about the supply's timing. Its row isolates them without markers.
+  const isFaultMarkerFilter = (token) => isMarkerFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON;
+  const showsFaultMarkers = isIssueStatusSelection(selectedMapStatuses)
+    || selectedMapStatuses.some(isFaultMarkerFilter)
+    || activeOffReason === OFF_REASON_FAULT;
+  const showsSiteIssueMarkers = selectedMapStatuses.includes(SITE_ISSUE_STATE)
+    || selectedMapStatuses.some((token) => isSiteFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON)
+    || activeOffReason === OFF_REASON_FAULT;
+  /*
+   * Lantern fault and Node fault highlight rather than filter (user rule
+   * 2026-10-13): inside a live area every lantern stays on the map, drawn ON
+   * or OFF as on the first layer, and only the lanterns of the row picked get
+   * their fault marker. The Lantern list still lists just those lanterns.
+   */
+  // The Site issue rows do the same, except Group power loss / Blackout,
+  // which still shows only its lanterns (user, 2026-10-16).
+  const highlightsDeviceFaults = Boolean(
+    !usesHistoricalSnapshot
+    && visualSelectedParliament
+    && selectedMapStatuses.length
+    && selectedMapStatuses.every((token) => isDeviceFilter(token)
+      || (isSiteFilter(token) && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS))
+  );
+  const isHighlightedLantern = useCallback((device) => (
+    selectedMapStatuses.some((token) => matchesStateFilter(device, token))
+  ), [selectedMapStatuses]);
+  // Group power loss / Blackout filters the map to its lanterns, but draws
+  // them as the other rows do: operating colour with a red ring, not red
+  // (user, 2026-10-16).
+  const ringsSiteIssues = Boolean(
+    !usesHistoricalSnapshot
+    && visualSelectedParliament
+    && selectedMapStatuses.length
+    && selectedMapStatuses.every(isSiteFilter)
+  );
+  // A Site issue row's lanterns carry the site-issue icon zoomed out, even
+  // when their own issue state is not a fault (late power ON, under-voltage).
+  const highlightFallbackIssueState = (highlightsDeviceFaults || ringsSiteIssues)
+    && selectedMapStatuses.some(isSiteFilter)
+    ? SITE_ISSUE_STATE
+    : null;
+  const lanternPresentation = !usesHistoricalSnapshot && visualSelectedParliament
+    ? (highlightsDeviceFaults || ringsSiteIssues ? 'highlight' : (showsFaultMarkers ? 'faults' : 'operating'))
+    : undefined;
+  const getPresentedLanternStatus = useCallback((device) => {
+    // Under 'highlight' every lantern -- the ringed ones too -- is its
+    // operating state, so a pole's lamp head matches its disc.
+    if (lanternPresentation === 'operating' || lanternPresentation === 'highlight') return getMapLanternOperatingState(device);
+    if (lanternPresentation === 'faults' && isFaultIssueState(getMapLanternIssueState(device))) return 'FAULT';
+    return toOperationalStatus(getVisibleMapLanternState(device));
+  }, [getMapLanternIssueState, getMapLanternOperatingState, getVisibleMapLanternState, lanternPresentation]);
+
+  // What the lantern lists -- the search results and the Lantern List -- say a
+  // lantern is: exactly what the map draws for it, so a list chip, the dot
+  // and the card never disagree (DA20, 16 Oct: ON in the list from its raw
+  // reading, UNKNOWN on the map and the card). A fault keeps its own name.
+  // Same rule as the card's badge: a fault shows its own name, anything else
+  // the lantern's stored operating state -- never the raw reading, which in
+  // the city view is all the map would have offered.
+  const getListedLanternStateInfo = useCallback((device) => {
+    const info = getMapDisplayStateInfo(device);
+    if (toOperationalStatus(info.state) === 'FAULT') return info;
+    const stored = getLanternOperatingState(device);
+    if (stored === 'LIFECYCLE') return { ...info, state: 'OFF', displayLabel: 'OUT OF SERVICE' };
+    if (['ON', 'OFF', 'UNKNOWN'].includes(stored)) return { ...info, state: stored, displayLabel: stored };
+    return info;
+  }, []);
+
   // The three axes compose: ON + Fresh + Under-voltage shows lanterns that are
   // all three.
   const hasMapFilters = Boolean(selectedMapStatuses.length)
@@ -2596,6 +3106,13 @@ function MapView() {
     && matchesSelectedWarning(device)
     && matchesSelectedOffReason(device)
   ), [matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedOffReason, matchesSelectedWarning]);
+  // What the map leaves standing: a highlighted device fault hides nothing.
+  const matchesMapDisplayFilters = useCallback((device) => (
+    (highlightsDeviceFaults || matchesSelectedMapStatuses(device))
+    && matchesSelectedFreshness(device)
+    && matchesSelectedWarning(device)
+    && matchesSelectedOffReason(device)
+  ), [highlightsDeviceFaults, matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedOffReason, matchesSelectedWarning]);
 
   const getRawMapLanternState = useCallback(
     (device) => mapLanternStates.raw.get(device) || getLanternStateInfo(device).state,
@@ -2685,14 +3202,37 @@ function MapView() {
    * switching the Map settings toggle to 'all' is a request for the full
    * picture, so narrowing it to the column cells would contradict it.
    */
-  const lanternHexScope = useMemo(() => {
-    if (focusedIssueAreaBin) {
-      return { keys: new Set([focusedIssueAreaBin.key]), radius: focusedIssueAreaBin.radius };
-    }
-    if (visualSelectedParliament) return null;
-    if (fullMapLanternDisplayMode !== 'issues') return null;
-    return { keys: issueColumnHexKeys, radius: CITY_ISSUE_HEX_RADIUS_M };
-  }, [
+  /*
+   * The cells of the street picked from Live Incidents (or Affected zones).
+   *
+   * Columns exist only for CRITICAL lanterns (LIVE_HEX_COLUMN_STATES), so a
+   * city-view scope of column cells alone hid every other fault: clicking
+   * "Lantern fault · SP_SJ149B, 4 affected" flew the camera to a street the
+   * map was not drawing, 11 lanterns city-wide and none of them its 4. The
+   * picked street's cells join the scope for as long as it is picked, so its
+   * faults draw and carry the affected ring, without opening the area (which
+   * the incident click deliberately does not do).
+   */
+  const affectedRoadHexKeys = useMemo(() => {
+    if (!selectedAffectedRoad) return null;
+    const keys = new Set();
+    mapVisibleLanterns.forEach((device) => {
+      if (!isDeviceInGroup(device, selectedAffectedRoad)) return;
+      const position = getLanternPosition(device);
+      if (position) keys.add(getHexBin(position[0], position[1], CITY_ISSUE_HEX_RADIUS_M).key);
+    });
+    return keys.size ? keys : null;
+  }, [mapVisibleLanterns, selectedAffectedRoad]);
+
+  const lanternHexScope = useMemo(() => lanternHexScopeFor({
+    focusedBin: focusedIssueAreaBin,
+    affectedRoadKeys: affectedRoadHexKeys,
+    columnKeys: issueColumnHexKeys,
+    parliamentSelected: Boolean(visualSelectedParliament),
+    displayMode: fullMapLanternDisplayMode,
+    cityRadius: CITY_ISSUE_HEX_RADIUS_M,
+  }), [
+    affectedRoadHexKeys,
     focusedIssueAreaBin,
     fullMapLanternDisplayMode,
     issueColumnHexKeys,
@@ -2700,6 +3240,9 @@ function MapView() {
   ]);
 
   const displayedMapLanterns = useMemo(() => {
+    // Filtered results come from the area's full network only; see
+    // isAreaNetworkPartial.
+    if (hasMapFilters && isAreaNetworkPartial) return EMPTY_ARRAY;
     const baseLanterns = mapVisibleLanterns;
     const statusScopeLanterns = baseLanterns;
     const stateScopedLanterns = (
@@ -2715,9 +3258,14 @@ function MapView() {
     // overview *glow* (see LanternLayers), not from the map: at pole zoom their
     // 3D models still have to stand there, since lantern3dPartsGeoJson is built
     // from exactly these rows.
-    const statusFilteredLanterns = !hasMapFilters
+    // A decommissioned lantern hidden from the map is drawn only while the
+    // Decommissioned row is picked, so it can be found and shown again.
+    const visibleScopedLanterns = selectedMapStatuses.includes(STATE_FILTER.LIFECYCLE_DECOMMISSIONED)
       ? stateScopedLanterns
-      : stateScopedLanterns.filter(matchesSelectedMapFilters);
+      : stateScopedLanterns.filter((device) => !isHiddenFromMap(device));
+    const statusFilteredLanterns = !hasMapFilters
+      ? visibleScopedLanterns
+      : visibleScopedLanterns.filter(matchesMapDisplayFilters);
     if (!lanternHexScope) return statusFilteredLanterns;
     return statusFilteredLanterns.filter((device) => {
       const position = getLanternPosition(device);
@@ -2730,10 +3278,11 @@ function MapView() {
     lanternHexScope,
     fullMapLanternDisplayMode,
     getMapLanternIssueState,
+    isAreaNetworkPartial,
     isFullMapLanternDetailScope,
     hasMapFilters,
     mapVisibleLanterns,
-    matchesSelectedMapFilters,
+    matchesMapDisplayFilters,
     selectedMapStatuses,
   ]);
 
@@ -2790,9 +3339,14 @@ function MapView() {
       }
     }
 
+    // Matched on the state the lantern is COUNTED under (its fault, if it has
+    // one), as the incident's "N affected" is. The visible operating state is
+    // OFF for every stale lantern from 09:00, faults included, so matching on
+    // it highlighted nothing all day: SP_JRB's "Critical fault, 5 affected"
+    // zoomed to an empty street.
     if (selectedAffectedRoad) displayedMapLanterns.forEach((device, index) => {
       if (!selectedAffectedRoad || !isDeviceInGroup(device, selectedAffectedRoad)) return;
-      const state = getVisibleMapLanternState(device);
+      const state = getLanternCountedState(device);
       if (matchesAffectedStatus(device, state, selectedAffectedStatus)) {
         affected.add(getLanternPointFeatureId(device, index));
       }
@@ -2802,7 +3356,6 @@ function MapView() {
   }, [
     displayedMapLanterns,
     displayedMapLanternIndex,
-    getVisibleMapLanternState,
     selectedAffectedRoad,
     selectedAffectedStatus,
     selectedGroup,
@@ -2889,12 +3442,46 @@ function MapView() {
     return nextOverrides;
   }, [detailedMapLanterns, manualLanternBearings, shouldBuildDetailedLanterns]);
 
+  /*
+   * Where each drawn lantern's mark stands, and which marks share a pole --
+   * from the coordinates alone, never from the zoom (user report 2026-10-12:
+   * "the shadow spot moves when the 3D lantern level shows, and stays moved
+   * when I zoom out"). A mark is its lantern's recorded coordinate; only
+   * records within LANTERN_STACK_RADIUS_M of one another are fanned apart, by
+   * a fixed rule (buildLanternMarkPositions). The 3D poles below are built
+   * around these marks, so the lamp heads sit over them, and nothing here can
+   * change between a zoom in and a zoom out.
+   *
+   * `shared` drives the shared-pole mark size (lanternMarkRadius), which must
+   * be known at every zoom the points are drawn at: a radius that switches
+   * branch mid-gesture cannot be smoothed. No zoom gate either -- a gate flips
+   * at camera settle, one whole gesture late.
+   */
+  const lanternMarkLayout = useMemo(() => {
+    const drawsLanterns = visualSelectedParliament || showFullMapLanterns || isResetSourceHold;
+    if (!drawsLanterns || !displayedMapLanterns.length) return { marks: new WeakMap(), shared: new WeakSet() };
+    // Reused across live refreshes while no lantern moves (buildLanternMarkLayout).
+    const layout = buildLanternMarkLayout(displayedMapLanterns, lanternMarkLayoutRef.current);
+    lanternMarkLayoutRef.current = layout;
+    return layout;
+  }, [displayedMapLanterns, isResetSourceHold, showFullMapLanterns, visualSelectedParliament]);
+
+  const getGroundLanternPosition = useCallback((device) => (
+    (device && typeof device === 'object' ? lanternMarkLayout.marks.get(device) : null)
+    || getLanternPosition(device)
+  ), [lanternMarkLayout]);
+
+  const isSharedPoleMark = useCallback((device) => (
+    Boolean(device) && typeof device === 'object' && lanternMarkLayout.shared.has(device)
+  ), [lanternMarkLayout]);
+
   const lanternStructures = useMemo(() => {
     if (!shouldBuildDetailedLanterns) return [];
     return buildLanternStructures(
       detailedMapLanterns,
       roadSegments,
-      combinedLanternBearingOverrides
+      combinedLanternBearingOverrides,
+      { positionOf: getGroundLanternPosition }
     ).map((structure) => ({
       ...structure,
       primaryIndex: detailedLanternEntries[structure.primaryIndex]?.displayIndex
@@ -2908,70 +3495,10 @@ function MapView() {
     combinedLanternBearingOverrides,
     detailedLanternEntries,
     detailedMapLanterns,
+    getGroundLanternPosition,
     roadSegments,
     shouldBuildDetailedLanterns,
   ]);
-
-  /*
-   * Where a lantern's mark sits on the ground.
-   *
-   * A pole carrying two or more arms gives every lantern on it the same
-   * coordinate -- the pole's -- so their marks landed exactly on top of one
-   * another: one shadow for two lanterns, and, because `lantern-core` is the
-   * hit-test target (LANTERN_INTERACTION_LAYER_IDS), one click target. The
-   * lantern underneath could not be reached at all. 28 poles in the city
-   * carry 75 lanterns between them this way.
-   *
-   * The 3D model has always drawn those arms apart. Only the ground did not,
-   * so each lantern's mark now moves out under its own head, at the reach and
-   * bearing the arm is already drawn with. Nothing is invented: the two marks
-   * are exactly as far apart as the two heads above them, which is why they
-   * separate as the camera comes down to pole height and merge again on the
-   * way out -- at parliament zoom a whole pole is a couple of pixels, and two
-   * marks there would be a lie about what can be told apart.
-   *
-   * Single-arm poles keep their coordinate. Their mark is the pole, which is
-   * where it belongs.
-   */
-  const lanternGroundMarks = useMemo(() => {
-    const sharedMarks = new WeakSet();
-    const positions = buildLanternGroundPositions(
-      lanternStructures,
-      LANTERN_ARM_HEAD_REACH_M,
-      sharedMarks,
-    );
-    return { positions, sharedMarks };
-  }, [lanternStructures]);
-
-  const getGroundLanternPosition = useCallback((device) => (
-    (device && typeof device === 'object' ? lanternGroundMarks.positions.get(device) : null)
-    || getLanternPosition(device)
-  ), [lanternGroundMarks]);
-
-  /*
-   * A mark that shares its spot with another record. The disc layers draw
-   * these at a ground-locked size, so several lanterns on one pole stay
-   * separable instead of merging into one blob -- see the notes in
-   * lanternMarkRadius for why the normal curves cannot.
-   *
-   * Coincident coordinates, computed at EVERY zoom the points are drawn at,
-   * because the radius ramp that makes this transition smooth has to run
-   * below the zoom the marks separate at -- and it cannot run at all while
-   * the flag itself is still appearing. The structure-derived set is unioned
-   * in rather than dropped: it also catches poles the grouper clustered from
-   * coordinates that are only near each other, and those keep the behaviour
-   * they already had.
-   */
-  const coincidentLanternMarks = useMemo(
-    () => findCoincidentLanterns(displayedMapLanterns, getLanternPosition),
-    [displayedMapLanterns]
-  );
-
-  const isSharedPoleMark = useCallback((device) => (
-    Boolean(device)
-    && typeof device === 'object'
-    && (coincidentLanternMarks.has(device) || lanternGroundMarks.sharedMarks.has(device))
-  ), [coincidentLanternMarks, lanternGroundMarks]);
 
   const selectedParliamentGroups = useMemo(() => {
     if (!selectedParliamentData) return [];
@@ -3007,7 +3534,7 @@ function MapView() {
         issues: 0,
       };
       existing.devices.push(device);
-      if (isFaultIssueState(getLanternStateInfo(device).state)) existing.issues += 1;
+      if (isFaultIssueState(getLanternCountedState(device))) existing.issues += 1;
       groupMap.set(key, existing);
     });
 
@@ -3022,8 +3549,8 @@ function MapView() {
         return lanternId.includes(query) || groupName.includes(query);
       })
       .sort((a, b) => {
-        const stateA = getLanternStateInfo(a).state;
-        const stateB = getLanternStateInfo(b).state;
+        const stateA = getLanternCountedState(a);
+        const stateB = getLanternCountedState(b);
         const issueA = isFaultIssueState(stateA) ? 1 : 0;
         const issueB = isFaultIssueState(stateB) ? 1 : 0;
         return issueB - issueA || String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b)));
@@ -3057,13 +3584,15 @@ function MapView() {
         acc.freshTelemetry += Number(p.operationalStats?.freshTelemetry || 0);
         acc.offScheduled += Number(p.operationalStats?.offScheduled || 0);
         acc.offManualOverride += Number(p.operationalStats?.offManualOverride || 0);
+        acc.onFault += Number(p.operationalStats?.onFault || 0);
+        acc.offFault += Number(p.operationalStats?.offFault || 0);
         return acc;
       }, {
         total: 0, on: 0, off: 0, issues: 0, offline: 0,
         critical: 0, lanternFault: 0, supplyFault: 0, underVoltage: 0, dayBurner: 0,
         nodeFault: 0, sensorFault: 0, assetFault: 0, blackoutLanterns: 0,
         pendingConfirmation: 0, unclassified: 0, freshTelemetry: 0,
-        offScheduled: 0, offManualOverride: 0,
+        offScheduled: 0, offManualOverride: 0, onFault: 0, offFault: 0,
       });
 
       const blackout = liveGroupSnapshots.filter((group) => group.blackout > 0).length;
@@ -3089,9 +3618,13 @@ function MapView() {
       const freshTelemetry = Number.isFinite(Number(overviewSummary.recent_heartbeats))
         ? Number(overviewSummary.recent_heartbeats)
         : Math.max(0, cityTotal - offline);
+      // The city's faults by operating state, as the area rollup counts them.
+      const { onFault, offFault } = countFaultsByOperatingState(lanterns);
       return {
         total: cityTotal,
-        on: Number(canonical.on || 0) + Number(canonical.dim || 0),
+        on: Number(canonical.on || 0) + Number(canonical.dim || 0) + onFault,
+        onFault,
+        offFault,
         off: Number(canonical.off || 0),
         critical: Number(canonical.critical || 0),
         lanternFault: Number(canonical.lantern_fault || 0),
@@ -3166,21 +3699,28 @@ function MapView() {
       offScheduled: 0,
       offManualOverride: 0,
       offOutOfService: 0,
+      onFault: 0,
+      offFault: 0,
       // The rows carry off_reason only from an API that also sends the
       // counts, and the unpacker drops the nulls, so the rows cannot say.
       offReasonsKnown: Boolean(readOffReasonCounts(overviewSummary?.off_reason_counts)),
     };
     selectedGroupLanterns.forEach((lantern) => {
-      const state = getLanternStateInfo(lantern).state;
-      if (toOperationalStatus(state) === 'OFF') {
+      const state = getLanternCountedState(lantern);
+      // ON or OFF by operating state, a faulty lantern by whether it is lit;
+      // its fault is counted again below.
+      const isLit = getLanternOperatingState(lantern) === 'ON';
+      if (!isLit) {
         const offReason = getLanternOffReason(lantern);
         if (offReason === OFF_REASON_SCHEDULED) counts.offScheduled += 1;
         else if (offReason === OFF_REASON_MANUAL_OVERRIDE) counts.offManualOverride += 1;
         else if (offReason === OFF_REASON_OUT_OF_SERVICE) counts.offOutOfService += 1;
+        else if (offReason === OFF_REASON_FAULT) counts.offFault += 1;
       }
-      if (['ON', 'DIM'].includes(state)) counts.on += 1;
-      else if (state === 'OFF') counts.off += 1;
-      else if (state === 'CRITICAL') counts.critical += 1;
+      if (isLit) counts.on += 1;
+      else counts.off += 1;
+      if (isLit && isFaultIssueState(state)) counts.onFault += 1;
+      if (state === 'CRITICAL') counts.critical += 1;
       else if (state === 'LANTERN_FAULT') counts.lanternFault += 1;
       else if (state === 'SUPPLY_FAULT') counts.supplyFault += 1;
       else if (state === 'DAY_BURNER') counts.dayBurner += 1;
@@ -3198,19 +3738,18 @@ function MapView() {
     });
     counts.noRecentHeartbeat = total - counts.freshTelemetry;
     return counts;
-  }, [liveGroupSnapshots, overviewSummary, parliaments, selectedGroup, selectedGroupLanterns, selectedParliamentData]);
+  }, [lanterns, liveGroupSnapshots, overviewSummary, parliaments, selectedGroup, selectedGroupLanterns, selectedParliamentData]);
 
   // Every branch above reports `off` from a different source (a parliament
   // rollup, the city status_counts, or a pass over the scoped device rows).
-  // Project daytime ON/DIM away first, then derive OFF so the displayed
-  // operating buckets still partition the registered total.
+  // Project scheduled ON/DIM away before 19:00, then derive OFF so the
+  // displayed operating buckets still partition the registered total.
   const stats = useMemo(
     () => {
-      // Daytime is a separate operating question. Any ON/DIM left in a stale
-      // or cached night snapshot is not a current ON at 09:00-17:59; the only
-      // daytime exception is a DAY_BURNER count.
-      const projected = isWithinDayBurnerWindow()
-        ? { ...rawStats, on: 0 }
+      // Before the timetable starts, any ordinary ON/DIM is projected to OFF.
+      // The only exceptions are faults the current reading says are lit.
+      const projected = isWithinDayBurnerWindow() || isBeforeEveningSwitchOn()
+        ? { ...rawStats, on: Number(rawStats.onFault || 0) }
         : rawStats;
       const off = countOperationalOff(projected);
       return {
@@ -3223,7 +3762,9 @@ function MapView() {
           : null,
       };
     },
-    [rawStats]
+    // controlClock's tick re-runs the time-dependent operating projection.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+    [controlClock, rawStats]
   );
 
   const fitToAllLanterns = useCallback((duration = 1200) => {
@@ -3284,7 +3825,7 @@ function MapView() {
 
 
 
-  const focusDevices = useCallback((devices, duration = 900) => {
+  const focusDevices = useCallback((devices, duration = 900, { maxZoom = 18 } = {}) => {
     cancelPendingLanternNavigation();
     const bounds = getDeviceBounds(devices);
     if (!mapRef.current || !bounds) return;
@@ -3292,7 +3833,7 @@ function MapView() {
     mapRef.current.fitBounds(bounds, {
       padding: cameraPaddingRef.current,
       duration,
-      maxZoom: 18,
+      maxZoom,
       pitch: 54,
       bearing: -18,
       easing: smoothCameraEasing,
@@ -3327,11 +3868,6 @@ function MapView() {
     fitParliamentBounds(selectedParliamentData, duration);
   }, [fitParliamentBounds, selectedParliamentData]);
 
-  const flyToPoint = useCallback((lng, lat, duration = 900) => {
-    cancelPendingLanternNavigation();
-    mapRef.current?.flyTo({ center: [Number(lng), Number(lat)], zoom: 17, duration, pitch: 54, bearing: -18, essential: true });
-  }, [cancelPendingLanternNavigation]);
-
   const navigationLanternIndex = useMemo(() => {
     const devices = lanterns.length ? lanterns : (overview?.points || []);
     const byIdentity = new globalThis.Map();
@@ -3363,7 +3899,7 @@ function MapView() {
         normalizeMatchName(mapFocus.groupId)
       ) || [];
       const currentGroupFaults = currentGroupMembers.filter((candidate) =>
-        isFaultIssueState(getLanternStateInfo(candidate).state)
+        isFaultIssueState(getLanternCountedState(candidate))
       );
       const liveGroupTargets = currentGroupFaults.length
         ? currentGroupFaults
@@ -3492,15 +4028,23 @@ function MapView() {
       getLanternPosition: getGroundLanternPosition,
       getLanternState: getVisibleMapLanternState,
       getLanternIssueState: getMapLanternIssueState,
+      getLanternOperatingState: getMapLanternOperatingState,
+      presentation: lanternPresentation,
+      isHighlighted: isHighlightedLantern,
+      highlightFallbackIssueState,
       isSharedPoleMark,
     });
   }, [
     displayedMapLanterns,
+    highlightFallbackIssueState,
     getGroundLanternPosition,
     getMapLanternIssueState,
+    getMapLanternOperatingState,
     getVisibleMapLanternState,
+    isHighlightedLantern,
     isResetSourceHold,
     isSharedPoleMark,
+    lanternPresentation,
     showFullMapLanterns,
     visualSelectedParliament,
   ]);
@@ -3530,11 +4074,17 @@ function MapView() {
       const liveIssueLanterns = mapVisibleLanterns.filter((device) => (
         isFaultIssueState(getMapLanternIssueState(device))
       ));
+      // Inside an area this only stands in while the area's own points are
+      // missing, and is drawn as that area's first layer would be.
       return buildLanternPointsGeoJson({
         devices: liveIssueLanterns,
         getLanternPosition,
         getLanternState: getRawMapLanternState,
         getLanternIssueState: getMapLanternIssueState,
+        getLanternOperatingState: getMapLanternOperatingState,
+        presentation: lanternPresentation,
+        isHighlighted: isHighlightedLantern,
+        highlightFallbackIssueState,
       });
     }
     if (!selectedMapStatuses.length) return lanternsGeoJson;
@@ -3543,7 +4093,7 @@ function MapView() {
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [getMapLanternIssueState, getRawMapLanternState, getVisibleMapLanternState, isHistoricalMode, isResetSourceHold, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, showFullMapIssueBars, showLiveIssueColumns]);
+  }, [getMapLanternIssueState, getMapLanternOperatingState, getRawMapLanternState, getVisibleMapLanternState, highlightFallbackIssueState, isHighlightedLantern, isHistoricalMode, isResetSourceHold, lanternPresentation, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, showFullMapIssueBars, showLiveIssueColumns]);
 
   // Once a parliament's real snapshot has been classified, keep its
   // coordinates for next time. Written from the real device rows only --
@@ -3853,7 +4403,7 @@ function MapView() {
     visualSelectedParliament
     && !usesHistoricalSnapshot
     && !isIncidentMode
-    && (!hasDetailOverview || isShowingIssueOnlyFallback || isParliamentNetworkUnderRendered)
+    && (isAreaNetworkPartial || isParliamentNetworkUnderRendered)
   );
 
   /*
@@ -3880,6 +4430,13 @@ function MapView() {
   const parliamentNetworkLoadingLabel = useMemo(() => {
     const rendered = renderedLanternCount;
     const expected = selectedParliamentExpectedTotal;
+    if (hasMapFilters && isAreaNetworkPartial) {
+      return {
+        title: 'Loading full network',
+        detail: 'the filter shows its lanterns once all of this area’s lanterns are in',
+        reason: parliamentNetworkPartialReason,
+      };
+    }
     if (expected > 0 && rendered < expected * 0.9) {
       return {
         title: 'Loading full network',
@@ -3892,7 +4449,7 @@ function MapView() {
       detail: 'positions shown are from this area’s last snapshot',
       reason: null,
     };
-  }, [parliamentNetworkPartialReason, renderedLanternCount, selectedParliamentExpectedTotal]);
+  }, [hasMapFilters, isAreaNetworkPartial, parliamentNetworkPartialReason, renderedLanternCount, selectedParliamentExpectedTotal]);
 
   const hasLanternSelection = Boolean(
     lanternSelectionFeatureIds.selected.size || lanternSelectionFeatureIds.affected.size
@@ -4017,6 +4574,9 @@ function MapView() {
     const features = lanternStructures.flatMap((structure) => {
       const primaryLantern = displayedMapLanterns[structure.primaryIndex];
       const primaryState = getVisibleMapLanternState(primaryLantern);
+      // Painted as the discs are (lanternPresentation), so a pole's lamp head
+      // is never red while its disc is drawn ON or OFF.
+      const primaryStatus = getPresentedLanternStatus(primaryLantern);
       const primaryStale = primaryLantern?.__mapStale === true;
       // Staleness is part of the rendered appearance (LANTERN_3D_HEAD_COLOR and
       // LANTERN_3D_GLASS_COLOR pick a muted variant for it), so it has to be in
@@ -4024,12 +4584,13 @@ function MapView() {
       // colours until its *state* happens to change, which for a silent lantern
       // is precisely never.
       const armStatesKey = structure.devices
-        .map(({ device }) => `${getVisibleMapLanternState(device)}:${device?.__mapStale === true ? 1 : 0}`)
+        .map(({ device }) => `${getVisibleMapLanternState(device)}:${getPresentedLanternStatus(device)}:${device?.__mapStale === true ? 1 : 0}`)
         .join('|');
       const cached = cache.get(structure);
       if (
         cached
         && cached.primaryState === primaryState
+        && cached.primaryStatus === primaryStatus
         && cached.primaryStale === primaryStale
         && cached.armStatesKey === armStatesKey
       ) {
@@ -4041,7 +4602,7 @@ function MapView() {
         {
           array_index: structure.primaryIndex,
           state: primaryState,
-          status: toOperationalStatus(primaryState),
+          status: primaryStatus,
           stale: primaryStale,
           pole_id: structure.poleId,
           structure_type: structure.type,
@@ -4051,7 +4612,7 @@ function MapView() {
           return {
             array_index: index,
             state: armState,
-            status: toOperationalStatus(armState),
+            status: getPresentedLanternStatus(device),
             // The lamp-head and lamp-glass parts are built from these arm
             // properties, and both colour expressions read `stale`.
             stale: device?.__mapStale === true,
@@ -4061,7 +4622,7 @@ function MapView() {
           };
         }
       );
-      cache.set(structure, { primaryState, primaryStale, armStatesKey, parts });
+      cache.set(structure, { primaryState, primaryStatus, primaryStale, armStatesKey, parts });
       return parts;
     });
 
@@ -4099,6 +4660,7 @@ function MapView() {
     };
   }, [
     displayedMapLanterns,
+    getPresentedLanternStatus,
     getVisibleMapLanternState,
     lanternStructures,
     provisionalLanternPoles,
@@ -4168,8 +4730,10 @@ function MapView() {
   // "confirmed at or before the cursor" (see isStandingAtHistoricalCursor).
   const historicalCursorFeatures = useMemo(() => {
     const features = asArray(historicalMapQuery.data?.data?.features);
-    // On hourly steps the whole hour IS the position; nothing to narrow.
-    if (!features.length || historicalStepMinutes >= HISTORICAL_SNAPSHOT_GRANULARITY_MINUTES) {
+    // The API cuts the window itself now (23 Oct): narrow only while a wider
+    // response -- the hour held on screen as the window loads -- stands in.
+    const servedSpan = Number(historicalMapQuery.data?.span) || 60;
+    if (!features.length || servedSpan <= historicalStepMinutes) {
       return features;
     }
     const cursorEnd = getHistoricalCursorWindowEnd(
@@ -4200,18 +4764,38 @@ function MapView() {
     ) {
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
     }
+    if (
+      historicalWindow.span
+      && Number(historicalMapQuery.data?.span) === historicalWindow.span
+      && Number(historicalMapQuery.data?.minute) !== historicalWindow.minute
+    ) {
+      return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
+    }
     return buildHistoricalGroupHierarchy(historicalCursorFeatures, {
       parliamentName: selectedParliamentData.name,
       faultType: selectedHistoricalFaultType,
     });
   }, [
     historicalHour,
+    historicalWindow,
     historicalCursorFeatures,
     historicalMapQuery.data,
     isHistoricalMode,
     selectedHistoricalFaultType,
     selectedParliamentData,
   ]);
+
+  // The reviewed hour's blackout groups in the selected area, each with the
+  // critical faults inside it (s5-api historicalHourBlackoutGroups).
+  const historicalBlackoutGroups = useMemo(() => {
+    const data = historicalMapQuery.data;
+    if (!isHistoricalMode || !Array.isArray(data?.blackout_groups)) return EMPTY_ARRAY;
+    if (data.hour !== undefined && Number(data.hour) !== Number(historicalHour)) return EMPTY_ARRAY;
+    if (!selectedParliamentData) return data.blackout_groups;
+    return data.blackout_groups.filter((group) => (
+      normalizeName(group.parlimen || '') === normalizeName(selectedParliamentData.name)
+    ));
+  }, [historicalHour, historicalMapQuery.data, isHistoricalMode, selectedParliamentData]);
 
   const historicalLanternRecords = useMemo(() => {
     if (!isHistoricalMode || !historicalLanternsVisible) return [];
@@ -4259,7 +4843,7 @@ function MapView() {
       // also keeps the pole geometry to the handful of records that matter
       // instead of every lantern the snapshot returned.
       if (!isFaultState) return;
-      if (isTypeFiltered && state !== selectedHistoricalFaultType) return;
+      if (isTypeFiltered && !matchesHistoricalFaultType(props, selectedHistoricalFaultType)) return;
 
       const identity = String(
         props.id || props.lantern_id || props.node_id || props.eui64 || ''
@@ -4367,6 +4951,9 @@ function MapView() {
       windowEndMs: historicalNightWindow.endMs,
       cursorMs: getHistoricalCursorTime(historicalDate, historicalHour, historicalMinute),
       ruleId: selectedHistoricalLantern.rule_id || null,
+      // ON / OFF / UNKNOWN / LIFECYCLE as the lantern view classified that
+      // hour; absent for a lantern opened from the hex bars' fault poles.
+      operatingState: selectedHistoricalLantern.historical_operating_state || null,
       faultLabel: selectedHistoricalLantern.fault_label
         || selectedHistoricalLantern.label
         || null,
@@ -4414,11 +5001,38 @@ function MapView() {
     setIsLanternDetailExpanded(true);
   }, []);
 
+  // A lantern of the Historical lantern view or list, in the shape the drawer's
+  // historical context reads: its state at that hour and the rule behind it.
+  const openHistoricalAreaLantern = useCallback((record) => {
+    if (!record) return;
+    const info = historicalStateInfoOf(record);
+    openHistoricalLanternDetails({
+      ...record,
+      id: record.identity_key,
+      lon: record.lng,
+      parlimen: selectedParliamentData?.name || null,
+      state: info.state,
+      fault_label: info.state === record.operating ? null : info.displayLabel,
+      telemetry_fresh: Boolean(record.fresh),
+      historical_operating_state: record.operating,
+    });
+  }, [openHistoricalLanternDetails, selectedParliamentData]);
+
   // Road-facing bearings, exactly as the live 3D lanterns are oriented.
   const historicalRoadSegments = useMemo(() => {
     if (!historicalLanternRecords.length || !roadsGeoJson) return [];
     return buildRoadSegments(roadsGeoJson, getDeviceBounds(historicalLanternRecords));
   }, [historicalLanternRecords, roadsGeoJson]);
+
+  // The historical map draws the same marks as the live one: recorded
+  // coordinates, stacks fanned by the same rule, poles built around them.
+  const historicalLanternMarks = useMemo(
+    () => buildLanternMarkPositions(historicalLanternRecords),
+    [historicalLanternRecords]
+  );
+  const getHistoricalMarkPosition = useCallback((record) => (
+    historicalLanternMarks.get(record) || getLanternPosition(record)
+  ), [historicalLanternMarks]);
 
   const historicalIssueLantern3dGeoJson = useMemo(() => {
     // These polygons feed layers with minzoom HISTORICAL_LANTERN_MIN_ZOOM.
@@ -4426,7 +5040,12 @@ function MapView() {
     // the hourly overview bars.
     if (!historicalLanternRecords.length) return emptyFeatureCollection;
 
-    const structures = buildLanternStructures(historicalLanternRecords, historicalRoadSegments);
+    const structures = buildLanternStructures(
+      historicalLanternRecords,
+      historicalRoadSegments,
+      {},
+      { positionOf: getHistoricalMarkPosition }
+    );
 
     const toProperties = (record) => ({
       id: record.id || record.lantern_id || record.node_id || record.eui64 || `historical-${record.historical_index}`,
@@ -4460,7 +5079,7 @@ function MapView() {
     ));
 
     return { type: 'FeatureCollection', features };
-  }, [historicalLanternRecords, historicalRoadSegments]);
+  }, [getHistoricalMarkPosition, historicalLanternRecords, historicalRoadSegments]);
 
   // A small ground light/shadow footprint makes the historical pole feel
   // anchored to the road surface, matching the live map's close-up treatment.
@@ -4469,7 +5088,7 @@ function MapView() {
   const historicalIssueLanternShadowGeoJson = useMemo(() => {
     if (!historicalLanternRecords.length) return emptyFeatureCollection;
     const features = historicalLanternRecords.flatMap((record, index) => {
-      const position = getLanternPosition(record);
+      const position = getHistoricalMarkPosition(record);
       if (!position) return [];
       return [{
         type: 'Feature',
@@ -4488,7 +5107,7 @@ function MapView() {
       }];
     });
     return { type: 'FeatureCollection', features };
-  }, [historicalLanternRecords]);
+  }, [getHistoricalMarkPosition, historicalLanternRecords]);
 
   const historicalIssueAreaGeoJson = useMemo(() => {
     if (!isHistoricalMode || !liveIssueAreaBaselineBins || !selectedHistoricalFaultType) {
@@ -4500,6 +5119,29 @@ function MapView() {
     // that precedes the flight, and the operator is looking at individual
     // lanterns at that point rather than at density.
     if (selectedHistoricalGroup) return emptyFeatureCollection;
+    // A panel row picked: the bars are that row's lanterns at this hour (user,
+    // 2026-10-20), from the same classified records the row counts.
+    if (historicalMapStatuses.length) {
+      if (!historicalArea.matches) return emptyFeatureCollection;
+      const label = historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' · ');
+      return buildIssueAreaGeoJson(
+        {
+          type: 'FeatureCollection',
+          features: historicalArea.matches
+            .filter((record) => Number.isFinite(Number(record.lng)) && Number.isFinite(Number(record.lat)))
+            .map((record) => ({
+              type: 'Feature',
+              geometry: { type: 'Point', coordinates: [Number(record.lng), Number(record.lat)] },
+              properties: { issueState: historicalStateInfoOf(record).state },
+            })),
+        },
+        45,
+        null,
+        liveIssueAreaBaselineBins,
+        activeIssueColorFilter,
+        { acceptAnyState: true, label }
+      );
+    }
     if (historicalMapQuery.data?.hour !== undefined && Number(historicalMapQuery.data.hour) !== Number(historicalHour)) {
       return emptyFeatureCollection;
     }
@@ -4518,21 +5160,29 @@ function MapView() {
       if (selectedHistoricalFaultType === 'ALL_FAULTS') {
         return ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT'].includes(state);
       }
-      return state === selectedHistoricalFaultType;
+      return matchesHistoricalFaultType(feature.properties, selectedHistoricalFaultType);
     });
+    // Blackout's lanterns are Critical Faults inside a group; their columns
+    // are binned as Blackout.
+    const areaFeatures = selectedHistoricalFaultType === 'BLACKOUT'
+      ? nonAggregateFeatures.map((feature) => ({
+        ...feature,
+        properties: { ...feature.properties, issueState: 'BLACKOUT' },
+      }))
+      : nonAggregateFeatures;
 
     const allowedStates = selectedHistoricalFaultType === 'ALL_FAULTS'
       ? ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT']
       : [selectedHistoricalFaultType];
 
     return buildIssueAreaGeoJson(
-      { type: 'FeatureCollection', features: nonAggregateFeatures },
+      { type: 'FeatureCollection', features: areaFeatures },
       45,
       allowedStates,
       liveIssueAreaBaselineBins,
       activeIssueColorFilter
     );
-  }, [historicalCursorFeatures, historicalMapQuery.data, historicalHour, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, selectedHistoricalGroup, focusedIssueArea]);
+  }, [historicalArea.matches, historicalCursorFeatures, historicalMapQuery.data, historicalHour, historicalMapStatuses, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, selectedHistoricalGroup, focusedIssueArea]);
 
   const historicalAffectedLanterns = useMemo(() => (
     historicalIssueAreaGeoJson.features.reduce(
@@ -4633,66 +5283,228 @@ function MapView() {
     });
   }, []);
 
-  const roadImpacts = useMemo(() => {
-    const selectedParlimenName = selectedParliamentData?.name || null;
-    return liveGroupSnapshots
-      .filter((group) => !selectedParlimenName || normalizeName(group.parlimen || '') === normalizeName(selectedParlimenName))
-      .map((group) => ({
-        name: group.name,
-        affected: group.affected,
-        total: group.total,
-        blackout: group.blackout,
-        powerLoss: group.powerLoss,
-        fault: group.faulty,
-        center: group.center,
-        parlimen: group.parlimen,
-      }))
-      .filter((road) => road.affected > 0)
-      .sort((a, b) => b.affected - a.affected || a.name.localeCompare(b.name));
-  }, [liveGroupSnapshots, selectedParliamentData]);
 
+  // Blackout groups from unexpected power cuts, which can span streets, come
+  // first; a street's own blackout follows (blackoutClusters.js).
+  const blackoutClusters = useMemo(() => getBlackoutClusters(overviewSummary), [overviewSummary]);
   const blackoutGroups = useMemo(() => {
     const selectedParlimenName = selectedParliamentData?.name || null;
-    return liveGroupSnapshots
+    const streetBlackouts = liveGroupSnapshots
       .filter((group) => (
         group.blackout > 0
         && (!selectedParlimenName || normalizeName(group.parlimen || '') === normalizeName(selectedParlimenName))
       ))
       .sort((a, b) => b.blackout - a.blackout || b.powerLoss - a.powerLoss || a.name.localeCompare(b.name));
-  }, [liveGroupSnapshots, selectedParliamentData]);
+    return [...clusterBlackoutRows(blackoutClusters, selectedParlimenName), ...streetBlackouts];
+  }, [blackoutClusters, liveGroupSnapshots, selectedParliamentData]);
 
-  const criticalAlerts = useMemo(() => {
-    const selectedParlimenName = selectedParliamentData?.name || null;
-    const statusTypes = [
-      ['critical', 'Critical fault', 'critical'],
-      ['faulty', 'Lantern fault', 'lantern_fault'],
-      ['supplyFault', 'Supply fault', 'supply_fault'],
-      ['dayBurner', 'Day burner', 'day_burner'],
-      ['nodeFault', 'Node fault', 'node_fault'],
-      ['sensorFault', 'Sensor fault', 'sensor_fault'],
-      ['assetFault', 'Asset event', 'asset_fault'],
-    ];
-    const filtered = liveGroupSnapshots.flatMap((group) => statusTypes
-      .filter(([field]) => group[field] > 0)
-      .map(([field, label, type]) => ({
-        id: `live:${normalizeName(group.parlimen)}:${normalizeMatchName(group.name)}:${type}`,
-        title: `${label} · ${group.name}`,
-        zone: group.name,
-        jalan: group.jalan || group.name,
+  // The outline round each blackout group's lanterns (BlackoutZoneLayers).
+  // Live: the groups the Blackout Groups list shows, placed by the points
+  // carrying their id -- the area snapshot and the city bootstrap, since the
+  // city view has no area snapshot. Historical: the reviewed hour's groups,
+  // placed by the rows the API filed under them at the cursor.
+  const blackoutZonesCacheRef = useRef({ signature: null, zones: null });
+  const blackoutZones = useMemo(() => {
+    let groups = EMPTY_ARRAY;
+    let positions = new globalThis.Map();
+    let selectedId = null;
+    if (isHistoricalMode) {
+      groups = historicalBlackoutGroups.map((group) => ({
+        id: group.id,
+        name: group.name || 'Blackout',
+        count: Number(group.critical_count ?? group.critical_lanterns?.length ?? group.member_count ?? 0),
+        clock: clusterStartClock({ startedAt: group.started_at }),
+        parlimen: group.parlimen || null,
+        center: null,
+      }));
+      positions = collectMemberPositions(groups.map((group) => group.id), [historicalCursorFeatures], {
+        groupOf: (feature) => feature.properties?.blackout_group_id,
+        positionOf: (feature) => feature.geometry?.coordinates,
+        keyOf: (feature) => feature.properties?.identity_key || feature.properties?.lantern_id,
+      });
+    } else if (!isIncidentMode) {
+      groups = blackoutGroups.filter((group) => group.kind === 'cluster').map((group) => ({
+        id: group.name,
+        name: group.label,
+        count: group.memberCount,
+        clock: clusterStartClock(group),
         parlimen: group.parlimen,
-        severity: field === 'critical' ? 'critical' : 'warning',
-        type,
-        count: group[field],
-        duration_minutes: 0,
-        lat: group.center?.lat ?? null,
-        lng: group.center?.lng ?? group.center?.lon ?? null,
-      })))
-      .filter((incident) => !selectedParlimenName || normalizeName(incident.parlimen || '') === normalizeName(selectedParlimenName))
-      .sort((a, b) => b.count - a.count || a.title.localeCompare(b.title));
-    // The list panel scrolls internally (see MapDataPanel), so there is no
-    // need to truncate the full-map view down to a fixed count here.
-    return filtered;
-  }, [liveGroupSnapshots, selectedParliamentData]);
+        center: group.center,
+      }));
+      // Inside an area a blackout outline is a fault marker, so the first
+      // layer leaves it out (user rule 2026-10-13: ON/OFF only until a fault
+      // filter is picked). It comes back with Fault or Site issue -- a
+      // blackout is a site issue -- or OFF's "Off with a fault", and the group
+      // picked in the panel is always drawn.
+      if (visualSelectedParliament && !showsSiteIssueMarkers) {
+        groups = groups.filter((group) => group.id === selectedAffectedRoad);
+      }
+      positions = collectMemberPositions(groups.map((group) => group.id), [lanterns, bootstrapOverview?.points], {
+        groupOf: (point) => point.blackout_cluster_id,
+        positionOf: getLanternPosition,
+        keyOf: (point) => point.identity_key || point.node_id || point.lantern_id,
+      });
+      selectedId = selectedAffectedRoad;
+    }
+    // A heartbeat that moves nothing keeps the same objects, so the sources
+    // are not re-uploaded every refresh.
+    const signature = blackoutZoneSignature(groups, positions, selectedId);
+    const cached = blackoutZonesCacheRef.current;
+    if (cached.zones && cached.signature === signature) return cached.zones;
+    const zones = buildBlackoutZones(groups, positions, { selectedId });
+    blackoutZonesCacheRef.current = { signature, zones };
+    return zones;
+  }, [
+    blackoutGroups,
+    bootstrapOverview?.points,
+    historicalBlackoutGroups,
+    historicalCursorFeatures,
+    isHistoricalMode,
+    isIncidentMode,
+    lanterns,
+    selectedAffectedRoad,
+    showsSiteIssueMarkers,
+    visualSelectedParliament,
+  ]);
+
+  /*
+   * The right panel's lanterns: the map's own records for its scope -- the
+   * objects the map filters test -- so every count in the panel is the set its
+   * row shows (stateDimensions.js). The selected area's network, or in the
+   * city view the city's fault points; a picked group narrows it.
+   */
+  const panelMapLanterns = useMemo(() => {
+    if (!selectedGroup) return mapVisibleLanterns;
+    return mapVisibleLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
+  }, [mapVisibleLanterns, selectedGroup]);
+
+
+  // Open field reports, for the city view's lifecycle rows: the city view
+  // holds only fault points, and a lantern out of service is not one.
+  const openFieldReportsQuery = useQuery({
+    queryKey: queryKeys.fieldReports.open,
+    queryFn: ({ signal }) => listOpenFieldReports({ signal }),
+    enabled: !usesHistoricalSnapshot,
+    staleTime: 60_000,
+    refetchInterval: 120_000,
+    refetchIntervalInBackground: false,
+  });
+
+  /*
+   * The four sections' counts (user rule 2026-10-13).
+   *
+   * Inside an area every count comes from its full network, the lanterns the
+   * filters run on, and the rows show a dash until that network is in.
+   *
+   * The city view holds only the city's fault points, so the device and site
+   * rows are counted from those (all of them: the bootstrap carries every
+   * fault), while Registered / UNKNOWN come from the API's city counts.
+   * Ordinary ON values are projected through the current timetable; confirmed
+   * lit faults remain ON. Under-voltage is a warning, not a fault point, so it
+   * is the API's count too, and the lifecycle rows are the open field reports.
+   */
+  const stateCounts = useMemo(() => {
+    if (usesHistoricalSnapshot) return null;
+    const counts = countStateDimensions(panelMapLanterns, { blackoutGroups, at: Math.max(Date.now(), controlClock) });
+    // The Control Profile line under its title: "P0 · ON 100% since 19:05 ·
+    // next: OFF at 07:00".
+    counts.controlLine = describeDefaultProfile(Math.max(Date.now(), controlClock));
+    // Late power ON is judged by the API per evening; until it has judged the
+    // one shown, the row is a dash. Which evening it is goes in the hint.
+    const latePowerOn = overviewSummary?.late_power_on || null;
+    counts.latePowerOnEvening = latePowerOn?.evening || null;
+    if (!latePowerOn?.ready) {
+      counts.site.LATE_POWER_ON = null;
+      counts.latePowerOnStreets = null;
+    }
+    if (selectedParliamentData || visualSelectedParliament) {
+      if (isAreaNetworkPartial) return { ...counts, loading: true };
+      counts.fresh = panelMapLanterns.filter((device) => getLanternFreshness(device) === 'FRESH').length;
+      return counts;
+    }
+    // The city view holds no late lantern (they are not fault points), so it
+    // takes the API's count of them.
+    if (latePowerOn?.ready) {
+      counts.site.LATE_POWER_ON = Number(latePowerOn.lanterns || 0);
+      counts.latePowerOnStreets = Number(latePowerOn.streets || 0);
+    }
+    const total = Number(stats.total || 0);
+    const on = Number(stats.on || 0);
+    const unknown = Number(stats.offline || 0);
+    counts.total = total;
+    counts.fresh = Number(stats.freshTelemetry || 0);
+    // The stored operating state of every lantern (lanternStateService), when
+    // the API sends it; the older ON / offline figures otherwise.
+    const stored = overviewSummary?.operating_counts;
+    if (stored && Number.isFinite(Number(stored.ON))) {
+      // The city API count is the stored state, while the live map projects
+      // ordinary ON readings to OFF before their 19:00 timetable. Keep the
+      // panel on the same projection and move only the suppressed count into
+      // OFF; a daytime fault remains ON when the fault reading says it is lit.
+      const reportedOn = Number(stored.ON || 0);
+      const projectedOn = Math.max(0, Number(stats.on || 0));
+      const suppressedOn = reportedOn - projectedOn;
+      const inferredOn = Number(stored.inferred_on || 0);
+      const displayedInferredOn = Math.min(projectedOn, inferredOn);
+      counts.operating = {
+        ON: projectedOn,
+        OFF: Math.max(0, Number(stored.OFF || 0) + suppressedOn),
+        LIFECYCLE: Number(stored.LIFECYCLE || 0),
+        UNKNOWN: Number(stored.UNKNOWN || 0),
+      };
+      counts.inferred = {
+        ON: displayedInferredOn,
+        OFF: Number(stored.inferred_off || 0) + Math.max(0, inferredOn - displayedInferredOn),
+      };
+      counts.newlyInstalled = Number.isFinite(Number(stored.newly_installed)) ? Number(stored.newly_installed) : null;
+      // Decommissioned lanterns hidden from the map are in no operating row,
+      // so not in Registered either: the rows still add up to it.
+      counts.hiddenFromMap = Number(stored.hidden_from_map || 0);
+      counts.total = Math.max(0, counts.total - counts.hiddenFromMap);
+      // The highlight period in force (set under Settings › Asset conditions).
+      const highlightDays = Number(overviewSummary?.newly_installed_days);
+      counts.newlyInstalledDays = Number.isFinite(highlightDays) && highlightDays > 0 ? highlightDays : null;
+    } else {
+      counts.operating = { ON: on, OFF: Math.max(0, total - on - unknown), LIFECYCLE: 0, UNKNOWN: unknown };
+    }
+    const underVoltage = Number(overviewSummary?.warning_counts?.under_voltage);
+    if (Number.isFinite(underVoltage)) counts.site.UNDER_VOLTAGE = underVoltage;
+    // The city view holds only fault points: the Control Profile counts are
+    // the API's, over every lantern, as of its response (a dash without them).
+    const control = overviewSummary?.control_counts;
+    counts.control = control && Number.isFinite(Number(control.ON))
+      ? {
+        ON: Number(control.ON || 0),
+        DIM: Number(control.DIM || 0),
+        OFF: Number(control.OFF || 0),
+        TIMETABLE: Number(control.TIMETABLE || 0),
+        MANUAL: Number(control.MANUAL || 0),
+      }
+      : { ON: null, DIM: null, OFF: null, TIMETABLE: null, MANUAL: null };
+    // Unread (still loading, or refused for this account) is a dash, never 0.
+    const reports = Array.isArray(openFieldReportsQuery.data?.rows) ? openFieldReportsQuery.data.rows : null;
+    Object.keys(counts.lifecycle).forEach((key) => { counts.lifecycle[key] = reports ? 0 : null; });
+    // Project / construction / accident whose lifecycle period has ended:
+    // the operator is asked to extend it or decommission the lantern.
+    counts.lifecycleReviewDue = reports ? 0 : null;
+    (reports || []).forEach((report) => {
+      const lifecycle = lifecycleOfReport(report);
+      if (lifecycle) counts.lifecycle[lifecycle] += 1;
+      if (report.review_due === true) counts.lifecycleReviewDue += 1;
+    });
+    return counts;
+  }, [
+    blackoutGroups,
+    controlClock,
+    isAreaNetworkPartial,
+    openFieldReportsQuery.data,
+    overviewSummary,
+    panelMapLanterns,
+    selectedParliamentData,
+    stats,
+    usesHistoricalSnapshot,
+    visualSelectedParliament,
+  ]);
 
   // Names the active sidebar filter for the right panel, so a short lantern
   // list always says why it is short.
@@ -4707,7 +5519,7 @@ function MapView() {
     const parts = selectedMapStatuses.map((status) => (
       status === 'OFF' && activeOffReason
         ? OFF_REASON_LABELS[activeOffReason]
-        : labels[status] || status.replaceAll('_', ' ')
+        : STATE_FILTER_LABELS[status] || labels[status] || status.replaceAll('_', ' ')
     ));
     // Named too, so a list shortened by the freshness filter says so rather
     // than looking like the status filter alone did it.
@@ -4728,7 +5540,8 @@ function MapView() {
     if (selectedAffectedRoad) {
       listToDisplay = panelLanterns.filter((device) => {
         if (!isDeviceInGroup(device, selectedAffectedRoad)) return false;
-        const state = getLanternStateInfo(device).state;
+        // Counted state, as the highlight above and the incident's count.
+        const state = getLanternCountedState(device);
         return matchesAffectedStatus(device, state, selectedAffectedStatus);
       });
     }
@@ -4818,6 +5631,21 @@ function MapView() {
     };
   }, [selectedNode]);
 
+  // An adopted lantern's timetable reads today's stored heartbeats
+  // (loadSelectedHistory below), which the Kafka consumer writes. Each new
+  // gateway reading for the open lantern fetches them again, so the drawer's
+  // actual-execution line moves in real time (useLanternKafkaHeartbeat).
+  const [selectedNodeKafkaTick, setSelectedNodeKafkaTick] = useState(0);
+  const selectedNodeKafkaIdentities = useMemo(() => (
+    selectedNode ? [selectedNode.node_id, selectedNode.eui64, selectedNode.lantern_id] : EMPTY_ARRAY
+  ), [selectedNode]);
+  const onSelectedNodeKafkaHeartbeat = useCallback(() => {
+    setSelectedNodeKafkaTick((tick) => tick + 1);
+  }, []);
+  useLanternKafkaHeartbeat(selectedNodeKafkaIdentities, onSelectedNodeKafkaHeartbeat, {
+    enabled: Boolean(selectedNode) && !selectedNodeIsSelmos && mapTimelineMode === 'live',
+  });
+
   useEffect(() => {
     let cancelled = false;
     let refreshTimer = null;
@@ -4831,25 +5659,7 @@ function MapView() {
         return;
       }
 
-      const eui64 = normalizePopupEui64(selectedNode.eui64);
-      const lanternId = selectedNode.lantern_id || selectedNode.lanternId;
       const nodeId = selectedNode.node_id || selectedNode.id;
-      const groupId = getDeviceGroupId(selectedNode);
-      const todayStart = new Date();
-      todayStart.setHours(0, 0, 0, 0);
-      const todayEnd = new Date(todayStart);
-      todayEnd.setDate(todayEnd.getDate() + 1);
-      const historyParams = {
-        ...(eui64 ? { eui64 } : {}),
-        ...(lanternId ? { lantern_id: lanternId } : {}),
-        ...(nodeId ? { node_id: nodeId } : {}),
-        ...(groupId ? { group_id: groupId } : {}),
-        start: todayStart.toISOString(),
-        end: todayEnd.toISOString(),
-        from: todayStart.toISOString(),
-        to: todayEnd.toISOString(),
-        limit: 288,
-      };
 
       if (selectedNodeIsSelmos) {
         // Each poll makes the API call the SELMOS vendor and broadcast the
@@ -4907,21 +5717,15 @@ function MapView() {
         return;
       }
 
-      requestController = new AbortController();
-      setSelectedNodeHistoryLoading(true);
+      // A native lantern's card reads its own heartbeats from the per-lantern
+      // history and Kafka queries. This used to call /devices/heatmap-replay:
+      // a city-wide 24 h scan that ignores the lantern (the card kept junk
+      // rows from it), 2-4 minutes per call and re-sent on every Kafka
+      // heartbeat. On 16 Oct about 30 of them filled the database pool and
+      // sign-in timed out.
+      setSelectedNodeHistory([]);
+      setSelectedNodeHistoryLoading(false);
       setSelectedNodeHistoryError(null);
-      try {
-        const historyPayload = await getHeartbeatHistory({ ...historyParams, signal: requestController.signal });
-        if (cancelled) return;
-        setSelectedNodeHistory(extractHeartbeatHistoryRows(historyPayload));
-      } catch (error) {
-        if (cancelled) return;
-        setSelectedNodeHistoryError(null);
-      } finally {
-        if (!cancelled) {
-          setSelectedNodeHistoryLoading(false);
-        }
-      }
     };
 
     const historyNodeKey = selectedNode
@@ -4950,7 +5754,7 @@ function MapView() {
       if (refreshTimer) window.clearTimeout(refreshTimer);
       requestController?.abort();
     };
-  }, [selectedNode, selectedNodeIsSelmos]);
+  }, [selectedNode, selectedNodeIsSelmos, selectedNodeKafkaTick]);
 
   const parliamentLabelsGeoJson = useMemo(() => {
     if (!parliaments.length) return null;
@@ -5036,6 +5840,7 @@ function MapView() {
     if (isDeselecting) {
       // Deselecting: Zoom back out to the full map
       const duration = RESET_CAMERA_DURATION_MS;
+      zoomModeRef.current = false;
       startTransition(() => {
         if (!usesHistoricalSnapshot && bootstrapOverview) {
           applyOverviewSnapshot(bootstrapOverview);
@@ -5255,6 +6060,7 @@ function MapView() {
          * click feel responsive while the points commit.
          */
         if (cachedDetail) applyOverviewSnapshot(normalizeLanternOverview(cachedDetail));
+        zoomModeRef.current = false;
         startTransition(() => {
           setIsFullMapLanternZoom(false);
           setSelectedParliament(parliament.key);
@@ -5356,6 +6162,13 @@ function MapView() {
     return () => window.cancelAnimationFrame(frame);
   }, [selectedParliament, lanterns]);
 
+  // What the live columns are built from, read only when one is clicked. A
+  // ref, so the click handler does not change with every refresh.
+  const liveColumnLanternsRef = useRef(EMPTY_ARRAY);
+  useEffect(() => {
+    liveColumnLanternsRef.current = mapVisibleLanterns;
+  }, [mapVisibleLanterns]);
+
   const selectIssueArea = useCallback((issueArea) => {
     const lng = Number(issueArea?.centerLng ?? issueArea?.lon ?? issueArea?.lng);
     const lat = Number(issueArea?.centerLat ?? issueArea?.lat);
@@ -5363,7 +6176,26 @@ function MapView() {
 
     cancelPendingLanternNavigation();
     cancelPendingGroupSelectionCommit();
-    const parliament = parliaments.find((item) => isPointInsideFeature([lng, lat], item.feature));
+    // A live column opens the area its lanterns are FILED under, as the live
+    // map files them (issueCellParliament.js). Opened by the boundary holding
+    // the column instead, a column of Seputeh lanterns standing in Lembah
+    // Pantai opened Lembah Pantai and came up empty. The historical map keeps
+    // the boundary: it fetches the selected area's bounding box, and once a
+    // column is focused it draws every lantern in it, whatever its area.
+    const cellParliamentKey = isHistoricalMode ? null : issueCellParliamentKey({
+      centerLng: lng,
+      centerLat: lat,
+      radius: Number(issueArea?.radius) || 45,
+      lanterns: liveColumnLanternsRef.current,
+      positionOf: getLanternPosition,
+      parliamentKeyOf: (device) => {
+        const key = normalizeName(device.parlimen || device.parliament || device.region || '');
+        return key && key !== 'UNKNOWN' ? key : null;
+      },
+      isIssue: (device) => isFaultIssueState(getMapLanternIssueState(device)),
+    });
+    const parliament = (cellParliamentKey && parliaments.find((item) => item.key === cellParliamentKey))
+      || parliaments.find((item) => isPointInsideFeature([lng, lat], item.feature));
     clearIssueAreaHover();
     // The camera always pitches into a 3D angle below, but the detailed
     // lantern pole geometry only builds when mapType is '3d'/'sat'. Without
@@ -5397,7 +6229,14 @@ function MapView() {
       setFocusedIssueArea(issueArea);
       setIsLanternDetailExpanded(false);
     });
-  }, [cancelPendingGroupSelectionCommit, cancelPendingLanternNavigation, clearIssueAreaHover, isHistoricalMode, parliaments]);
+  }, [
+    cancelPendingGroupSelectionCommit,
+    cancelPendingLanternNavigation,
+    clearIssueAreaHover,
+    getMapLanternIssueState,
+    isHistoricalMode,
+    parliaments,
+  ]);
 
   // Dive straight to working depth on a single click, on the exact spot that
   // was clicked. Same static camera selectIssueArea uses for a hex cell — the
@@ -5563,9 +6402,6 @@ function MapView() {
     selectedParliamentData,
   ]);
 
-  const selectParliamentForAffectedDevices = useCallback(() => {
-    // Intentionally do not auto-select parliament when focusing an affected zone or incident cluster.
-  }, []);
 
   const commitPendingLanternNavigation = useCallback((navigationId = null) => {
     const pending = pendingLanternNavigationRef.current;
@@ -5575,6 +6411,9 @@ function MapView() {
       window.clearTimeout(lanternNavigationTimerRef.current);
       lanternNavigationTimerRef.current = null;
     }
+    // Cleared with its ref, or the next settle could never set it back: the
+    // sync only writes the state when the ref changes.
+    if (pending.parliamentKey) zoomModeRef.current = false;
     startTransition(() => {
       if (pending.parliamentKey) {
         // Opened from outside its area (the navigator search, a city-wide
@@ -5701,6 +6540,46 @@ function MapView() {
     fitToAllLanterns(800);
   }, [fitToAllLanterns, selectParliament, selectedParliamentData]);
 
+  // A blackout outline's card or pin: frame the outline. On the live map it
+  // also picks the group, the same as its row in Blackout Groups (and a
+  // second press clears it, as the row does).
+  const focusBlackoutZone = useCallback((zone) => {
+    if (!zone?.id) return;
+    if (!isHistoricalMode && selectedAffectedRoad === zone.id) {
+      clearBlackoutSelection();
+      return;
+    }
+    cancelPendingLanternNavigation();
+    const map = mapRef.current;
+    if (map && zone.bounds) {
+      if (!isHistoricalMode) zoomModeRef.current = false;
+      map.fitBounds(zone.bounds, {
+        padding: cameraPaddingRef.current,
+        duration: 900,
+        maxZoom: 18,
+        ...(isHistoricalMode ? {} : { pitch: 54, bearing: -18 }),
+        easing: smoothCameraEasing,
+        essential: true,
+      });
+    }
+    if (isHistoricalMode) return;
+    clearLanternSelection();
+    setShowContextPanel(true);
+    startTransition(() => {
+      setIsFullMapLanternZoom(false);
+      setSelectedAffectedRoad(zone.id);
+      setSelectedAffectedStatus(null);
+      setSelectedGroup(null);
+      setOpenDataSections((sections) => (sections.blackout ? sections : { ...sections, blackout: true }));
+    });
+  }, [
+    cancelPendingLanternNavigation,
+    clearBlackoutSelection,
+    clearLanternSelection,
+    isHistoricalMode,
+    selectedAffectedRoad,
+  ]);
+
   // Switching tab used to mean waiting on a code-split chunk AND a first
   // request before either sidebar could render -- the Suspense boundaries had
   // nothing to show, so the operator got a bare map. Warming both on intent
@@ -5725,8 +6604,11 @@ function MapView() {
       // Switching tab clears the parliament, so hours and trend warmed for a
       // selected parliament are keys the Historical tab will never ask for.
       if (selectedParliamentData) return Promise.resolve();
-      if (sequential) return prefetchHistoricalHours(historicalHour).then(warmTrend);
-      prefetchHistoricalHours(historicalHour);
+      // Only the hour the tab opens on and its neighbour: the tab warms its own
+      // twelve either side once open. From Live the whole radius was 13 night
+      // hours of ~400 KB JSON each, parsed while the operator worked the map.
+      if (sequential) return prefetchHistoricalHours(historicalHour, 1).then(warmTrend);
+      prefetchHistoricalHours(historicalHour, 1);
       warmTrend();
       return Promise.resolve();
     }
@@ -5901,6 +6783,7 @@ function MapView() {
 
     const commitResetState = () => {
       resetCommitFrameRef.current = 0;
+      zoomModeRef.current = false;
       startTransition(() => {
         // At the full-map camera these detailed sources are already outside
         // their visible zoom range. Retain their current data for this UI
@@ -5918,9 +6801,24 @@ function MapView() {
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
         setSearchQuery('');
+        // Back at the KL view every filter goes too (user, 22 Oct): a status
+        // or control row picked in an area (e.g. Node fault) left the city
+        // filtered after the right-click home. The same set as the panel's
+        // Clear, plus Historical's rows and the city issue filters.
+        setSelectedMapStatuses([]);
+        setSelectedOffReason(null);
+        setSelectedFreshness(null);
+        setSelectedWarning(null);
+        setHistoricalMapStatuses([]);
+        setActiveIssueFilter('all');
+        setActiveIssueColorFilter(null);
         setOpenDataSections((current) => ({
           ...current,
           summary: true,
+          control: false,
+          device: false,
+          site: false,
+          lifecycle: false,
           alerts: false,
           blackout: false,
           affected: false,
@@ -6124,7 +7022,9 @@ function MapView() {
     if (showFullMapIssueBars) {
       layers.push('issue-area-column');
     }
-    if (isHistoricalMode) {
+    if (showsHistoricalLanterns) {
+      layers.push(...LANTERN_INTERACTION_LAYER_IDS);
+    } else if (isHistoricalMode) {
       layers.push('historical-issue-area-column');
       if (isHistoricalLanternZoom) {
         layers.push(
@@ -6141,20 +7041,25 @@ function MapView() {
     if (focusedIssueAreaGeoJson.features.length > 0) {
       layers.push('focused-issue-area-fill');
     }
-    if (!usesHistoricalSnapshot && isFullMapLanternZoom) {
+    // Always listed on the live map; whether they can be picked is decided by
+    // the camera's own zoom at the moment of the click or hover
+    // (isLanternPickZoom), never by isFullMapLanternZoom.
+    if (!usesHistoricalSnapshot) {
       layers.push(...LANTERN_INTERACTION_LAYER_IDS);
     }
     return layers;
-  }, [focusedIssueAreaGeoJson, isHistoricalLanternZoom, isHistoricalMode, isIncidentMode, isFullMapLanternZoom, showFullMapIssueBars, usesHistoricalSnapshot]);
+  }, [focusedIssueAreaGeoJson, isHistoricalLanternZoom, isHistoricalMode, isIncidentMode, showFullMapIssueBars, showsHistoricalLanterns, usesHistoricalSnapshot]);
 
   const queryInteractiveFeatures = useCallback((event, forHover = false) => {
     const map = event.target;
     if (!map || !event.point) return [];
 
     // For hover, skip the expensive 3D fill-extrusion layers to maintain 60FPS
-    const layersToQuery = forHover
+    const pickLanterns = isLanternPickZoom(map);
+    const layersToQuery = (forHover
       ? interactiveLayerIds.filter(id => !id.startsWith('lantern-3d-'))
-      : interactiveLayerIds;
+      : interactiveLayerIds
+    ).filter((id) => pickLanterns || !LANTERN_INTERACTION_LAYER_IDS.includes(id));
 
     const availableLayers = layersToQuery.filter((layerId) => map.getLayer(layerId));
     if (!availableLayers.length) return [];
@@ -6172,13 +7077,15 @@ function MapView() {
   // an empty map.
   const prefetchParliamentAtPointer = useCallback((event) => {
     if (isIncidentMode) return;
+    // Inside an area of the live map a click never changes area (onClick).
+    if (!usesHistoricalSnapshot && visualSelectedParliament) return;
     const parliamentFeature = queryInteractiveFeatures(event, true)
       .find((feature) => feature.layer?.id === 'parliament-fill');
     if (!parliamentFeature) return;
     const parliamentKey = normalizeName(getParliamentName(parliamentFeature));
     if (!parliaments.some((parliament) => parliament.key === parliamentKey)) return;
     void prefetchMapDetailOverview(queryClient, parliamentKey);
-  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures]);
+  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures, usesHistoricalSnapshot, visualSelectedParliament]);
 
   const onMouseMove = useCallback((e) => {
     if (
@@ -6219,7 +7126,7 @@ function MapView() {
       // A direct map click does not pass through the sidebar's hover handler.
       // Start loading a parliament as soon as its boundary is under the
       // pointer, so the complete node set is commonly ready by the click.
-      if (!isIncidentMode) {
+      if (!isIncidentMode && (usesHistoricalSnapshot || !visualSelectedParliament)) {
         const parliamentFeature = features.find((feature) => feature.layer?.id === 'parliament-fill');
         if (parliamentFeature) {
           const parliamentKey = normalizeName(getParliamentName(parliamentFeature));
@@ -6293,7 +7200,7 @@ function MapView() {
         }
       }
     });
-  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures]);
+  }, [isIncidentMode, parliaments, queryClient, queryInteractiveFeatures, usesHistoricalSnapshot, visualSelectedParliament]);
 
   const suspendCameraHeavyLayers = useCallback((map) => {
     if (!map?.getStyle) return;
@@ -6414,6 +7321,7 @@ function MapView() {
   const handleMove = useCallback(() => {
     // Keep handleMove completely free of React state updates during active dragging/zooming
     // All viewport synchronizations run cleanly on camera settle (handleMoveEnd)
+    if (!initialCameraAppliedRef.current) cameraMovedBeforeLoadRef.current = true;
   }, []);
 
   const handleMoveEnd = useCallback((event) => {
@@ -6455,6 +7363,10 @@ function MapView() {
       }
 
       commitPendingLanternNavigation();
+      // Both commits above can clear the lantern-zoom flag (a selection
+      // committed with the camera already at pole zoom); read it back from
+      // the camera, which has stopped, so it is never left off down there.
+      syncFullMapZoomMode(event.target);
       const pendingHeartbeats = pendingHeartbeatsRef.current;
       pendingHeartbeatsRef.current = null;
       const pendingOverview = pendingOverviewRef.current;
@@ -6550,7 +7462,12 @@ function MapView() {
           mapStyle={currentMapStyle}
           mapboxAccessToken={MAPBOX_TOKEN}
           reuseMaps
-          precompilePrograms
+          // Shaders compile when a layer first draws, not all at start-up.
+          // Compiling every program up front froze the page right after a
+          // reload; measured 8 Oct, on demand cut the start-up freezes by a
+          // quarter (7.0 s -> 5.2 s, software GPU) and opening an area was
+          // no slower.
+          precompilePrograms={false}
           antialias={false}
           performanceMetricsCollection={false}
           refreshExpiredTiles={false}
@@ -6604,7 +7521,14 @@ function MapView() {
                 || Math.abs(map.getPitch() - KL_CENTER.pitch) > 0.1
                 || Math.abs(map.getBearing() - KL_CENTER.bearing) > 0.1
               );
-              if (needsDefaultCamera) map.jumpTo(FULL_MAP_CAMERA_OPTIONS);
+              // Only a camera nobody has moved since this page mounted: the
+              // one a reused map instance brings back from the last visit.
+              // The load event can land seconds after the sidebar is usable
+              // (measured 9.9 s headless), and resetting then threw away a
+              // lantern the operator had already flown to from search --
+              // the drawer stayed open over the whole city, and nothing on
+              // screen was close enough to click (2026-10-12).
+              if (needsDefaultCamera && !cameraMovedBeforeLoadRef.current) map.jumpTo(FULL_MAP_CAMERA_OPTIONS);
             }
             setIsMapReady(true);
             mapRef.current?.resize?.();
@@ -6619,11 +7543,30 @@ function MapView() {
           }}
           onClick={(e) => {
             const features = queryInteractiveFeatures(e);
+            /*
+             * Inside one area of the live map, a click on the ground never
+             * changes area (user rule 2026-10-12). An area's lanterns stand
+             * well beyond its own boundary -- Seputeh's run into Lembah Pantai,
+             * Bandar Tun Razak and past the KL line along Jalan Puchong -- and
+             * a click there used to select the neighbouring area, or do
+             * nothing at all outside KL, so those assets could not be reached.
+             * It goes in to working depth at the spot instead, exactly as a
+             * click inside the area does. Areas are chosen on the map only from
+             * the KL view; inside one, the sidebar and Back change area.
+             */
+            const isInsideLiveArea = !usesHistoricalSnapshot && Boolean(visualSelectedParliament);
+            const diveIntoArea = () => {
+              // Down at pole level, or inside a focused cell, bare ground is a
+              // miss: nothing moves.
+              if (isAtLanternPoleZoom(e.target) || focusedIssueArea) return;
+              flyToLanternLevel(e.lngLat?.lng, e.lngLat?.lat);
+            };
             if (!features.length) {
               if (isIncidentMode) {
                 incidentNight.setSelectedId(null);
                 clearIncidentMapHover();
               }
+              if (isInsideLiveArea) diveIntoArea();
               return;
             }
 
@@ -6667,6 +7610,15 @@ function MapView() {
               return;
             }
 
+            if (showsHistoricalLanterns) {
+              const lantern = features.find((f) => LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id));
+              const record = lantern
+                ? historicalArea.recordByIdentity.get(String(lantern.properties?.identity || ''))
+                : null;
+              if (record) openHistoricalAreaLantern(record);
+              return;
+            }
+
             const historicalLanternFeature = features.find(f => String(f.layer.id || '').startsWith('historical-issue-lantern-'));
             if (historicalLanternFeature) {
               const props = historicalLanternFeature.properties || {};
@@ -6691,7 +7643,7 @@ function MapView() {
               return;
             }
 
-            const allowLanternSelection = Boolean(isFullMapLanternZoom);
+            const allowLanternSelection = isLanternPickZoom(e.target);
             const lanternFeature = allowLanternSelection
               ? features.find(f => LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id))
               : null;
@@ -6710,6 +7662,10 @@ function MapView() {
             }
 
             const parliamentFeature = features.find(f => f.layer.id === 'parliament-fill');
+            if (isInsideLiveArea) {
+              diveIntoArea();
+              return;
+            }
             if (parliamentFeature) {
               const key = normalizeName(getParliamentName(parliamentFeature));
               // Inside a focused area, or anywhere down at pole level, a click on
@@ -6788,6 +7744,14 @@ function MapView() {
             isDarkMode={isBasemapDark}
             parliamentLabelsGeoJson={parliamentLabelsGeoJson}
             selectedParliament={visualSelectedParliament}
+          />
+
+          {/* Always mounted, and before every lantern layer, so the outline
+              stays ground paint underneath the lanterns and 3D poles. */}
+          <BlackoutZoneLayers
+            zones={blackoutZones}
+            isDarkMode={isBasemapDark}
+            onSelect={focusBlackoutZone}
           />
 
           {focusedIssueAreaGeoJson.features.length > 0 && (
@@ -6918,7 +7882,7 @@ function MapView() {
             </Source>
           )}
 
-          {isHistoricalMode && (
+          {isHistoricalMode && !showsHistoricalLanterns && (
             <Source id="historical-issue-area-source" type="geojson" data={historicalIssueAreaGeoJson}>
               <Layer
                 id="historical-issue-area-column"
@@ -6938,7 +7902,7 @@ function MapView() {
             </Source>
           )}
 
-          {isHistoricalMode && historicalIssueLantern3dGeoJson.features.length > 0 && (
+          {isHistoricalMode && !showsHistoricalLanterns && historicalIssueLantern3dGeoJson.features.length > 0 && (
             <Source
               id="historical-issue-lantern-shadow-source"
               type="geojson"
@@ -6976,7 +7940,7 @@ function MapView() {
             </Source>
           )}
 
-          {isHistoricalMode && historicalIssueLantern3dGeoJson.features.length > 0 && (
+          {isHistoricalMode && !showsHistoricalLanterns && historicalIssueLantern3dGeoJson.features.length > 0 && (
             <Source id="historical-issue-lantern-3d-source" type="geojson" data={historicalIssueLantern3dGeoJson} buffer={0}>
               <Layer
                 id="historical-issue-lantern-base"
@@ -7061,6 +8025,18 @@ function MapView() {
             </Source>
           )}
 
+          {/* The reviewed hour's lanterns, drawn exactly as the live map
+              draws its own (user spec 2026-10-20). */}
+          {showsHistoricalLanterns && (
+            <LanternLayers
+              isDarkMode={isBasemapDark}
+              lantern3dPartsGeoJson={emptyFeatureCollection}
+              lanternsGeoJson={historicalArea.lanternsGeoJson}
+              showLanternShadows
+              showDetailedLanterns={false}
+            />
+          )}
+
           {!usesHistoricalSnapshot && (
             <LanternLayers
               isDarkMode={isBasemapDark}
@@ -7123,6 +8099,7 @@ function MapView() {
           activeIssueColorFilter={activeIssueColorFilter}
           bottomInset={sidePanelBottomInset}
           isLiveDataLoading={isLiveOverviewPending}
+          isLiveDataUnavailable={!usesHistoricalSnapshot && liveDataStatus.unavailable}
           changeMapType={changeMapType}
           fullMapLanternDisplayMode={fullMapLanternDisplayMode}
           fullMapLanternModeVisible={!usesHistoricalSnapshot && isFullMapLanternDetailScope}
@@ -7142,7 +8119,7 @@ function MapView() {
           filteredParliaments={filteredParliaments}
           getGroupName={getGroupName}
           getLanternDisplayId={getLanternDisplayId}
-          getLanternStateInfo={getMapDisplayStateInfo}
+          getLanternStateInfo={getListedLanternStateInfo}
           getStateBadgeClass={getStateBadgeClass}
           onBackToAreas={returnToAllAreas}
           onOpenLanternDetails={openLanternDetails}
@@ -7169,19 +8146,12 @@ function MapView() {
           --------------------------------------------------------------- */}
       {!usesHistoricalSnapshot && (
         <MapDataPanel
-          blackoutGroups={blackoutGroups}
           bottomInset={sidePanelBottomInset}
-          criticalAlerts={criticalAlerts}
-          flyToPoint={flyToPoint}
-          focusDevices={focusDevices}
           formatRelativeTime={formatRelativeTime}
           getGroupName={getGroupName}
           getIncidentAge={getIncidentAge}
-          getIncidentTargetName={getIncidentTargetName}
-          getIncidentTone={getIncidentTone}
-          isDeviceInGroup={isDeviceInGroup}
           getLanternDisplayId={getLanternDisplayId}
-          getLanternStateInfo={getMapDisplayStateInfo}
+          getLanternStateInfo={getListedLanternStateInfo}
           getStateBadgeClass={getStateBadgeClass}
           getStateDotClass={getStateDotClass}
           activeStatusFilterLabel={activeStatusFilterLabel}
@@ -7192,38 +8162,28 @@ function MapView() {
             setSelectedWarning(null);
           }}
           lanternListRows={lanternListRows}
-          onClearBlackoutSelection={clearBlackoutSelection}
-          onClearLanternSelection={clearLanternSelection}
-          onSelectAffectedParliament={selectParliamentForAffectedDevices}
           onShowLanternList={fitToSelectedParliament}
           onOpenLanternDetails={openLanternDetails}
           onHoverLantern={setHoveredNode}
           openDataSections={openDataSections}
           overviewSummary={overviewSummary}
-          roadImpacts={roadImpacts}
-          selectedAffectedRoad={selectedAffectedRoad}
-          selectedAffectedStatus={selectedAffectedStatus}
           selectedGroup={selectedGroup}
           selectedParliamentData={selectedParliamentData}
           setOpenDataSections={setOpenDataSections}
-          setSelectedAffectedRoad={setSelectedAffectedRoad}
-          setSelectedAffectedStatus={setSelectedAffectedStatus}
-          setSelectedGroup={setSelectedGroup}
           selectedMapStatuses={selectedMapStatuses}
           setSelectedMapStatuses={setSelectedMapStatuses}
           selectedOffReason={activeOffReason}
           setSelectedOffReason={setSelectedOffReason}
           selectedFreshness={selectedFreshness}
-          selectedWarning={selectedWarning}
           setSelectedWarning={setSelectedWarning}
           setSelectedFreshness={setSelectedFreshness}
           onIssueFilterChange={changeIssueFilter}
           isLiveDataLoading={isLiveOverviewPending}
+          isLiveDataUnavailable={!usesHistoricalSnapshot && liveDataStatus.unavailable}
           isOpen={showContextPanel}
           onOpen={() => setShowContextPanel(true)}
           onClose={() => setShowContextPanel(false)}
-          stats={stats}
-          visibleLanterns={panelLanterns}
+          stateCounts={stateCounts}
         />
       )}
 
@@ -7231,20 +8191,12 @@ function MapView() {
         <Suspense fallback={(
           <>
             <MapPanelSkeleton side="left" title="Select Area" bottomInset={sidePanelBottomInset} />
-            <MapPanelSkeleton side="right" title="Historical Filters" bottomInset={sidePanelBottomInset} rows={7} />
           </>
         )}>
           <HistoricalCoverageNavigator
-            historicalDate={historicalDate}
             historicalHour={historicalHour}
-            historicalMinute={historicalMinute}
-            commitHistoricalHour={commitHistoricalHour}
-            historicalMapBaseParams={historicalMapBaseParams}
-            isSnapshotPending={historicalMapQuery.isPending}
+            historicalWindowMinute={historicalWindow.minute || 0}
             isSnapshotFetching={historicalMapQuery.isFetching}
-            affectedLanterns={historicalAffectedLanterns}
-            areaBars={historicalIssueAreaGeoJson.features.length}
-            snapshotMode={historicalMapQuery.data?.mode}
             parliaments={parliaments}
             selectedParliament={selectedParliament}
             selectParliament={selectParliament}
@@ -7253,13 +8205,102 @@ function MapView() {
             selectGroup={selectHistoricalGroup}
             showZonesPanel={showZonesPanel}
             setShowZonesPanel={setShowZonesPanel}
-            showContextPanel={showContextPanel}
-            setShowContextPanel={setShowContextPanel}
             bottomInset={sidePanelBottomInset}
             selectedFaultType={selectedHistoricalFaultType}
             setSelectedFaultType={setSelectedHistoricalFaultType}
           />
         </Suspense>
+      )}
+
+      {/* RIGHT for Historical = the live panel's sections for the reviewed
+          hour (user spec 2026-10-20). Its rows filter only in an area's
+          lantern view; in the city and over the hex bars they are counts. */}
+      {isHistoricalMode && (
+        <MapDataPanel
+          bottomInset={sidePanelBottomInset}
+          formatRelativeTime={formatRelativeTime}
+          getGroupName={(record) => record?.group_id || 'Unassigned group'}
+          getIncidentAge={(record) => {
+            // On a 15- / 30-minute window, fresh is a reading in the hour up
+            // to the window's close (the API's historicalSubHourWindow).
+            if (!historicalWindow.span) return record?.fresh ? `reported in the ${String(historicalHour).padStart(2, '0')}:00 hour` : 'no reading that hour';
+            const closes = `${String(historicalHour).padStart(2, '0')}:${String(historicalWindow.minute + historicalWindow.span - 1).padStart(2, '0')}`;
+            return record?.fresh ? `reported in the hour to ${closes}` : `no reading in the hour to ${closes}`;
+          }}
+          getLanternDisplayId={(record) => record?.lantern_id || record?.identity_key || 'Unknown lantern'}
+          getLanternStateInfo={historicalStateInfoOf}
+          getStateBadgeClass={getStateBadgeClass}
+          getStateDotClass={getStateDotClass}
+          activeStatusFilterLabel={historicalMapStatuses.length ? (STATE_FILTER_LABELS[historicalMapStatuses[0]] || '') : ''}
+          onClearStatusFilter={() => setHistoricalMapStatuses([])}
+          lanternListRows={historicalArea.listRows}
+          onShowLanternList={() => {}}
+          onOpenLanternDetails={openHistoricalAreaLantern}
+          onHoverLantern={() => {}}
+          openDataSections={openDataSections}
+          overviewSummary={{}}
+          selectedGroup={selectedHistoricalGroup}
+          selectedParliamentData={selectedParliamentData}
+          setOpenDataSections={setOpenDataSections}
+          selectedMapStatuses={historicalMapStatuses}
+          setSelectedMapStatuses={setHistoricalMapStatuses}
+          isLiveDataLoading={historicalArea.isLoading}
+          isLiveDataUnavailable={historicalArea.isError}
+          isOpen={showContextPanel}
+          onOpen={() => setShowContextPanel(true)}
+          onClose={() => setShowContextPanel(false)}
+          stateCounts={historicalArea.counts}
+          subtitleOverride={`${selectedHistoricalGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · ${historicalPanelDateLabel} · ${String(historicalHour).padStart(2, '0')}:00`}
+          latePowerEveningLabelOverride="that night"
+          filtersHint={historicalMapStatuses.length && !showsHistoricalLanterns
+            ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(', ')}. Press the row again for all faults.`
+            : null}
+          extraSection={(
+            <PanelSection
+              label="Faults per hour"
+              iconClassName="text-cyan-400"
+              accentClass="bg-cyan-400"
+              isOpen={openDataSections.trend}
+              onToggle={() => setOpenDataSections((current) => ({ ...current, trend: !current.trend }))}
+            >
+              <Suspense fallback={<div className="h-[150px]" />}>
+                <HistoricalTrendSection
+                  historicalDate={historicalDate}
+                  historicalHour={historicalHour}
+                  historicalMinute={historicalMinute}
+                  commitHistoricalHour={commitHistoricalHour}
+                  historicalMapBaseParams={historicalMapBaseParams}
+                  parliamentName={selectedParliamentData?.name || null}
+                  isSnapshotPending={historicalMapQuery.isPending}
+                  isSnapshotFetching={historicalMapQuery.isFetching}
+                  affectedLanterns={historicalAffectedLanterns}
+                  areaBars={historicalIssueAreaGeoJson.features.length}
+                  snapshotMode={historicalMapQuery.data?.mode}
+                  rowTokens={historicalMapStatuses}
+                  rowLabel={historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' + ') || null}
+                  groupName={selectedParliamentData ? selectedHistoricalGroup : null}
+                />
+              </Suspense>
+            </PanelSection>
+          )}
+        />
+      )}
+
+      {/* The lantern view's switch: inside an area only. */}
+      {showsHistoricalLanternToggle && (
+        <button
+          type="button"
+          onClick={() => setHistoricalLanternView((current) => !current)}
+          aria-pressed={historicalLanternView}
+          title={historicalLanternView
+            ? 'Show the 3D fault bars again'
+            : 'Show every lantern as it was at this hour, and filter them from the right panel'}
+          className={`absolute left-1/2 top-[150px] z-30 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-black uppercase tracking-[0.08em] shadow-lg backdrop-blur-md transition active:scale-95 ${historicalLanternView
+            ? 'border-amber-300/60 bg-amber-400 text-slate-950'
+            : 'border-white/15 bg-slate-950/85 text-slate-100 hover:bg-slate-900'}`}
+        >
+          {historicalLanternView ? 'Show fault bars' : 'Show lanterns'}
+        </button>
       )}
 
       {isIncidentMode && (
@@ -7535,9 +8576,43 @@ function MapView() {
           )}
         </div>
       </div>
-      {dataError && (
-        <div className="absolute left-4 top-[360px] z-30 max-w-[300px] rounded-lg border border-rose-400/50 bg-rose-50/90 backdrop-blur-md p-3 text-xs text-rose-900 shadow-xl dark:border-rose-500/50 dark:bg-rose-950/90 dark:text-rose-200 transition-colors">
-          Node API failed: {dataError}
+      {/* The live data's own notice, in plain words (user, 20 Oct QA): a
+          failed load is said to be one, its counts are dashes rather than 0,
+          and an older answer still on screen says how old it is. The
+          request detail is in the tooltip for whoever needs it. */}
+      {!usesHistoricalSnapshot && (liveDataStatus.unavailable || liveDataStatus.refreshFailed) && (
+        <div
+          role="alert"
+          title={liveDataStatus.detail || undefined}
+          className={`absolute left-1/2 top-[156px] z-30 flex w-[min(560px,calc(100%-32px))] -translate-x-1/2 items-center gap-3 rounded-xl border px-3 py-2 text-xs shadow-xl backdrop-blur-md ${liveDataStatus.unavailable
+            ? 'border-rose-400/50 bg-rose-50/95 text-rose-900 dark:border-rose-500/50 dark:bg-rose-950/90 dark:text-rose-100'
+            : 'border-amber-400/50 bg-amber-50/95 text-amber-900 dark:border-amber-500/50 dark:bg-amber-950/90 dark:text-amber-100'}`}
+        >
+          <div className="min-w-0 flex-1">
+            <div className="font-black">
+              {liveDataStatus.unavailable ? 'Live map data could not be loaded' : "Couldn't refresh the live map data"}
+            </div>
+            <div className="mt-0.5 font-semibold opacity-90">
+              {liveDataStatus.unavailable
+                ? 'Counts are hidden until it loads. Retrying every minute.'
+                : `Showing the data from ${liveDataStatus.shownAt
+                  ? new Date(liveDataStatus.shownAt).toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false })
+                  : 'the last update'}. Retrying every minute.`}
+            </div>
+          </div>
+          <button
+            type="button"
+            onClick={() => { refetchOverview().catch(() => {}); }}
+            className="shrink-0 rounded-lg border border-current/30 px-2.5 py-1.5 text-[11px] font-black uppercase tracking-wide transition hover:bg-black/5 dark:hover:bg-white/10"
+          >
+            Retry now
+          </button>
+        </div>
+      )}
+      {/* Map outlines and road names are decoration: say so without alarm. */}
+      {layerError && (
+        <div role="status" title={layerError} className="absolute left-4 top-[360px] z-30 max-w-[300px] rounded-lg border border-slate-300/60 bg-white/90 p-3 text-xs text-slate-700 shadow-xl backdrop-blur-md dark:border-white/10 dark:bg-slate-900/90 dark:text-slate-200">
+          Some map outlines could not be loaded. The lantern data is not affected.
         </div>
       )}
 

@@ -51,14 +51,20 @@ const dark = (hoursFromStart, overrides = {}) => lit(hoursFromStart, {
 // rule at all, so a dark lantern on a bad supply is still a fault.
 const overVoltage = (hoursFromStart) => lit(hoursFromStart, { vrms: 281.4, power_w: 0.4, irms: 0 });
 
-test('a heartbeat row is classified from its own registers, under the shared V2 projection', () => {
+// A heartbeat says whether the lamp was lit, by the engine's lamp band; a
+// fault on the band is the engine's alone, from its rule intervals. Until
+// 23 Oct a reading over 260 V was drawn as an R11 fault here, and one lit
+// while told OFF as R18, whether or not the engine had raised either.
+test('a heartbeat row shows its lamp from its own reading; a fault is the engine\'s alone', () => {
   assert.equal(classifyHeartbeatRow(lit(0)).state, 'ON');
   assert.equal(classifyHeartbeatRow(dark(0)).state, 'OFF');
 
-  const fault = classifyHeartbeatRow(overVoltage(0));
-  assert.equal(fault.state, 'FAULT');
-  assert.equal(fault.rawState, 'SUPPLY_FAULT');
-  assert.equal(fault.ruleId, 'R11');
+  const overVoltageRow = classifyHeartbeatRow(overVoltage(0));
+  assert.equal(overVoltageRow.state, 'OFF', 'dark at 0.4 W, and no fault the engine did not raise');
+  assert.equal(overVoltageRow.ruleId, null);
+  // 13 W is a powered driver with its lamp dark (the engine's band).
+  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 13, irms: 0.14 })).state, 'OFF');
+  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 15 })).state, 'ON');
 });
 
 /*
@@ -94,18 +100,27 @@ test('the rule record adapter carries power across the endpoint field name', () 
 });
 
 /*
- * R17: commanded OFF, still drawing lamp load, supply healthy. The band has
+ * R18: commanded OFF, still drawing lamp load, supply healthy. The band has
  * to agree with the rule the card beside it names, and it can only do that if
  * the control registers reach the projection. Before they did, this reading
  * classified as an ordinary ON.
  */
-test('a relay stuck closed is a FAULT on the band, not an ordinary ON', () => {
-  const relayStuck = classifyHeartbeatRow(lit(4, { lamp_ctrl: 0, zcd: 1, off_ctrl: 1, on_ctrl: 0 }));
-  assert.equal(relayStuck.state, 'FAULT');
-  assert.equal(relayStuck.rawState, 'LANTERN_FAULT');
-  assert.equal(relayStuck.ruleId, 'R17');
-  // The same registers on a lantern that IS commanded on stay a normal ON.
-  assert.equal(classifyHeartbeatRow(lit(4, { lamp_ctrl: 1, zcd: 1 })).state, 'ON');
+// Workbook R18: lit while commanded OFF, with the node reporting its OFF
+// command failed (OFF_CTRL 0 among reported bits).
+test('a control stuck ON is a FAULT on the band when the engine raised it', () => {
+  // The reading alone: a lit lamp, whatever its registers.
+  const relayStuck = classifyHeartbeatRow(lit(4, { lamp_ctrl: 0, zcd: 1, off_ctrl: 0, on_ctrl: 1, dim_ctrl: 1 }));
+  assert.equal(relayStuck.state, 'ON');
+  assert.equal(relayStuck.ruleId, null);
+  // The engine's R18 over it is what puts FAULT on the band, named.
+  const timeline = buildHistoricalStatusTimeline({
+    rows: [lit(4, { lamp_ctrl: 0, zcd: 1, off_ctrl: 0, on_ctrl: 1, dim_ctrl: 1 })],
+    ruleIntervals: [{ rule_id: 'R18', status: 'NODE_FAULT', from: at(4), to: at(5) }],
+    windowStartMs: WINDOW_START,
+    windowEndMs: WINDOW_END,
+  });
+  const fault = timeline.segments.find((segment) => segment.state === 'FAULT');
+  assert.equal(fault.ruleId, 'R18');
 });
 
 test('the control registers survive the rule record adapter', () => {
@@ -257,7 +272,8 @@ test('the same instant from both feeds is one heartbeat, and keeps its ack code'
 });
 
 test('fault transitions are named and flagged for emphasis', () => {
-  // Lit through the evening, a supply fault overnight, lit again, then off.
+  // Lit through the evening, the engine's supply fault overnight, lit again,
+  // then off.
   const rows = [
     ...[0.25, 1, 2].map((hours) => lit(hours)),
     ...[3, 3.5, 4].map((hours) => overVoltage(hours)),
@@ -266,6 +282,7 @@ test('fault transitions are named and flagged for emphasis', () => {
   ];
   const { transitions } = buildHistoricalStatusTimeline({
     rows,
+    ruleIntervals: [{ rule_id: 'R11', status: 'SUPPLY_FAULT', from: at(3), to: at(5) }],
     windowStartMs: WINDOW_START,
     windowEndMs: WINDOW_END,
   });
@@ -287,6 +304,7 @@ test('fault transitions are named and flagged for emphasis', () => {
 test('a No Data to FAULT boundary is a transition in its own right', () => {
   const { transitions } = buildHistoricalStatusTimeline({
     rows: [overVoltage(6)],
+    ruleIntervals: [{ rule_id: 'R11', status: 'SUPPLY_FAULT', from: at(6), to: at(7) }],
     windowStartMs: WINDOW_START,
     windowEndMs: WINDOW_END,
   });
@@ -298,7 +316,7 @@ test('a No Data to FAULT boundary is a transition in its own right', () => {
 
 /*
  * Only the canonical copy of a reading carries lamp_ctrl. A window seen
- * entirely through the SELMOS copy cannot answer R04 / R17 at all, and the
+ * entirely through the SELMOS copy cannot answer R04 / R18 at all, and the
  * panel has to say so rather than presenting a supply-only verdict as the
  * whole story.
  */
@@ -328,6 +346,10 @@ test('the summary counts contiguous fault spans, not faulted heartbeats', () => 
   ];
   const { summary } = buildHistoricalStatusTimeline({
     rows,
+    ruleIntervals: [
+      { rule_id: 'R11', status: 'SUPPLY_FAULT', from: at(1), to: at(2.5) },
+      { rule_id: 'R11', status: 'SUPPLY_FAULT', from: at(4), to: at(5) },
+    ],
     windowStartMs: WINDOW_START,
     windowEndMs: WINDOW_END,
   });
@@ -548,7 +570,7 @@ test('a fault that opens and closes inside the window bounds its own span', () =
   const timeline = buildHistoricalStatusTimeline({
     rows: [lit(0.5), lit(2), lit(4), lit(5.5), lit(7)],
     ruleIntervals: [{
-      rule_id: 'R17',
+      rule_id: 'R18',
       status: 'LANTERN_FAULT',
       from: at(3),
       to: at(6),
@@ -560,7 +582,7 @@ test('a fault that opens and closes inside the window bounds its own span', () =
   assert.equal(faultSegments[0].startMs, WINDOW_START + 3 * HOUR);
   assert.equal(faultSegments[faultSegments.length - 1].endMs, WINDOW_START + 6 * HOUR);
   assert.equal(timeline.summary.totals.FAULT, 3 * HOUR);
-  assert.ok(faultSegments.every((segment) => segment.ruleId === 'R17'));
+  assert.ok(faultSegments.every((segment) => segment.ruleId === 'R18'));
   assert.equal(timeline.summary.faultEpisodes, 1);
   assert.equal(timeline.summary.faultOpenAtWindowStart, false);
 
@@ -569,7 +591,7 @@ test('a fault that opens and closes inside the window bounds its own span', () =
   const entering = timeline.transitions.find((transition) => transition.to === 'FAULT');
   const leaving = timeline.transitions.find((transition) => transition.from === 'FAULT');
   assert.equal(entering.atMs, WINDOW_START + 3 * HOUR);
-  assert.equal(entering.ruleId, 'R17');
+  assert.equal(entering.ruleId, 'R18');
   assert.equal(entering.emphasized, true);
   assert.equal(leaving.atMs, WINDOW_START + 6 * HOUR);
   assert.equal(leaving.emphasized, true);
@@ -580,17 +602,17 @@ test('a fault that opens and closes inside the window bounds its own span', () =
  * starts underneath one, the band was already red and stays red -- that seam
  * is not a handoff and must not draw a callout.
  */
-test('the engine picking up an unnamed fault is not a rule change', () => {
+// Until 23 Oct a reading could open an unnamed fault of its own (over 260 V
+// here) ahead of the engine's. Every FAULT on the band now names its rule.
+test('a reading never opens a fault the engine did not raise', () => {
   const timeline = buildHistoricalStatusTimeline({
-    // Over-voltage just before the window: projects SUPPLY_FAULT with no
-    // engine event behind it, and carries into the window.
     rows: [overVoltage(-1 / 12), lit(3)],
-    ruleIntervals: [{ rule_id: 'R17', status: 'LANTERN_FAULT', from: at(0.1), to: at(4) }],
+    ruleIntervals: [{ rule_id: 'R18', status: 'LANTERN_FAULT', from: at(0.1), to: at(4) }],
     windowStartMs: WINDOW_START,
     windowEndMs: WINDOW_END,
   });
-  assert.equal(timeline.segments[0].state, 'FAULT');
-  assert.equal(timeline.segments[0].ruleId, null);
+  assert.equal(timeline.segments[0].state, 'OFF', 'the reading before the engine\'s fault: a dark lamp');
+  assert.ok(timeline.segments.filter((segment) => segment.state === 'FAULT').every((segment) => segment.ruleId === 'R18'));
   assert.equal(
     timeline.transitions.filter((transition) => transition.from === 'FAULT' && transition.to === 'FAULT').length,
     0
@@ -664,22 +686,22 @@ test('touching intervals merge only when they carry the same rule', () => {
   assert.equal(sameRule[0].startMs, WINDOW_START + 2 * HOUR);
   assert.equal(sameRule[0].endMs, WINDOW_START + 8 * HOUR);
 
-  // Two DIFFERENT rules abutting stay two intervals. Node 94D6 hands R17 off
-  // to R04 at 08:45; merging them made the band report "R17 Fault Ended" at
+  // Two DIFFERENT rules abutting stay two intervals. Node 94D6 hands R18 off
+  // to R04 at 08:45; merging them made the band report "R18 Fault Ended" at
   // the instant an R04 day burner ended.
   const handoff = normalizeRuleIntervals([
-    { rule_id: 'R17', from: at(2), to: at(5) },
+    { rule_id: 'R18', from: at(2), to: at(5) },
     { rule_id: 'R04', from: at(5), to: at(8) },
   ], WINDOW_START, WINDOW_END);
   assert.equal(handoff.length, 2);
-  assert.deepEqual(handoff.map((interval) => interval.ruleId), ['R17', 'R04']);
+  assert.deepEqual(handoff.map((interval) => interval.ruleId), ['R18', 'R04']);
 });
 
 test('one fault handing off to another is its own transition', () => {
   const timeline = buildHistoricalStatusTimeline({
     rows: [lit(1), lit(4), lit(7)],
     ruleIntervals: [
-      { rule_id: 'R17', status: 'LANTERN_FAULT', from: at(2), to: at(5) },
+      { rule_id: 'R18', status: 'LANTERN_FAULT', from: at(2), to: at(5) },
       { rule_id: 'R04', status: 'DAY_BURNER', from: at(5), to: at(8) },
     ],
     windowStartMs: WINDOW_START,
@@ -688,17 +710,17 @@ test('one fault handing off to another is its own transition', () => {
   const handoff = timeline.transitions.find((transition) => transition.atMs === WINDOW_START + 5 * HOUR);
   assert.equal(handoff.from, 'FAULT');
   assert.equal(handoff.to, 'FAULT');
-  assert.equal(handoff.label, 'R17 → R04');
+  assert.equal(handoff.label, 'R18 → R04');
   assert.equal(handoff.emphasized, true);
 
-  // The rule that ENDED at 8h is R04, not the R17 that started the run.
+  // The rule that ENDED at 8h is R04, not the R18 that started the run.
   const ending = timeline.transitions.find((transition) => transition.atMs === WINDOW_START + 8 * HOUR);
   assert.equal(ending.from, 'FAULT');
   assert.equal(ending.ruleId, 'R04');
 
   // Still one continuous red run, so one episode.
   assert.equal(timeline.summary.faultEpisodes, 1);
-  assert.deepEqual(timeline.summary.ruleIds, ['R17', 'R04']);
+  assert.deepEqual(timeline.summary.ruleIds, ['R18', 'R04']);
 });
 
 test('the standing interval at an instant is the one containing it', () => {

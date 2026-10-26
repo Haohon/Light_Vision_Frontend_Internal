@@ -9,7 +9,16 @@ export const queryKeys = {
     dashboard: (params = {}) => ['analytics', 'dashboard', params],
     overviews: ['analytics', 'overview'],
     overview: (params = {}) => ['analytics', 'overview', params],
-    statistics: (period, parliament) => ['analytics', 'statistics', period, parliament],
+    // A picked night adds its operation date; "Last Night" keeps the old key.
+    statistics: (period, parliament, nightDate = null) => (
+      nightDate
+        ? ['analytics', 'statistics', period, parliament, nightDate]
+        : ['analytics', 'statistics', period, parliament]
+    ),
+    nightDates: ['analytics', 'night-operation-dates'],
+  },
+  settings: {
+    assetLifecycle: ['settings', 'asset-lifecycle'],
   },
   devices: {
     all: ['devices'],
@@ -45,11 +54,13 @@ export const queryKeys = {
   fieldReports: {
     all: ['field-reports'],
     lantern: (nodeId) => ['field-reports', 'lantern', nodeId],
+    open: ['field-reports', 'open'],
   },
   maintenance: {
     all: ['maintenance'],
-    detail: (id) => ['maintenance', 'detail', id],
-    issues: (params = {}) => ['maintenance', 'issues', params],
+    tickets: (params = {}) => ['maintenance', 'tickets', params],
+    ticket: (id) => ['maintenance', 'ticket', id],
+    crews: ['maintenance', 'crews'],
   },
   selmos: {
     rawTelemetryBulk: ['selmos', 'raw-telemetry-bulk'],

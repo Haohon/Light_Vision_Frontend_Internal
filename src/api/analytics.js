@@ -43,6 +43,19 @@ export const getHistoricalLanternSnapshot = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/historical-lantern-snapshot${query ? `?${query}` : ''}`, { fallback: null, timeout: 30000, signal });
 };
+// The Historical right panel: the reviewed hour classified on the live map's
+// sections (s5-api historicalAreaState). Throws on failure, so the panel can
+// say the hour did not load rather than show zeros.
+export const getHistoricalAreaState = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/analytics/historical-area-state${query ? `?${query}` : ''}`, { timeout: 60000, signal });
+};
+// Every hour of a night's Historical panel counts, for the chart of a picked
+// row (s5-api historicalAreaSeries). `date` is the night's 18:00 date.
+export const getHistoricalAreaSeries = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/analytics/historical-area-series${query ? `?${query}` : ''}`, { timeout: 90000, signal });
+};
 export const getIncidentNightMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/incident-night-map${query ? `?${query}` : ''}`, { fallback: null, timeout: 60000, signal });
@@ -72,6 +85,12 @@ export const getNightOperationSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/night-operation-summary${query ? `?${query}` : ''}`, { fallback: {}, timeout: 60000, signal });
 };
+// Every night with a stored report (operation dates, oldest first). The
+// Statistics calendar offers only these: a summary asked for any other date is
+// rebuilt live from raw heartbeats.
+export const getNightOperationDates = ({ signal } = {}) => (
+  apiGetOptional('/analytics/night-operation-dates', { fallback: null, signal })
+);
 export const getNightOperationWarnings = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/night-operation-warnings${query ? `?${query}` : ''}`, { fallback: { items: [] }, timeout: 60000, signal });

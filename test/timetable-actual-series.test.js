@@ -9,7 +9,7 @@ import {
   shouldUseDerivedDutySeries,
   toOutputPercent,
 } from '../src/features/map/timetableActualSeries.js';
-import { SELMOS_LAMP_ON_POWER_WATTS } from '../src/utils/streetlightRulePresentation.js';
+import { LAMP_DARK_BELOW_W } from '../src/utils/engineLampBand.js';
 
 const derivedNight = Array.from({ length: 13 }, (_, index) => ({
   key: `duty-${index}`,
@@ -65,13 +65,15 @@ test('standby draw is not lit', () => {
   // while the drawer's own badge, the backend status and the map all read OFF.
   assert.equal(isLitByMeasuredPower(1.1), false);
   assert.equal(isLitByMeasuredPower(0), false);
-  assert.equal(isLitByMeasuredPower(29.9), false);
+  // A powered driver with its lamp dark draws up to 14 W (6AA9: 13 W).
+  assert.equal(isLitByMeasuredPower(14.9), false);
 });
 
-test('real lamp output is lit, at the same boundary the API uses', () => {
-  assert.equal(SELMOS_LAMP_ON_POWER_WATTS, 30);
-  // selmosService resolves lamp_state with `>=`, so the boundary itself is ON.
-  assert.equal(isLitByMeasuredPower(SELMOS_LAMP_ON_POWER_WATTS), true);
+// The engine's lamp band (23 Oct; until then a 30 W line of its own).
+test('real lamp output is lit, on the engine\'s lamp band', () => {
+  assert.equal(LAMP_DARK_BELOW_W, 15);
+  // Lit from 15 W, as the engine reads a lamp, so the boundary itself is ON.
+  assert.equal(isLitByMeasuredPower(LAMP_DARK_BELOW_W), true);
   assert.equal(isLitByMeasuredPower(173.8), true);
 });
 

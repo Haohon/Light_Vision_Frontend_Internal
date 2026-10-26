@@ -26,6 +26,8 @@ import { queryClient } from '../query/queryClient';
 import { loadNotifications } from '../services/notifications';
 import { hasPermission, PAGE_PERMISSIONS, roleDefinition } from '../features/account/accountPermissions';
 import { signOut } from '../api/account';
+import { clearCachedLiveMapOverviews } from '../features/map/firstPaintCache';
+import BrandLogo from './common/BrandLogo';
 
 const navItems = [
   { id: 'map', label: 'Live Map', icon: Map },
@@ -38,20 +40,15 @@ const navItems = [
 ];
 
 const pageTitles = Object.fromEntries(navItems.map((item) => [item.id, item.label]));
-pageTitles.account = 'Account Settings';
+pageTitles.account = 'Settings';
 
 function Brand() {
   return (
-    <div className="flex min-w-0 items-center gap-3">
-      <div className="relative grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-gradient-to-br from-amber-300 via-amber-400 to-orange-500 text-slate-950 shadow-md shadow-amber-500/20 ring-1 ring-amber-400/40 transition-transform duration-200 hover:scale-105 2xl:h-12 2xl:w-12 dark:ring-amber-400/30">
-        <Lightbulb className="h-6 w-6 2xl:h-7 2xl:w-7" fill="currentColor" />
-        <span className="absolute -right-0.5 -top-0.5 h-3 w-3 rounded-full bg-amber-200 ring-2 ring-white dark:ring-[#070e1b]" />
-      </div>
-      <div className="min-w-0">
-        <div className="break-words text-base font-black leading-tight tracking-tight text-slate-900 xl:text-lg 2xl:text-xl dark:text-white">
-          <span className="bg-gradient-to-r from-amber-500 to-amber-400 bg-clip-text text-transparent">KL</span> Light Vision
-        </div>
-      </div>
+    <div className="flex min-w-0 shrink-0 items-center">
+      {/* Pixel sizes on purpose: this app's root font size is 14px, so rem
+          classes come out at 87.5%. The large sizes start at 1400px, where
+          the nav has room for them; below that the nav is already tight. */}
+      <BrandLogo className="h-[40px] lg:h-[34px] min-[1400px]:h-[48px] min-[1700px]:h-[56px]" />
     </div>
   );
 }
@@ -152,6 +149,8 @@ export default function Header() {
       // Clear local identity even if the expired server session is already gone.
     } finally {
       queryClient.clear();
+      // The tab's saved first-paint map data belongs to this account too.
+      clearCachedLiveMapOverviews();
       setAccountSession(null);
       setProfileOpen(false);
       setMobileOpen(false);
@@ -162,7 +161,7 @@ export default function Header() {
   return (
     <header className="relative z-50 shrink-0 overflow-x-clip px-2 py-2 sm:px-4 sm:py-3">
       <div className="relative mx-auto flex w-full min-w-0 max-w-[2480px] min-h-[72px] items-center rounded-xl border border-slate-200/80 bg-white/80 px-4 shadow-sm backdrop-blur-2xl transition-all duration-200 2xl:min-h-[80px] dark:border-white/[0.08] dark:bg-[#070e1b]/85 sm:px-5">
-        <button type="button" onClick={() => navigate('map')} className="min-w-0 shrink-0 text-left lg:w-[150px] xl:w-[175px] 2xl:w-[200px]">
+        <button type="button" onClick={() => navigate('map')} className="min-w-0 shrink-0 text-left lg:w-[160px] min-[1400px]:w-[224px] min-[1700px]:w-[262px]">
           <Brand />
         </button>
 
@@ -268,7 +267,7 @@ export default function Header() {
                 </div>
                 <button type="button" onClick={() => navigate('account')} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">
                   <Settings className="h-4 w-4" />
-                  Account settings
+                  Settings
                 </button>
                 <button type="button" onClick={handleSignOut} disabled={signingOut} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/10">
                   <LogOut className="h-4 w-4" />

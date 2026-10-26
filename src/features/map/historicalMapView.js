@@ -134,7 +134,12 @@ export const quantizeHistoricalViewport = (viewport) => {
  * minutes, so warming three each way costs one burst of requests and then
  * covers a normal scrub entirely from cache.
  */
-export const HISTORICAL_PREFETCH_RADIUS_HOURS = 3;
+//
+// 12 since 21 Oct (performance pass): the server keeps the whole night warm
+// (analyticsController.warmHistoricalNights), so an hour costs ~20 ms and
+// ~12 KB on the wire. Warming the rest of the night, one hour at a time and
+// nearest first, makes every step after it come straight from the cache.
+export const HISTORICAL_PREFETCH_RADIUS_HOURS = 12;
 
 export const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;
 

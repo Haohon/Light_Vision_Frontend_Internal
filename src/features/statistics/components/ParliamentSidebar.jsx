@@ -1,132 +1,120 @@
 /* eslint-disable react/prop-types */
-import { ChevronLeft, ChevronRight, Search } from 'lucide-react';
-import { formatNumber } from '../statisticsFormatters';
+import { PanelLeftClose, PanelLeftOpen, RotateCcw } from 'lucide-react';
+import { SidebarSearchInput } from '../../../components/map/MapSidePanel';
+import ParliamentListRow from '../../../components/map/ParliamentListRow';
+import { CountLegend, CountTriplet, PanelEmptyState } from '../../../components/map/MapPanelPrimitives';
+import { PANEL_BUTTON, PANEL_STRIP } from '../../../components/map/mapPanelStyles';
 
 const normalizeName = (value = '') => String(value || '').trim().toUpperCase().replace(/^P\.?\s*\d+\s*/i, '').replace(/^PARLIMEN\s+/i, '').trim();
 
+// The Live Map's side-panel surface and header (MapSidePanel), as a static
+// column: the Statistics page scrolls, so the panel sticks rather than slides.
+const PANEL_SURFACE = 'flex flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 text-slate-950 shadow-[0_24px_70px_-30px_rgba(2,6,23,0.55)] backdrop-blur-xl dark:border-white/12 dark:bg-slate-950/85 dark:text-slate-100 dark:shadow-[0_24px_70px_-30px_rgba(0,0,0,0.95)]';
+const ICON_BUTTON = 'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-100/70 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white';
+
+/*
+ * The area list, drawn exactly like the Live Map's Coverage Navigator: the
+ * same row (ParliamentListRow), the same On · Off · Fault counts and legend,
+ * the same search box, panel surface and header. Off is every lantern neither
+ * lit nor faulty -- not reporting included -- as on the map, so a row's three
+ * numbers add up to its lantern count.
+ */
 export default function ParliamentSidebar({
-  displayScope,
-  displayedParliamentCount,
   filteredParliamentOptions,
-  liveMetrics,
-  parliamentColors,
   searchQuery,
-  selectedOption,
   selectedParliament,
   setSearchQuery,
   setSelectedParliament,
   setShowSidebar,
   showSidebar,
 }) {
-  return (
-    <aside className="hidden xl:block">
-      <div className="sticky top-0">
-        {!showSidebar ? (
+  if (!showSidebar) {
+    return (
+      <aside className="hidden xl:block">
+        <div className="sticky top-0">
           <button
             onClick={() => setShowSidebar(true)}
-            className="grid h-12 w-12 place-items-center rounded-lg border border-slate-200 bg-white text-slate-600 transition hover:bg-slate-100 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-            title="Show parliament zones"
+            className="flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white/90 text-slate-800 shadow-xl backdrop-blur-xl transition hover:scale-105 hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:bg-slate-900"
+            title="Show Coverage Navigator"
+            aria-label="Show Coverage Navigator"
           >
-            <ChevronRight className="h-5 w-5" />
+            <PanelLeftOpen className="h-4.5 w-4.5 text-slate-500 dark:text-slate-300" />
           </button>
-        ) : (
-          <section className="overflow-hidden rounded-lg border border-slate-200 bg-white shadow-xl dark:border-slate-800 dark:bg-slate-950/90">
-            <div className="flex items-center justify-between border-b border-slate-200 px-4 py-3 dark:border-slate-800">
-              <div className="flex items-center gap-3">
-                <button
-                  onClick={() => setShowSidebar(false)}
-                  className="grid h-9 w-9 place-items-center rounded-lg bg-slate-100 text-slate-600 transition hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-                  title="Hide panel"
-                >
-                  <ChevronLeft className="h-4 w-4" />
-                </button>
-                <div>
-                  <h2 className="text-base font-black text-slate-900 dark:text-white">Parliament Zones</h2>
-                  <p className="text-[10px] font-black uppercase tracking-[0.22em] text-amber-600 dark:text-amber-400">Kuala Lumpur</p>
-                </div>
-              </div>
-              <button
-                onClick={() => setSelectedParliament('')}
-                className="rounded-lg bg-slate-100 px-3 py-2 text-[10px] font-black uppercase tracking-wide text-slate-600 transition hover:bg-slate-200 dark:bg-slate-900 dark:text-slate-300 dark:hover:bg-slate-800"
-              >
-                Reset
-              </button>
-            </div>
+        </div>
+      </aside>
+    );
+  }
 
-            <div className="border-b border-slate-200 p-3 dark:border-slate-800">
-              <div className="rounded-lg border border-slate-200 bg-slate-50 p-4 dark:border-slate-800 dark:bg-slate-900/70">
-                <p className="text-[10px] font-black uppercase tracking-widest text-slate-500 dark:text-slate-400">Current Selection</p>
-                <h3 className="mt-1 break-words text-sm font-black uppercase text-slate-900 [overflow-wrap:anywhere] dark:text-white">{displayScope}</h3>
-                <p className="mt-2 text-xs font-semibold text-slate-600 dark:text-slate-400">
-                  {formatNumber(liveMetrics.total)} live lanterns{selectedOption?.kwh ? ` | ${formatNumber(selectedOption.kwh, 3)} kWh` : ''}
-                </p>
-              </div>
+  return (
+    <aside className="hidden xl:block">
+      <section className={`sticky top-0 max-h-[calc(100vh-8.5rem)] ${PANEL_SURFACE}`} aria-label="Coverage Navigator">
+        <div className="flex shrink-0 items-center justify-between gap-2.5 border-b border-slate-200 px-4 pb-3 pt-3.5 dark:border-white/10">
+          <div className="min-w-0">
+            <h2 className="break-words text-[16px] font-black leading-tight text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+              Coverage Navigator
+            </h2>
+            <div className="mt-0.5 break-words text-[10px] font-bold uppercase tracking-[0.16em] text-slate-600 [overflow-wrap:anywhere] dark:text-slate-400">
+              {filteredParliamentOptions.length} areas · {selectedParliament || 'All Kuala Lumpur'}
             </div>
+          </div>
+          <button
+            onClick={() => setShowSidebar(false)}
+            className={ICON_BUTTON}
+            title="Hide Coverage Navigator"
+            aria-label="Hide Coverage Navigator"
+          >
+            <PanelLeftClose className="h-4.5 w-4.5" />
+          </button>
+        </div>
 
-            <div className="border-b border-slate-200 p-3 dark:border-slate-800">
-              <div className="relative">
-                <Search className="pointer-events-none absolute left-3 top-1/2 h-4 w-4 -translate-y-1/2 text-slate-500" />
-                <input
-                  value={searchQuery}
-                  onChange={(event) => setSearchQuery(event.target.value)}
-                  placeholder="Search parliament"
-                  className="h-11 w-full rounded-lg border border-slate-300 bg-white pl-9 pr-3 text-sm font-semibold text-slate-900 outline-none transition placeholder:text-slate-400 focus:border-amber-400 focus:ring-2 focus:ring-amber-400/20 dark:border-slate-800 dark:bg-slate-950 dark:text-white dark:placeholder:text-slate-500"
-                />
-              </div>
-            </div>
+        <div className={`${PANEL_STRIP} border-b p-3`}>
+          <SidebarSearchInput
+            value={searchQuery}
+            onChange={setSearchQuery}
+            placeholder="Search area..."
+          />
+          <CountLegend items={[['On', 'on'], ['Off', 'off'], ['Fault', 'affected']]} />
+        </div>
 
-            <div className="grid grid-cols-3 border-b border-slate-200 text-center dark:border-slate-800">
-              <div className="px-2 py-2">
-                <div className="text-base font-black text-slate-900 dark:text-white">{displayedParliamentCount}</div>
-                <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Parliaments</div>
-              </div>
-              <div className="border-x border-slate-200 px-2 py-2 dark:border-slate-800">
-                <div className="text-base font-black text-amber-600 dark:text-amber-400">{liveMetrics.total}</div>
-                <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">Lanterns</div>
-              </div>
-              <div className="px-2 py-2">
-                <div className="text-base font-black text-emerald-600 dark:text-emerald-400">{liveMetrics.active}</div>
-                <div className="text-[9px] font-bold uppercase tracking-wide text-slate-500">ON/DIM</div>
-              </div>
-            </div>
+        <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-50 p-2 dark:bg-transparent">
+          {filteredParliamentOptions.length ? filteredParliamentOptions.map((parliament) => {
+            const isActive = normalizeName(selectedParliament) === normalizeName(parliament.name);
+            const total = Number(parliament.total || 0);
+            const on = Number(parliament.active || 0);
+            const fault = Number(parliament.issues || 0);
+            return (
+              <ParliamentListRow
+                key={parliament.name}
+                parliament={{ name: parliament.name, nodeCount: total }}
+                isActive={isActive}
+                issues={fault}
+                onSelect={() => setSelectedParliament(isActive ? '' : parliament.name)}
+                meta={(
+                  <CountTriplet
+                    values={[on, Math.max(0, total - on - fault), fault]}
+                    tones={['on', 'off', 'affected']}
+                    title="On · Off · Fault"
+                  />
+                )}
+              />
+            );
+          }) : (
+            <PanelEmptyState>No area matches “{searchQuery}”.</PanelEmptyState>
+          )}
+        </div>
 
-            <div className="custom-scrollbar max-h-[56vh] overflow-y-auto p-2">
-              {filteredParliamentOptions.map((parliament) => {
-                const isActive = normalizeName(selectedParliament) === normalizeName(parliament.name);
-                return (
-                  <button
-                    key={parliament.name}
-                    onClick={() => setSelectedParliament(isActive ? '' : parliament.name)}
-                    className={`mb-2 grid w-full grid-cols-[6px_1fr_auto] items-center gap-3 rounded-lg border px-3 py-3 text-left transition active:scale-[0.98] ${
-                      isActive
-                        ? 'border-amber-400 bg-amber-500/10 ring-2 ring-amber-300/20'
-                        : 'border-slate-200 bg-slate-50 hover:border-slate-300 hover:bg-slate-100 dark:border-slate-900 dark:bg-slate-900/60 dark:hover:border-slate-700 dark:hover:bg-slate-900'
-                    }`}
-                  >
-                    <span
-                      className="h-full min-h-10 rounded-full"
-                      style={{ backgroundColor: parliamentColors[normalizeName(parliament.name)] || '#38bdf8' }}
-                    />
-                    <span className="min-w-0">
-                      <span className="block break-words text-sm font-black uppercase leading-5 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{parliament.name}</span>
-                      <span className="mt-1 flex items-center gap-2 text-[10px] font-semibold text-slate-500 dark:text-slate-400">
-                        <span>{formatNumber(parliament.total)} lanterns</span>
-                        <span className="h-1 w-1 rounded-full bg-slate-300 dark:bg-slate-600" />
-                        <span>{parliament.health}% active</span>
-                      </span>
-                    </span>
-                    <span className="text-right text-[10px] font-bold">
-                      <span className="block text-emerald-600 dark:text-emerald-400">{formatNumber(parliament.active)} on/dim</span>
-                      <span className="mt-1 block text-rose-600 dark:text-rose-400">{formatNumber(parliament.issues)} issue</span>
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          </section>
-        )}
-      </div>
+        <div className={`${PANEL_STRIP} border-t p-2.5`}>
+          <button
+            type="button"
+            onClick={() => setSelectedParliament('')}
+            disabled={!selectedParliament}
+            className={`${PANEL_BUTTON} w-full`}
+          >
+            <RotateCcw className="h-3.5 w-3.5 text-sky-500 dark:text-sky-400" />
+            Show all areas
+          </button>
+        </div>
+      </section>
     </aside>
   );
 }
-

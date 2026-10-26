@@ -15,9 +15,11 @@ import { getLanternDisplayState } from '../src/utils/lanternStatus.js';
  * the browser re-derived the state -- and its fallback had no day-burner row at
  * all, settling on ON from measured power.
  *
- * These lock the derivation to the workbook DAY_BURNER terms:
- *   206 <= Vrms <= 260, Pwr > 10 W, Irms > 0.100 A,
- *   commanded OFF, ZCD = 1, after 9AM and before 6PM Malaysia time.
+ * Until 23 Oct the browser then judged a day burner itself, on a copy of the
+ * workbook DAY_BURNER row with the retired V2 engine's 10 W line. A day burner
+ * is now the rule engine's R04 alone (user, 23 Oct: no copies of the rules
+ * outside the engine): a classified record shows it, a bare reading cannot
+ * make one.
  */
 
 // Recent enough to count as a live reading; the day-burner window is read from
@@ -45,20 +47,12 @@ const rawRow = {
   dim_ctrl: 0,
 };
 
-test('a raw SELMOS row with no engine verdict is a day burner, not ON', { skip: !insideDayBurnerWindow }, () => {
-  const state = getLanternDisplayState(rawRow);
-  assert.equal(state.state, 'DAY_BURNER');
-  assert.equal(state.ruleId, 'R04');
-});
-
-test('lamp_ctrl=0 alone establishes commanded OFF when effective_command is absent', { skip: !insideDayBurnerWindow }, () => {
-  // effective_command is the engine's derived field and never appears on a raw
-  // row; lamp_ctrl is the workbook's own column for the same fact.
-  assert.equal(getLanternDisplayState({ ...rawRow }).state, 'DAY_BURNER');
-  assert.equal(
-    getLanternDisplayState({ ...rawRow, effective_command: 'OFF' }).state,
-    'DAY_BURNER'
-  );
+test('a raw row with no engine verdict is never judged a day burner by the browser', { skip: !insideDayBurnerWindow }, () => {
+  for (const row of [rawRow, { ...rawRow, effective_command: 'OFF' }]) {
+    const state = getLanternDisplayState(row);
+    assert.notEqual(state.state, 'DAY_BURNER');
+    assert.notEqual(state.ruleId, 'R04');
+  }
 });
 
 test('a classified record keeps the engine verdict it already carries', () => {
@@ -82,7 +76,7 @@ test('a classified record keeps the engine verdict it already carries', () => {
 /*
  * The other half of the contract: the browser may only ever AGREE with the
  * engine on this row. A missing term is not a satisfied term, so every one of
- * these must fail closed -- to R17 relay-stuck-closed or OFF, never to a
+ * these must fail closed -- to R18 relay-stuck-closed or OFF, never to a
  * fabricated R04.
  */
 const mustNotBeDayBurner = [
@@ -90,8 +84,10 @@ const mustNotBeDayBurner = [
   ['current at or below 0.100 A', { irms: 0.05 }],
   ['no zero-cross detection', { zcd: 0 }],
   ['standby draw at or below 10 W', { pwr: 6, irms: 0.02 }],
-  ['off_ctrl asserted rather than clear', { off_ctrl: 1 }],
 ];
+// The workbook's DAY_BURNER row (21 Oct) is the symptom alone: commanded OFF,
+// lit, in daylight, with no proven actuator failure. An OFF_CTRL bit set (the
+// OFF command reported successful) does not take it out of the row.
 
 mustNotBeDayBurner.forEach(([name, patch]) => {
   test(`not a day burner: ${name}`, () => {

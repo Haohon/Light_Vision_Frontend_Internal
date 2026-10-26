@@ -7,17 +7,16 @@ import AppErrorBoundary from './components/common/AppErrorBoundary.jsx'
 import './index.css'
 import { queryClient } from './query/queryClient.js'
 import { initializeSocket } from './services/realtime.js'
+import { reloadForFailedChunk } from './utils/chunkRecovery.js'
 
 // A tab opened before a deployment can still request an old lazy chunk after
-// the new index is live. Recover once by loading the current entry document
-// instead of leaving the application on a blank 404 screen.
+// the new index is live, and a download can fail while the server is
+// overloaded. Recover once by loading the current entry document. The error is
+// cancelled only when that reload happens: cancelled without one, the import
+// resolved to undefined and React crashed reading `.default` (19 Oct). Left
+// alone it rejects, and the page that needed it shows the error screen.
 window.addEventListener('vite:preloadError', (event) => {
-  event.preventDefault()
-  const recoveryKey = 's5_vite_chunk_recovery'
-  const lastRecoveryAt = Number(sessionStorage.getItem(recoveryKey) || 0)
-  if (Date.now() - lastRecoveryAt < 30_000) return
-  sessionStorage.setItem(recoveryKey, String(Date.now()))
-  window.location.reload()
+  if (reloadForFailedChunk()) event.preventDefault()
 })
 
 // Initialize real-time updates

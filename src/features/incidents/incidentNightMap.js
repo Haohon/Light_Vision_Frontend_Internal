@@ -60,7 +60,7 @@ export const INCIDENT_NIGHT_TYPES = Object.freeze({
   controller_fault: {
     key: 'controller_fault',
     label: 'Controller Fault',
-    hint: 'GPS time or day-burning failure',
+    hint: 'Controller not switching the lamp, GPS time or day burning',
     color: '#a855f7',
     glyph: 'controller',
   },

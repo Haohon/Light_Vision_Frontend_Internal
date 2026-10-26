@@ -58,11 +58,17 @@ export default function useMapData({
   // HMR or a query that was already in memory can provide a live snapshot
   // without calling fetchLiveMapOverview again. Persist that same compact
   // preview so the next hard refresh can still draw parliament lanterns.
+  // Still the session slot (its initialData) until the live response lands:
+  // never written back, since re-writing the slot renewed its own age and
+  // kept a stale copy standing across reloads (21 Oct).
+  const bootstrapIsSlot = Boolean(cachedBootstrapOverview)
+    && fastOverviewQuery.dataUpdatedAt === cachedBootstrapOverview.updatedAt;
   useEffect(() => {
+    if (bootstrapIsSlot) return;
     if (fastOverviewQuery.data?.points?.length) {
       persistLiveMapOverview(fastOverviewQuery.data);
     }
-  }, [fastOverviewQuery.data]);
+  }, [bootstrapIsSlot, fastOverviewQuery.data]);
 
   // The session-scoped snapshot above is only a short first-paint fallback.
   // The live request continues in the background and replaces it as soon as
@@ -100,13 +106,17 @@ export default function useMapData({
     refetchOnWindowFocus: true,
   });
   const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
+  // The area's data is still its session slot, not the live response.
+  const detailIsSlot = Boolean(detailOverview) && Boolean(cachedDetailOverview)
+    && detailOverviewQuery.dataUpdatedAt === cachedDetailOverview.updatedAt;
 
   // Keep the slot on the area currently being viewed, so a refresh resumes
   // where the operator left off rather than on whichever area they saw first.
+  // Only from a live response: the slot is never written from itself.
   useEffect(() => {
-    if (!detailParliament || !detailOverview?.points?.length) return;
+    if (!detailParliament || !detailOverview?.points?.length || detailIsSlot) return;
     persistMapDetailOverview(detailParliament, detailOverview);
-  }, [detailParliament, detailOverview]);
+  }, [detailIsSlot, detailParliament, detailOverview]);
   const overview = useMemo(() => {
     // A scoped detail response contains the telemetry rows and the summary
     // produced in the same backend evaluation. Keep them together so the
@@ -146,9 +156,32 @@ export default function useMapData({
     || boundariesQuery.error
     || roadsQuery.error;
 
+  /*
+   * Whether the live numbers can be trusted, for the map's own notice (user,
+   * 20 Oct QA: a failed load drew "0 lanterns" everywhere, read as an empty
+   * fleet). `unavailable`: nothing has loaded, so every count is unknown.
+   * `refreshFailed`: an earlier answer is still shown, but the latest refresh
+   * failed, so it is as old as `shownAt`. Both clear on the next good poll.
+   */
+  const overviewError = fastOverviewQuery.error
+    || (loadOverview && loadDetailPoints ? detailOverviewQuery.error : null);
+  const liveDataStatus = {
+    unavailable: Boolean(loadOverview && !overview && fastOverviewQuery.isError),
+    refreshFailed: Boolean(overview && overviewError && !fastOverviewQuery.isFetching
+      && !(loadDetailPoints && detailOverviewQuery.isFetching)),
+    shownAt: Math.max(
+      Number(fastOverviewQuery.dataUpdatedAt || 0),
+      loadDetailPoints ? Number(detailOverviewQuery.dataUpdatedAt || 0) : 0,
+    ) || null,
+    detail: overviewError?.message || null,
+  };
+
   return {
     bootstrapOverview,
+    liveDataStatus,
     dataError: error?.message || null,
+    // The area outlines or road names alone (decoration, not lantern data).
+    layerError: (boundariesQuery.error || roadsQuery.error)?.message || null,
     /*
      * The scoped query's own state, reported separately from `dataError`.
      *
@@ -168,6 +201,9 @@ export default function useMapData({
     },
     geoJsonData: boundariesQuery.data || null,
     hasDetailOverview: Boolean(detailOverview),
+    // The area's lanterns on screen are its session slot, not yet live: the
+    // map must not spend the area's first reveal on them (MapView).
+    isDetailFromSessionSlot: detailIsSlot,
     isFetching: fastOverviewQuery.isFetching
       || (loadDetailPoints && detailOverviewQuery.isFetching),
     isPending: (!overview && loadOverview && fastOverviewQuery.isPending)

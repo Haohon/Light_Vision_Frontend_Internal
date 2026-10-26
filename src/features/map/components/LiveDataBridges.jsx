@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLatestHeartbeats } from '../../../api/devices';
 import { getStoredSelmosRawTelemetryBulk } from '../../../api/selmos';
 import { queryKeys } from '../../../query/queryKeys';
+import { shareUnchangedRows } from '../../../utils/shareUnchangedRows';
 
 // Keep TanStack Query notifications in a tiny child. Live heartbeat messages
 // can arrive many times per second; they should not reconcile the 5k-line map
@@ -22,9 +23,10 @@ export const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ enabl
     refetchIntervalInBackground: false,
     staleTime: 55_000,
     placeholderData: keepPreviousData,
-    // Realtime patches already preserve unchanged row references. Avoid
-    // TanStack's additional deep 38k-row structural-sharing traversal.
-    structuralSharing: false,
+    // Row by row rather than TanStack's whole-tree walk: a poll returns every
+    // row as a new object, and without sharing each one re-merged every
+    // lantern that has a heartbeat. See shareUnchangedRows.
+    structuralSharing: shareUnchangedRows,
   });
 
   useEffect(() => {

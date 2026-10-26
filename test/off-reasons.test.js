@@ -2,6 +2,7 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import {
+  OFF_REASON_FAULT,
   OFF_REASON_LIT_HOURS,
   OFF_REASON_MANUAL_OVERRIDE,
   OFF_REASON_OUT_OF_SERVICE,
@@ -29,9 +30,42 @@ test('the OFF rows add up to the OFF figure', () => {
     [OFF_REASON_SCHEDULED]: 120,
     [OFF_REASON_MANUAL_OVERRIDE]: 1,
     [OFF_REASON_OUT_OF_SERVICE]: 0,
+    [OFF_REASON_FAULT]: 0,
     [OFF_REASON_LIT_HOURS]: 37737,
   });
   assert.equal(sum(split), 37858);
+});
+
+test('dark lanterns with a fault are a row of OFF, taken before manual and scheduled', () => {
+  // OFF counts every unlit lantern, faulty ones included (2026-10-13); the
+  // API's reason counts never include a fault, so the row adds to them.
+  const split = splitOperationalOff({ off: 100, offFault: 7, offScheduled: 20, offManualOverride: 1, offOutOfService: 2 }, night);
+  assert.equal(split[OFF_REASON_OUT_OF_SERVICE], 2);
+  assert.equal(split[OFF_REASON_FAULT], 7);
+  assert.equal(split[OFF_REASON_MANUAL_OVERRIDE], 1);
+  assert.equal(split[OFF_REASON_SCHEDULED], 20);
+  assert.equal(split[OFF_REASON_LIT_HOURS], 70);
+  assert.equal(sum(split), 100);
+  // In the daytime the rest are scheduled, but the faults stay faults.
+  const byDay = splitOperationalOff({ off: 100, offFault: 7 }, daytime);
+  assert.equal(byDay[OFF_REASON_FAULT], 7);
+  assert.equal(byDay[OFF_REASON_SCHEDULED], 93);
+});
+
+test('a lantern with a fault is off with a fault, unless a field report took it out of service', (t) => {
+  // 07:30 MYT, half an hour after 8E9C's last reading: a power cut, R12.
+  t.mock.timers.enable({ apis: ['Date'], now: Date.parse('2026-09-30T23:30:00.000Z') });
+  const powerLoss = {
+    lantern_id: '8E9C', eui64: '8E9C', node_id: '8E9C', node_class: 'node-ftd', group_id: 'SP_SJRB',
+    status: 'power_loss', current_state: 'power_loss', lamp_state: 'off', controller_status: 'stale',
+    health_status: 'SUPPLY_FAULT', fault_code: 'POWER_LOSS', fault_domain: 'supply', severity: 'critical',
+    rule_id: 'R12', active_rule_id: 'R12', lifecycle_status: 'ACTIVE', rule_category: 'POWER_FAULT',
+    effective_command: 'ON', classification_authority: 'streetlight_rule_engine_v2',
+    brightness: 0, last_seen: '2026-09-30T22:00:00.008Z', pwr: 0, vrms: 0, irms: 0.017,
+    power_loss_status: 'ACTIVE', off_reason: null,
+  };
+  assert.equal(getLanternOffReason(powerLoss, night), OFF_REASON_FAULT);
+  assert.equal(getLanternOffReason({ ...powerLoss, field_report_id: 3 }, night), OFF_REASON_OUT_OF_SERVICE);
 });
 
 test('in the daytime every OFF lantern not overridden follows the timetable', () => {

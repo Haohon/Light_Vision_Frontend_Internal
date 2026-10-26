@@ -176,6 +176,11 @@ export const KL_CENTER = {
 // separate from the wider overview threshold used by issue bars and history.
 export const LIVE_3D_LANTERN_MIN_ZOOM = 18.5;
 
+// Below this zoom every fault is drawn as its solid sprite with an icon, from
+// its issue state; at and above it the lantern is drawn by its operating
+// state, which is OFF for a stale lantern from 09:00 (see LanternLayers).
+export const FAULT_OVERVIEW_MAX_ZOOM = 16.5;
+
 export const FAULT_ISSUE_STATES = [
   'CRITICAL',
   'LANTERN_FAULT',
@@ -307,16 +312,18 @@ export const isIssueStatusSelection = (statuses = []) => statuses.some((status) 
   status === SITE_ISSUE_STATE || FAULT_STATE_SET.has(status)
 ));
 
-// ON / OFF / FAULT partition every lantern, so OFF is derived as the remainder
-// rather than kept as its own counter. That is what makes the three figures on
-// an area row add up to its lantern count no matter which of the several
-// sources supplied them -- the city breakdown, a scoped detail snapshot, or a
-// pass over device rows -- and it is why folding OFFLINE into OFF needed no
-// per-source arithmetic. `on` is lit (on + dim) and `issues` is the
-// FAULT_ISSUE_STATES count toOperationalStatus also calls FAULT.
+// ON and OFF are the operating state of every lantern, a faulty one included
+// (user rule 2026-10-13: operating state is kept apart from health). Fault is
+// the health count beside them and overlaps both: a lamp-fault lantern that is
+// dark is OFF and a Fault. So ON + OFF is the lantern total, and OFF is
+// derived as its remainder rather than kept as a counter -- which is what
+// keeps an area row's figures adding up whichever source supplied them (the
+// city breakdown, a scoped snapshot, or a pass over device rows), and why
+// folding OFFLINE into OFF needed no per-source arithmetic. `on` must already
+// include the lit faulty lanterns (`onFault` where it is counted apart).
 export const countOperationalOff = (stats = {}) => Math.max(
   0,
-  Number(stats.total || 0) - Number(stats.on || 0) - Number(stats.issues || 0),
+  Number(stats.total || 0) - Number(stats.on || 0),
 );
 
 // The connectivity statuses OFFLINE removal folded into OFF. Kept named so the
