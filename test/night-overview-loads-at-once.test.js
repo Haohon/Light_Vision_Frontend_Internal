@@ -34,7 +34,10 @@ test('while it loads the overview keeps its loaded layout, with placeholders for
   // The live-map sections exist while loading, so the older cards never stand in.
   assert.match(page, /const nightDimensionGroups = nightDimensions \|\| nightLoading \? \[/);
   assert.match(overview, /loading\s*\n?\s*\? <Shimmer/);
-  // The donut that sat alone in a wide empty card is gone.
+  // The donut sweeps in as Today's does: mounted when the numbers are in and
+  // it is in view, at a fixed size (a ResponsiveContainer could measure 0).
+  assert.match(overview, /loading \|\| !slices\.length \? \(/);
+  assert.match(overview, /<LazyChartMount>\s*<PieChart width=\{DONUT_SIZE\} height=\{DONUT_SIZE\}>/);
   assert.doesNotMatch(page, /<PieChart/);
 });
 

@@ -1,6 +1,10 @@
 /* eslint-disable react/prop-types */
+import { useEffect, useState } from 'react';
 import { Info } from 'lucide-react';
+import { Cell, Pie, PieChart, Tooltip } from 'recharts';
 import { formatNumber, formatPercent, number } from '../statisticsFormatters';
+import LazyChartMount from './LazyChartMount';
+import { CustomTooltip } from './StatisticsPrimitives';
 
 /*
  * The night report's first section (user, 27 Oct: "the layout changes a lot
@@ -8,8 +12,9 @@ import { formatNumber, formatPercent, number } from '../statisticsFormatters';
  * while it loads every number is a placeholder of the same size in the same
  * place, so nothing moves when the answer lands.
  *
- *   headline  the lanterns reviewed and the operating state as one bar, with
- *             the three performance rates beside it at the same height
+ *   headline  the operating state as a donut with the lanterns reviewed in
+ *             its middle, one tile per state, and the three performance
+ *             rates beside it at the same height
  *   sections  the live map's sections side by side, one card each
  */
 
@@ -21,24 +26,77 @@ const valueTone = (value) => (number(value) === 0
   ? 'text-slate-400 dark:text-slate-500'
   : 'text-slate-900 dark:text-white');
 
-function OperatingBar({ segments, total, loading }) {
-  if (loading) return <div className="h-3 w-full animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />;
-  const shown = segments.filter((segment) => number(segment.value) > 0);
+const DONUT_SIZE = 196;
+
+/*
+ * Sweeps in as the Today tab's does (user, 27 Oct), when it comes into view
+ * (LazyChartMount) and again when a night's numbers land: it is mounted only
+ * once they are in, a ring of the same size standing in until then. A fixed
+ * size rather than a ResponsiveContainer, which could measure 0 and leave the
+ * card without its chart.
+ */
+function OperatingDonut({ segments, total, loading }) {
+  const slices = segments.filter((segment) => number(segment.value) > 0);
   return (
-    <div
-      role="img"
-      aria-label={segments.map((segment) => `${segment.name} ${formatNumber(segment.value)}`).join(', ')}
-      className="flex h-3 w-full gap-0.5 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800"
-    >
-      {shown.map((segment) => (
-        <div
-          key={segment.name}
-          title={`${segment.name}: ${formatNumber(segment.value)} (${formatPercent(segment.value, total)})`}
-          className="h-full first:rounded-l-full last:rounded-r-full"
-          // A share too thin to see still shows as a sliver.
-          style={{ width: `${Math.max(0.8, (number(segment.value) / Math.max(1, total)) * 100)}%`, backgroundColor: segment.fill }}
-        />
-      ))}
+    <div className="relative mx-auto shrink-0" style={{ width: DONUT_SIZE, height: DONUT_SIZE }}>
+      {loading || !slices.length ? (
+        <div className={`absolute inset-[6px] rounded-full border-[26px] border-slate-200 dark:border-slate-800 ${loading ? 'animate-pulse' : ''}`} />
+      ) : (
+        <LazyChartMount>
+          <PieChart width={DONUT_SIZE} height={DONUT_SIZE}>
+            <Pie
+              data={slices}
+              dataKey="value"
+              nameKey="name"
+              cx="50%"
+              cy="50%"
+              innerRadius={66}
+              outerRadius={94}
+              paddingAngle={2}
+              // A share too thin to see still shows (OFF is often ~1%).
+              minAngle={3}
+              startAngle={90}
+              endAngle={-270}
+              stroke="none"
+              animationBegin={0}
+              animationDuration={900}
+              animationEasing="ease-out"
+            >
+              {slices.map((slice) => <Cell key={slice.name} fill={slice.fill} />)}
+            </Pie>
+            <Tooltip content={<CustomTooltip />} />
+          </PieChart>
+        </LazyChartMount>
+      )}
+      <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
+        {loading
+          ? <Shimmer className="mx-auto h-7 w-24" />
+          : <span className="text-[26px] font-black tabular-nums leading-none text-slate-900 dark:text-white">{formatNumber(total)}</span>}
+        <span className="mt-1.5 text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">Reviewed</span>
+      </div>
+    </div>
+  );
+}
+
+// The tile's share of the night, grown from nothing once the numbers are in,
+// in step with the donut beside it.
+function ShareBar({ value, total, fill, loading }) {
+  const [grown, setGrown] = useState(false);
+  useEffect(() => {
+    if (loading) {
+      setGrown(false);
+      return undefined;
+    }
+    const frame = window.requestAnimationFrame(() => setGrown(true));
+    return () => window.cancelAnimationFrame(frame);
+  }, [loading]);
+  const share = total > 0 ? Math.min(100, (number(value) / total) * 100) : 0;
+  return (
+    <div className="mt-3 h-1.5 w-full overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+      <div
+        className="h-full rounded-full transition-[width] duration-[900ms] ease-out motion-reduce:transition-none"
+        style={{ width: `${grown && share > 0 ? Math.max(1.5, share) : 0}%`, backgroundColor: fill }}
+      />
     </div>
   );
 }
@@ -56,6 +114,7 @@ function OperatingTile({ segment, total, loading }) {
           : <span className={`text-[28px] font-black tabular-nums leading-none ${valueTone(segment.value)}`}>{formatNumber(segment.value)}</span>}
         {!loading && <span className="text-xs font-bold tabular-nums text-slate-500">{formatPercent(segment.value, total)}</span>}
       </div>
+      <ShareBar value={segment.value} total={total} fill={segment.fill} loading={loading} />
       {segment.hint && <div className="mt-auto truncate pt-2 text-[11px] font-semibold text-slate-500">{segment.hint}</div>}
     </div>
   );
@@ -141,12 +200,9 @@ export default function NightOverview({
         <div className="flex min-w-0 flex-col gap-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
           <div className="flex flex-wrap items-start justify-between gap-3">
             <div className="min-w-0">
-              <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">Night outcome</div>
-              <div className="mt-1 flex items-baseline gap-2">
-                {loading
-                  ? <Shimmer className="h-8 w-28" />
-                  : <span className="text-3xl font-black tabular-nums leading-none text-slate-900 dark:text-white">{formatNumber(total)}</span>}
-                <span className="text-sm font-bold text-slate-500">lanterns reviewed{scopeLabel ? ` · ${scopeLabel}` : ''}</span>
+              <div className="text-sm font-black text-slate-900 dark:text-white">Night outcome</div>
+              <div className="mt-0.5 text-xs font-semibold text-slate-500">
+                {loading ? 'Loading the night…' : `${formatNumber(total)} lanterns reviewed`}{scopeLabel ? ` · ${scopeLabel}` : ''}
               </div>
             </div>
             {loading
@@ -160,10 +216,14 @@ export default function NightOverview({
                 </span>
               )}
           </div>
-          <OperatingBar segments={operating} total={total} loading={loading} />
           {/* Grows to the height of the rates beside it. */}
-          <div className={`grid flex-1 gap-2 ${operating.length > 3 ? 'sm:grid-cols-2 lg:grid-cols-4' : 'sm:grid-cols-3'}`}>
-            {operating.map((segment) => <OperatingTile key={segment.name} segment={segment} total={total} loading={loading} />)}
+          <div className="grid flex-1 items-stretch gap-4 sm:grid-cols-[auto_minmax(0,1fr)]">
+            <div className="grid place-items-center">
+              <OperatingDonut segments={operating} total={total} loading={loading} />
+            </div>
+            <div className={`grid gap-2 ${operating.length > 3 ? 'grid-cols-2' : 'md:grid-cols-3'}`}>
+              {operating.map((segment) => <OperatingTile key={segment.name} segment={segment} total={total} loading={loading} />)}
+            </div>
           </div>
           {explanation && (
             <details className="group text-xs">
