@@ -10,6 +10,10 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
+# Old deploy copies (scripts/deploy-v2.sh keeps one, in /opt/s5/backups).
+dist-prev-*
+dist-next
+dist-rollback
 
 # Browser tests (Playwright): their own builds and failure reports
 .e2e-dist
