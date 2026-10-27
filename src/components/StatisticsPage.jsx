@@ -3,12 +3,9 @@ import {
   Bar,
   BarChart,
   CartesianGrid,
-  Cell,
   Line,
   LineChart,
   ReferenceLine,
-  Pie,
-  PieChart,
   ResponsiveContainer as RechartsResponsiveContainer,
   Tooltip,
   XAxis,
@@ -45,11 +42,11 @@ import RecurringHotspotsSection from '../features/statistics/components/Recurrin
 import LiveLanternStateSection from '../features/statistics/components/LiveLanternStateSection';
 import NightOutcomeByParliament from '../features/statistics/components/NightOutcomeByParliament';
 import NightBlackoutGroups from '../features/statistics/components/NightBlackoutGroups';
+import NightOverview, { LoadingPanel, Shimmer, TableLoadingRows } from '../features/statistics/components/NightOverview';
 import {
   CustomTooltip,
   NightReportSection,
   NightSectionIndicator,
-  PerformanceGauge,
   Section,
   StatCard,
 } from '../features/statistics/components/StatisticsPrimitives';
@@ -389,6 +386,9 @@ const WARNING_RULE_LABEL = Object.values(STREETLIGHT_RULES)
   .filter((rule) => rule?.isWarning)
   .map((rule) => rule.label)
   .join(' / ') || 'Supply warning';
+// The night overview's "How these numbers are counted" (NightOverview).
+const NIGHT_DIMENSIONS_EXPLANATION = "Counted the way the Live Map counts. Operating state: ON = lit (15 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: a lamp that stayed dark although its controller switched it on is a Lantern fault; a lamp its controller held off, a light that would not switch off, and a controller's own sensor or clock problems are Node faults. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss, late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open field report is counted under Asset conditions and raises no fault.";
+const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.`;
 
 
 const V2_STATE_TO_NIGHT_OUTCOME = Object.freeze({
@@ -1343,16 +1343,18 @@ export default function StatisticsPage() {
     const priority = { BLACKOUT: 0, CRITICAL: 1, SUPPLY_FAULT: 2, SENSOR_FAULT: 3, NODE_FAULT: 4, DAY_BURNER: 5, FAULT: 6, ASSET_FAULT: 7, PENDING: 8, WARNING: 9, NODE_DEGRADED: 9, INCOMPLETE_TELEMETRY: 10, NO_DATA: 11, NORMAL: 12 };
     return priority[a.outcome] - priority[b.outcome] || a.lanternId.localeCompare(b.lanternId);
   }), [classificationSources, warningsByLantern, state.nightFaultAudit]);
-  const nightReportParliamentOptions = Array.from(new Set(
+  // Over every lantern of the night (38,212 city-wide): worked out once per
+  // answer and filter, not on every render.
+  const nightReportParliamentOptions = useMemo(() => Array.from(new Set(
     nightLanternClassifications.map((row) => row.parlimen).filter(Boolean)
-  )).sort((a, b) => a.localeCompare(b));
-  const nightReportJalanOptions = Array.from(new Set(
+  )).sort((a, b) => a.localeCompare(b)), [nightLanternClassifications]);
+  const nightReportJalanOptions = useMemo(() => Array.from(new Set(
     nightLanternClassifications
       .filter((row) => !nightReportParliament || normalizeName(row.parlimen) === normalizeName(nightReportParliament))
       .map((row) => row.group)
       .filter(Boolean)
-  )).sort((a, b) => a.localeCompare(b));
-  const filteredNightLanternClassifications = nightLanternClassifications.filter((row) => {
+  )).sort((a, b) => a.localeCompare(b)), [nightLanternClassifications, nightReportParliament]);
+  const filteredNightLanternClassifications = useMemo(() => nightLanternClassifications.filter((row) => {
     const query = nightLanternQuery.trim().toLowerCase();
     if (nightReportParliament && normalizeName(row.parlimen) !== normalizeName(nightReportParliament)) return false;
     if (nightReportJalan && normalizeName(row.group) !== normalizeName(nightReportJalan)) return false;
@@ -1360,15 +1362,15 @@ export default function StatisticsPage() {
     if (!query) return true;
     return [row.lanternId, row.eui64, row.group, row.parlimen, row.outcome, ...row.types]
       .some((value) => String(value).toLowerCase().includes(query));
-  });
-  const classificationCounts = nightLanternClassifications.reduce((acc, row) => {
+  }), [nightLanternClassifications, nightLanternQuery, nightReportJalan, nightReportOutcome, nightReportParliament]);
+  const classificationCounts = useMemo(() => nightLanternClassifications.reduce((acc, row) => {
     acc[row.outcome] = (acc[row.outcome] || 0) + 1;
     return acc;
-  }, { NORMAL: 0, WARNING: 0, NODE_DEGRADED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
+  }, { NORMAL: 0, WARNING: 0, NODE_DEGRADED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 }), [nightLanternClassifications]);
   const classificationTotal = Object.values(classificationCounts).reduce((sum, value) => sum + number(value), 0);
-  const v2ClassifiedCount = nightLanternClassifications.filter(
+  const v2ClassifiedCount = useMemo(() => nightLanternClassifications.filter(
     (row) => row.classificationAuthority === 'streetlight_rule_engine_v2'
-  ).length;
+  ).length, [nightLanternClassifications]);
   const legacyClassifiedCount = Math.max(0, classificationTotal - v2ClassifiedCount);
   const nightClassificationAuthority = classificationTotal === 0
     ? 'No per-lantern classification records'
@@ -1377,6 +1379,23 @@ export default function StatisticsPage() {
       : v2ClassifiedCount === 0
         ? 'Legacy nightly classifier'
         : `Mixed: V2 ${formatNumber(v2ClassifiedCount)} · legacy ${formatNumber(legacyClassifiedCount)}`;
+
+  /*
+   * Who classified the night. Read from the lantern rows when they are in;
+   * before then (they load after the summary) from the summary's own record,
+   * which said "No per-lantern classification records" for the first seconds.
+   */
+  const summaryAuthority = String(state.nightSummary.summary?.classification_authority || '').toLowerCase();
+  const nightAuthority = classificationTotal > 0
+    ? {
+      label: legacyClassifiedCount === 0 ? 'Classified by Rule Engine V2' : `Classification: ${nightClassificationAuthority}`,
+      ok: legacyClassifiedCount === 0 && v2ClassifiedCount > 0,
+    }
+    : summaryAuthority === 'streetlight_rule_engine_v2'
+      ? { label: 'Classified by Rule Engine V2', ok: true }
+      : summaryAuthority
+        ? { label: 'Classification: Legacy nightly classifier', ok: false }
+        : null;
 
   const rawNightSummary = state.nightSummary.summary && typeof state.nightSummary.summary === 'object'
     ? state.nightSummary.summary
@@ -1398,9 +1417,9 @@ export default function StatisticsPage() {
   const turnOnTimelineByHour = mergeSwitchOnTimelineByHour(turnOnTimeline);
   const turnOnBusiestHour = Math.max(1, ...turnOnTimelineByHour.map((bucket) => bucket.lanterns));
   // Switch-on problems first, lanterns with no readings last (switchOnEvidence.js).
-  const turnOnLanterns = sortSwitchOnEvidence(asArray(turnOnAnalysis.lanterns));
+  const turnOnLanterns = useMemo(() => sortSwitchOnEvidence(storedNightLanterns), [storedNightLanterns]);
   // The evidence table shows only lanterns with a problem; the export keeps all.
-  const switchOnProblemLanterns = switchOnProblemRows(asArray(turnOnAnalysis.lanterns));
+  const switchOnProblemLanterns = useMemo(() => switchOnProblemRows(storedNightLanterns), [storedNightLanterns]);
   const onByCutoffCount = firstPresent(turnOnAnalysis.on_by_cutoff, turnOnAnalysis.on_by_04);
   const onByCutoffPct = firstPresent(turnOnAnalysis.on_by_cutoff_pct, turnOnAnalysis.on_by_04_pct);
   const nightParliamentUptime = asArray(state.nightSummary.uptime_by_parlimen);
@@ -1468,28 +1487,11 @@ export default function StatisticsPage() {
   // fired -- is counted with them rather than on a Blackout row of its own.
   const nightCriticalCount = number(nightOutcomeCounts.critical) + number(nightOutcomeCounts.blackout);
   const nightBlackoutGroupList = asArray(state.nightSummary.blackout_groups);
-  const lastNightOutcomeData = [
-    { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
-    { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
-    { name: 'Node degraded', value: number(nightOutcomeCounts.nodeDegraded), fill: NODE_DEGRADED_COLOR },
-    { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
-    { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
-    { name: 'Sensor Fault', value: number(nightOutcomeCounts.sensorFault), fill: STATUS_COLORS.sensor_fault },
-    { name: 'Node Fault', value: number(nightOutcomeCounts.nodeFault), fill: STATUS_COLORS.node_fault },
-    { name: 'Day Burner', value: number(nightOutcomeCounts.dayBurner), fill: STATUS_COLORS.day_burner },
-    { name: 'Lantern Fault', value: number(nightOutcomeCounts.lanternFault), fill: STATUS_COLORS.faulty },
-    { name: 'Asset Event', value: number(nightOutcomeCounts.assetFault), fill: STATUS_COLORS.asset_fault },
-    { name: 'Legacy pending', value: number(nightOutcomeCounts.pending), fill: STATUS_COLORS.dim },
-    { name: 'Incomplete Telemetry', value: number(nightOutcomeCounts.incompleteTelemetry), fill: '#a78bfa' },
-    { name: 'No Data', value: number(nightOutcomeCounts.noData), fill: STATUS_COLORS.offline },
-  ];
   const lastNightOutcomeGroups = [
     {
       key: 'normal_quality',
       title: 'Normal & Warnings',
-      accentColor: 'border-emerald-500/25 bg-emerald-950/20',
-      headerColor: 'text-emerald-400',
-      badgeColor: 'bg-emerald-500/10 text-emerald-300 border-emerald-500/30',
+      accent: '#34d399',
       items: [
         { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
         // Under-voltage only. The unclassified rows that used to be summed in
@@ -1502,9 +1504,7 @@ export default function StatisticsPage() {
     {
       key: 'grid_supply',
       title: 'Critical & Supply Faults',
-      accentColor: 'border-rose-500/25 bg-rose-950/20',
-      headerColor: 'text-rose-400',
-      badgeColor: 'bg-rose-500/10 text-rose-300 border-rose-500/30',
+      accent: '#fb7185',
       items: [
         { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
         { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
@@ -1515,9 +1515,7 @@ export default function StatisticsPage() {
       // among the Critical Faults, so this card adds nothing to the night.
       key: 'blackout',
       title: 'Blackout',
-      accentColor: 'border-red-500/25 bg-red-950/20',
-      headerColor: 'text-red-400',
-      badgeColor: 'bg-red-500/10 text-red-700 border-red-500/30 dark:text-red-300',
+      accent: '#f87171',
       badgeText: `${formatNumber(nightBlackoutGroupList.length)} ${nightBlackoutGroupList.length === 1 ? 'group' : 'groups'}`,
       emptyText: 'No blackout group this night',
       items: nightBlackoutGroupList.map((group) => ({
@@ -1531,9 +1529,7 @@ export default function StatisticsPage() {
     {
       key: 'node_equipment',
       title: 'Node & Equipment Issues',
-      accentColor: 'border-amber-500/25 bg-amber-950/20',
-      headerColor: 'text-amber-400',
-      badgeColor: 'bg-amber-500/10 text-amber-300 border-amber-500/30',
+      accent: '#fbbf24',
       items: [
         { name: 'Node Fault', value: number(nightOutcomeCounts.nodeFault), fill: STATUS_COLORS.node_fault },
         { name: 'Day Burner', value: number(nightOutcomeCounts.dayBurner), fill: STATUS_COLORS.day_burner },
@@ -1545,9 +1541,7 @@ export default function StatisticsPage() {
     {
       key: 'telemetry_coverage',
       title: 'Telemetry & Data Coverage',
-      accentColor: 'border-violet-500/25 bg-violet-950/20',
-      headerColor: 'text-violet-400',
-      badgeColor: 'bg-violet-500/10 text-violet-700 border-violet-500/30 dark:text-violet-300',
+      accent: '#a78bfa',
       items: [
         { name: 'Legacy pending', value: number(nightOutcomeCounts.pending), fill: STATUS_COLORS.dim },
         { name: 'Incomplete Telemetry', value: number(nightOutcomeCounts.incompleteTelemetry), fill: '#a78bfa' },
@@ -1562,6 +1556,10 @@ export default function StatisticsPage() {
    * live from raw heartbeats has none and keeps the cards above.
    */
   const nightDimensions = state.nightSummary.state_dimensions || null;
+  // The night is on its way: the overview is drawn in its loaded layout with
+  // placeholders for the numbers (NightOverview), not the older cards.
+  const nightLoading = isNight && Boolean(statisticsQuery.nightLoading);
+  const nightLanternsLoading = isNight && Boolean(statisticsQuery.nightLanternsLoading);
   const dimension = (section, key) => number(nightDimensions?.[section]?.[key]);
   const nightGroupPowerLossLanterns = dimension('site', 'GROUP_POWER_LOSS');
   const nightBlackoutGroupCount = number(nightDimensions?.blackout_groups);
@@ -1570,30 +1568,17 @@ export default function StatisticsPage() {
   const nightOverVoltage = dimension('site', 'OVER_VOLTAGE');
   const nightSiteLanterns = nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS')
     + dimension('site', 'LATE_POWER_ON') + nightUnderVoltage + nightOverVoltage;
-  const nightOperatingData = nightDimensions ? [
-    { name: 'ON', value: dimension('operating', 'ON'), fill: NIGHT_OPERATING_COLORS.ON },
-    { name: 'OFF', value: dimension('operating', 'OFF'), fill: NIGHT_OPERATING_COLORS.OFF },
-    { name: 'UNKNOWN / OFFLINE', value: dimension('operating', 'UNKNOWN'), fill: NIGHT_OPERATING_COLORS.UNKNOWN },
+  // The operating state heads the overview as one bar (NightOverview).
+  const nightOperatingData = nightDimensions || nightLoading ? [
+    { name: 'ON', value: dimension('operating', 'ON'), fill: NIGHT_OPERATING_COLORS.ON, hint: 'Lit (15 W or more) at some reading of the night' },
+    { name: 'OFF', value: dimension('operating', 'OFF'), fill: NIGHT_OPERATING_COLORS.OFF, hint: 'Reported during the night, never lit' },
+    { name: 'UNKNOWN / OFFLINE', value: dimension('operating', 'UNKNOWN'), fill: NIGHT_OPERATING_COLORS.UNKNOWN, hint: 'No reading all night' },
   ] : null;
-  const nightDimensionGroups = nightDimensions ? [
-    {
-      key: 'operating',
-      title: 'Operating state',
-      accentColor: 'border-sky-500/25 bg-sky-950/20',
-      headerColor: 'text-sky-400',
-      badgeColor: 'bg-sky-500/10 text-sky-700 border-sky-500/30 dark:text-sky-300',
-      items: [
-        { ...nightOperatingData[0], hint: 'Lit (15 W or more) at some reading of the night' },
-        { ...nightOperatingData[1], hint: 'Reported during the night, never lit' },
-        { ...nightOperatingData[2], hint: 'No reading all night' },
-      ],
-    },
+  const nightDimensionGroups = nightDimensions || nightLoading ? [
     {
       key: 'device',
       title: 'Device faults',
-      accentColor: 'border-rose-500/25 bg-rose-950/20',
-      headerColor: 'text-rose-400',
-      badgeColor: 'bg-rose-500/10 text-rose-700 border-rose-500/30 dark:text-rose-300',
+      accent: '#fb7185',
       items: [
         // New this night vs carried in from an earlier one (the first
         // safeguard of the state specification; nightStateDimensions).
@@ -1602,8 +1587,8 @@ export default function StatisticsPage() {
           value: dimension('device', 'LANTERN'),
           fill: STATUS_COLORS.faulty,
           hint: 'Switched on with mains, but the lamp did not light',
-          detail: nightDimensions.device_new
-            ? `(${formatPercent(dimension('device', 'LANTERN'), number(nightDimensions.total))}) · ${formatNumber(dimension('device_new', 'LANTERN'))} new`
+          detail: nightDimensions?.device_new
+            ? `${formatPercent(dimension('device', 'LANTERN'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'LANTERN'))} new this night`
             : undefined,
         },
         {
@@ -1611,8 +1596,8 @@ export default function StatisticsPage() {
           value: dimension('device', 'NODE'),
           fill: '#fb923c',
           hint: "The controller held the lamp off, wouldn't switch it off, or its sensors were wrong",
-          detail: nightDimensions.device_new
-            ? `(${formatPercent(dimension('device', 'NODE'), number(nightDimensions.total))}) · ${formatNumber(dimension('device_new', 'NODE'))} new`
+          detail: nightDimensions?.device_new
+            ? `${formatPercent(dimension('device', 'NODE'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'NODE'))} new this night`
             : undefined,
         },
       ],
@@ -1620,10 +1605,8 @@ export default function StatisticsPage() {
     {
       key: 'site',
       title: 'Site issues',
-      accentColor: 'border-orange-500/25 bg-orange-950/20',
-      headerColor: 'text-orange-400',
-      badgeColor: 'bg-orange-500/10 text-orange-700 border-orange-500/30 dark:text-orange-300',
-      badgeText: `${formatNumber(nightSiteLanterns)} · ${formatPercent(nightSiteLanterns, number(nightDimensions.total))}`,
+      accent: '#fb923c',
+      badgeText: `${formatNumber(nightSiteLanterns)} · ${formatPercent(nightSiteLanterns, number(nightDimensions?.total))}`,
       items: [
         {
           name: 'Group power loss / Blackout',
@@ -1637,7 +1620,7 @@ export default function StatisticsPage() {
           name: 'Late power ON',
           value: dimension('site', 'LATE_POWER_ON'),
           fill: '#f59e0b',
-          detail: `(${formatPercent(dimension('site', 'LATE_POWER_ON'), number(nightDimensions.total))}) · ${formatNumber(nightLatePowerStreets)} ${nightLatePowerStreets === 1 ? 'street' : 'streets'}`,
+          detail: `${formatPercent(dimension('site', 'LATE_POWER_ON'), number(nightDimensions?.total))} · ${formatNumber(nightLatePowerStreets)} ${nightLatePowerStreets === 1 ? 'street' : 'streets'}`,
           hint: "Power came after the lantern's own timetable switch-on",
         },
         {
@@ -1652,9 +1635,7 @@ export default function StatisticsPage() {
     {
       key: 'lifecycle',
       title: 'Asset conditions',
-      accentColor: 'border-slate-500/25 bg-slate-900/20',
-      headerColor: 'text-slate-400',
-      badgeColor: 'bg-slate-500/10 text-slate-700 border-slate-500/30 dark:text-slate-300',
+      accent: '#94a3b8',
       items: [
         { name: 'Project / Construction', value: dimension('lifecycle', 'PROJECT'), fill: '#94a3b8', hint: 'Out of service for works on site, marked from a field report' },
         { name: 'Accident pole', value: dimension('lifecycle', 'ACCIDENT'), fill: '#94a3b8', hint: 'Pole hit or damaged, marked from a field report' },
@@ -1665,7 +1646,17 @@ export default function StatisticsPage() {
     lastNightOutcomeGroups.find((group) => group.key === 'telemetry_coverage'),
   ] : null;
   const nightOverviewGroups = nightDimensionGroups || lastNightOutcomeGroups;
-  const lastNightOutcomeSlices = (nightOperatingData || lastNightOutcomeData).filter((item) => item.value > 0);
+  // A night with no live-map sections (rebuilt live from raw heartbeats): its
+  // outcomes folded into four for the headline bar.
+  const legacyFaultCount = nightCriticalCount + number(nightOutcomeCounts.supplyFault) + number(nightOutcomeCounts.sensorFault)
+    + number(nightOutcomeCounts.nodeFault) + number(nightOutcomeCounts.dayBurner) + number(nightOutcomeCounts.lanternFault)
+    + number(nightOutcomeCounts.assetFault);
+  const nightHeadlineSegments = nightOperatingData || [
+    { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on, hint: 'Completed the night normally' },
+    { name: 'Warnings', value: number(nightOutcomeCounts.warning) + number(nightOutcomeCounts.nodeDegraded), fill: STATUS_COLORS.dim, hint: `${WARNING_RULE_LABEL} or node degraded` },
+    { name: 'Faults', value: legacyFaultCount, fill: STATUS_COLORS.critical, hint: 'Any fault outcome' },
+    { name: 'No data', value: number(nightOutcomeCounts.noData) + number(nightOutcomeCounts.incompleteTelemetry) + number(nightOutcomeCounts.pending), fill: STATUS_COLORS.offline, hint: 'No usable reading all night' },
+  ];
   const nightTotal = number(nightOutcomeCounts.total);
   const nightCompliance = number(nightSummary.operation_compliance_pct);
   const nightHeartbeat = number(nightSummary.heartbeat_reporting_rate_pct);
@@ -2384,8 +2375,10 @@ export default function StatisticsPage() {
             isNight={isNight}
             lastUpdated={state.lastUpdated}
             nightDate={nightDate}
+            nightLanternsLoading={statisticsQuery.nightLanternsLoading}
             nightTotal={nightTotal}
             pendingNote={pendingNote}
+            prefetchNight={statisticsQuery.prefetchNight}
             period={period}
             periodTotal={periodTotal}
             periods={PERIODS}
@@ -2417,7 +2410,9 @@ export default function StatisticsPage() {
               subtitle={`${displayScope}${state.nightSummary.operation_date ? ` · ${nightRangeLabel(String(state.nightSummary.operation_date).slice(0, 10))}` : ''}: night compliance, warnings, and heartbeat reporting`}
               icon={Moon}
             >
-              {(
+              {statisticsQuery.nightError ? (
+                <ErrorState message={statisticsQuery.nightError.message || 'The night report could not be loaded.'} onRetry={() => statisticsQuery.refetch()} />
+              ) : (
                 <div className="space-y-4">
                   <NightReportSection
                     id="night-overview"
@@ -2427,129 +2422,40 @@ export default function StatisticsPage() {
                     icon={Moon}
                     active={activeNightSection === 'night-overview'}
                   >
-                    <div className="grid gap-4 2xl:grid-cols-[minmax(0,1.25fr)_minmax(440px,0.75fr)]">
-                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Night outcome</div>
-                        <div className="text-xs font-semibold text-slate-500">{formatNumber(nightTotal)} lanterns reviewed</div>
-                        <div className={`mt-2 inline-flex rounded-full border px-2.5 py-1 text-[10px] font-black uppercase tracking-[0.12em] ${legacyClassifiedCount === 0 && v2ClassifiedCount > 0
-                          ? 'border-emerald-500/30 bg-emerald-500/10 text-emerald-300'
-                          : 'border-amber-500/30 bg-amber-500/10 text-amber-300'
-                        }`}>
-                          Classification: {nightClassificationAuthority}
-                        </div>
-                        {nightDimensions ? (
-                          <div className="mt-2 text-[11px] font-semibold text-slate-400">
-                            Counted the way the Live Map counts. Operating state: ON = lit (15 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: a lamp that stayed dark although its controller switched it on is a Lantern fault; a lamp its controller held off, a light that would not switch off, and a controller&apos;s own sensor or clock problems are Node faults. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss, late power ON (the supply came after the lantern&apos;s own timetable switch-on), then voltage outside 206-260 V. A lantern under an open field report is counted under Asset conditions and raises no fault.
-                          </div>
-                        ) : (
-                        <div className="mt-2 text-[11px] font-semibold text-slate-400">
-                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. {WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.
-                        </div>
-                        )}
-                        {/* The four Live Map sections need the full width; the
-                            old outcome cards sat beside the donut. */}
-                        <div className={`mt-3 grid items-center gap-4 ${nightDimensions ? '' : 'md:grid-cols-[230px_minmax(0,1fr)]'}`}>
-                          <div className={`relative h-[230px] ${nightDimensions ? 'mx-auto w-[230px]' : ''}`}>
-                            <ResponsiveContainer width="100%" height="100%">
-                              <PieChart>
-                                <Pie
-                                  data={lastNightOutcomeSlices}
-                                  dataKey="value"
-                                  nameKey="name"
-                                  innerRadius={72}
-                                  outerRadius={104}
-                                  paddingAngle={2}
-                                  stroke="none"
-                                >
-                                  {lastNightOutcomeSlices.map((entry) => <Cell key={entry.name} fill={entry.fill} />)}
-                                </Pie>
-                                <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                              </PieChart>
-                            </ResponsiveContainer>
-                            <div className="pointer-events-none absolute inset-0 grid place-content-center text-center">
-                              <div className="text-3xl font-black text-slate-900 dark:text-white">{formatNumber(nightTotal)}</div>
-                              <div className="text-[10px] font-black uppercase tracking-[0.18em] text-slate-500">reviewed</div>
-                            </div>
-                          </div>
-                          <div className="grid gap-2.5 sm:grid-cols-2">
-                            {nightOverviewGroups.map((group) => {
-                              const groupTotal = group.items.reduce((sum, it) => sum + it.value, 0);
-                              return (
-                                <div
-                                  key={group.key}
-                                  className={`rounded-lg border p-2.5 shadow-sm ${group.accentColor}`}
-                                >
-                                  <div className="mb-2 flex items-center justify-between gap-2">
-                                    <span className={`text-[11px] font-black uppercase tracking-wider ${group.headerColor}`}>
-                                      {group.title}
-                                    </span>
-                                    <span className={`inline-flex items-center rounded-full border px-2 py-0.5 text-[10px] font-black ${group.badgeColor}`}>
-                                      {group.badgeText ?? `${formatNumber(groupTotal)} · ${formatPercent(groupTotal, nightTotal)}`}
-                                    </span>
-                                  </div>
-                                  <div className="space-y-1.5">
-                                    {group.items.length === 0 && group.emptyText && (
-                                      <div className="rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 text-xs font-bold text-slate-500 dark:border-slate-800/80 dark:bg-slate-950/60">
-                                        {group.emptyText}
-                                      </div>
-                                    )}
-                                    {group.items.map((item) => (
-                                      <div
-                                        key={item.key ?? item.name}
-                                        title={item.hint ? `${item.name}: ${item.hint}` : undefined}
-                                        className="flex items-center justify-between gap-2 rounded-md border border-slate-200 bg-slate-50 px-2.5 py-1.5 transition hover:bg-slate-100 dark:border-slate-800/80 dark:bg-slate-950/60 dark:hover:bg-slate-950/80"
-                                      >
-                                        <span className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-                                          <span className="h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: item.fill }} />
-                                          <span className="truncate" title={item.hint ? undefined : item.name}>{item.name}</span>
-                                        </span>
-                                        <div className="text-right">
-                                          <span className="text-sm font-black text-slate-900 dark:text-white">{formatNumber(item.value)}</span>
-                                          <span className="ml-1.5 text-[10px] font-semibold text-slate-500">{item.detail ?? `(${formatPercent(item.value, nightTotal)})`}</span>
-                                        </div>
-                                      </div>
-                                    ))}
-                                  </div>
-                                </div>
-                              );
-                            })}
-                          </div>
-                        </div>
-                      </div>
-
-                      <div className="rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
-                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Performance pulse</div>
-                        <div className="text-xs font-semibold text-slate-500">Three rates that describe {shownNightPhrase} at a glance</div>
-                        <div className="mt-4 grid gap-2">
-                          {/* Was "Operational uptime", reading nightUptime --
-                              operational_uptime_pct, which the backend returns equal to
-                              heartbeat_reporting_rate_pct. It therefore showed the same
-                              number as the "Heartbeat reporting" gauge two rows down,
-                              under a name that promised lit time. Lit-when-seen is the
-                              genuinely third rate, so "three rates" is now true. */}
-                          <PerformanceGauge
-                            label="Lit when seen"
-                            value={nightFleetLitPct == null ? 0 : nightFleetLitPct}
-                            color="#a78bfa"
-                            caption={nightFleetLitPct == null
-                              ? `No telemetry arrived ${shownNightPhrase}`
-                              : `Of the ${formatNumber(nightFleetCoveragePct, 0)}% of the night telemetry covered`}
-                          />
-                          <PerformanceGauge label="Operation compliance" value={nightCompliance} color="#34d399" caption={`${formatNumber(nightSummary.normal)} lanterns completed normally`} />
-                          <PerformanceGauge label="Heartbeat reporting" value={nightHeartbeat} color="#38bdf8" caption={`${formatNumber(nightSummary.missing_heartbeat)} heartbeat reports missing`} />
-                        </div>
-                      </div>
-                    </div>
+                    <NightOverview
+                      loading={nightLoading}
+                      total={nightTotal}
+                      scopeLabel={displayScope}
+                      authority={nightAuthority}
+                      explanation={nightDimensions || nightLoading ? NIGHT_DIMENSIONS_EXPLANATION : NIGHT_OUTCOME_EXPLANATION}
+                      operating={nightHeadlineSegments}
+                      groups={nightOverviewGroups}
+                      pulse={[
+                        /* Was "Operational uptime", reading operational_uptime_pct,
+                           which the backend returns equal to the heartbeat reporting
+                           rate below. Lit-when-seen is the genuinely third rate. */
+                        {
+                          label: 'Lit when seen',
+                          value: nightFleetLitPct == null ? 0 : nightFleetLitPct,
+                          color: '#a78bfa',
+                          caption: nightFleetLitPct == null
+                            ? `No telemetry arrived ${shownNightPhrase}`
+                            : `Of the ${formatNumber(nightFleetCoveragePct, 0)}% of the night telemetry covered`,
+                        },
+                        { label: 'Operation compliance', value: nightCompliance, color: '#34d399', caption: `${formatNumber(nightSummary.normal)} lanterns completed normally` },
+                        { label: 'Heartbeat reporting', value: nightHeartbeat, color: '#38bdf8', caption: `${formatNumber(nightSummary.missing_heartbeat)} heartbeat reports missing` },
+                      ]}
+                    />
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                      <StatCard
+                      <StatCard loading={nightLoading}
                         icon={Clock3}
                         label="Late On"
                         value={formatNumber(turnOnAnalysis.late_on)}
                         detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% ${switchOnTiming.lateDetail}`}
                         tone="amber"
                       />
-                      <StatCard
+                      <StatCard loading={nightLoading}
                         icon={PowerOff}
                         label="Early Off"
                         value={formatNumber(turnOnAnalysis.early_off)}
@@ -2558,12 +2464,12 @@ export default function StatisticsPage() {
                         detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} lost power between 05:00 and 07:00, before the morning switch-off`}
                         tone="rose"
                       />
-                      <StatCard icon={ShieldCheck} label="SLA" value={`${formatNumber(nightSummary.sla_performance_pct, 1)}%`} detail={nightSummary.sla_status === 'met' ? 'target met' : 'target missed'} tone={nightSummary.sla_status === 'met' ? 'emerald' : 'rose'} />
-                      <StatCard icon={BatteryCharging} label="Night Energy" value={`${formatNumber(nightSummary.total_night_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.missing_kwh_report)} reports missing`} tone="cyan" />
-                      <StatCard icon={BatteryCharging} label="Accumulator" value={`${formatNumber(nightSummary.consumption_accumulator_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.avg_consumption_accumulator_kwh, 3)} average`} tone="violet" />
+                      <StatCard loading={nightLoading} icon={ShieldCheck} label="SLA" value={`${formatNumber(nightSummary.sla_performance_pct, 1)}%`} detail={nightSummary.sla_status === 'met' ? 'target met' : 'target missed'} tone={nightSummary.sla_status === 'met' ? 'emerald' : 'rose'} />
+                      <StatCard loading={nightLoading} icon={BatteryCharging} label="Night Energy" value={`${formatNumber(nightSummary.total_night_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.missing_kwh_report)} reports missing`} tone="cyan" />
+                      <StatCard loading={nightLoading} icon={BatteryCharging} label="Accumulator" value={`${formatNumber(nightSummary.consumption_accumulator_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.avg_consumption_accumulator_kwh, 3)} average`} tone="violet" />
                     </div>
 
-                    <NightBlackoutGroups groups={asArray(state.nightSummary.blackout_groups)} color={STATUS_COLORS.blackout} />
+                    <NightBlackoutGroups loading={nightLoading} groups={asArray(state.nightSummary.blackout_groups)} color={STATUS_COLORS.blackout} />
                   </NightReportSection>
 
                   <NightReportSection
@@ -2585,11 +2491,11 @@ export default function StatisticsPage() {
                       </div>
 
                       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                        <StatCard icon={CheckCircle2} label={switchOnTiming.onTimeLabel} value={formatNumber(turnOnAnalysis.on_time)} detail={`${formatNumber(turnOnAnalysis.on_time_pct, 1)}% on within expected window`} tone="emerald" />
-                        <StatCard icon={Clock3} label={switchOnTiming.lateOnLabel} value={formatNumber(turnOnAnalysis.late_on)} detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% switched on late`} tone="amber" />
-                        <StatCard icon={PowerOff} label="Early OFF 05:00-07:00" value={formatNumber(turnOnAnalysis.early_off)} detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} without power before the 07:00 switch-off`} tone="rose" />
-                        <StatCard icon={Moon} label={switchOnTiming.neverOnLabel} value={formatNumber(turnOnAnalysis.never_on)} detail={`${formatNumber(turnOnAnalysis.never_on_pct, 1)}% remained off`} tone="rose" />
-                        <StatCard icon={ShieldCheck} label={switchOnTiming.onByCutoffLabel} value={`${formatNumber(onByCutoffPct, 1)}%`} detail={`${formatNumber(onByCutoffCount)} of ${formatNumber(turnOnAnalysis.total_lanterns)} lanterns`} tone="cyan" />
+                        <StatCard loading={nightLoading} icon={CheckCircle2} label={switchOnTiming.onTimeLabel} value={formatNumber(turnOnAnalysis.on_time)} detail={`${formatNumber(turnOnAnalysis.on_time_pct, 1)}% on within expected window`} tone="emerald" />
+                        <StatCard loading={nightLoading} icon={Clock3} label={switchOnTiming.lateOnLabel} value={formatNumber(turnOnAnalysis.late_on)} detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% switched on late`} tone="amber" />
+                        <StatCard loading={nightLoading} icon={PowerOff} label="Early OFF 05:00-07:00" value={formatNumber(turnOnAnalysis.early_off)} detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} without power before the 07:00 switch-off`} tone="rose" />
+                        <StatCard loading={nightLoading} icon={Moon} label={switchOnTiming.neverOnLabel} value={formatNumber(turnOnAnalysis.never_on)} detail={`${formatNumber(turnOnAnalysis.never_on_pct, 1)}% remained off`} tone="rose" />
+                        <StatCard loading={nightLoading} icon={ShieldCheck} label={switchOnTiming.onByCutoffLabel} value={`${formatNumber(onByCutoffPct, 1)}%`} detail={`${formatNumber(onByCutoffCount)} of ${formatNumber(turnOnAnalysis.total_lanterns)} lanterns`} tone="cyan" />
                       </div>
 
                       <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,0.9fr)_minmax(620px,1.1fr)]">
@@ -2598,7 +2504,13 @@ export default function StatisticsPage() {
                           <div className="space-y-2">
                             {/* One bar per hour, one colour: how many lanterns switched on in it.
                                 Lengths are relative to the busiest hour. */}
-                            {turnOnTimelineByHour.map((bucket) => (
+                            {nightLoading && Array.from({ length: 12 }, (_, index) => (
+                              <div key={index} aria-hidden="true">
+                                <div className="mb-1 flex items-center justify-between gap-3"><Shimmer className="h-2.5 w-10" /><Shimmer className="h-2.5 w-16" /></div>
+                                <div className="h-2 animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />
+                              </div>
+                            ))}
+                            {!nightLoading && turnOnTimelineByHour.map((bucket) => (
                               <div key={bucket.label}>
                                 <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold">
                                   <span className="text-slate-600 dark:text-slate-300">{bucket.label}</span>
@@ -2621,7 +2533,9 @@ export default function StatisticsPage() {
                           <div className="border-b border-slate-200 dark:border-slate-800 px-3 py-3">
                             <div className="text-xs font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Lanterns with a switch-on problem</div>
                             <div className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                              {formatNumber(switchOnProblemLanterns.length)} {switchOnProblemLanterns.length === 1 ? 'lantern' : 'lanterns'} switched on late, stayed off all night, or lost power between 05:00 and 07:00
+                              {nightLanternsLoading
+                                ? 'Loading the lanterns that switched on late, stayed off all night, or lost power between 05:00 and 07:00…'
+                                : `${formatNumber(switchOnProblemLanterns.length)} ${switchOnProblemLanterns.length === 1 ? 'lantern' : 'lanterns'} switched on late, stayed off all night, or lost power between 05:00 and 07:00`}
                             </div>
                           </div>
                           <div className="custom-scrollbar max-h-[330px] overflow-auto">
@@ -2639,7 +2553,7 @@ export default function StatisticsPage() {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                                {switchOnProblemLanterns.length ? switchOnProblemLanterns.slice(0, 250).map((row) => (
+                                {nightLanternsLoading ? <TableLoadingRows columns={8} /> : switchOnProblemLanterns.length ? switchOnProblemLanterns.slice(0, 250).map((row) => (
                                   <tr key={`${row.eui64}-${row.lantern_id}`} className="hover:bg-slate-100 dark:hover:bg-white/[0.03]">
                                     <td className="px-3 py-2.5">
                                       <div className="font-black text-slate-900 dark:text-white">{row.lantern_id || row.eui64}</div>
@@ -2691,13 +2605,18 @@ export default function StatisticsPage() {
                     icon={BarChart3}
                     active={activeNightSection === 'night-performance'}
                   >
-                    <NightOutcomeByParliament
-                      rows={nightOutcomes.rows}
-                      fleet={nightOutcomes.fleet}
-                      roads={nightRoadOutcomes}
-                      coveragePct={nightFleetCoveragePct}
-                      nightPhrase={shownNightPhrase}
-                    />
+                    {/* Counted from each lantern's row, which loads after the summary. */}
+                    {nightLanternsLoading ? (
+                      <LoadingPanel label="Loading each lantern's night…" className="min-h-[420px]" />
+                    ) : (
+                      <NightOutcomeByParliament
+                        rows={nightOutcomes.rows}
+                        fleet={nightOutcomes.fleet}
+                        roads={nightRoadOutcomes}
+                        coveragePct={nightFleetCoveragePct}
+                        nightPhrase={shownNightPhrase}
+                      />
+                    )}
                   </NightReportSection>
 
                   <NightReportSection
@@ -2801,7 +2720,7 @@ export default function StatisticsPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                            {filteredNightLanternClassifications.length ? filteredNightLanternClassifications.slice(0, 250).map((row) => (
+                            {nightLanternsLoading ? <TableLoadingRows columns={6} /> : filteredNightLanternClassifications.length ? filteredNightLanternClassifications.slice(0, 250).map((row) => (
                               <tr key={`${row.eui64}-${row.lanternId}`} className="bg-slate-50 dark:bg-slate-950/30 hover:bg-slate-100 dark:hover:bg-slate-900/60">
                                 <td className="px-3 py-3 font-black text-slate-900 dark:text-white">{row.lanternId}</td>
                                 <td className="px-3 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{row.eui64}</td>

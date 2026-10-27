@@ -21,8 +21,10 @@ export default function StatisticsHeader({
   isNight,
   lastUpdated,
   nightDate,
+  nightLanternsLoading = false,
   nightTotal,
   pendingNote = null,
+  prefetchNight,
   period,
   periodTotal,
   periods,
@@ -34,9 +36,13 @@ export default function StatisticsHeader({
 
   const exportConfig = isNight
     ? {
-      label: nightDate ? `Export ${nightTitle(nightDate)} Excel` : 'Export Last Night Excel',
+      // The export lists every lantern: it waits for the rows, which load
+      // after the summary (useStatisticsData).
+      label: nightLanternsLoading
+        ? 'Preparing export…'
+        : nightDate ? `Export ${nightTitle(nightDate)} Excel` : 'Export Last Night Excel',
       onClick: exportLastNightCsv,
-      disabled: !nightTotal,
+      disabled: !nightTotal || nightLanternsLoading,
     }
     : isHistoricalNightPeriod
       ? {
@@ -102,6 +108,9 @@ export default function StatisticsHeader({
               <button
                 key={item.value}
                 onClick={() => (item.value === 'night' ? pickNight(null) : setPeriod(item.value))}
+                // Pointing at Last Night fetches it ahead of the click.
+                onPointerEnter={item.value === 'night' ? () => prefetchNight?.() : undefined}
+                onFocus={item.value === 'night' ? () => prefetchNight?.() : undefined}
                 className={periodButtonClass(isActive)}
               >
                 <span className={`absolute inset-x-3 bottom-0 h-px transition-opacity duration-300 ${

@@ -1,4 +1,4 @@
-import { useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { asArray } from '../../../api/client';
 import {
@@ -25,6 +25,46 @@ const AREA_SETTLE_MS = 700;
 // The parliament part of a statistics query key: ['analytics', 'statistics',
 // period, parliament, ...].
 const keyParliament = (query) => query?.queryKey?.[3] || '';
+
+/*
+ * The night report in two parts (27 Oct). A city night weighed 47.8 MB, 47.7
+ * of it one row per lantern (turn_on_analysis.lanterns), and the page waited
+ * for all of it -- download, parse and the 38,212-row work -- before it drew
+ * anything, then drew the older card layout with zeros meanwhile. The summary
+ * (lanterns=0, ~80 KB) paints the overview, switch-on counts and gauges; the
+ * rows follow on their own for the tables that list lanterns.
+ */
+const NIGHT_LANTERNS_EMPTY = Object.freeze([]);
+const nightParams = (area, night) => ({
+  ...(area ? { parlimen: area } : {}),
+  ...(night ? { operation_date: night } : {}),
+});
+export const nightSummaryQueryOptions = (area = '', night = null) => ({
+  queryKey: [...queryKeys.analytics.statistics('night', area, night), 'summary'],
+  // Whose night it is, so an area switch can say it is still loading.
+  queryFn: async ({ signal }) => ({
+    ...(await getNightOperationSummary({ ...nightParams(area, night), lanterns: 0, signal })),
+    shown_scope: area,
+  }),
+  staleTime: night ? 30 * 60_000 : 2 * 60_000,
+  gcTime: 30 * 60_000,
+  retry: 1,
+});
+const nightLanternsQueryOptions = (area = '', night = null) => ({
+  queryKey: [...queryKeys.analytics.statistics('night', area, night), 'lanterns'],
+  // Only the rows are kept; the rest of this answer is the summary again.
+  queryFn: async ({ signal }) => {
+    const full = await getNightOperationSummary({ ...nightParams(area, night), signal });
+    return asArray(full?.turn_on_analysis?.lanterns);
+  },
+  staleTime: night ? 30 * 60_000 : 2 * 60_000,
+  // Tens of megabytes once parsed: not kept long after the view is left.
+  gcTime: 5 * 60_000,
+  retry: 1,
+  refetchOnWindowFocus: false,
+});
+// How long the page has to sit before the night is fetched ahead of a click.
+const NIGHT_PREFETCH_IDLE_MS = 1500;
 
 /**
  * The kWh series, shaped exactly as /night-energy-pattern returns it.
@@ -114,7 +154,7 @@ export default function useStatisticsData({
     placeholderData: primaryPlaceholder,
     retry: 1,
     queryFn: async ({ signal }) => {
-      const nightParams = selectedParliament ? { parlimen: selectedParliament } : {};
+      const areaParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
       /*
        * The area list's live totals. Night and 7/30-day views load no live
@@ -131,12 +171,11 @@ export default function useStatisticsData({
         isNight || isHistoricalNightPeriod ? Promise.resolve({}) : getLanternOverview({ ...overviewParams, include_points: false, signal }),
         Promise.resolve({}),
         Promise.resolve({}),
-        isNight
-          ? getNightOperationSummary({ ...nightParams, ...(pickedNight ? { operation_date: pickedNight } : {}), signal })
-          : Promise.resolve({}),
+        // The night itself is nightSummaryQuery's (below).
+        Promise.resolve({}),
         Promise.resolve({ items: [] }),
         isNight ? Promise.resolve({ rows: [] }) : isHistoricalNightPeriod
-          ? getNightOperationTrend({ ...nightParams, days: historicalNightDays, signal })
+          ? getNightOperationTrend({ ...areaParams, days: historicalNightDays, signal })
           : Promise.resolve({ rows: [] }),
         isNight ? Promise.resolve({ rows: [] }) : Promise.resolve({ rows: [] }),
         Promise.resolve({ rows: [] }),
@@ -259,14 +298,14 @@ export default function useStatisticsData({
     queryFn: async ({ signal }) => {
       const params = buildPeriodParams(period, selectedParliament);
       const operationParams = { ...params, limit: 500 };
-      const nightParams = selectedParliament ? { parlimen: selectedParliament } : {};
+      const areaParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
 
       const results = await Promise.allSettled([
         isHistoricalNightPeriod ? getLanternOverview({ ...overviewParams, include_points: false, signal }) : Promise.resolve(null),
         (isToday || isHistoricalNightPeriod) ? getDashboardSummary({ ...params, signal }) : Promise.resolve(null),
         getLanternOperations({ ...operationParams, signal }),
-        isHistoricalNightPeriod ? getNightOperationWarnings({ ...nightParams, limit: 500, signal }) : Promise.resolve({ items: [] }),
+        isHistoricalNightPeriod ? getNightOperationWarnings({ ...areaParams, limit: 500, signal }) : Promise.resolve({ items: [] }),
         // Not fetched: the audit below needs the night summary's window, which
         // the 7/30-day primary query never loads (only 'night' does), so the
         // city-wide replay (~12s server-side) was only ever audited against a
@@ -338,6 +377,53 @@ export default function useStatisticsData({
     }),
   });
 
+  /*
+   * Last Night: the summary straight from the cache when it was fetched ahead
+   * (below), else on its own small request. An area switch keeps the previous
+   * area's night up, said to be loading (`pending`); another period's answer
+   * never stands in.
+   */
+  const nightSummaryQuery = useQuery({
+    ...nightSummaryQueryOptions(area, pickedNight),
+    enabled: isNight,
+    placeholderData: (previousData) => previousData,
+  });
+  // The rows, once the summary is on screen, so they never hold it up.
+  const nightLanternsQuery = useQuery({
+    ...nightLanternsQueryOptions(area, pickedNight),
+    enabled: isNight && Boolean(nightSummaryQuery.data) && !nightSummaryQuery.isPlaceholderData,
+  });
+
+  /*
+   * The latest night, fetched ahead of a click while another period is on
+   * screen -- for the area on show, once the page has been still for a moment
+   * -- and again when the Last Night tab is pointed at. A cached, fresh night
+   * costs nothing.
+   */
+  const prefetchNight = useCallback((forArea = settledArea) => {
+    queryClient.prefetchQuery(nightSummaryQueryOptions(forArea || '', null));
+  }, [queryClient, settledArea]);
+  useEffect(() => {
+    if (isNight) return undefined;
+    const timer = window.setTimeout(() => prefetchNight(settledArea), NIGHT_PREFETCH_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [isNight, prefetchNight, settledArea]);
+
+  const nightSummaryData = nightSummaryQuery.data;
+  const nightLanterns = nightLanternsQuery.data || NIGHT_LANTERNS_EMPTY;
+  const nightSummary = isNight && nightSummaryData
+    ? {
+      ...nightSummaryData,
+      turn_on_analysis: nightSummaryData.turn_on_analysis
+        ? { ...nightSummaryData.turn_on_analysis, lanterns: nightLanterns }
+        : nightSummaryData.turn_on_analysis,
+    }
+    : null;
+  // The rows are on their way (they are not while the summary is another
+  // area's: those rows wait for this area's summary).
+  const nightLanternsLoading = isNight && !nightLanternsQuery.data && !nightLanternsQuery.isError;
+  const nightLoading = isNight && !nightSummaryData;
+
   const primaryData = primaryQuery.data;
   const extrasData = extrasQuery.data;
   const mergedData = primaryData ? {
@@ -355,6 +441,7 @@ export default function useStatisticsData({
     faultPersistenceFailed: faultPersistenceQuery.isError || (faultPersistenceQuery.isFetched && !faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
     faultPersistenceLoading: faultPersistenceQuery.isPending || (faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
     nightFaultAudit: extrasData?.nightFaultAudit || primaryData.nightFaultAudit,
+    ...(isNight ? { nightSummary: nightSummary || {} } : {}),
   } : primaryData;
 
   /*
@@ -365,9 +452,11 @@ export default function useStatisticsData({
    *   'refresh' -- the numbers are this area's, its own reply is on its way;
    *   'details' -- the energy and operation sections are still loading.
    */
-  const shownScope = primaryData?.scope ?? '';
+  const shownScope = isNight ? (nightSummaryData?.shown_scope ?? '') : (primaryData?.scope ?? '');
   const extrasExpected = isToday || isHistoricalNightPeriod;
-  const pending = primaryQuery.isPlaceholderData
+  const pending = isNight
+    ? (nightSummaryQuery.isPlaceholderData ? (shownScope === area ? 'refresh' : 'area') : null)
+    : primaryQuery.isPlaceholderData
     ? (shownScope === area ? 'refresh' : 'area')
     : extrasExpected && !extrasQuery.data && (!areaSettled || extrasQuery.isFetching)
       ? 'details'
@@ -378,11 +467,19 @@ export default function useStatisticsData({
     pending,
     shownScope,
     data: mergedData,
-    isFetching: primaryQuery.isFetching || extrasQuery.isFetching,
+    nightLoading,
+    nightLanternsLoading,
+    nightError: isNight && nightSummaryQuery.isError && !nightSummaryData ? nightSummaryQuery.error : null,
+    prefetchNight,
+    isFetching: primaryQuery.isFetching || extrasQuery.isFetching || (isNight && nightSummaryQuery.isFetching),
     refetch: async (...args) => {
       const result = await primaryQuery.refetch(...args);
       extrasQuery.refetch();
       faultPersistenceQuery.refetch();
+      if (isNight) {
+        nightSummaryQuery.refetch();
+        nightLanternsQuery.refetch();
+      }
       return result;
     },
   };

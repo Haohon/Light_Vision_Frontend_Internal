@@ -4,7 +4,9 @@ import GlowingCard from '../../../components/common/GlowingCard';
 import { NIGHT_REPORT_SECTIONS } from '../nightReportSections';
 import { formatNumber, formatPercent, number } from '../statisticsFormatters';
 
-export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan' }) {
+// `loading`: the value and detail are placeholders of their own size, so the
+// card does not change shape when the answer lands.
+export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan', loading = false }) {
   const tones = {
     cyan: {
       card: 'bg-cyan-50 dark:bg-cyan-500/[0.09] text-cyan-700 dark:text-cyan-300 ring-1 ring-inset ring-cyan-500/20 dark:ring-cyan-300/10',
@@ -63,9 +65,13 @@ export function StatCard({ icon: Icon, label, value, detail, tone = 'cyan' }) {
               </span>
             )}
           </div>
-          <div className="mt-3 break-words text-3xl font-black leading-none text-slate-900 [overflow-wrap:anywhere] dark:text-white">{value}</div>
+          {loading
+            ? <div aria-hidden="true" className="mt-3 h-[30px] w-24 animate-pulse rounded bg-slate-900/10 dark:bg-white/10" />
+            : <div className="mt-3 break-words text-3xl font-black leading-none text-slate-900 [overflow-wrap:anywhere] dark:text-white">{value}</div>}
         </div>
-        {detail && <div className="min-h-[2.5rem] break-words text-xs font-semibold leading-5 opacity-75 [overflow-wrap:anywhere]">{detail}</div>}
+        {loading
+          ? <div aria-hidden="true" className="min-h-[2.5rem]"><div className="h-3 w-3/4 animate-pulse rounded bg-slate-900/10 dark:bg-white/10" /></div>
+          : detail && <div className="min-h-[2.5rem] break-words text-xs font-semibold leading-5 opacity-75 [overflow-wrap:anywhere]">{detail}</div>}
       </div>
     </GlowingCard>
   );
@@ -184,7 +190,7 @@ export function PerformanceGauge({ label, value, color, caption }) {
         </div>
         <div className="min-w-0">
           <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">{label}</div>
-          <div className="mt-1 text-xs font-bold text-slate-300">{caption}</div>
+          <div className="mt-1 text-xs font-bold text-slate-600 dark:text-slate-300">{caption}</div>
         </div>
       </div>
     </GlowingCard>

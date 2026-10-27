@@ -36,16 +36,18 @@ const gatewayLabel = (group) => {
   return gateways.join(', ');
 };
 
-export default function NightBlackoutGroups({ groups = [], color = '#dc2626' }) {
+export default function NightBlackoutGroups({ groups = [], color = '#dc2626', loading = false }) {
   const lanterns = groups.reduce((sum, group) => sum + Number(group.critical_count ?? group.member_count ?? 0), 0);
   return (
     <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
         <div className="text-sm font-black text-slate-900 dark:text-white">Blackout groups</div>
         <div className="text-xs font-semibold text-slate-500">
-          {groups.length
-            ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'} · ${lanterns} critical`
-            : 'None this night'}
+          {loading
+            ? 'Loading…'
+            : groups.length
+              ? `${groups.length} ${groups.length === 1 ? 'group' : 'groups'} · ${lanterns} critical`
+              : 'None this night'}
         </div>
       </div>
       <div className="mt-1 text-xs font-semibold text-slate-500">
