@@ -388,7 +388,6 @@ const WARNING_RULE_LABEL = Object.values(STREETLIGHT_RULES)
   .map((rule) => rule.label)
   .join(' / ') || 'Supply warning';
 
-const UNCLASSIFIED_COLOR = '#94a3b8';
 
 const V2_STATE_TO_NIGHT_OUTCOME = Object.freeze({
   CRITICAL: 'CRITICAL',
@@ -443,15 +442,13 @@ const getV2NightOutcome = (row = {}) => {
   // while the summary counted it as pending.
   if (persistedOutcome === 'PENDING_CONFIRMATION') return { outcome: 'PENDING', rule };
   /*
-  | Reached only when no warning RULE fired, so this is not the same thing as
-  | the branch above. The V2 replay stores worst_state='warning' when a lantern
-  | reported but at least one reading matched no rule at all
-  | (`unclassifiedCount > 0 || hasUnconfirmedEvidence`, nightOperationV2Replay
-  | Service). That is a telemetry-quality problem, not an electrical condition,
-  | and summing it with under-voltage produced a single "Warnings" figure that
-  | was two unrelated populations added together.
+  | Reached only when no warning RULE fired: a stored 'warning' night that is
+  | not R10 is one where some reading matched no rule. There is no
+  | "Unclassified Telemetry" outcome any more (user, 27 Oct): 879 of 880 such
+  | nights were healthy lamps, so the replay files them as normal and so does
+  | this. A rule-named fault is mapped above, before this line.
   */
-  if (persistedOutcome === 'WARNING') return { outcome: 'UNCLASSIFIED', rule };
+  if (persistedOutcome === 'WARNING') return { outcome: 'NORMAL', rule };
   if (persistedOutcome === 'NO_DATA') return { outcome: 'NO_DATA', rule };
   if (rule.isNormal) return { outcome: 'NORMAL', rule };
   if (rule.isActive && V2_STATE_TO_NIGHT_OUTCOME[rule.state]) {
@@ -1293,9 +1290,6 @@ export default function StatisticsPage() {
       ...(rulePresentation.ruleId ? [`${rulePresentation.ruleId}: ${rulePresentation.label}`] : []),
       ...(outcome === 'NO_DATA' ? ['NO_HEARTBEAT_DURING_OPERATION'] : []),
       ...(outcome === 'INCOMPLETE_TELEMETRY' ? [`HEARTBEAT_RECEIVED_BUT_V2_FIELDS_INCOMPLETE (${number(row.classifiable_count)}/${number(row.observation_count)} classifiable)`] : []),
-      // The fields arrived; no rule matched them. Stating the count keeps this
-      // apart from INCOMPLETE_TELEMETRY, which is the opposite problem.
-      ...(outcome === 'UNCLASSIFIED' ? [`HEARTBEAT_RECEIVED_BUT_NO_RULE_MATCHED (${number(row.unclassified_count)}/${number(row.observation_count)} readings)`] : []),
       ...(outcome === 'PENDING' ? ['Fault readings seen but not confirmed (earlier confirmation policy)'] : []),
       ...(outcome === 'NODE_FAULT' ? ['NODE_CONTROL_OFF_MISMATCH'] : []),
       ...powerCutWarnings,
@@ -1317,8 +1311,7 @@ export default function StatisticsPage() {
       classificationAuthority: v2Classification ? 'streetlight_rule_engine_v2' : 'legacy_nightly_classifier',
       types: observedTypes.length ? observedTypes : [
         outcome === 'NO_DATA' ? 'NO_HEARTBEAT_DURING_OPERATION' :
-        ['NORMAL', 'WARNING'].includes(outcome) ? 'NORMAL_OPERATION' :
-        outcome === 'UNCLASSIFIED' ? 'HEARTBEAT_RECEIVED_BUT_NO_RULE_MATCHED' : outcome
+        ['NORMAL', 'WARNING'].includes(outcome) ? 'NORMAL_OPERATION' : outcome
       ],
       confirmedFailedToTurnOff,
       failedOffEvidence: failedOffReading ? {
@@ -1358,7 +1351,7 @@ export default function StatisticsPage() {
   const classificationCounts = nightLanternClassifications.reduce((acc, row) => {
     acc[row.outcome] = (acc[row.outcome] || 0) + 1;
     return acc;
-  }, { NORMAL: 0, WARNING: 0, UNCLASSIFIED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
+  }, { NORMAL: 0, WARNING: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
   const classificationTotal = Object.values(classificationCounts).reduce((sum, value) => sum + number(value), 0);
   const v2ClassifiedCount = nightLanternClassifications.filter(
     (row) => row.classificationAuthority === 'streetlight_rule_engine_v2'
@@ -1405,7 +1398,6 @@ export default function StatisticsPage() {
       total: summaryTotal || classificationTotal,
       normal: classificationCounts.NORMAL,
       warning: classificationCounts.WARNING,
-      unclassified: classificationCounts.UNCLASSIFIED,
       critical: classificationCounts.CRITICAL,
       blackout: classificationCounts.BLACKOUT,
       supplyFault: classificationCounts.SUPPLY_FAULT,
@@ -1420,13 +1412,14 @@ export default function StatisticsPage() {
     }
     : {
       total: summaryTotal,
-      normal: number(nightSummary.normal),
+      // An answer from before 27 Oct can still count "unclassified" nights
+      // apart; they were normal nights (see getV2NightOutcome), so add them.
+      normal: number(nightSummary.normal) + number(nightSummary.unclassified),
       // The API reports the split; `warning` remains the combined total for
       // older payloads, so fall back to it only when the split is absent.
       warning: nightSummary.under_voltage == null
         ? number(nightSummary.warning)
         : number(nightSummary.under_voltage),
-      unclassified: number(nightSummary.unclassified),
       critical: number(nightSummary.critical) + number(nightSummary.power_cut),
       blackout: number(nightSummary.blackout),
       supplyFault: number(nightSummary.supply_fault ?? nightSummary.supply_faults),
@@ -1442,7 +1435,6 @@ export default function StatisticsPage() {
   const nightClassificationBadgeCounts = {
     NORMAL: number(nightOutcomeCounts.normal),
     WARNING: number(nightOutcomeCounts.warning),
-    UNCLASSIFIED: number(nightOutcomeCounts.unclassified),
     CRITICAL: number(nightOutcomeCounts.critical),
     BLACKOUT: number(nightOutcomeCounts.blackout),
     SUPPLY_FAULT: number(nightOutcomeCounts.supplyFault),
@@ -1463,7 +1455,6 @@ export default function StatisticsPage() {
   const lastNightOutcomeData = [
     { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
     { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
-    { name: 'Unclassified Telemetry', value: number(nightOutcomeCounts.unclassified), fill: UNCLASSIFIED_COLOR },
     { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
     { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
     { name: 'Sensor Fault', value: number(nightOutcomeCounts.sensorFault), fill: STATUS_COLORS.sensor_fault },
@@ -1541,9 +1532,6 @@ export default function StatisticsPage() {
       items: [
         { name: 'Legacy pending', value: number(nightOutcomeCounts.pending), fill: STATUS_COLORS.dim },
         { name: 'Incomplete Telemetry', value: number(nightOutcomeCounts.incompleteTelemetry), fill: '#a78bfa' },
-        // Distinct from Incomplete Telemetry: the fields arrived, they just
-        // matched no rule in the engine.
-        { name: 'Unclassified Telemetry', value: number(nightOutcomeCounts.unclassified), fill: UNCLASSIFIED_COLOR },
         { name: 'No Data', value: number(nightOutcomeCounts.noData), fill: STATUS_COLORS.offline },
       ],
     },
@@ -2436,7 +2424,7 @@ export default function StatisticsPage() {
                           </div>
                         ) : (
                         <div className="mt-2 text-[11px] font-semibold text-slate-400">
-                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. Unclassified Telemetry = the fields arrived but no rule matched them — the opposite problem, and not a lantern condition. {WARNING_RULE_LABEL} is the only non-fault rule outcome; it used to be summed with Unclassified under one &ldquo;Warnings&rdquo; figure. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.
+                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. {WARNING_RULE_LABEL} is the only non-fault rule outcome. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.
                         </div>
                         )}
                         {/* The four Live Map sections need the full width; the
@@ -2750,7 +2738,6 @@ export default function StatisticsPage() {
                             <option value="ASSET_FAULT">Asset Event</option>
                             <option value="PENDING">Pending Confirmation</option>
                             <option value="INCOMPLETE_TELEMETRY">Incomplete Telemetry</option>
-                            <option value="UNCLASSIFIED">Unclassified Telemetry</option>
                             <option value="NO_DATA">No Data</option>
                           </select>
                           <div className="relative">
@@ -2821,8 +2808,6 @@ export default function StatisticsPage() {
                                             ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                             : row.outcome === 'INCOMPLETE_TELEMETRY'
                                               ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                            : row.outcome === 'UNCLASSIFIED'
-                                              ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
                                             : row.outcome === 'NO_DATA'
                                               ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
                                               : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
@@ -2834,9 +2819,7 @@ export default function StatisticsPage() {
                                       ? `${row.ruleId} · ${row.ruleLabel}`
                                       : row.outcome === 'INCOMPLETE_TELEMETRY'
                                         ? 'V2 held · required telemetry missing'
-                                        : row.outcome === 'UNCLASSIFIED'
-                                          ? 'V2 ran · no rule matched the readings'
-                                          : 'No confirmed V2 rule'}
+                                        : 'No confirmed V2 rule'}
                                   </div>
                                 </td>
                                 <td className="px-3 py-3">
