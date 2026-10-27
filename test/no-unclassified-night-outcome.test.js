@@ -19,6 +19,9 @@ test('Statistics offers no Unclassified Telemetry outcome', () => {
 
 test('a stored warning night with no warning rule reads as normal', () => {
   assert.match(statistics, /if \(persistedOutcome === 'WARNING'\) return \{ outcome: 'NORMAL', rule \};/);
+  // A night stored as normal with no rule (every reading matched none) is
+  // Normal too, not the "reported but unclassifiable" catch-all.
+  assert.match(statistics, /if \(persistedOutcome === 'NORMAL'\) return \{ outcome: 'NORMAL', rule \};/);
   // An older API answer that still counts them apart adds them to Normal.
   assert.match(statistics, /normal: number\(nightSummary\.normal\) \+ number\(nightSummary\.unclassified\)/);
 });

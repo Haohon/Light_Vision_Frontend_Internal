@@ -449,6 +449,11 @@ const getV2NightOutcome = (row = {}) => {
   | this. A rule-named fault is mapped above, before this line.
   */
   if (persistedOutcome === 'WARNING') return { outcome: 'NORMAL', rule };
+  // A night stored as normal with no rule at all: every reading it sent
+  // matched none (dimmed all night, or one dim / power-up reading). Without
+  // this it fell to the catch-all below and read as Incomplete Telemetry
+  // (19 lanterns on 27 Oct).
+  if (persistedOutcome === 'NORMAL') return { outcome: 'NORMAL', rule };
   if (persistedOutcome === 'NO_DATA') return { outcome: 'NO_DATA', rule };
   if (rule.isNormal) return { outcome: 'NORMAL', rule };
   if (rule.isActive && V2_STATE_TO_NIGHT_OUTCOME[rule.state]) {
