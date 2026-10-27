@@ -383,6 +383,8 @@ const getBackendOutcomeEvidence = (row = {}) => {
 | so adding a second isWarning rule renames the bucket rather than quietly
 | filing a new condition under "Under-voltage". Today R10 is the only one.
 */
+// Amber like every warning: the lantern is working (Node degraded, 27 Oct).
+const NODE_DEGRADED_COLOR = '#f59e0b';
 const WARNING_RULE_LABEL = Object.values(STREETLIGHT_RULES)
   .filter((rule) => rule?.isWarning)
   .map((rule) => rule.label)
@@ -421,6 +423,12 @@ const getV2NightOutcome = (row = {}) => {
   // lanterns which each reported heartbeats as "No Data = zero heartbeat",
   // inflating No Data from 14,758 to 15,972 (38.8% -> 42.0% of the fleet) and
   // hiding the same 1,214 from the Warnings count.
+  // Node degraded (R21 / R22, user 27 Oct): the node reported a failed
+  // command while its lamp obeyed -- a warning with its own line, not the
+  // node fault its map state reads as.
+  if (nightOutcomeRuleId && STREETLIGHT_RULES[nightOutcomeRuleId]?.nodeDegraded) {
+    return { outcome: 'NODE_DEGRADED', rule };
+  }
   if (nightOutcomeRuleId && STREETLIGHT_RULES[nightOutcomeRuleId]?.isWarning) {
     return { outcome: 'WARNING', rule };
   }
@@ -1332,7 +1340,7 @@ export default function StatisticsPage() {
       } : null,
     };
   }).sort((a, b) => {
-    const priority = { BLACKOUT: 0, CRITICAL: 1, SUPPLY_FAULT: 2, SENSOR_FAULT: 3, NODE_FAULT: 4, DAY_BURNER: 5, FAULT: 6, ASSET_FAULT: 7, PENDING: 8, WARNING: 9, INCOMPLETE_TELEMETRY: 10, NO_DATA: 11, NORMAL: 12 };
+    const priority = { BLACKOUT: 0, CRITICAL: 1, SUPPLY_FAULT: 2, SENSOR_FAULT: 3, NODE_FAULT: 4, DAY_BURNER: 5, FAULT: 6, ASSET_FAULT: 7, PENDING: 8, WARNING: 9, NODE_DEGRADED: 9, INCOMPLETE_TELEMETRY: 10, NO_DATA: 11, NORMAL: 12 };
     return priority[a.outcome] - priority[b.outcome] || a.lanternId.localeCompare(b.lanternId);
   }), [classificationSources, warningsByLantern, state.nightFaultAudit]);
   const nightReportParliamentOptions = Array.from(new Set(
@@ -1356,7 +1364,7 @@ export default function StatisticsPage() {
   const classificationCounts = nightLanternClassifications.reduce((acc, row) => {
     acc[row.outcome] = (acc[row.outcome] || 0) + 1;
     return acc;
-  }, { NORMAL: 0, WARNING: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
+  }, { NORMAL: 0, WARNING: 0, NODE_DEGRADED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 });
   const classificationTotal = Object.values(classificationCounts).reduce((sum, value) => sum + number(value), 0);
   const v2ClassifiedCount = nightLanternClassifications.filter(
     (row) => row.classificationAuthority === 'streetlight_rule_engine_v2'
@@ -1403,6 +1411,7 @@ export default function StatisticsPage() {
       total: summaryTotal || classificationTotal,
       normal: classificationCounts.NORMAL,
       warning: classificationCounts.WARNING,
+      nodeDegraded: classificationCounts.NODE_DEGRADED,
       critical: classificationCounts.CRITICAL,
       blackout: classificationCounts.BLACKOUT,
       supplyFault: classificationCounts.SUPPLY_FAULT,
@@ -1422,6 +1431,7 @@ export default function StatisticsPage() {
       normal: number(nightSummary.normal) + number(nightSummary.unclassified),
       // The API reports the split; `warning` remains the combined total for
       // older payloads, so fall back to it only when the split is absent.
+      nodeDegraded: number(nightSummary.node_degraded),
       warning: nightSummary.under_voltage == null
         ? number(nightSummary.warning)
         : number(nightSummary.under_voltage),
@@ -1440,6 +1450,7 @@ export default function StatisticsPage() {
   const nightClassificationBadgeCounts = {
     NORMAL: number(nightOutcomeCounts.normal),
     WARNING: number(nightOutcomeCounts.warning),
+    NODE_DEGRADED: number(nightOutcomeCounts.nodeDegraded),
     CRITICAL: number(nightOutcomeCounts.critical),
     BLACKOUT: number(nightOutcomeCounts.blackout),
     SUPPLY_FAULT: number(nightOutcomeCounts.supplyFault),
@@ -1460,6 +1471,7 @@ export default function StatisticsPage() {
   const lastNightOutcomeData = [
     { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
     { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+    { name: 'Node degraded', value: number(nightOutcomeCounts.nodeDegraded), fill: NODE_DEGRADED_COLOR },
     { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
     { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
     { name: 'Sensor Fault', value: number(nightOutcomeCounts.sensorFault), fill: STATUS_COLORS.sensor_fault },
@@ -1483,6 +1495,8 @@ export default function StatisticsPage() {
         // Under-voltage only. The unclassified rows that used to be summed in
         // here are a data-quality signal and now sit with Telemetry below.
         { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+        // The node reported a failed command while its lamp obeyed (27 Oct).
+        { name: 'Node degraded', value: number(nightOutcomeCounts.nodeDegraded), fill: NODE_DEGRADED_COLOR },
       ],
     },
     {
@@ -2429,7 +2443,7 @@ export default function StatisticsPage() {
                           </div>
                         ) : (
                         <div className="mt-2 text-[11px] font-semibold text-slate-400">
-                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. {WARNING_RULE_LABEL} is the only non-fault rule outcome. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.
+                          No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. {WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.
                         </div>
                         )}
                         {/* The four Live Map sections need the full width; the
@@ -2733,6 +2747,7 @@ export default function StatisticsPage() {
                             <option value="">All Outcomes</option>
                             <option value="NORMAL">Normal</option>
                             <option value="WARNING">{WARNING_RULE_LABEL}</option>
+                            <option value="NODE_DEGRADED">Node degraded</option>
                             <option value="CRITICAL">Critical / Power Loss</option>
                             <option value="BLACKOUT">Blackout</option>
                             <option value="SUPPLY_FAULT">Supply Fault</option>
@@ -2809,7 +2824,7 @@ export default function StatisticsPage() {
                                               ? 'bg-pink-500/15 text-pink-700 dark:text-pink-300'
                                         : row.outcome === 'FAULT'
                                           ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                          : row.outcome === 'WARNING'
+                                          : (row.outcome === 'WARNING' || row.outcome === 'NODE_DEGRADED')
                                             ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
                                             : row.outcome === 'INCOMPLETE_TELEMETRY'
                                               ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'

@@ -42,6 +42,12 @@ export const OPERATING_LIFECYCLE = 'LIFECYCLE';
 
 export const DEVICE_LANTERN = 'LANTERN';
 export const DEVICE_NODE = 'NODE';
+// Node degraded (user, 27 Oct): the node reports its command failed while the
+// lamp did what it was told (R21 / R22). A warning row under Node fault.
+export const DEVICE_NODE_DEGRADED = 'NODE_DEGRADED';
+const NODE_DEGRADED_RULE_IDS = new Set(['R21', 'R22']);
+const ruleIdOf = (device = {}) => String(device?.active_rule_id || device?.rule_id || '').trim().toUpperCase();
+export const isNodeDegradedRule = (device = {}) => NODE_DEGRADED_RULE_IDS.has(ruleIdOf(device));
 
 export const SITE_GROUP_POWER_LOSS = 'GROUP_POWER_LOSS';
 export const SITE_POWER_LOSS = 'POWER_LOSS';
@@ -74,6 +80,7 @@ export const STATE_FILTER = Object.freeze({
   NEWLY_INSTALLED: 'NEW:INSTALLED',
   DEVICE_LANTERN: 'DEVICE:LANTERN',
   DEVICE_NODE: 'DEVICE:NODE',
+  DEVICE_NODE_DEGRADED: 'DEVICE:NODE_DEGRADED',
   SITE_GROUP_POWER_LOSS: 'SITE:GROUP_POWER_LOSS',
   SITE_POWER_LOSS: 'SITE:POWER_LOSS',
   SITE_LATE_POWER_ON: 'SITE:LATE_POWER_ON',
@@ -101,6 +108,7 @@ export const STATE_FILTER_LABELS = Object.freeze({
   [STATE_FILTER.NEWLY_INSTALLED]: 'Newly installed',
   [STATE_FILTER.DEVICE_LANTERN]: 'Lantern fault',
   [STATE_FILTER.DEVICE_NODE]: 'Node fault',
+  [STATE_FILTER.DEVICE_NODE_DEGRADED]: 'Node degraded',
   [STATE_FILTER.SITE_GROUP_POWER_LOSS]: 'Group power loss / Blackout',
   [STATE_FILTER.SITE_POWER_LOSS]: 'Individual supply loss',
   [STATE_FILTER.SITE_LATE_POWER_ON]: 'Late power ON',
@@ -203,8 +211,9 @@ export const getDeviceFault = (device = {}, at = Date.now()) => {
       return controllerRuleOf(device) ? DEVICE_NODE : DEVICE_LANTERN;
     case 'ASSET_FAULT':
       return DEVICE_LANTERN;
-    case 'DAY_BURNER':
     case 'NODE_FAULT':
+      return isNodeDegradedRule(device) ? DEVICE_NODE_DEGRADED : DEVICE_NODE;
+    case 'DAY_BURNER':
     case 'SENSOR_FAULT':
       return DEVICE_NODE;
     default:
@@ -267,6 +276,8 @@ export const matchesStateFilter = (device, token, at = Date.now()) => {
       return getDeviceFault(device, at) === DEVICE_LANTERN;
     case STATE_FILTER.DEVICE_NODE:
       return getDeviceFault(device, at) === DEVICE_NODE;
+    case STATE_FILTER.DEVICE_NODE_DEGRADED:
+      return getDeviceFault(device, at) === DEVICE_NODE_DEGRADED;
     case STATE_FILTER.SITE_GROUP_POWER_LOSS:
       return getSiteCondition(device, at) === SITE_GROUP_POWER_LOSS;
     case STATE_FILTER.SITE_POWER_LOSS:
@@ -334,8 +345,9 @@ export function countStateDimensions(devices = [], { blackoutGroups = [], at = D
     deviceFreshness: {
       [DEVICE_LANTERN]: { NEW: 0, RECONFIRMED: 0, CARRIED_OVER: 0, UNVERIFIED: 0 },
       [DEVICE_NODE]: { NEW: 0, RECONFIRMED: 0, CARRIED_OVER: 0, UNVERIFIED: 0 },
+      [DEVICE_NODE_DEGRADED]: { NEW: 0, RECONFIRMED: 0, CARRIED_OVER: 0, UNVERIFIED: 0 },
     },
-    device: { [DEVICE_LANTERN]: 0, [DEVICE_NODE]: 0 },
+    device: { [DEVICE_LANTERN]: 0, [DEVICE_NODE]: 0, [DEVICE_NODE_DEGRADED]: 0 },
     site: {
       [SITE_GROUP_POWER_LOSS]: 0,
       [SITE_POWER_LOSS]: 0,

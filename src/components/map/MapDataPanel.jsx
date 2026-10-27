@@ -262,7 +262,9 @@ function MapDataPanel({
   const deviceFaultTotal = countsPending
     || counts?.device?.LANTERN === null || counts?.device?.LANTERN === undefined
     ? null
-    : Number(counts.device.LANTERN || 0) + Number(counts.device.NODE || 0);
+    // Node degraded is a warning but listed in this section, as Site issues
+    // counts its under-voltage warnings.
+    : Number(counts.device.LANTERN || 0) + Number(counts.device.NODE || 0) + Number(counts.device.NODE_DEGRADED || 0);
   // Lanterns with a site issue: each has at most one (the rows' precedence),
   // so the rows' lantern counts add up. Group power loss is counted by its
   // lanterns here, though its row counts groups.
@@ -487,6 +489,17 @@ function MapDataPanel({
                 hint={faultFreshnessHint(counts?.deviceFreshness?.NODE, "Controller holds the lamp off, won't switch it off, or its sensors are wrong")}
                 count={count(counts?.device?.NODE)}
                 countTone="affected"
+              />
+              {/* A warning (user, 27 Oct): the controller reports the command
+                  failed, but the lamp did what it was told. */}
+              <FilterSubRow
+                {...rowFilterProps(STATE_FILTER.DEVICE_NODE_DEGRADED, 'degraded nodes')}
+                icon={Cpu}
+                color="#f59e0b"
+                label="Node degraded"
+                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE_DEGRADED, 'Controller reports a failed command, but the lamp did as told')}
+                count={count(counts?.device?.NODE_DEGRADED)}
+                countTone="warn"
               />
             </div>
           </PanelSection>

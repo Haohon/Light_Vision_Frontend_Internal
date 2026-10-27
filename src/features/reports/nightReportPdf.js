@@ -118,7 +118,7 @@ function executiveSummary({ counts, summary, turnOn }) {
     lines.push('No lantern recorded a fault.');
   }
   if (counts.warning) {
-    lines.push(`${fmt(counts.warning)} lanterns carried a warning, such as supply voltage below normal.`);
+    lines.push(`${fmt(counts.warning)} lanterns carried a warning, such as supply voltage below normal, or a controller reporting a failed command while its lamp worked.`);
   }
   if (!isBlank(summary.heartbeat_reporting_rate_pct)) {
     lines.push(
@@ -503,7 +503,7 @@ export async function downloadNightReportPdf({
   // Notes
   const notes = [
     'Night window: lanterns are reviewed from the evening switch-on to 07:00 Malaysia time (MYT). All times in this report are MYT.',
-    'Normal: the lantern switched on and off as scheduled with no fault. Warning: still working, but with a condition worth checking, such as low supply voltage.',
+    'Normal: the lantern switched on and off as scheduled with no fault. Warning: still working, but with a condition worth checking, such as low supply voltage, or a controller that reports a failed command although its lamp did as told (node degraded).',
     'Critical fault: the lantern lost power while it was expected to be lit. Supply fault: supply voltage too high or unstable. Lantern fault: commanded on but drew no lamp load.',
     'No data: the lantern sent no heartbeat in the night window, so its operation could not be verified.',
     `Classification: ${summary.rule_version || 'Rule Engine V2'}. Full per-lantern evidence is available in the CSV and XLSX exports.`,

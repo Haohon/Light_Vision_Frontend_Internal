@@ -35,7 +35,7 @@ export const getControllerFaultRuleId = (record = {}, ruleId = undefined) => {
 // The controller's rules by their own meaning (Rule Matrix: Node Fault / Node
 // Degraded). A cached record from before 22 Oct can still carry R18 under the
 // lantern-fault status the API gave it then; the rule decides, not the token.
-const CONTROLLER_RULE_IDS = new Set(['R16', 'R17', 'R18', 'R20']);
+const CONTROLLER_RULE_IDS = new Set(['R16', 'R17', 'R18', 'R20', 'R21', 'R22']);
 
 // The controller rule a fault record is the node's for: R17 for a past R08
 // whose controller held the lamp off, the rule itself for a controller rule,

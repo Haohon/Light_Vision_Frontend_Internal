@@ -20,6 +20,10 @@ export const PROBLEM_NAMES = Object.freeze({
   R18: "Light won't switch off",
   R19: 'Sensor problem',
   R20: 'Controller and current sensor problem',
+  // Node degraded (27 Oct): the controller says the command failed, but the
+  // lamp did what it was told.
+  R21: 'Node degraded: says switch-on failed, lamp is lit',
+  R22: 'Node degraded: says switch-off failed, lamp is off',
 });
 
 // The rules that are not problems, and the warning, in the same plain words.

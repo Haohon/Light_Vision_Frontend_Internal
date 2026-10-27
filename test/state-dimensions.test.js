@@ -134,7 +134,7 @@ test('every count is the set its row filters, and operating state adds up to Reg
   assert.equal(counts.operating.ON + counts.operating.OFF + counts.operating.LIFECYCLE + counts.operating.UNKNOWN, counts.total);
   assert.equal(counts.operating.UNKNOWN, 1);
   assert.equal(counts.operating.LIFECYCLE, 1);
-  assert.deepEqual(counts.device, { LANTERN: 1, NODE: 2 });
+  assert.deepEqual(counts.device, { LANTERN: 1, NODE: 2, NODE_DEGRADED: 0 });
   assert.equal(counts.site.GROUP_POWER_LOSS, 1);
   assert.equal(counts.site.POWER_LOSS, 1);
   assert.equal(counts.site.OVER_VOLTAGE, 1);
@@ -228,3 +228,21 @@ test('a decommissioned lantern hidden from the map is counted only under Decommi
   assert.equal(counts.hiddenFromMap, 1);
 });
 
+// Node degraded (user, 27 Oct): the node reports a failed command while the
+// lamp did what it was told (R21 / R22). Its own warning row, not Node fault.
+test('a Node degraded lantern is counted and filtered on its own row', () => {
+  at();
+  const devices = [
+    ruleFault('7D68', 'R21', 'node_fault', 'NODE_FAULT', 'NODE_FAULT', { pwr: 192.8 }),
+    ruleFault('7D6A', 'R22', 'node_fault', 'NODE_FAULT', 'NODE_FAULT', { effective_command: 'OFF', pwr: 4.6 }),
+    ruleFault('6B73', 'R17', 'node_fault', 'NODE_FAULT', 'NODE_FAULT'),
+  ];
+  assert.equal(getDeviceFault(devices[0], NOW), 'NODE_DEGRADED');
+  assert.equal(getDeviceFault(devices[1], NOW), 'NODE_DEGRADED');
+  assert.equal(getDeviceFault(devices[2], NOW), 'NODE');
+  const counts = countStateDimensions(devices, { at: NOW });
+  assert.deepEqual(counts.device, { LANTERN: 0, NODE: 1, NODE_DEGRADED: 2 });
+  const shown = (token) => devices.filter((device) => matchesStateFilter(device, token, NOW)).length;
+  assert.equal(shown(STATE_FILTER.DEVICE_NODE_DEGRADED), 2);
+  assert.equal(shown(STATE_FILTER.DEVICE_NODE), 1);
+});

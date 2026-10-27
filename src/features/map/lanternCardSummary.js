@@ -72,6 +72,10 @@ const RULE_INCIDENTS = Object.freeze({
   R16: [NODE_FAULTY, SEVERITY_CRITICAL, 'Lighting cannot be verified', 'Current sensor failed: whether the lamp lights cannot be read'],
   R19: [NODE_DEGRADED, SEVERITY_WARNING, 'Node sensor degraded', 'Voltage and zero-cross sensors failed; on/off read from the current'],
   R20: [NODE_FAULTY, SEVERITY_CRITICAL, 'Lantern out of service', 'Control and current sensor both failed: lamp state unknown'],
+  // Node degraded (user, 27 Oct): the lamp works; only the node's own
+  // result bit reports the command failed.
+  R21: [NODE_DEGRADED, SEVERITY_WARNING, 'Node degraded', 'Told ON and lit, but the controller reports the switch-on failed'],
+  R22: [NODE_DEGRADED, SEVERITY_WARNING, 'Node degraded', 'Told OFF and off, but the controller reports the switch-off failed'],
 });
 
 // A lantern counted under a fault state no current rule explains (a

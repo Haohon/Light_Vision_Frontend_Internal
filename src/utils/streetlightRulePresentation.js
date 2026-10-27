@@ -49,6 +49,12 @@ export const STREETLIGHT_RULES = Object.freeze({
   // current sensor both failed, so the lamp's state is unknown.
   R19: { label: 'Voltage and zero-cross sensors fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047' },
   R20: { label: 'Controller and current sensor fault', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
+  // Node Degraded (user, 27 Oct): the node reports its command failed, but
+  // the lamp did what it was told. Drawn as the node problem (NODE_FAULT);
+  // a warning in severity, counted on its own panel row and night line.
+  // Kept in step with RULE_CATALOG.R21 / R22 in the API.
+  R21: { label: 'Node degraded (ON reported failed)', state: 'NODE_FAULT', category: 'Controller', priority: 45, color: '#c084fc', nodeDegraded: true },
+  R22: { label: 'Node degraded (OFF reported failed)', state: 'NODE_FAULT', category: 'Controller', priority: 45, color: '#c084fc', nodeDegraded: true },
 });
 
 export const normalizeStreetlightRuleId = (value) => {
