@@ -183,7 +183,7 @@ const DetailPanelHeader = ({ title, subtitle, subtitleTitle, children }) => (
     <div className="min-w-0 flex-1">
       <h3 className="text-xs sm:text-sm font-black leading-tight text-slate-900 dark:text-white">{title}</h3>
       {subtitle && (
-        <p className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400" title={subtitleTitle || subtitle}>
+        <p className="mt-0.5 break-words text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400" title={subtitleTitle || subtitle}>
           {subtitle}
         </p>
       )}

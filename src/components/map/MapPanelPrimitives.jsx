@@ -98,8 +98,9 @@ function FilterRowContent({ swatch, label, hint, count, countTone }) {
     <>
       {swatch}
       <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[12px] font-bold ${TEXT_STRONG}`}>{label}</span>
-        {hint && <span className={`block truncate text-[10px] ${TEXT_MUTED}`}>{hint}</span>}
+        {/* Wrapped, never cut short: the hint is the row's explanation. */}
+        <span className={`block break-words text-[12px] font-bold leading-snug ${TEXT_STRONG}`}>{label}</span>
+        {hint && <span className={`block break-words text-[10px] leading-snug ${TEXT_MUTED}`}>{hint}</span>}
       </span>
       {count !== null && count !== undefined && (
         <span className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
@@ -220,7 +221,7 @@ export const FilterSubRow = memo(function FilterSubRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={`truncate text-[11.5px] font-bold ${onSelect ? TEXT_STRONG : TEXT_MUTED}`}>{label}</span>
+          <span className={`min-w-0 break-words text-[11.5px] font-bold leading-snug ${onSelect ? TEXT_STRONG : TEXT_MUTED}`}>{label}</span>
           {badge && (
             <span className="shrink-0 rounded-full border border-slate-300 px-1.5 text-[9px] font-black uppercase leading-[14px] tracking-wide text-slate-500 dark:border-white/15 dark:text-slate-400">
               {badge}
@@ -293,6 +294,10 @@ export const StatusDot = memo(function StatusDot({ className = '', color }) {
 /**
  * One navigable row in a WHERE list: leading mark, title, sub-line, trailing
  * counts, chevron. Identical in all three left-hand panels.
+ *
+ * The sub-line runs the full width under the title and the counts (user, 27
+ * Oct: it was cut short with "..."); beside the three count columns it had
+ * room for about 15 characters and wrapped over three lines.
  */
 export const PanelListRow = memo(function PanelListRow({
   lead,
@@ -314,15 +319,13 @@ export const PanelListRow = memo(function PanelListRow({
       aria-pressed={isActive}
       aria-label={label}
       title={hint}
-      className={`mb-2 flex w-full items-center gap-2.5 px-3 py-2.5 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+      className={`mb-2 grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 px-3 py-2.5 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
-      {lead}
-      <span className="min-w-0 flex-1">
-        <span className={`block truncate text-[13px] font-black ${TEXT_STRONG}`}>{title}</span>
-        {subtitle && <span className={`block truncate text-[11px] ${TEXT_MUTED}`}>{subtitle}</span>}
-      </span>
-      {trailing}
-      <ChevronRight className={`h-4 w-4 shrink-0 ${isActive ? 'text-sky-500 dark:text-sky-300' : 'text-slate-400 dark:text-slate-600'}`} />
+      <span className="col-start-1 row-span-2 row-start-1 flex items-center">{lead}</span>
+      <span className={`col-start-2 row-start-1 min-w-0 break-words text-[13px] font-black leading-snug ${TEXT_STRONG}`}>{title}</span>
+      <span className="col-start-3 row-start-1 flex items-center">{trailing}</span>
+      <ChevronRight className={`col-start-4 row-span-2 row-start-1 h-4 w-4 shrink-0 ${isActive ? 'text-sky-500 dark:text-sky-300' : 'text-slate-400 dark:text-slate-600'}`} />
+      {subtitle && <span className={`col-start-2 col-end-4 row-start-2 min-w-0 break-words text-[11px] leading-snug ${TEXT_MUTED}`}>{subtitle}</span>}
     </button>
   );
 });

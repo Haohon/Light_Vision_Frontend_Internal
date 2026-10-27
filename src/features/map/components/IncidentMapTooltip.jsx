@@ -186,8 +186,8 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
             {stateLabel}
           </span>
         </div>
-        <div className="mt-1 truncate text-sm font-black text-slate-950 dark:text-white">{type}</div>
-        <div className="mt-0.5 truncate text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+        <div className="mt-1 break-words text-sm font-black leading-snug text-slate-950 dark:text-white">{type}</div>
+        <div className="mt-0.5 break-words text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400">
           {parliament} · {group}
         </div>
         <div className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">

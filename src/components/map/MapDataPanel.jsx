@@ -635,7 +635,7 @@ function MapDataPanel({
           >
                 {selectedParliamentData && activeStatusFilterLabel && (
                   <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-200">
-                    <span className="min-w-0 truncate">
+                    <span className="min-w-0 break-words">
                       {activeStatusFilterLabel} · {lanternListRows.length}
                     </span>
                     <button
