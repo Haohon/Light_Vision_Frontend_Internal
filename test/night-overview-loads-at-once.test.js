@@ -48,3 +48,12 @@ test('the parts that list lanterns say they are loading rather than showing none
   // The export lists every lantern, so it waits for them.
   assert.match(header, /disabled: !nightTotal \|\| nightLanternsLoading/);
 });
+
+test('after a page refresh the night paints from this tab\'s stored copy', () => {
+  // Seeded from session storage, then re-fetched behind it (older than staleTime).
+  assert.match(hook, /initialData: \(\) => storedNightSummary\(area, night\)\?\.data,/);
+  assert.match(hook, /initialDataUpdatedAt: \(\) => storedNightSummary\(area, night\)\?\.at,/);
+  // Written when the browser is idle, a few nights at most.
+  assert.match(hook, /window\.requestIdleCallback\(write, \{ timeout: 2000 \}\)/);
+  assert.match(hook, /const NIGHT_SUMMARY_SLOTS_MAX = 4;/);
+});

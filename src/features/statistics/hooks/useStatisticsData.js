@@ -39,13 +39,61 @@ const nightParams = (area, night) => ({
   ...(area ? { parlimen: area } : {}),
   ...(night ? { operation_date: night } : {}),
 });
+/*
+ * The last few summaries, kept in this tab's session storage so a page
+ * refresh paints the night at once and checks for a newer answer behind it
+ * (user, 27 Oct: "it still loads when I refresh and click Last Night"). The
+ * summary is the same for every account (the API serves it by URL alone), so
+ * a slot cannot show one audience another's view. ~80 KB each, written when
+ * the browser is idle (a 2.4 MB synchronous write once blocked the map).
+ */
+const NIGHT_SUMMARY_SLOT = 's5.statistics.night-summary.v1';
+const NIGHT_SUMMARY_SLOTS_MAX = 4;
+const NIGHT_SUMMARY_SLOT_MAX_AGE_MS = 12 * 60 * 60_000;
+const nightSlotKey = (area, night) => `${area || ''}|${night || ''}`;
+const readNightSlots = () => {
+  try {
+    const slots = JSON.parse(window.sessionStorage.getItem(NIGHT_SUMMARY_SLOT) || '{}');
+    return slots && typeof slots === 'object' ? slots : {};
+  } catch {
+    return {};
+  }
+};
+const storedNightSummary = (area, night) => {
+  const slot = readNightSlots()[nightSlotKey(area, night)];
+  return slot?.data && Date.now() - Number(slot.at) < NIGHT_SUMMARY_SLOT_MAX_AGE_MS ? slot : null;
+};
+const storeNightSummary = (area, night, data) => {
+  const write = () => {
+    try {
+      const slots = readNightSlots();
+      slots[nightSlotKey(area, night)] = { at: Date.now(), data };
+      const kept = Object.entries(slots)
+        .sort((a, b) => Number(b[1]?.at) - Number(a[1]?.at))
+        .slice(0, NIGHT_SUMMARY_SLOTS_MAX);
+      window.sessionStorage.setItem(NIGHT_SUMMARY_SLOT, JSON.stringify(Object.fromEntries(kept)));
+    } catch {
+      // Storage full or blocked: the next visit fetches, as before.
+    }
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(write, { timeout: 2000 });
+  else window.setTimeout(write, 0);
+};
 export const nightSummaryQueryOptions = (area = '', night = null) => ({
   queryKey: [...queryKeys.analytics.statistics('night', area, night), 'summary'],
   // Whose night it is, so an area switch can say it is still loading.
-  queryFn: async ({ signal }) => ({
-    ...(await getNightOperationSummary({ ...nightParams(area, night), lanterns: 0, signal })),
-    shown_scope: area,
-  }),
+  queryFn: async ({ signal }) => {
+    const data = {
+      ...(await getNightOperationSummary({ ...nightParams(area, night), lanterns: 0, signal })),
+      shown_scope: area,
+    };
+    if (data.summary) storeNightSummary(area, night, data);
+    return data;
+  },
+  // A stored copy paints at once; being older than staleTime, it is
+  // re-fetched straight away behind it.
+  initialData: () => storedNightSummary(area, night)?.data,
+  initialDataUpdatedAt: () => storedNightSummary(area, night)?.at,
   staleTime: night ? 30 * 60_000 : 2 * 60_000,
   gcTime: 30 * 60_000,
   retry: 1,
@@ -64,7 +112,8 @@ const nightLanternsQueryOptions = (area = '', night = null) => ({
   refetchOnWindowFocus: false,
 });
 // How long the page has to sit before the night is fetched ahead of a click.
-const NIGHT_PREFETCH_IDLE_MS = 1500;
+// Short: the API answers it from its cache (served stale while rebuilt).
+const NIGHT_PREFETCH_IDLE_MS = 400;
 
 /**
  * The kWh series, shaped exactly as /night-energy-pattern returns it.
