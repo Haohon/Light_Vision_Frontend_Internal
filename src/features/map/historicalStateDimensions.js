@@ -31,7 +31,8 @@ export function historicalIssueStateOf(record = {}) {
   if (record.site === 'GROUP_POWER_LOSS') return 'BLACKOUT';
   if (record.site === 'POWER_LOSS') return 'CRITICAL';
   if (record.device === 'LANTERN') return 'LANTERN_FAULT';
-  if (record.device === 'NODE') return 'NODE_FAULT';
+  // Node degraded is drawn as the node problem, red, as on the live map.
+  if (record.device === 'NODE' || record.device === 'NODE_DEGRADED') return 'NODE_FAULT';
   if (record.site === 'OVER_VOLTAGE') return 'SUPPLY_FAULT';
   return null;
 }
@@ -63,6 +64,8 @@ export function matchesHistoricalFilter(record = {}, token) {
       return record.device === 'LANTERN';
     case STATE_FILTER.DEVICE_NODE:
       return record.device === 'NODE';
+    case STATE_FILTER.DEVICE_NODE_DEGRADED:
+      return record.device === 'NODE_DEGRADED';
     case STATE_FILTER.CONTROL_ON:
     case STATE_FILTER.CONTROL_DIM:
     case STATE_FILTER.CONTROL_OFF:
@@ -115,7 +118,7 @@ export function countHistoricalRecords(records = []) {
     fresh: 0,
     operating: { ON: 0, OFF: 0, LIFECYCLE: 0, UNKNOWN: 0 },
     inferred: { ON: 0, OFF: 0 },
-    device: { LANTERN: 0, NODE: 0 },
+    device: { LANTERN: 0, NODE: 0, NODE_DEGRADED: 0 },
     site: { GROUP_POWER_LOSS: 0, POWER_LOSS: 0, LATE_POWER_ON: 0, OVER_VOLTAGE: 0, UNDER_VOLTAGE: 0 },
     lifecycle: { PROJECT: 0, ACCIDENT: 0, DECOMMISSIONED: 0 },
     newlyInstalled: 0,
@@ -182,6 +185,8 @@ export function countForToken(counts, token) {
         return counts.device?.LANTERN;
       case STATE_FILTER.DEVICE_NODE:
         return counts.device?.NODE;
+      case STATE_FILTER.DEVICE_NODE_DEGRADED:
+        return counts.device?.NODE_DEGRADED;
       case STATE_FILTER.SITE_GROUP_POWER_LOSS:
         return counts.blackoutGroups;
       case STATE_FILTER.SITE_POWER_LOSS:

@@ -111,3 +111,19 @@ test('a picked row charts the number its filter shows', () => {
   assert.equal(countForToken(null, STATE_FILTER.ON), null);
   assert.equal(countForTokens(counts, []), null);
 });
+
+// Node degraded (user, 27 Oct): its own row in Historical as on the live map,
+// drawn red as the node problem it is.
+test('Historical: a Node degraded lantern has its own row and is drawn as a node fault', () => {
+  const records = [
+    { identity_key: 'D1', operating: 'ON', device: 'NODE_DEGRADED' },
+    { identity_key: 'N1', operating: 'OFF', device: 'NODE' },
+  ];
+  assert.equal(historicalIssueStateOf(records[0]), 'NODE_FAULT');
+  const counts = countHistoricalRecords(records);
+  assert.equal(counts.device.NODE_DEGRADED, 1);
+  assert.equal(counts.device.NODE, 1);
+  assert.equal(countForToken(counts, STATE_FILTER.DEVICE_NODE_DEGRADED), 1);
+  assert.deepEqual(records.filter((r) => matchesHistoricalFilter(r, STATE_FILTER.DEVICE_NODE_DEGRADED)).map((r) => r.identity_key), ['D1']);
+  assert.deepEqual(records.filter((r) => matchesHistoricalFilter(r, STATE_FILTER.DEVICE_NODE)).map((r) => r.identity_key), ['N1']);
+});
