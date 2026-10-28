@@ -323,6 +323,10 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       // lit at its switch-on.
       return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): its lamp was not lighting when last checked and the fault is still open. A reading showing it lit will set it ON.` };
     }
+    if (reason === 'cycle_start_power_loss') {
+      // User, 28 Oct: power loss is never ON.
+      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): its power loss is still open. A reading with the supply back will set it.` };
+    }
     if (reason === 'cycle_start_no_recent_reading') {
       // User rule 2026-10-16: no heartbeat in the 30 minutes before its
       // switch-on, so OFF until its first heartbeat of the cycle.
@@ -346,6 +350,12 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
     return {
       inferred: false,
       text: `ON · switched off, but it will not go off: its fault is open (reading at ${at(node.state_since)}).`,
+    };
+  }
+  if (reason === 'no_mains') {
+    return {
+      inferred: false,
+      text: `OFF · no power since its reading at ${at(node.state_since)}${faulty ? ' · power loss open' : ''}. It follows its command again once the supply returns.`,
     };
   }
   // User rule 2026-10-07: nothing is ON before its switch-on. 8ECA, 22 Oct
