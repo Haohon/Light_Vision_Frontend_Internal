@@ -106,6 +106,8 @@ test('a picked row charts the number its filter shows', () => {
     assert.equal(countForToken(counts, token), shown, token);
   }
   assert.equal(countForToken(counts, STATE_FILTER.SITE_GROUP_POWER_LOSS), 1);
+  // H alone plus D and D2 in the group: every lantern that lost power.
+  assert.equal(countForToken(counts, STATE_FILTER.SITE_POWER_LOSS), 3);
   assert.equal(countForToken(counts, STATE_FILTER.SITE_VOLTAGE), 2);
   assert.equal(countForTokens(counts, [STATE_FILTER.DEVICE_LANTERN, STATE_FILTER.DEVICE_NODE]), 3);
   assert.equal(countForToken(null, STATE_FILTER.ON), null);

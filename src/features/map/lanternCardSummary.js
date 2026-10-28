@@ -118,7 +118,8 @@ export function incidentForRule(ruleId, record = {}) {
   if (id === 'R05' && evidence.zcd_degraded === true) {
     return incident(id, NODE_DEGRADED, SEVERITY_WARNING, 'Node sensors degraded', 'Voltage and zero-cross readings unreliable (Vsen and ZCD fault)', { ruleId: id });
   }
-  if (id === 'R12' && record?.blackout_cluster_id) {
+  // Historical records name the group as blackout_group_id.
+  if (id === 'R12' && (record?.blackout_cluster_id || record?.blackout_group_id)) {
     return incident(id, SITE, SEVERITY_CRITICAL, 'Group power loss', 'Supply lost with nearby lanterns', { ruleId: id });
   }
   if (id === 'R14' && evidence.critical_combination === true) {

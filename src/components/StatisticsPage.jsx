@@ -387,7 +387,7 @@ const WARNING_RULE_LABEL = Object.values(STREETLIGHT_RULES)
   .map((rule) => rule.label)
   .join(' / ') || 'Supply warning';
 // The night overview's "How these numbers are counted" (NightOverview).
-const NIGHT_DIMENSIONS_EXPLANATION = "Counted the way the Live Map counts. Operating state: ON = lit (15 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: a lamp that stayed dark although its controller switched it on is a Lantern fault; a lamp its controller held off, a light that would not switch off, and a controller's own sensor or clock problems are Node faults. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss, late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open field report is counted under Asset conditions and raises no fault.";
+const NIGHT_DIMENSIONS_EXPLANATION = "Counted the way the Live Map counts. Operating state: ON = lit (15 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: a lamp that stayed dark although its controller switched it on is a Lantern fault; a lamp its controller held off, a light that would not switch off, and a controller's own sensor or clock problems are Node faults. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss (every lantern that lost power, power cut or E2, including the ones in a group), late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open field report is counted under Asset conditions and raises no fault.";
 const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.`;
 
 
@@ -1615,7 +1615,15 @@ export default function StatisticsPage() {
           detail: `${nightBlackoutGroupCount === 1 ? 'group' : 'groups'} · ${formatNumber(nightGroupPowerLossLanterns)} lanterns`,
           hint: 'Lanterns that lost power together, counted by group',
         },
-        { name: 'Individual supply loss', value: dimension('site', 'POWER_LOSS'), fill: STATUS_COLORS.critical, hint: 'One lantern lost power while its street kept it' },
+        // Every lantern that lost power, in a group or not (user, 28 Oct).
+        {
+          name: 'Individual supply loss',
+          value: nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS'),
+          fill: STATUS_COLORS.critical,
+          hint: nightGroupPowerLossLanterns > 0
+            ? `Each lantern that lost power (power cut / E2) · ${formatNumber(nightGroupPowerLossLanterns)} of them in a group`
+            : 'Each lantern that lost power (power cut / E2)',
+        },
         {
           name: 'Late power ON',
           value: dimension('site', 'LATE_POWER_ON'),
@@ -2109,7 +2117,7 @@ export default function StatisticsPage() {
         ['Device faults: Node fault', dimension('device', 'NODE')],
         ['Site issues: Group power loss / Blackout (groups)', nightBlackoutGroupCount],
         ['Site issues: Group power loss / Blackout (lanterns)', nightGroupPowerLossLanterns],
-        ['Site issues: Individual supply loss', dimension('site', 'POWER_LOSS')],
+        ['Site issues: Individual supply loss', nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS')],
         ['Site issues: Late power ON', dimension('site', 'LATE_POWER_ON')],
         ['Site issues: Late power ON (streets)', nightLatePowerStreets],
         ['Site issues: Under-voltage (below 206 V)', nightUnderVoltage],

@@ -39,7 +39,7 @@ import {
 } from './mapPanelStyles';
 import { SITE_ISSUE_COLOR } from '../../features/map/mapConstants';
 import { OUT_OF_SERVICE_COLOR } from '../../features/map/outOfServiceIcon';
-import { STATE_FILTER } from '../../features/map/stateDimensions';
+import { STATE_FILTER, supplyLossCount } from '../../features/map/stateDimensions';
 import { isInferredStatusVisible } from '../../utils/mapAudience';
 
 
@@ -532,9 +532,9 @@ function MapDataPanel({
                 color={SITE_ISSUE_COLOR}
                 label="Individual supply loss"
                 hint={!countsPending && groupPowerLossLanterns > 0
-                  ? 'One lantern lost power while its street kept it · lanterns in a group are counted above'
-                  : 'One lantern lost power while its street kept it'}
-                count={count(counts?.site?.POWER_LOSS)}
+                  ? `Each lantern that lost power (power cut / E2) · ${groupPowerLossLanterns.toLocaleString()} of them in a group`
+                  : 'Each lantern that lost power (power cut / E2)'}
+                count={count(countsPending || !counts?.site ? null : supplyLossCount(counts.site))}
                 countTone="affected"
               />
               <FilterSubRow

@@ -10,6 +10,7 @@ import {
   isControllerHoldingLampOff,
   lifecycleOfReport,
   matchesStateFilter,
+  supplyLossCount,
   STATE_FILTER,
 } from '../src/features/map/stateDimensions.js';
 
@@ -151,7 +152,11 @@ test('every count is the set its row filters, and operating state adds up to Reg
   assert.equal(shown(STATE_FILTER.OUT_OF_SERVICE), counts.operating.LIFECYCLE);
   assert.equal(shown(STATE_FILTER.DEVICE_LANTERN), counts.device.LANTERN);
   assert.equal(shown(STATE_FILTER.DEVICE_NODE), counts.device.NODE);
-  assert.equal(shown(STATE_FILTER.SITE_POWER_LOSS), counts.site.POWER_LOSS);
+  // Individual supply loss is every lantern that lost power, the group's
+  // members too (user, 28 Oct).
+  assert.equal(shown(STATE_FILTER.SITE_POWER_LOSS), supplyLossCount(counts.site));
+  assert.equal(shown(STATE_FILTER.SITE_POWER_LOSS), counts.site.POWER_LOSS + counts.site.GROUP_POWER_LOSS);
+  assert.ok(counts.site.GROUP_POWER_LOSS > 0);
   assert.equal(shown(STATE_FILTER.SITE_GROUP_POWER_LOSS), counts.site.GROUP_POWER_LOSS);
   assert.equal(shown(STATE_FILTER.SITE_VOLTAGE), counts.site.OVER_VOLTAGE + counts.site.UNDER_VOLTAGE);
   assert.equal(shown(STATE_FILTER.LIFECYCLE_ACCIDENT), counts.lifecycle.ACCIDENT);

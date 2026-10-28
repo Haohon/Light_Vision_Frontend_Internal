@@ -258,6 +258,17 @@ export const getSiteCondition = (device = {}, at = Date.now()) => {
   return null;
 };
 
+/*
+ * Individual supply loss is every lantern that lost power -- a power cut or
+ * E2 -- alone or inside a blackout group (user, 28 Oct). The site condition
+ * stays one per lantern, so Site issues still counts each lantern once; only
+ * this row also takes the group's lanterns.
+ */
+export const isSupplyLossSite = (site) => site === SITE_POWER_LOSS || site === SITE_GROUP_POWER_LOSS;
+export const supplyLossCount = (site = {}) => (
+  Number(site?.[SITE_POWER_LOSS] || 0) + Number(site?.[SITE_GROUP_POWER_LOSS] || 0)
+);
+
 // Whether a lantern belongs to one panel row's filter token.
 export const matchesStateFilter = (device, token, at = Date.now()) => {
   switch (token) {
@@ -281,7 +292,7 @@ export const matchesStateFilter = (device, token, at = Date.now()) => {
     case STATE_FILTER.SITE_GROUP_POWER_LOSS:
       return getSiteCondition(device, at) === SITE_GROUP_POWER_LOSS;
     case STATE_FILTER.SITE_POWER_LOSS:
-      return getSiteCondition(device, at) === SITE_POWER_LOSS;
+      return isSupplyLossSite(getSiteCondition(device, at));
     case STATE_FILTER.SITE_LATE_POWER_ON:
       return getSiteCondition(device, at) === SITE_LATE_POWER_ON;
     case STATE_FILTER.SITE_VOLTAGE: {

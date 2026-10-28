@@ -7,7 +7,7 @@
  * panel asks of stateDimensions.js: which row a lantern counts under, and
  * whether it belongs to a filter.
  */
-import { STATE_FILTER } from './stateDimensions.js';
+import { STATE_FILTER, supplyLossCount } from './stateDimensions.js';
 import { SITE_ISSUE_STATE } from './mapConstants.js';
 
 // One API point -> one record, named as the live points are where the shared
@@ -39,7 +39,8 @@ export function historicalIssueStateOf(record = {}) {
 
 const SITE_TOKENS = {
   [STATE_FILTER.SITE_GROUP_POWER_LOSS]: ['GROUP_POWER_LOSS'],
-  [STATE_FILTER.SITE_POWER_LOSS]: ['POWER_LOSS'],
+  // Every lantern that lost power, in a group or not (user, 28 Oct).
+  [STATE_FILTER.SITE_POWER_LOSS]: ['POWER_LOSS', 'GROUP_POWER_LOSS'],
   [STATE_FILTER.SITE_LATE_POWER_ON]: ['LATE_POWER_ON'],
   [STATE_FILTER.SITE_VOLTAGE]: ['OVER_VOLTAGE', 'UNDER_VOLTAGE'],
 };
@@ -190,7 +191,7 @@ export function countForToken(counts, token) {
       case STATE_FILTER.SITE_GROUP_POWER_LOSS:
         return counts.blackoutGroups;
       case STATE_FILTER.SITE_POWER_LOSS:
-        return counts.site?.POWER_LOSS;
+        return supplyLossCount(counts.site);
       case STATE_FILTER.SITE_LATE_POWER_ON:
         return counts.site?.LATE_POWER_ON;
       case STATE_FILTER.SITE_VOLTAGE:
