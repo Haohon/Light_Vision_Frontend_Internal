@@ -964,18 +964,10 @@ export default function StatisticsPage() {
         : null;
   const shownNightTitle = nightTitle(nightDate);
   const shownNightPhrase = nightDate ? 'that night' : 'last night';
-  /*
-   * `isPending` is false while switching period, because keepPreviousData hands
-   * back the previous period's cache as placeholder data. For the night-history
-   * section that placeholder is empty -- Today never fetches nightTrend -- so
-   * the charts used to render as blank axes for the whole request instead of
-   * announcing they were loading. isPlaceholderData is what distinguishes
-   * "showing another period's data" from "this is the answer".
-   */
-  const nightHistoryLoading = isHistoricalNightPeriod && (
-    statisticsQuery.isPlaceholderData
-    || (statisticsQuery.isFetching && !asArray(statisticsQuery.data?.nightTrend?.rows).length)
-  );
+  // The nights come on their own query, fetched ahead of the click and kept
+  // in local storage (useStatisticsData): this is only ever the first visit.
+  const nightHistoryLoading = statisticsQuery.nightTrendLoading;
+  const nightHistoryError = statisticsQuery.nightTrendError;
   const state = {
     loading: statisticsQuery.isPending,
     error: statisticsQuery.error?.message || null,
@@ -2882,6 +2874,15 @@ export default function StatisticsPage() {
                           </div>
                         </div>
                       ))}
+                    </div>
+                  ) : nightHistoryError ? (
+                    <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-950/40 px-4 text-center">
+                      <div className="flex flex-col items-center gap-3 text-xs font-bold text-slate-500 dark:text-slate-400">
+                        Could not load the last {historicalNightDays} nights. The server may be busy.
+                        <button type="button" onClick={() => statisticsQuery.refetch()} className="inline-flex h-8 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15">
+                          Try again
+                        </button>
+                      </div>
                     </div>
                   ) : (
                   <div className="grid gap-4 xl:grid-cols-2">

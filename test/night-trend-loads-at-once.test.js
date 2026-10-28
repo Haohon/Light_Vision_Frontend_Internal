@@ -1,0 +1,40 @@
+import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
+import test from 'node:test';
+
+/*
+ * The 7- and 30-day charts draw as soon as the period is clicked (user,
+ * 28 Oct: "why is this loading so long ... show directly when user click 7
+ * and 30 days"). They rode the period's main request, which also waited for
+ * the city overview, and the API rebuilt every night each time: 30 days took
+ * 271 s beside the backup.
+ */
+const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+const hook = read('src/features/statistics/hooks/useStatisticsData.js');
+const page = read('src/components/StatisticsPage.jsx');
+
+test('the nights are their own query, not part of the period batch', () => {
+  assert.match(hook, /export const nightTrendQueryOptions = \(area = '', days = 7\) => \(\{/);
+  assert.match(hook, /\.\.\.nightTrendQueryOptions\(area, historicalNightDays \|\| 7\),\s*enabled: isHistoricalNightPeriod,/);
+  assert.doesNotMatch(hook, /isHistoricalNightPeriod\s*\?\s*getNightOperationTrend/);
+});
+
+test('both periods are fetched ahead of the click', () => {
+  assert.match(hook, /if \(forPeriod !== period\) queryClient\.prefetchQuery\(nightTrendQueryOptions\(settledArea, days\)\);/);
+});
+
+test('a refresh or a new tab draws from the stored copy, then checks behind it', () => {
+  assert.match(hook, /initialData: \(\) => storedNightTrend\(area, days\)\?\.data,/);
+  assert.match(hook, /initialDataUpdatedAt: \(\) => storedNightTrend\(area, days\)\?\.at,/);
+  assert.match(hook, /window\.localStorage\.setItem\(NIGHT_TREND_SLOT/);
+});
+
+test('the city overview for the area list is never waited for', () => {
+  assert.doesNotMatch(hook, /needsCityOverview \? getLanternOverview/);
+});
+
+test('the charts say loading only until their own nights arrive, and a failure offers a retry', () => {
+  assert.match(page, /const nightHistoryLoading = statisticsQuery\.nightTrendLoading;/);
+  assert.match(page, /\) : nightHistoryError \? \(/);
+  assert.match(hook, /const nightTrendLoading = isHistoricalNightPeriod && !nightTrendQuery\.data && !nightTrendQuery\.isError;/);
+});

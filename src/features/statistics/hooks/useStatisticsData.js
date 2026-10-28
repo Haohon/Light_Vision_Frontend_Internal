@@ -115,6 +115,72 @@ const nightLanternsQueryOptions = (area = '', night = null) => ({
 // Short: the API answers it from its cache (served stale while rebuilt).
 const NIGHT_PREFETCH_IDLE_MS = 400;
 
+/*
+ * The 7- and 30-day charts' nights, on their own query (28 Oct, user: "why
+ * is this loading so long ... show directly when I click 7 and 30 days").
+ * They used to ride the period's main request, which also waited for the
+ * city overview, and the API rebuilt every night on each request -- 30 days
+ * took 271 s beside the backup and the browser gave up at 60 s. The API now
+ * keeps each finished night (nightTrendCache) and answers in milliseconds;
+ * here both periods are fetched ahead of the click, and the last answer per
+ * area is kept in local storage so a refresh or a new tab draws at once
+ * and checks for a newer one behind it. ~25 KB (7 days) / ~90 KB (30 days).
+ */
+const NIGHT_TREND_SLOT = 's5.statistics.night-trend.v1';
+const NIGHT_TREND_SLOTS_MAX = 6;
+const NIGHT_TREND_SLOT_MAX_AGE_MS = 24 * 60 * 60_000;
+const NIGHT_TREND_STALE_MS = 5 * 60_000;
+const trendSlotKey = (area, days) => `${area || ''}|${days}`;
+const readTrendSlots = () => {
+  try {
+    const slots = JSON.parse(window.localStorage.getItem(NIGHT_TREND_SLOT) || '{}');
+    return slots && typeof slots === 'object' ? slots : {};
+  } catch {
+    return {};
+  }
+};
+const storedNightTrend = (area, days) => {
+  const slot = readTrendSlots()[trendSlotKey(area, days)];
+  return slot?.data && Date.now() - Number(slot.at) < NIGHT_TREND_SLOT_MAX_AGE_MS ? slot : null;
+};
+const storeNightTrend = (area, days, data) => {
+  const write = () => {
+    try {
+      const slots = readTrendSlots();
+      slots[trendSlotKey(area, days)] = { at: Date.now(), data };
+      const kept = Object.entries(slots)
+        .sort((a, b) => Number(b[1]?.at) - Number(a[1]?.at))
+        .slice(0, NIGHT_TREND_SLOTS_MAX);
+      window.localStorage.setItem(NIGHT_TREND_SLOT, JSON.stringify(Object.fromEntries(kept)));
+    } catch {
+      // Storage full or blocked: the next visit fetches, as before.
+    }
+  };
+  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(write, { timeout: 2000 });
+  else window.setTimeout(write, 0);
+};
+const HISTORICAL_PERIOD_DAYS = Object.freeze({ '7days': 7, '30days': 30 });
+// The city overview a night or 7/30-day view fetched for its area list, reused
+// by the next such view for a while instead of fetched again.
+const CITY_OVERVIEW_REUSE_MS = 5 * 60_000;
+let fetchedCityOverview = { at: 0, overview: null };
+export const nightTrendQueryOptions = (area = '', days = 7) => ({
+  queryKey: [...queryKeys.analytics.statistics(days === 30 ? '30days' : '7days', area), 'trend'],
+  queryFn: async ({ signal }) => {
+    const data = await getNightOperationTrend({ ...(area ? { parlimen: area } : {}), days, signal });
+    if (asArray(data?.rows).length) storeNightTrend(area, days, data);
+    return data || { rows: [] };
+  },
+  initialData: () => storedNightTrend(area, days)?.data,
+  initialDataUpdatedAt: () => storedNightTrend(area, days)?.at,
+  staleTime: NIGHT_TREND_STALE_MS,
+  gcTime: 30 * 60_000,
+  // A slow first build still leaves its nights kept server-side, so a second
+  // try mostly reads them back.
+  retry: 1,
+  refetchOnWindowFocus: false,
+});
+
 /**
  * The kWh series, shaped exactly as /night-energy-pattern returns it.
  *
@@ -203,7 +269,6 @@ export default function useStatisticsData({
     placeholderData: primaryPlaceholder,
     retry: 1,
     queryFn: async ({ signal }) => {
-      const areaParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
       /*
        * The area list's live totals. Night and 7/30-day views load no live
@@ -213,8 +278,27 @@ export default function useStatisticsData({
        * already holds is reused; otherwise it is fetched once (cached
        * server-side, ~0.6 s warm).
        */
-      const cachedCityOverview = queryClient.getQueryData(queryKeys.analytics.statistics('today', ''))?.overview;
+      const cachedCityOverview = queryClient.getQueryData(queryKeys.analytics.statistics('today', ''))?.overview
+        || (Date.now() - fetchedCityOverview.at < CITY_OVERVIEW_REUSE_MS ? fetchedCityOverview.overview : null);
       const needsCityOverview = (isNight || isHistoricalNightPeriod) && !cachedCityOverview;
+      /*
+       * Not awaited: under load the city overview took minutes (28 Oct), and
+       * nothing else on these views waits for it now -- the area list fills
+       * in when it lands.
+       */
+      if (needsCityOverview) {
+        const primaryKey = queryKeys.analytics.statistics(period, selectedParliament, pickedNight);
+        getLanternOverview({ include_points: false, signal })
+          .then((cityOverview) => {
+            if (!cityOverview) return;
+            const overview = normalizeOverview(cityOverview);
+            fetchedCityOverview = { at: Date.now(), overview };
+            queryClient.setQueryData(primaryKey, (current) => (
+              current ? { ...current, navigationOverview: overview } : current
+            ));
+          })
+          .catch(() => {});
+      }
 
       const results = await Promise.allSettled([
         isNight || isHistoricalNightPeriod ? Promise.resolve({}) : getLanternOverview({ ...overviewParams, include_points: false, signal }),
@@ -223,9 +307,8 @@ export default function useStatisticsData({
         // The night itself is nightSummaryQuery's (below).
         Promise.resolve({}),
         Promise.resolve({ items: [] }),
-        isNight ? Promise.resolve({ rows: [] }) : isHistoricalNightPeriod
-          ? getNightOperationTrend({ ...areaParams, days: historicalNightDays, signal })
-          : Promise.resolve({ rows: [] }),
+        // The 7/30-day nights are nightTrendQuery's (below).
+        Promise.resolve({ rows: [] }),
         isNight ? Promise.resolve({ rows: [] }) : Promise.resolve({ rows: [] }),
         Promise.resolve({ rows: [] }),
         // Derived from the trend rows below rather than fetched.
@@ -236,7 +319,8 @@ export default function useStatisticsData({
         // a live response: every value it returns is already in the trend row.
         Promise.resolve({ rows: [] }),
         Promise.resolve(null),
-        needsCityOverview ? getLanternOverview({ include_points: false, signal }) : Promise.resolve(null),
+        // The city overview, when needed, is fetched above without waiting.
+        Promise.resolve(null),
       ]);
 
       const failures = results.filter((result) => result.status === 'rejected');
@@ -426,6 +510,25 @@ export default function useStatisticsData({
     }),
   });
 
+  // The 7/30-day charts' nights (nightTrendQueryOptions). Another area's
+  // nights never stand in: the charts say they are loading instead.
+  const nightTrendQuery = useQuery({
+    ...nightTrendQueryOptions(area, historicalNightDays || 7),
+    enabled: isHistoricalNightPeriod,
+  });
+  // Both periods for the area on show, fetched ahead of the click once the
+  // page has been still for a moment. A fresh cached answer costs nothing.
+  useEffect(() => {
+    const timer = window.setTimeout(() => {
+      Object.entries(HISTORICAL_PERIOD_DAYS).forEach(([forPeriod, days]) => {
+        if (forPeriod !== period) queryClient.prefetchQuery(nightTrendQueryOptions(settledArea, days));
+      });
+    }, NIGHT_PREFETCH_IDLE_MS);
+    return () => window.clearTimeout(timer);
+  }, [period, queryClient, settledArea]);
+  const nightTrend = isHistoricalNightPeriod ? (nightTrendQuery.data || { rows: [] }) : null;
+  const nightTrendLoading = isHistoricalNightPeriod && !nightTrendQuery.data && !nightTrendQuery.isError;
+
   /*
    * Last Night: the summary straight from the cache when it was fetched ahead
    * (below), else on its own small request. An area switch keeps the previous
@@ -491,6 +594,7 @@ export default function useStatisticsData({
     faultPersistenceLoading: faultPersistenceQuery.isPending || (faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
     nightFaultAudit: extrasData?.nightFaultAudit || primaryData.nightFaultAudit,
     ...(isNight ? { nightSummary: nightSummary || {} } : {}),
+    ...(nightTrend ? { nightTrend, nightEnergyPattern: buildNightEnergyPattern(nightTrend, null) } : {}),
   } : primaryData;
 
   /*
@@ -518,13 +622,17 @@ export default function useStatisticsData({
     data: mergedData,
     nightLoading,
     nightLanternsLoading,
+    nightTrendLoading,
+    nightTrendError: isHistoricalNightPeriod && nightTrendQuery.isError && !nightTrendQuery.data ? nightTrendQuery.error : null,
     nightError: isNight && nightSummaryQuery.isError && !nightSummaryData ? nightSummaryQuery.error : null,
     prefetchNight,
-    isFetching: primaryQuery.isFetching || extrasQuery.isFetching || (isNight && nightSummaryQuery.isFetching),
+    isFetching: primaryQuery.isFetching || extrasQuery.isFetching || (isNight && nightSummaryQuery.isFetching)
+      || (isHistoricalNightPeriod && nightTrendQuery.isFetching),
     refetch: async (...args) => {
       const result = await primaryQuery.refetch(...args);
       extrasQuery.refetch();
       faultPersistenceQuery.refetch();
+      if (isHistoricalNightPeriod) nightTrendQuery.refetch();
       if (isNight) {
         nightSummaryQuery.refetch();
         nightLanternsQuery.refetch();
