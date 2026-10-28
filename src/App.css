@@ -346,6 +346,11 @@ textarea:focus {
 .mapboxgl-popup-content { padding: 0 !important; border-radius: 8px !important; }
 .custom-map-popup .mapboxgl-popup-content { width: 100%; min-width: 450px; }
 .custom-map-popup .mapboxgl-popup-close-button { right: 8px; top: 8px; font-size: 20px; font-weight: bold; color: #64748b; }
+/* The lantern hover card draws its own panel (LanternInsightPopup.jsx): the
+   wrapper is see-through and its pointer takes the card's colour. */
+.lantern-insight-popup .mapboxgl-popup-content { background: transparent; box-shadow: none; border-radius: 1rem !important; }
+.lantern-insight-popup.mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip { border-top-color: rgba(255, 255, 255, 0.97); }
+.dark .lantern-insight-popup.mapboxgl-popup-anchor-bottom .mapboxgl-popup-tip { border-top-color: rgb(2, 6, 23); }
 
 /* Isolate the moving WebGL surface from the rest of the application. */
 .map-performance-shell {
