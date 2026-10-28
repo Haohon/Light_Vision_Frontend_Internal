@@ -531,7 +531,9 @@ function MapDataPanel({
                 icon={Unplug}
                 color={SITE_ISSUE_COLOR}
                 label="Individual supply loss"
-                hint="One lantern lost power while its street kept it"
+                hint={!countsPending && groupPowerLossLanterns > 0
+                  ? 'One lantern lost power while its street kept it · lanterns in a group are counted above'
+                  : 'One lantern lost power while its street kept it'}
                 count={count(counts?.site?.POWER_LOSS)}
                 countTone="affected"
               />

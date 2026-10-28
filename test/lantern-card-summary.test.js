@@ -73,14 +73,22 @@ test('day burner and sensor faults: Node Degraded, Warning', () => {
   assert.match(zcd.primary.detail, /zero-cross/);
 });
 
-test('a supply problem is the site: Normal health, Critical severity', () => {
+test('a power loss is the site: not a device fault, but not Normal either', () => {
   const r12 = summarizeLanternCard({ record: { active_rule_id: 'R12' }, state: 'CRITICAL', ruleId: 'R12' });
-  assert.equal(r12.health, DEVICE_HEALTH.NORMAL);
+  // User, 28 Oct: with no supply the lamp cannot be tested.
+  assert.equal(r12.health, DEVICE_HEALTH.NO_POWER);
   assert.equal(r12.severity, SEVERITY_CRITICAL);
   assert.equal(r12.primary.headline, 'No power');
   // A power-cut message with no rule behind it, in a blackout group.
   const grouped = summarizeLanternCard({ record: { blackout_cluster_id: 7 }, state: 'CRITICAL' });
   assert.equal(grouped.primary.headline, 'Group power loss');
+  assert.equal(grouped.health, DEVICE_HEALTH.NO_POWER);
+});
+
+test('a device fault outranks no power on the health line', () => {
+  const record = { active_rule_id: 'R08', node_outputs: '1/0/0', secondary_faults: [{ rule_id: 'R12' }] };
+  const summary = summarizeLanternCard({ record, state: 'LANTERN_FAULT', ruleId: 'R08' });
+  assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
 });
 
 test('the under-voltage warning and late power ON are incidents, not faults', () => {
