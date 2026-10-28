@@ -15,7 +15,6 @@ import {
   ShieldCheck,
   Siren,
   TriangleAlert,
-  Unplug,
   X,
   Zap,
 } from 'lucide-react';
@@ -154,7 +153,6 @@ const HEALTH_TONE_CLASS = {
   [DEVICE_HEALTH.NODE_FAULTY]: 'text-rose-600 dark:text-rose-300',
   [DEVICE_HEALTH.LANTERN_FAULTY]: 'text-rose-600 dark:text-rose-300',
   [DEVICE_HEALTH.MULTIPLE]: 'text-rose-600 dark:text-rose-300',
-  [DEVICE_HEALTH.NO_POWER]: 'text-orange-600 dark:text-orange-300',
   [DEVICE_HEALTH.UNKNOWN]: 'text-slate-500 dark:text-slate-300',
 };
 const SEVERITY_TONE_CLASS = {
@@ -2370,7 +2368,6 @@ export default function LanternDetailsDrawer({
     [DEVICE_HEALTH.NODE_FAULTY]: 'The node is keeping the lantern from lighting, or can no longer check it.',
     [DEVICE_HEALTH.LANTERN_FAULTY]: 'The lamp or its driver has failed.',
     [DEVICE_HEALTH.MULTIPLE]: 'Both the node and the lantern have a fault.',
-    [DEVICE_HEALTH.NO_POWER]: 'The supply is off, so the lamp cannot be tested. The power loss is a site problem, not a device fault.',
     [DEVICE_HEALTH.UNKNOWN]: 'No valid heartbeat to judge it on.',
   }[cardSummary.health];
   const HealthIcon = {
@@ -2379,7 +2376,6 @@ export default function LanternDetailsDrawer({
     [DEVICE_HEALTH.NODE_FAULTY]: RadioTower,
     [DEVICE_HEALTH.LANTERN_FAULTY]: LightbulbOff,
     [DEVICE_HEALTH.MULTIPLE]: OctagonAlert,
-    [DEVICE_HEALTH.NO_POWER]: Unplug,
     [DEVICE_HEALTH.UNKNOWN]: CircleHelp,
   }[cardSummary.health] || CircleHelp;
   const SeverityIcon = cardSummary.severity === SEVERITY_CRITICAL ? OctagonAlert : Siren;

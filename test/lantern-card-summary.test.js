@@ -73,22 +73,22 @@ test('day burner and sensor faults: Node Degraded, Warning', () => {
   assert.match(zcd.primary.detail, /zero-cross/);
 });
 
-test('a power loss is the site: not a device fault, but not Normal either', () => {
+test('a supply problem is the site: Normal health, Critical severity', () => {
   const r12 = summarizeLanternCard({ record: { active_rule_id: 'R12' }, state: 'CRITICAL', ruleId: 'R12' });
-  // User, 28 Oct: with no supply the lamp cannot be tested.
-  assert.equal(r12.health, DEVICE_HEALTH.NO_POWER);
+  // User, 28 Oct: a power cut leaves device health Normal.
+  assert.equal(r12.health, DEVICE_HEALTH.NORMAL);
   assert.equal(r12.severity, SEVERITY_CRITICAL);
   assert.equal(r12.primary.headline, 'No power');
   // A power-cut message with no rule behind it, in a blackout group.
   const grouped = summarizeLanternCard({ record: { blackout_cluster_id: 7 }, state: 'CRITICAL' });
   assert.equal(grouped.primary.headline, 'Group power loss');
-  assert.equal(grouped.health, DEVICE_HEALTH.NO_POWER);
+  assert.equal(grouped.health, DEVICE_HEALTH.NORMAL);
   // Historical records name their group as blackout_group_id.
   const reviewed = summarizeLanternCard({ record: { active_rule_id: 'R12', blackout_group_id: 105572 }, state: 'CRITICAL', ruleId: 'R12' });
   assert.equal(reviewed.primary.headline, 'Group power loss');
 });
 
-test('a device fault outranks no power on the health line', () => {
+test('a device fault with a power loss is still the device fault', () => {
   const record = { active_rule_id: 'R08', node_outputs: '1/0/0', secondary_faults: [{ rule_id: 'R12' }] };
   const summary = summarizeLanternCard({ record, state: 'LANTERN_FAULT', ruleId: 'R08' });
   assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);

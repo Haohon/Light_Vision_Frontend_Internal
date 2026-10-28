@@ -11,10 +11,8 @@
  * lighting it can no longer verify); Node Degraded is a node fault the lantern
  * keeps working through (a sensor, its clock, or a lamp it will not switch
  * off). Supply problems are the site's, not the device's: they raise an
- * incident and a severity but no device fault -- the same split as the right
- * panel's Device faults and Site issues (stateDimensions.js). A power loss
- * still leaves health "Not checked · no power", not Normal (user, 28 Oct): with
- * no supply the lamp cannot be tested.
+ * incident and a severity but leave device health Normal -- the same split as
+ * the right panel's Device faults and Site issues (stateDimensions.js).
  */
 import { getControllerFaultRuleId } from '../../utils/controllerFault.js';
 import { normalizeStreetlightRuleId, STREETLIGHT_RULES } from '../../utils/streetlightRulePresentation.js';
@@ -27,12 +25,8 @@ export const DEVICE_HEALTH = Object.freeze({
   LANTERN_FAULTY: 'Lantern Faulty',
   ASSET_FAULT: 'Asset Fault',
   MULTIPLE: 'Multiple Faults',
-  NO_POWER: 'Not checked · no power',
   UNKNOWN: 'Unknown',
 });
-
-// The incidents that take the lantern's supply away (individual or group).
-const POWER_LOSS_RULES = new Set(['R12', 'R13']);
 
 // The Rule Matrix's severities (user, 22 Oct: one name, category and
 // severity per rule).
@@ -204,7 +198,6 @@ export function summarizeLanternCard({
   else if (parts.has(NODE_DEGRADED)) health = DEVICE_HEALTH.NODE_DEGRADED;
   else if (parts.has(LANTERN)) health = DEVICE_HEALTH.LANTERN_FAULTY;
   else if (parts.has(ASSET)) health = DEVICE_HEALTH.ASSET_FAULT;
-  else if (ordered.some((entry) => POWER_LOSS_RULES.has(entry.ruleId))) health = DEVICE_HEALTH.NO_POWER;
 
   const severity = ordered.reduce((highest, entry) => (
     (SEVERITY_RANK[entry.severity] || 0) > (SEVERITY_RANK[highest] || 0) ? entry.severity : highest
