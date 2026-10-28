@@ -7,7 +7,6 @@ import {
   getLanternOverview,
   getNightOperationSummary,
   getNightOperationTrend,
-  getNightOperationWarnings,
   getFaultPersistence,
 } from '../../../api/analytics';
 import { queryKeys } from '../../../query/queryKeys';
@@ -431,14 +430,17 @@ export default function useStatisticsData({
     queryFn: async ({ signal }) => {
       const params = buildPeriodParams(period, selectedParliament);
       const operationParams = { ...params, limit: 500 };
-      const areaParams = selectedParliament ? { parlimen: selectedParliament } : {};
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
 
       const results = await Promise.allSettled([
         isHistoricalNightPeriod ? getLanternOverview({ ...overviewParams, include_points: false, signal }) : Promise.resolve(null),
         (isToday || isHistoricalNightPeriod) ? getDashboardSummary({ ...params, signal }) : Promise.resolve(null),
         getLanternOperations({ ...operationParams, signal }),
-        isHistoricalNightPeriod ? getNightOperationWarnings({ ...areaParams, limit: 500, signal }) : Promise.resolve({ items: [] }),
+        // Not fetched (28 Oct): the page lists warnings per lantern of a stored
+        // night, and the 7/30-day views have none, so the answer was never
+        // shown -- while /night-operation-warnings ran 10+ minutes per call
+        // and held the API's heavy-report slots from everything else.
+        Promise.resolve({ items: [] }),
         // Not fetched: the audit below needs the night summary's window, which
         // the 7/30-day primary query never loads (only 'night' does), so the
         // city-wide replay (~12s server-side) was only ever audited against a

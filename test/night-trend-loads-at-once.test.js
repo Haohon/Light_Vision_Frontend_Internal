@@ -38,3 +38,10 @@ test('the charts say loading only until their own nights arrive, and a failure o
   assert.match(page, /\) : nightHistoryError \? \(/);
   assert.match(hook, /const nightTrendLoading = isHistoricalNightPeriod && !nightTrendQuery\.data && !nightTrendQuery\.isError;/);
 });
+
+test('the 7/30-day views no longer fetch the night warnings they never show', () => {
+  // /night-operation-warnings ran 10+ minutes a call and filled the API's
+  // heavy-report slots (28 Oct); its rows only ever matched a stored night's
+  // lanterns, which these views do not load.
+  assert.doesNotMatch(hook, /getNightOperationWarnings/);
+});
