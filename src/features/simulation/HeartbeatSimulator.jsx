@@ -37,6 +37,9 @@ import {
   fieldsFromEvent,
   lifecycleName,
   mapDisplayFor,
+  matchingPreset,
+  panelRowFor,
+  PRESET_GROUPS,
   PRESETS,
   qualityText,
   SIMULATION_GATEWAY_ID,
@@ -221,7 +224,7 @@ function ResultCard({ result, onUndo, busy }) {
       {commandOverridesTimetable ? (
         <div className="mt-2 rounded-md border border-amber-500/40 bg-amber-500/10 px-2 py-1.5 text-[11px] font-semibold text-amber-800 dark:text-amber-200">
           The timetable says OFF, but this message&apos;s lamp command is ON, and the rule engine believes the lamp command.
-          A day burner needs Lamp command = 0 (use the &ldquo;Day burner&rdquo; preset).
+          A day burner needs Lamp command = 0 (use the &ldquo;Light on during the day&rdquo; preset).
         </div>
       ) : null}
 
@@ -230,6 +233,7 @@ function ResultCard({ result, onUndo, busy }) {
           <b>{mapDisplay.text}</b>
           {mapDisplay.note ? <div className="text-slate-500 dark:text-slate-400">{mapDisplay.note}</div> : null}
         </DetailRow>
+        <DetailRow label="Right panel">{panelRowFor(result)}</DetailRow>
         <DetailRow label="Reading">{qualityText(quality)}</DetailRow>
         {!result.normalized?.parse_ok && result.normalized?.parse_errors?.length ? (
           <DetailRow label="Problems in message">{result.normalized.parse_errors.join(', ')}</DetailRow>
@@ -316,6 +320,8 @@ export default function HeartbeatSimulator({ open, onClose }) {
   const [lanternFilter, setLanternFilter] = useState('');
 
   const [fields, setFields] = useState(emptyFields);
+  // The preset the form still matches, so its row and explanation show.
+  const matchedPreset = useMemo(() => matchingPreset(fields), [fields]);
   const [gatewayId, setGatewayId] = useState(SIMULATION_GATEWAY_ID);
   const [ageSeconds, setAgeSeconds] = useState(0);
   const [clockLost, setClockLost] = useState(false);
@@ -759,17 +765,33 @@ export default function HeartbeatSimulator({ open, onClose }) {
                     >
                       Last real reading
                     </button>
-                    {PRESETS.map((preset) => (
-                      <button
-                        key={preset.id}
-                        type="button"
-                        onClick={() => setFields({ ...preset.fields })}
-                        className="rounded-full border border-slate-300 px-2 py-0.5 text-[10.5px] font-bold text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800"
-                      >
-                        {preset.label}
-                      </button>
-                    ))}
                   </div>
+                  {PRESET_GROUPS.map((group) => (
+                    <div key={group.id} className="mb-1.5">
+                      <div className="mb-0.5 text-[10px] font-black uppercase tracking-wide text-slate-400">{group.label}</div>
+                      <div className="flex flex-wrap gap-1">
+                        {PRESETS.filter((preset) => preset.group === group.id).map((preset) => (
+                          <button
+                            key={preset.id}
+                            type="button"
+                            title={preset.panel}
+                            onClick={() => setFields({ ...preset.fields })}
+                            className={`rounded-full border px-2 py-0.5 text-[10.5px] font-bold ${preset.id === matchedPreset?.id
+                              ? 'border-cyan-500 bg-cyan-500/15 text-cyan-800 dark:text-cyan-200'
+                              : 'border-slate-300 text-slate-600 hover:bg-slate-100 dark:border-slate-700 dark:text-slate-300 dark:hover:bg-slate-800'}`}
+                          >
+                            {preset.label}
+                          </button>
+                        ))}
+                      </div>
+                    </div>
+                  ))}
+                  {matchedPreset ? (
+                    <div className="mb-2 rounded-md border border-slate-200 bg-slate-50 px-2 py-1.5 text-[11px] text-slate-600 dark:border-slate-700 dark:bg-slate-800/60 dark:text-slate-300">
+                      <div className="font-bold text-slate-800 dark:text-slate-100">Lands in: {matchedPreset.panel}</div>
+                      {matchedPreset.note ? <div className="mt-0.5">{matchedPreset.note}</div> : null}
+                    </div>
+                  ) : null}
 
                   <div className="grid grid-cols-2 gap-2">
                     <label className="col-span-2 block">
