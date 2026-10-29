@@ -2333,6 +2333,9 @@ export default function LanternDetailsDrawer({
     pending: !historyContext && rule.isCandidate ? (rule.candidateRuleId || rule.ruleId) : null,
     warningRuleId: warning?.ruleId || null,
     latePowerOnMinutes,
+    powerCutAt: !historyContext && String(telemetrySource?.ack_code || telemetrySource?.ack_code_label || '').trim().toUpperCase() === 'E2'
+      ? (formatLanternLastSeen(telemetryTimestamp) || 'the last reading')
+      : null,
     latePowerOnDetail: latePowerOnMinutes === null ? null
       : `The supply reached this lantern ${latePowerOnMinutes} minutes after its timetable switch-on, so it could not light on time. Judged from the node's first power-up of the evening.${Number(effectiveNode.late_power_on_nights) > 1 ? ` Late on ${effectiveNode.late_power_on_nights} of the last 7 nights.` : ''}`,
   });

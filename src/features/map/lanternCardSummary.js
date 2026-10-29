@@ -171,6 +171,7 @@ export function summarizeLanternCard({
   warningRuleId = null,
   latePowerOnMinutes = null,
   latePowerOnDetail = null,
+  powerCutAt = null,
 } = {}) {
   if (!judgeable) {
     return { health: DEVICE_HEALTH.UNKNOWN, severity: null, incidents: [], primary: null, more: [], pending: null };
@@ -185,6 +186,13 @@ export function summarizeLanternCard({
     add(incident('LATE_POWER_ON', SITE, SEVERITY_WARNING, `Power arrived ${latePowerOnMinutes} min late`, 'The supply came after the timetable switch-on', { title: latePowerOnDetail }));
   }
   if (warningRuleId) add(incidentForRule(warningRuleId, record));
+  // The latest heartbeat is the node's power cut (E2) and no supply loss is
+  // open (user, 29 Oct): after the lit hours (07:00) a cut is the feeder's
+  // switch-off, counted nowhere, but the card still says what the node said.
+  // No severity, and the site's: device health stays Normal.
+  if (powerCutAt && !incidents.some((entry) => entry.part === SITE && ['R12', 'R13'].includes(entry.ruleId))) {
+    add(incident('POWER_CUT', SITE, null, 'Power cut', `The node reported a power cut at ${powerCutAt}; outside the lit hours it is not counted as a supply loss`));
+  }
 
   // The counted fault leads; the rest follow by severity.
   const [first, ...rest] = incidents;

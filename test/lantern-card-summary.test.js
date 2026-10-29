@@ -148,3 +148,17 @@ test('an open Project / Construction report puts its note in the Incident box', 
   assert.equal(fieldReportIncidentOf({ ...report, note: '  ' }), null);
   assert.equal(fieldReportIncidentOf(null), null);
 });
+
+// A0B6, 29 Oct 07:19: the latest heartbeat is the node's E2 after the lit
+// hours. The card says "Power cut"; no severity, device health Normal.
+test('a power cut in the latest heartbeat is named, without a severity or a device fault', () => {
+  const summary = summarizeLanternCard({ record: {}, state: 'OFF', powerCutAt: '29 Oct, 07:19:43' });
+  assert.equal(summary.health, DEVICE_HEALTH.NORMAL);
+  assert.equal(summary.severity, null);
+  assert.equal(summary.primary.headline, 'Power cut');
+  assert.match(summary.primary.detail, /07:19:43/);
+  // With the supply loss open (R12) the cut is that incident, not a second one.
+  const night = summarizeLanternCard({ record: { active_rule_id: 'R12' }, state: 'CRITICAL', ruleId: 'R12', powerCutAt: '29 Oct, 02:00:00' });
+  assert.equal(night.incidents.length, 1);
+  assert.equal(night.primary.headline, 'No power');
+});
