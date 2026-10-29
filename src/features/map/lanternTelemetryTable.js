@@ -56,11 +56,17 @@ const STATUS_RESOLVERS = Object.freeze({
     if (value === 0) return { text: 'No mains', tone: 'bad' };
     return null;
   },
-  // vsensor <= 0 is the sensor-fault condition the night report tests for.
-  vsensor: (raw) => {
+  // The bit alone is not the fault (user, 29 Oct): the rule engine's layer 3
+  // is -- 0 V and 0 W with the zero-cross seeing mains, in lit hours, and the
+  // bit not reading 1. Nodes report 0 while the supply is switched off at
+  // dawn, so a 0 is "Failed" only when the engine raised it (R05).
+  vsensor: (raw, { voltageSensorFailed = false } = {}) => {
     const value = toNumber(raw);
     if (value === null) return null;
-    return value > 0 ? { text: 'OK', tone: 'ok' } : { text: 'Sensor problem', tone: 'bad' };
+    if (value > 0) return { text: 'OK', tone: 'ok' };
+    return voltageSensorFailed
+      ? { text: 'Failed (Node degraded)', tone: 'bad' }
+      : { text: 'Reports 0, not a fault', tone: null };
   },
   // Measured, not documented: over 7 days ctrl_mode 1 appeared only on the
   // nodes that acknowledged a manual override (E4), from the override until
@@ -144,11 +150,12 @@ const isDerivedSource = (source) => {
  * @param {object} options
  * @param {string|null} options.powerFactorSource `reported` / `derived` / `derived_*`
  * @param {(value: string) => string|null} options.formatTimestamp display for a time field
+ * @param {boolean} options.voltageSensorFailed the engine holds R05 (layer 3) for this lantern
  * @returns {{ readings: object[], others: object[] }}
  */
 export const buildTelemetryTableRows = (
   entries = [],
-  { powerFactorSource = null, formatTimestamp = null } = {}
+  { powerFactorSource = null, formatTimestamp = null, voltageSensorFailed = false } = {}
 ) => {
   const list = Array.isArray(entries) ? entries.filter((entry) => Array.isArray(entry)) : [];
   const firstIndexByKey = new Map();
@@ -177,7 +184,7 @@ export const buildTelemetryTableRows = (
       value = formatNumber(raw, spec.decimals);
     }
 
-    let status = !empty && spec.status ? STATUS_RESOLVERS[spec.status](raw) : null;
+    let status = !empty && spec.status ? STATUS_RESOLVERS[spec.status](raw, { voltageSensorFailed }) : null;
     if (!status && !empty && spec.keys[0] === 'pf' && isDerivedSource(powerFactorSource)) {
       status = { text: 'Calculated from P ÷ (V × I)', tone: null };
     }

@@ -2513,6 +2513,7 @@ export default function LanternDetailsDrawer({
   const telemetryTable = activeTab === DETAIL_TAB_TELEMETRY
     ? buildTelemetryTableRows(rawTelemetryEntries, {
       powerFactorSource: rawTelemetry?.power_factor_source ?? rawTelemetry?.pf_source ?? null,
+      voltageSensorFailed: hasActiveOrPendingFault && resolvedRuleId === 'R05',
       formatTimestamp: (value) => {
         const timestampMs = parseHistoryTimestamp(value);
         return Number.isFinite(timestampMs) ? formatLanternLastSeen(timestampMs) : null;

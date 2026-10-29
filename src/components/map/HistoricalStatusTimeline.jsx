@@ -139,9 +139,9 @@ function HeartbeatTooltip({ point, pinned, anchor }) {
    */
   const controllerRows = [
     t.acStatus !== null && ['AC supply', t.acStatus ? 'Present' : 'Absent'],
-    // vsensor <= 0 is the sensor-fault condition the night report tests for
-    // (see analyticsController's night warning bucket); 1 is a healthy sensor.
-    t.vsensor !== null && ['Voltage sensor', t.vsensor > 0 ? 'OK' : 'Fault'],
+    // The bit as sent: a 0 alone is not a fault (user, 29 Oct). The rule
+    // engine's layer 3 decides, and its verdict is the box above.
+    t.vsensor !== null && ['Voltage sensor', t.vsensor > 0 ? 'OK' : 'Reports 0'],
     t.brightnessPct !== null && ['Brightness', `${Math.round(t.brightnessPct)} %`],
     t.dcRailV !== null && ['Controller DC rail', formatMetric(t.dcRailV, 3, 'V')],
     t.autoProfile !== null && ['Timetable profile', `P${t.autoProfile}`],

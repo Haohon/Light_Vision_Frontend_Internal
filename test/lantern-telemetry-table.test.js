@@ -61,7 +61,10 @@ test('coded registers are decoded from their documented tables only', () => {
   // lamp_ctrl is tri-state: 2 is DIM, not "truthy therefore ON".
   assert.equal(rows['Lamp command'].status, 'Commanded DIM');
   assert.deepEqual([rows['Mains supply'].status, rows['Mains supply'].tone], ['No mains', 'bad']);
-  assert.deepEqual([rows['Voltage sensor'].status, rows['Voltage sensor'].tone], ['Sensor problem', 'bad']);
+  // The bit alone is not a fault: only the engine's layer 3 (R05) is.
+  assert.deepEqual([rows['Voltage sensor'].status, rows['Voltage sensor'].tone], ['Reports 0, not a fault', null]);
+  const failed = byLabel(buildTelemetryTableRows(selmosEntries, { voltageSensorFailed: true }).readings);
+  assert.deepEqual([failed['Voltage sensor'].status, failed['Voltage sensor'].tone], ['Failed (Node degraded)', 'bad']);
   // ctrl_mode 1 is manual control: measured against the E4 acknowledgement.
   assert.deepEqual([rows['Control mode'].status, rows['Control mode'].tone], ['Manual control', 'warn']);
   // Single status-byte bits are shown as sent.
