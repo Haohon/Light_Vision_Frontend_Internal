@@ -3,7 +3,7 @@
 // simulator.
 export const PROBLEM_NAMES = Object.freeze({
   R04: 'Light on during the day',
-  R05: 'Sensor problem',
+  R05: 'Voltage sensor failed',
   R06: 'Controller clock problem',
   R07: 'Sensor problem',
   R08: 'Lamp not lighting',
@@ -16,7 +16,7 @@ export const PROBLEM_NAMES = Object.freeze({
   // Rule numbers are the user's workbook's since 21 Oct 2026: R17 is the
   // controller failing to switch the lamp ON, R18 failing to switch it OFF.
   R16: 'Current sensor problem',
-  R17: "Controller won't switch lamp on",
+  R17: 'Lamp failed to turn on',
   R18: "Light won't switch off",
   R19: 'Sensor problem',
   R20: 'Controller and current sensor problem',

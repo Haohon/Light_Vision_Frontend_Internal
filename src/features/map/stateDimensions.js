@@ -42,10 +42,12 @@ export const OPERATING_LIFECYCLE = 'LIFECYCLE';
 
 export const DEVICE_LANTERN = 'LANTERN';
 export const DEVICE_NODE = 'NODE';
-// Node degraded (user, 27 Oct): the node reports its command failed while the
-// lamp did what it was told (R21 / R22). A warning row under Node fault.
+// Node degraded, a warning row under Node fault: since 29 Oct the voltage
+// sensor reading 0 V while the zero-cross sees mains (R05, device fault layer
+// 3). R21 / R22 (27 Oct, the node reporting a failed command while the lamp
+// obeyed) are no longer raised, the control path not being checked.
 export const DEVICE_NODE_DEGRADED = 'NODE_DEGRADED';
-const NODE_DEGRADED_RULE_IDS = new Set(['R21', 'R22']);
+const NODE_DEGRADED_RULE_IDS = new Set(['R05', 'R21', 'R22']);
 const ruleIdOf = (device = {}) => String(device?.active_rule_id || device?.rule_id || '').trim().toUpperCase();
 export const isNodeDegradedRule = (device = {}) => NODE_DEGRADED_RULE_IDS.has(ruleIdOf(device));
 
@@ -189,15 +191,20 @@ export { isControllerHoldingLampOff };
 
 
 /*
- * Lantern fault: the lamp or driver cannot light although the controller
- * switched it -- R08 with the ON output set (or not reported), R09 dim out of
- * range, and R14 damage to the pole and lantern assembly.
+ * The rule engine's device fault layers (user, 29 Oct), on the reading's own
+ * numbers, the control path not checked:
  *
- * Node fault: the controller is the problem -- it holds a lamp it was told to
- * light off (R17, R08 with the ON output clear), keeps one it was told to
- * switch off lit (R18 relay stuck closed, R04 day burner), or its own sensors
- * or clock are wrong (R05, R07, R06). For the DBKL role R05/R06/R07/R17 are not
- * faults at all (utils/mapAudience.js), so they never reach here for it.
+ * Lantern fault: told ON / DIM at 206-260 V, the driver drawing 0.1-0.2 A at
+ * 5-15 W but the lamp dark (R08 / R09), and R14 damage to the pole and
+ * lantern assembly.
+ *
+ * Node fault: told ON / DIM at 206-260 V and under 0.1 A and 5 W -- the lamp
+ * failed to turn on (R17, a warning) -- or a day burner (R04), the zero-cross
+ * or clock wrong (R07, R06). Past nights' R08 with the ON output clear count
+ * here too (Historical only).
+ *
+ * Node degraded: the voltage sensor reads 0 V while the zero-cross sees mains
+ * (R05).
  *
  * Power loss and supply faults are the site's, not the device's.
  */
@@ -212,9 +219,9 @@ export const getDeviceFault = (device = {}, at = Date.now()) => {
     case 'ASSET_FAULT':
       return DEVICE_LANTERN;
     case 'NODE_FAULT':
+    case 'SENSOR_FAULT':
       return isNodeDegradedRule(device) ? DEVICE_NODE_DEGRADED : DEVICE_NODE;
     case 'DAY_BURNER':
-    case 'SENSOR_FAULT':
       return DEVICE_NODE;
     default:
       return null;

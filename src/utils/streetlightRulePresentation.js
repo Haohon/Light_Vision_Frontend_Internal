@@ -11,7 +11,8 @@ export const STREETLIGHT_RULES = Object.freeze({
   R04: { label: 'Day burner', state: 'DAY_BURNER', category: 'Schedule', priority: 30, color: '#fb923c' },
   // R05/R07 rank below the lamp and relay faults (35), as RULE_CATALOG does in
   // the API: a sensor fault no longer hides one (Node Fault Matrix, 19 Oct).
-  R05: { label: 'AC voltage sensor fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047' },
+  // Node degraded since 29 Oct (device fault layer 3): 0 V with the zero-cross on.
+  R05: { label: 'Voltage sensor failed', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047', nodeDegraded: true },
   R06: { label: 'GPS time failed', state: 'NODE_FAULT', category: 'Controller', priority: 40, color: '#c084fc' },
   R07: { label: 'ZCD sensor fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047' },
   R08: { label: 'Lantern fault while on', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
@@ -43,7 +44,7 @@ export const STREETLIGHT_RULES = Object.freeze({
   // Commanded ON and dark, with the node reporting its OFF output held and
   // neither ON nor DIM driven: the controller never switched the lamp, so it
   // is a node fault, not a lantern one. Kept in step with RULE_CATALOG.R17.
-  R17: { label: 'Controller not switching on', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
+  R17: { label: 'Lamp failed to turn on', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
   // Workbook R19: voltage and zero-cross sensors both failed; the lamp still
   // works and its state is read from the current. R20: the control and the
   // current sensor both failed, so the lamp's state is unknown.

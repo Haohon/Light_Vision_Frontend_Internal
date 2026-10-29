@@ -52,15 +52,15 @@ const incident = (key, part, severity, headline, detail, extra = {}) => ({
 
 // Plain words (user, 22 Oct): the workbook's "Control failed OFF / ON" reads
 // backwards -- it names the position the control is stuck in.
-const CONTROL_FAILED_OFF = 'Told ON, but the controller never switched the lamp on';
+const CONTROL_FAILED_OFF = 'Told ON with power, but the lamp drew no current';
 
 const RULE_INCIDENTS = Object.freeze({
   R04: [NODE_DEGRADED, SEVERITY_WARNING, 'Day burner', 'Lit during the day while told OFF'],
-  R05: [NODE_DEGRADED, SEVERITY_WARNING, 'Node sensor degraded', 'Voltage measurement unreliable (Vsen fault)'],
+  R05: [NODE_DEGRADED, SEVERITY_WARNING, 'Voltage sensor failed', 'Reads 0 V while the supply is on (zero-cross detected)'],
   R06: [NODE_DEGRADED, SEVERITY_WARNING, 'Controller clock failed', 'No GPS time fix; the timetable may drift'],
   R07: [NODE_DEGRADED, SEVERITY_WARNING, 'Node sensor degraded', 'Zero-cross detection unreliable (ZCD fault)'],
-  R08: [LANTERN, SEVERITY_MAJOR, 'Lantern out of service', 'No load detected while expected ON'],
-  R09: [LANTERN, SEVERITY_MAJOR, 'Lantern out of service', 'No load detected while expected DIM'],
+  R08: [LANTERN, SEVERITY_MAJOR, 'Lantern out of service', 'Told ON with power, but the lamp is not lighting'],
+  R09: [LANTERN, SEVERITY_MAJOR, 'Lantern out of service', 'Told DIM with power, but the lamp is not lighting'],
   R10: [SITE, SEVERITY_MAJOR, 'Voltage too low', 'Supply under the normal band; the lantern is still lit'],
   R11: [SITE, SEVERITY_CRITICAL, 'Voltage too high', 'Supply over the normal band; the lantern is at risk of damage'],
   R12: [SITE, SEVERITY_CRITICAL, 'No power', 'Supply lost at this lantern'],
@@ -68,7 +68,8 @@ const RULE_INCIDENTS = Object.freeze({
   R14: [ASSET, SEVERITY_MAJOR, 'Pole or equipment problem', 'Inspect on site'],
   R15: [SITE, SEVERITY_MAJOR, 'Unstable power', 'Supply flickering; the lantern is still lit'],
   R18: [NODE_DEGRADED, SEVERITY_WARNING, "Light won't switch off", 'Told OFF, but the controller will not switch the lamp off'],
-  R17: [NODE_FAULTY, SEVERITY_CRITICAL, 'Lantern out of service', CONTROL_FAILED_OFF],
+  // A warning since 29 Oct (user: the node fault "shows warning state").
+  R17: [NODE_FAULTY, SEVERITY_WARNING, 'Lamp failed to turn on', CONTROL_FAILED_OFF],
   R16: [NODE_FAULTY, SEVERITY_CRITICAL, 'Lighting cannot be verified', 'Current sensor failed: whether the lamp lights cannot be read'],
   R19: [NODE_DEGRADED, SEVERITY_WARNING, 'Node sensor degraded', 'Voltage and zero-cross sensors failed; on/off read from the current'],
   R20: [NODE_FAULTY, SEVERITY_CRITICAL, 'Lantern out of service', 'Control and current sensor both failed: lamp state unknown'],

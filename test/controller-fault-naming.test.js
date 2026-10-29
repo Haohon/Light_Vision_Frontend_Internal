@@ -71,9 +71,9 @@ test('the relay that will not open is the node too', () => {
 test('the rule line and the hover popup name the controller, not the lantern', () => {
   night();
   const held = lampFault('7CCD', '0/1/1');
-  assert.equal(getStreetlightRuleLabelFor(held, 'R08'), 'Controller not switching on');
+  assert.equal(getStreetlightRuleLabelFor(held, 'R08'), 'Lamp failed to turn on');
   const rule = getRuleStatePresentation(held, getLanternDisplayState(held));
-  assert.equal(rule.label, 'Controller not switching on');
+  assert.equal(rule.label, 'Lamp failed to turn on');
   assert.equal(rule.category, 'Controller');
   assert.doesNotMatch(rule.label, /lantern/i);
 
@@ -115,7 +115,7 @@ test('history: an R08 interval the API judged with the controller holding the la
   const end = start + 24 * 3_600_000;
   const [held] = normalizeRuleIntervals([{ rule_id: 'R08', status: 'NODE_FAULT', node_outputs: '0/1/1', from: '2026-10-12T11:06:00Z', to: null }], start, end);
   assert.equal(held.nodeOutputs, '0/1/1');
-  assert.equal(getStreetlightRuleLabelFor({ node_outputs: held.nodeOutputs }, held.ruleId), 'Controller not switching on');
+  assert.equal(getStreetlightRuleLabelFor({ node_outputs: held.nodeOutputs }, held.ruleId), 'Lamp failed to turn on');
   const [lamp] = normalizeRuleIntervals([{ rule_id: 'R08', status: 'LANTERN_FAULT', node_outputs: '1/1/1', from: '2026-10-12T11:06:00Z', to: null }], start, end);
   assert.equal(getStreetlightRuleLabelFor({ node_outputs: lamp.nodeOutputs }, lamp.ruleId), 'Lantern fault while on');
   // A reading's own registers name its own projection.

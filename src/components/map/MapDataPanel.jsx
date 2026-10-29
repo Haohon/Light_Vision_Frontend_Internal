@@ -477,7 +477,7 @@ function MapDataPanel({
                 icon={LightbulbOff}
                 color="#ff4d61"
                 label="Lantern fault"
-                hint={faultFreshnessHint(counts?.deviceFreshness?.LANTERN, 'Switched on with mains, but the lamp is not lighting')}
+                hint={faultFreshnessHint(counts?.deviceFreshness?.LANTERN, 'Told ON with power, the driver draws 5-15 W, but the lamp is not lighting')}
                 count={count(counts?.device?.LANTERN)}
                 countTone="affected"
               />
@@ -486,18 +486,18 @@ function MapDataPanel({
                 icon={Cpu}
                 color="#fb923c"
                 label="Node fault"
-                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE, "Controller holds the lamp off, won't switch it off, or its sensors are wrong")}
+                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE, 'Told ON with power, but the lamp drew no current: it failed to turn on')}
                 count={count(counts?.device?.NODE)}
                 countTone="affected"
               />
-              {/* A warning (user, 27 Oct): the controller reports the command
-                  failed, but the lamp did what it was told. */}
+              {/* A warning (user, 29 Oct): the voltage sensor reads 0 V while
+                  the zero-cross sees mains. */}
               <FilterSubRow
                 {...rowFilterProps(STATE_FILTER.DEVICE_NODE_DEGRADED, 'degraded nodes')}
                 icon={Cpu}
                 color="#f59e0b"
                 label="Node degraded"
-                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE_DEGRADED, 'Controller reports a failed command, but the lamp did as told')}
+                hint={faultFreshnessHint(counts?.deviceFreshness?.NODE_DEGRADED, 'Voltage sensor reads 0 V while the supply is on')}
                 count={count(counts?.device?.NODE_DEGRADED)}
                 countTone="warn"
               />

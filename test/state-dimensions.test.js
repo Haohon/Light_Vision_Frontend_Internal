@@ -71,7 +71,9 @@ test('relay, controller and sensor faults are node faults; power and voltage are
   at();
   assert.equal(getDeviceFault(ruleFault('61D4', 'R18', 'faulty', 'FAULTY', 'LANTERN_FAULT', { effective_command: 'OFF', pwr: 173.7 })), 'NODE');
   assert.equal(getDeviceFault(ruleFault('6B73', 'R17', 'node_fault', 'NODE_FAULT', 'NODE_FAULT')), 'NODE');
-  assert.equal(getDeviceFault(ruleFault('8E90', 'R05', 'sensor_fault', 'SENSOR_FAULT', 'NODE_FAULT', { effective_command: 'OFF', vrms: 0 })), 'NODE');
+  // The failed voltage sensor is Node degraded (device fault layer 3, 29 Oct).
+  assert.equal(getDeviceFault(ruleFault('8E90', 'R05', 'sensor_fault', 'SENSOR_FAULT', 'NODE_FAULT', { effective_command: 'OFF', vrms: 0 })), 'NODE_DEGRADED');
+  assert.equal(getDeviceFault(ruleFault('8E91', 'R07', 'sensor_fault', 'SENSOR_FAULT', 'NODE_FAULT', { effective_command: 'OFF' })), 'NODE');
 
   const cut = ruleFault('ADA5', 'R12', 'power_loss', 'SUPPLY_FAULT', 'POWER_FAULT', { vrms: 0, pwr: 0, power_loss_status: 'ACTIVE' });
   assert.equal(getDeviceFault(cut), null, 'a power cut is not the device');

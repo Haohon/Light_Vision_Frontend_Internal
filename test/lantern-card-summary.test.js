@@ -24,12 +24,13 @@ test('a healthy lantern: Normal, no severity, no incident', () => {
   assert.deepEqual(summary.more, []);
 });
 
-test('control failed OFF (R17): Node Faulty, Critical, the reference wording', () => {
+// Device fault layer 2 (user, 29 Oct): a node fault, shown as a warning.
+test('the lamp failed to turn on (R17): Node Faulty, Warning', () => {
   const summary = summarizeLanternCard({ record: { active_rule_id: 'R17' }, state: 'NODE_FAULT', ruleId: 'R17' });
   assert.equal(summary.health, DEVICE_HEALTH.NODE_FAULTY);
-  assert.equal(summary.severity, SEVERITY_CRITICAL);
-  assert.equal(summary.primary.headline, 'Lantern out of service');
-  assert.equal(summary.primary.detail, 'Told ON, but the controller never switched the lamp on');
+  assert.equal(summary.severity, SEVERITY_WARNING);
+  assert.equal(summary.primary.headline, 'Lamp failed to turn on');
+  assert.equal(summary.primary.detail, 'Told ON with power, but the lamp drew no current');
 });
 
 test('lighting that cannot be verified names the current sensor', () => {
@@ -45,7 +46,7 @@ test('a lamp the node holds off is the node, in R17 words', () => {
   const record = { active_rule_id: 'R08', node_outputs: '0/0/1' };
   const summary = summarizeLanternCard({ record, state: 'NODE_FAULT', ruleId: 'R08' });
   assert.equal(summary.health, DEVICE_HEALTH.NODE_FAULTY);
-  assert.equal(summary.primary.detail, 'Told ON, but the controller never switched the lamp on');
+  assert.equal(summary.primary.detail, 'Told ON with power, but the lamp drew no current');
 });
 
 test('a dark lamp the node switched is the lantern', () => {
@@ -55,7 +56,7 @@ test('a dark lamp the node switched is the lantern', () => {
   assert.equal(summary.severity, SEVERITY_MAJOR);
   // User mock-up, 20 Oct: the two lines of a lantern fault.
   assert.equal(summary.primary.headline, 'Lantern out of service');
-  assert.equal(summary.primary.detail, 'No load detected while expected ON');
+  assert.equal(summary.primary.detail, 'Told ON with power, but the lamp is not lighting');
 });
 
 test('day burner and sensor faults: Node Degraded, Warning', () => {
@@ -65,8 +66,8 @@ test('day burner and sensor faults: Node Degraded, Warning', () => {
   assert.equal(r17.primary.headline, "Light won't switch off");
   const r05 = summarizeLanternCard({ record: { active_rule_id: 'R05' }, state: 'SENSOR_FAULT', ruleId: 'R05' });
   assert.equal(r05.health, DEVICE_HEALTH.NODE_DEGRADED);
-  assert.equal(r05.primary.headline, 'Node sensor degraded');
-  assert.equal(r05.primary.detail, 'Voltage measurement unreliable (Vsen fault)');
+  assert.equal(r05.primary.headline, 'Voltage sensor failed');
+  assert.equal(r05.primary.detail, 'Reads 0 V while the supply is on (zero-cross detected)');
   const zcd = summarizeLanternCard({
     record: { active_rule_id: 'R05', classification_evidence: { zcd_degraded: true } }, state: 'SENSOR_FAULT', ruleId: 'R05',
   });
