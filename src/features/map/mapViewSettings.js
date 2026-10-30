@@ -15,7 +15,7 @@ export const KL_DEFAULT_BOUNDS = {
   south: 2.93,
   east: 101.95,
   west: 101.43,
-  zoom: 11.35
+  zoom: 11.35,
 };
 
 export const FULL_MAP_LANTERN_ZOOM = 15.35;
@@ -128,15 +128,14 @@ export const LANTERN_CAMERA_DURATION_MS = 500;
 
 export const RESET_CAMERA_DURATION_MS = 700;
 
-export const smoothCameraEasing = (progress) => (
-  progress * progress * (3 - (2 * progress))
-);
+export const smoothCameraEasing = (progress) => progress * progress * (3 - 2 * progress);
 
 export const getIssueAreaFeatureKey = (feature) => {
   if (!feature) return '';
   const properties = feature.properties || {};
   const firstCoordinate = feature.geometry?.coordinates?.[0]?.[0] || [];
-  const centerLng = properties.centerLng ?? properties.lon ?? properties.lng ?? firstCoordinate[0] ?? '';
+  const centerLng =
+    properties.centerLng ?? properties.lon ?? properties.lng ?? firstCoordinate[0] ?? '';
   const centerLat = properties.centerLat ?? properties.lat ?? firstCoordinate[1] ?? '';
   return [
     feature.layer?.id || '',

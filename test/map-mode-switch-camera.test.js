@@ -25,7 +25,7 @@ const source = readMapViewSource();
 
 /** The body of the mode-switch button's onClick. */
 const modeSwitchHandler = () => {
-  const marker = "if (mapTimelineMode !== key) {";
+  const marker = 'if (mapTimelineMode !== key) {';
   const start = source.indexOf(marker);
   assert.ok(start > -1, 'the mode-switch handler should be findable');
   // Far enough to cover the whole branch, short of the className that follows.
@@ -58,7 +58,8 @@ test('no mode is special-cased into a different camera', () => {
 test('the default camera is the same object first load and reset use', () => {
   const start = source.indexOf('const resetToDefaultCamera =');
   assert.ok(start > -1, 'resetToDefaultCamera should be declared');
-  const body = source.slice(start, source.indexOf('}, [', start));
+  const end = start + source.slice(start).search(/\}\s*,\s*\[/);
+  const body = source.slice(start, end);
 
   assert.ok(
     body.includes('...FULL_MAP_CAMERA_OPTIONS'),

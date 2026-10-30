@@ -7,22 +7,35 @@ globalThis.window = globalThis.window || {};
 globalThis.window.setTimeout = globalThis.window.setTimeout || setTimeout;
 globalThis.window.sessionStorage = {
   getItem: (key) => (store.has(key) ? store.get(key) : null),
-  setItem: (key, value) => { store.set(key, String(value)); },
-  removeItem: (key) => { store.delete(key); },
+  setItem: (key, value) => {
+    store.set(key, String(value));
+  },
+  removeItem: (key) => {
+    store.delete(key);
+  },
 };
 
-const { readCachedLiveMapOverview, readCachedMapDetailOverview, persistMapDetailOverview } = await import('../src/features/map/liveMapOverviewQuery.js');
+const { readCachedLiveMapOverview, readCachedMapDetailOverview, persistMapDetailOverview } =
+  await import('../src/features/map/liveMapOverviewQuery.js');
 const { normalizeLanternOverview } = await import('../src/features/map/mapData.js');
-const { clearCachedLiveMapOverviews, LIVE_MAP_OVERVIEW_SESSION_KEY, MAP_DETAIL_SESSION_KEY } = await import('../src/features/map/firstPaintCache.js');
+const { clearCachedLiveMapOverviews, LIVE_MAP_OVERVIEW_SESSION_KEY, MAP_DETAIL_SESSION_KEY } =
+  await import('../src/features/map/firstPaintCache.js');
 const { setMapDiagnosticsVisible } = await import('../src/utils/mapAudience.js');
 
-afterEach(() => { store.clear(); setMapDiagnosticsVisible(true); });
+afterEach(() => {
+  store.clear();
+  setMapDiagnosticsVisible(true);
+});
 
-const saveSlot = (audience) => store.set(LIVE_MAP_OVERVIEW_SESSION_KEY, JSON.stringify({
-  cached_at: Date.now(),
-  ...(audience ? { audience } : {}),
-  payload: { summary: { parliament_breakdown: [{ parlimen: 'SEPUTEH', issues: 61 }] } },
-}));
+const saveSlot = (audience) =>
+  store.set(
+    LIVE_MAP_OVERVIEW_SESSION_KEY,
+    JSON.stringify({
+      cached_at: Date.now(),
+      ...(audience ? { audience } : {}),
+      payload: { summary: { parliament_breakdown: [{ parlimen: 'SEPUTEH', issues: 61 }] } },
+    }),
+  );
 
 test("an administrator's saved map is not first-painted for a DBKL account", () => {
   saveSlot('full');
@@ -33,7 +46,10 @@ test("an administrator's saved map is not first-painted for a DBKL account", () 
 
 test('the same audience still gets its instant first paint', () => {
   saveSlot('full');
-  assert.equal(readCachedLiveMapOverview()?.payload?.summary?.parliament_breakdown?.[0]?.issues, 61);
+  assert.equal(
+    readCachedLiveMapOverview()?.payload?.summary?.parliament_breakdown?.[0]?.issues,
+    61,
+  );
 });
 
 test('a copy saved before audiences were recorded is discarded', () => {
@@ -53,10 +69,49 @@ test('sign-out clears both saved copies', () => {
 test('a saved area keeps what the map classifies on, packed, and drops the heavy fields', async () => {
   const live = normalizeLanternOverview({
     summary: { evaluated_at: '2026-10-21T08:00:00Z' },
-    lantern_point_fields: ['lantern_id', 'node_id', 'lat', 'lng', 'status', 'operating_state', 'health_state', 'field_report_id', 'field_report_type', 'active_rule_id', 'classification_evidence', 'rule_version'],
+    lantern_point_fields: [
+      'lantern_id',
+      'node_id',
+      'lat',
+      'lng',
+      'status',
+      'operating_state',
+      'health_state',
+      'field_report_id',
+      'field_report_type',
+      'active_rule_id',
+      'classification_evidence',
+      'rule_version',
+    ],
     lantern_light_points: [
-      ['7304', '7304', 3.1, 101.7, 'off', 'LIFECYCLE', 'UNKNOWN', 31, 'decommissioned', null, { big: 'x'.repeat(500) }, 'SL_ENGINE_WORKBOOK'],
-      ['7305', '7305', 3.1, 101.7, 'faulty', 'OFF', 'FAULTY', null, null, 'R08', { big: 'y' }, 'SL_ENGINE_WORKBOOK'],
+      [
+        '7304',
+        '7304',
+        3.1,
+        101.7,
+        'off',
+        'LIFECYCLE',
+        'UNKNOWN',
+        31,
+        'decommissioned',
+        null,
+        { big: 'x'.repeat(500) },
+        'SL_ENGINE_WORKBOOK',
+      ],
+      [
+        '7305',
+        '7305',
+        3.1,
+        101.7,
+        'faulty',
+        'OFF',
+        'FAULTY',
+        null,
+        null,
+        'R08',
+        { big: 'y' },
+        'SL_ENGINE_WORKBOOK',
+      ],
     ],
   });
   persistMapDetailOverview('SEPUTEH', live);

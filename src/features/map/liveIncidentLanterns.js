@@ -8,9 +8,15 @@
  * day burners -- and before that streets built from the API's zone counters,
  * a different source from the row beside it (16 rows against a Fault of 15).
  */
-import { CONTROLLER_HELD_OFF_PROBLEM_NAME, getControllerFaultRuleId } from '../../utils/controllerFault.js';
+import {
+  CONTROLLER_HELD_OFF_PROBLEM_NAME,
+  getControllerFaultRuleId,
+} from '../../utils/controllerFault.js';
 import { PROBLEM_NAMES } from '../../utils/problemNames.js';
-import { STREETLIGHT_RULES, normalizeStreetlightRuleId } from '../../utils/streetlightRulePresentation.js';
+import {
+  STREETLIGHT_RULES,
+  normalizeStreetlightRuleId,
+} from '../../utils/streetlightRulePresentation.js';
 import { getLanternCountedState } from './lanternStateInfo.js';
 import {
   DEVICE_LANTERN,
@@ -66,7 +72,8 @@ export function problemNameFor(record = {}, state) {
   const ruleId = normalizeStreetlightRuleId(record?.active_rule_id || record?.rule_id);
   // A past night's R08 whose controller held the lamp off is counted as
   // NODE_FAULT and named as the R17 it is (utils/controllerFault.js).
-  if (state === 'NODE_FAULT' && getControllerFaultRuleId(record, ruleId)) return CONTROLLER_HELD_OFF_PROBLEM_NAME;
+  if (state === 'NODE_FAULT' && getControllerFaultRuleId(record, ruleId))
+    return CONTROLLER_HELD_OFF_PROBLEM_NAME;
   if (ruleId && STREETLIGHT_RULES[ruleId]?.state === state && PROBLEM_NAMES[ruleId]) {
     return PROBLEM_NAMES[ruleId];
   }
@@ -84,11 +91,10 @@ export function incidentBucketOf(device) {
  * `describe` gives { key, id, group, parlimen } for display, ordering and
  * de-duplication. Ordered by bucket, then area, street and lantern.
  */
-export function faultIncidentLanterns(devices = [], {
-  bucketOf = incidentBucketOf,
-  stateOf = getLanternCountedState,
-  describe,
-} = {}) {
+export function faultIncidentLanterns(
+  devices = [],
+  { bucketOf = incidentBucketOf, stateOf = getLanternCountedState, describe } = {},
+) {
   const order = new Map(INCIDENT_BUCKETS.map((bucket, index) => [bucket, index]));
   const seen = new Set();
   const rows = [];
@@ -112,10 +118,11 @@ export function faultIncidentLanterns(devices = [], {
       parlimen: parlimen || 'Unknown',
     });
   }
-  return rows.sort((a, b) => (
-    order.get(a.bucket) - order.get(b.bucket)
-    || a.parlimen.localeCompare(b.parlimen)
-    || a.group.localeCompare(b.group)
-    || String(a.id).localeCompare(String(b.id))
-  ));
+  return rows.sort(
+    (a, b) =>
+      order.get(a.bucket) - order.get(b.bucket) ||
+      a.parlimen.localeCompare(b.parlimen) ||
+      a.group.localeCompare(b.group) ||
+      String(a.id).localeCompare(String(b.id)),
+  );
 }

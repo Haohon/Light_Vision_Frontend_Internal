@@ -52,16 +52,20 @@ const buildWorksheet = (sections) => {
       </row>
     `);
     if (sectionColumnCount > 1) {
-      merges.push(`<mergeCell ref="${cellRef(0, rowIndex)}:${cellRef(sectionColumnCount - 1, rowIndex)}"/>`);
+      merges.push(
+        `<mergeCell ref="${cellRef(0, rowIndex)}:${cellRef(sectionColumnCount - 1, rowIndex)}"/>`,
+      );
     }
     rowIndex += 1;
 
     rows.push(`
       <row r="${rowIndex}" ht="22" customHeight="1">
-        ${columns.map((column, columnIndex) => {
-          widths[columnIndex] = Math.max(widths[columnIndex] || 0, getWidth(column.label, 12));
-          return `<c r="${cellRef(columnIndex, rowIndex)}" t="inlineStr" s="2"><is><t>${escapeXml(column.label)}</t></is></c>`;
-        }).join('')}
+        ${columns
+          .map((column, columnIndex) => {
+            widths[columnIndex] = Math.max(widths[columnIndex] || 0, getWidth(column.label, 12));
+            return `<c r="${cellRef(columnIndex, rowIndex)}" t="inlineStr" s="2"><is><t>${escapeXml(column.label)}</t></is></c>`;
+          })
+          .join('')}
       </row>
     `);
     rowIndex += 1;
@@ -70,20 +74,25 @@ const buildWorksheet = (sections) => {
     sectionRows.forEach((row) => {
       rows.push(`
         <row r="${rowIndex}" ht="34" customHeight="1">
-          ${columns.map((column, columnIndex) => {
-            const value = row.__empty ? (columnIndex === 0 ? row.__empty : '') : row[column.key];
-            widths[columnIndex] = Math.max(widths[columnIndex] || 0, getWidth(value, 12));
-            return `<c r="${cellRef(columnIndex, rowIndex)}" t="inlineStr" s="${row.__empty ? 4 : 3}"><is><t>${escapeXml(value)}</t></is></c>`;
-          }).join('')}
+          ${columns
+            .map((column, columnIndex) => {
+              const value = row.__empty ? (columnIndex === 0 ? row.__empty : '') : row[column.key];
+              widths[columnIndex] = Math.max(widths[columnIndex] || 0, getWidth(value, 12));
+              return `<c r="${cellRef(columnIndex, rowIndex)}" t="inlineStr" s="${row.__empty ? 4 : 3}"><is><t>${escapeXml(value)}</t></is></c>`;
+            })
+            .join('')}
         </row>
       `);
       rowIndex += 1;
     });
   });
 
-  const cols = widths.map((width, index) => (
-    `<col min="${index + 1}" max="${index + 1}" width="${Math.min(width || 12, 42)}" customWidth="1"/>`
-  )).join('');
+  const cols = widths
+    .map(
+      (width, index) =>
+        `<col min="${index + 1}" max="${index + 1}" width="${Math.min(width || 12, 42)}" customWidth="1"/>`,
+    )
+    .join('');
 
   return `${XML_HEADER}
     <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"

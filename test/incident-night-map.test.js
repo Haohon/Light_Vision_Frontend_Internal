@@ -71,7 +71,10 @@ test('every faulted lantern survives normalisation as its own record', () => {
   const night = normalizeIncidentNightResponse(RESPONSE);
   assert.equal(night.records.length, 3);
   // Clustering is what this view exists to avoid: three lanterns, three records.
-  assert.deepEqual(night.records.map((record) => record.id), ['A1', 'A2', 'B1']);
+  assert.deepEqual(
+    night.records.map((record) => record.id),
+    ['A1', 'A2', 'B1'],
+  );
   assert.equal(night.records[0].repeated, true);
   assert.equal(night.records[1].status, 'recovered');
   // An unrecognised backend type degrades to "other" rather than breaking the icon lookup.
@@ -97,7 +100,7 @@ test('filters narrow by scope, type, state and free text together', () => {
   assert.equal(filterIncidentNightRecords(records, { query: 'jdu-1246' })[0].id, 'A1');
   assert.equal(
     filterIncidentNightRecords(records, { parliament: 'Seputeh', type: 'lantern_fault' }).length,
-    1
+    1,
   );
 });
 
@@ -115,10 +118,10 @@ test('the hierarchy counts agree with the records it was built from', () => {
   const group = hierarchy[0].groups[0];
   assert.equal(group.group_id, 'SP_JDU');
   assert.equal(group.total, 2);
-  assert.deepEqual(
-    group.types.map((type) => [type.type, type.total]).sort(),
-    [['lantern_fault', 1], ['supply_fault', 1]]
-  );
+  assert.deepEqual(group.types.map((type) => [type.type, type.total]).sort(), [
+    ['lantern_fault', 1],
+    ['supply_fault', 1],
+  ]);
 
   const totals = summarizeIncidentNightRecords(records);
   assert.equal(totals.still_affected, 2);
@@ -148,7 +151,10 @@ test('markers without coordinates are dropped instead of landing on null island'
   const night = normalizeIncidentNightResponse({
     data: {
       features: [
-        feature({ id: 'X', status: 'affected', incident_type: 'lantern_fault', lat: null, lon: null }, []),
+        feature(
+          { id: 'X', status: 'affected', incident_type: 'lantern_fault', lat: null, lon: null },
+          [],
+        ),
       ],
     },
   });
@@ -164,14 +170,14 @@ test('markers without coordinates are dropped instead of landing on null island'
  */
 test('null-island coordinates are excluded from the incident bounds', () => {
   const records = [
-    { lon: 101.6869, lat: 3.1390 },
+    { lon: 101.6869, lat: 3.139 },
     { lon: 101.7602, lat: 3.2406 },
     { lon: 0, lat: 0 },
   ];
   const bounds = incidentNightBounds(records);
 
   assert.equal(bounds.west, 101.6869, 'a 0 longitude must not widen the bounds');
-  assert.equal(bounds.south, 3.1390, 'a 0 latitude must not widen the bounds');
+  assert.equal(bounds.south, 3.139, 'a 0 latitude must not widen the bounds');
   assert.equal(bounds.east, 101.7602);
   assert.equal(bounds.north, 3.2406);
 });

@@ -31,8 +31,14 @@ export const HISTORICAL_ISSUE_COLORS = Object.freeze({
 });
 
 export const HISTORICAL_FAULT_STATES = Object.freeze([
-  'CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT',
-  'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT',
+  'CRITICAL',
+  'BLACKOUT',
+  'SUPPLY_FAULT',
+  'LANTERN_FAULT',
+  'DAY_BURNER',
+  'SENSOR_FAULT',
+  'NODE_FAULT',
+  'ASSET_FAULT',
   'INCOMPLETE_TELEMETRY',
 ]);
 
@@ -56,7 +62,15 @@ export const HISTORICAL_ISSUE_LABELS = Object.freeze({
 
 export const historicalStatusToLanternState = (status) => {
   const token = String(status || '').toUpperCase();
-  if (token === 'CRITICAL' || token === 'POWER_CUT' || token === 'POWER_LOSS' || token === 'E2' || token === 'AC_LOSS' || token === 'AC_MISSING') return 'CRITICAL';
+  if (
+    token === 'CRITICAL' ||
+    token === 'POWER_CUT' ||
+    token === 'POWER_LOSS' ||
+    token === 'E2' ||
+    token === 'AC_LOSS' ||
+    token === 'AC_MISSING'
+  )
+    return 'CRITICAL';
   if (token === 'BLACKOUT') return 'BLACKOUT';
   if (token === 'LANTERN_FAULT' || token === 'FAULT') return 'LANTERN_FAULT';
   if (token === 'SUPPLY_FAULT') return 'SUPPLY_FAULT';
@@ -72,18 +86,15 @@ export const historicalStatusToLanternState = (status) => {
 
 const FAULT_STATE_SET = new Set(HISTORICAL_FAULT_STATES);
 
-export const isHistoricalFaultState = (state) => FAULT_STATE_SET.has(
-  String(state || '').toUpperCase()
-);
+export const isHistoricalFaultState = (state) =>
+  FAULT_STATE_SET.has(String(state || '').toUpperCase());
 
-export const historicalIssueLabel = (state) => (
-  HISTORICAL_ISSUE_LABELS[String(state || '').toUpperCase()]
-  || String(state || 'Unknown').replace(/_/g, ' ')
-);
+export const historicalIssueLabel = (state) =>
+  HISTORICAL_ISSUE_LABELS[String(state || '').toUpperCase()] ||
+  String(state || 'Unknown').replace(/_/g, ' ');
 
-export const historicalIssueColor = (state) => (
-  HISTORICAL_ISSUE_COLORS[String(state || '').toUpperCase()] || '#f97316'
-);
+export const historicalIssueColor = (state) =>
+  HISTORICAL_ISSUE_COLORS[String(state || '').toUpperCase()] || '#f97316';
 
 // A fault the lantern was still latched into while sending nothing in the
 // reviewed hour. Silence does not clear a fault, so the marker stays on the
@@ -94,8 +105,16 @@ const RETAINED_MIX = 0.55;
 const RETAINED_TOWARD = [71, 85, 105]; // slate-600, the panel's muted ground
 
 export const historicalRetainedColor = (color) => {
-  const hex = String(color || '').trim().replace('#', '');
-  const full = hex.length === 3 ? hex.split('').map((c) => c + c).join('') : hex;
+  const hex = String(color || '')
+    .trim()
+    .replace('#', '');
+  const full =
+    hex.length === 3
+      ? hex
+          .split('')
+          .map((c) => c + c)
+          .join('')
+      : hex;
   if (!/^[0-9a-fA-F]{6}$/.test(full)) return '#64748b';
   const mixed = [0, 1, 2].map((index) => {
     const channel = parseInt(full.slice(index * 2, index * 2 + 2), 16);
@@ -105,9 +124,11 @@ export const historicalRetainedColor = (color) => {
 };
 
 /** The state a feature is counted under, however the backend spelled it. */
-export const historicalFeatureState = (properties = {}) => String(
-  properties.state || historicalStatusToLanternState(properties.status || properties.final_status)
-).toUpperCase();
+export const historicalFeatureState = (properties = {}) =>
+  String(
+    properties.state ||
+      historicalStatusToLanternState(properties.status || properties.final_status),
+  ).toUpperCase();
 
 /*
  * Whether a feature belongs under a picked fault type. Blackout is the
@@ -125,13 +146,10 @@ export const matchesHistoricalFaultType = (properties = {}, faultType = null) =>
   return state === wanted;
 };
 
-export const historicalFeatureGroupId = (properties = {}) => String(
-  properties.group_id
-  || properties.group_name
-  || properties.group
-  || properties.zone_name
-  || ''
-).trim();
+export const historicalFeatureGroupId = (properties = {}) =>
+  String(
+    properties.group_id || properties.group_name || properties.group || properties.zone_name || '',
+  ).trim();
 
 const featureCoordinates = (feature) => {
   const coords = feature?.geometry?.coordinates;
@@ -141,7 +159,11 @@ const featureCoordinates = (feature) => {
 };
 
 const growBounds = (bounds, [lon, lat]) => {
-  if (!bounds) return [[lon, lat], [lon, lat]];
+  if (!bounds)
+    return [
+      [lon, lat],
+      [lon, lat],
+    ];
   const [[west, south], [east, north]] = bounds;
   return [
     [Math.min(west, lon), Math.min(south, lat)],
@@ -160,14 +182,13 @@ const UNASSIGNED_GROUP = 'Unassigned group';
  * @param {string} options.faultType       'ALL_FAULTS'/null, or one state to keep.
  * @returns {{groups: Array, totalIssues: number, bounds: Array|null}}
  */
-export const buildHistoricalGroupHierarchy = (features, {
-  parliamentName = null,
-  faultType = null,
-} = {}) => {
+export const buildHistoricalGroupHierarchy = (
+  features,
+  { parliamentName = null, faultType = null } = {},
+) => {
   const wantedParliament = parliamentName ? canonicalizeParliamentName(parliamentName) : null;
-  const wantedState = faultType && faultType !== 'ALL_FAULTS'
-    ? String(faultType).toUpperCase()
-    : null;
+  const wantedState =
+    faultType && faultType !== 'ALL_FAULTS' ? String(faultType).toUpperCase() : null;
 
   const byGroup = new Map();
   let totalIssues = 0;
@@ -181,7 +202,8 @@ export const buildHistoricalGroupHierarchy = (features, {
     if (!matchesHistoricalFaultType(properties, wantedState)) return;
 
     if (wantedParliament) {
-      const area = properties.parliament || properties.parlimen || properties.PARLIMEN || properties.region;
+      const area =
+        properties.parliament || properties.parlimen || properties.PARLIMEN || properties.region;
       if (canonicalizeParliamentName(area) !== wantedParliament) return;
     }
 
@@ -258,8 +280,14 @@ export const padHistoricalGeometryBounds = (viewport) => {
   const west = finite(viewport.west);
   if (north === null || south === null || east === null || west === null) return null;
 
-  const latPad = Math.max(GEOMETRY_BOUNDS_MIN_PAD_DEGREES, (north - south) * GEOMETRY_BOUNDS_PAD_RATIO);
-  const lngPad = Math.max(GEOMETRY_BOUNDS_MIN_PAD_DEGREES, (east - west) * GEOMETRY_BOUNDS_PAD_RATIO);
+  const latPad = Math.max(
+    GEOMETRY_BOUNDS_MIN_PAD_DEGREES,
+    (north - south) * GEOMETRY_BOUNDS_PAD_RATIO,
+  );
+  const lngPad = Math.max(
+    GEOMETRY_BOUNDS_MIN_PAD_DEGREES,
+    (east - west) * GEOMETRY_BOUNDS_PAD_RATIO,
+  );
   return {
     north: north + latPad,
     south: south - latPad,

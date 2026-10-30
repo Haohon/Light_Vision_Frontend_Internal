@@ -3,7 +3,11 @@ import fs from 'node:fs';
 import test from 'node:test';
 
 import { DEVICE_CLOCK_AHEAD_TOLERANCE_MS, isAheadOfClock } from '../src/utils/deviceClock.js';
-import { getLastKnownLanternDisplayState, isHeartbeatRecent, nextClassificationDeadlineMs } from '../src/utils/lanternStatus.js';
+import {
+  getLastKnownLanternDisplayState,
+  isHeartbeatRecent,
+  nextClassificationDeadlineMs,
+} from '../src/utils/lanternStatus.js';
 import { hasUsableReading } from '../src/features/map/stateDimensions.js';
 
 /*
@@ -21,7 +25,9 @@ test('the browser and the API allow the same 120 s', (t) => {
     t.skip('API source not on this machine');
     return;
   }
-  const match = /DEVICE_CLOCK_AHEAD_TOLERANCE_MS\s*=\s*([\d_]+)/.exec(fs.readFileSync(API_DEVICE_CLOCK, 'utf8'));
+  const match = /DEVICE_CLOCK_AHEAD_TOLERANCE_MS\s*=\s*([\d_]+)/.exec(
+    fs.readFileSync(API_DEVICE_CLOCK, 'utf8'),
+  );
   assert.equal(Number(match?.[1]?.replaceAll('_', '')), DEVICE_CLOCK_AHEAD_TOLERANCE_MS);
 });
 
@@ -43,7 +49,10 @@ test('a reading stamped 2 s ahead is fresh, exactly like one 2 s old', () => {
   assert.equal(isHeartbeatRecent(ahead), true);
   assert.equal(hasUsableReading(ahead, now), true);
   assert.equal(getLastKnownLanternDisplayState(ahead).isFresh, true);
-  assert.equal(getLastKnownLanternDisplayState(ahead).state, getLastKnownLanternDisplayState(behind).state);
+  assert.equal(
+    getLastKnownLanternDisplayState(ahead).state,
+    getLastKnownLanternDisplayState(behind).state,
+  );
 
   const broken = { ...lit, last_seen: new Date(now + 10 * 60_000).toISOString() };
   assert.equal(isHeartbeatRecent(broken), false);
@@ -54,6 +63,12 @@ test('a reading stamped 2 s ahead is fresh, exactly like one 2 s old', () => {
 test('a reading from a broken clock is re-checked once it falls inside the allowance', () => {
   const at = Date.parse('2026-10-21T12:00:00.000Z');
   const readingMs = at + 10 * 60_000;
-  const deadline = nextClassificationDeadlineMs({ last_seen: new Date(readingMs).toISOString() }, at);
-  assert.ok(deadline <= readingMs - DEVICE_CLOCK_AHEAD_TOLERANCE_MS, `deadline ${new Date(deadline).toISOString()}`);
+  const deadline = nextClassificationDeadlineMs(
+    { last_seen: new Date(readingMs).toISOString() },
+    at,
+  );
+  assert.ok(
+    deadline <= readingMs - DEVICE_CLOCK_AHEAD_TOLERANCE_MS,
+    `deadline ${new Date(deadline).toISOString()}`,
+  );
 });

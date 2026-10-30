@@ -16,10 +16,34 @@ import {
 const LIVE_WINDOW = { from: '2026-09-06T11:00:00.000Z', to: '2026-09-06T23:00:00.000Z' };
 
 const LIVE_ROWS = [
-  { name: 'Seputeh', total_lanterns: 44, operational_uptime_pct: 0, reporting_availability_pct: 0, issue_minutes: 31680 },
-  { name: 'Parlimen Segambut', total_lanterns: 4381, operational_uptime_pct: 14.6, reporting_availability_pct: 14.6, issue_minutes: 2693888.6666666665 },
-  { name: 'Parlimen Titiwangsa', total_lanterns: 1408, operational_uptime_pct: 17.4, reporting_availability_pct: 17.4, issue_minutes: 837391.55 },
-  { name: 'Parlimen Seputeh', total_lanterns: 4617, operational_uptime_pct: 19.1, reporting_availability_pct: 19.1, issue_minutes: 2690253 },
+  {
+    name: 'Seputeh',
+    total_lanterns: 44,
+    operational_uptime_pct: 0,
+    reporting_availability_pct: 0,
+    issue_minutes: 31680,
+  },
+  {
+    name: 'Parlimen Segambut',
+    total_lanterns: 4381,
+    operational_uptime_pct: 14.6,
+    reporting_availability_pct: 14.6,
+    issue_minutes: 2693888.6666666665,
+  },
+  {
+    name: 'Parlimen Titiwangsa',
+    total_lanterns: 1408,
+    operational_uptime_pct: 17.4,
+    reporting_availability_pct: 17.4,
+    issue_minutes: 837391.55,
+  },
+  {
+    name: 'Parlimen Seputeh',
+    total_lanterns: 4617,
+    operational_uptime_pct: 19.1,
+    reporting_availability_pct: 19.1,
+    issue_minutes: 2690253,
+  },
 ];
 
 test('the denominator comes from the report window, not a fixed 12 hours', () => {
@@ -32,16 +56,20 @@ test('the denominator comes from the report window, not a fixed 12 hours', () =>
   // been wrong by a factor of two with nothing to signal it.
   assert.equal(
     getPossibleMinutesPerLantern({ from: '2026-09-07T10:00:00Z', to: '2026-09-08T10:00:00Z' }),
-    1440
+    1440,
   );
   // Accepts the start/end spelling too, since the payload uses both.
   assert.equal(
     getPossibleMinutesPerLantern({ start: '2026-09-07T10:00:00Z', end: '2026-09-07T16:00:00Z' }),
-    360
+    360,
   );
   // Missing, malformed or inverted windows fall back rather than dividing by
   // zero or producing a negative denominator.
-  [null, undefined, {}, { from: 'nope', to: 'also nope' },
+  [
+    null,
+    undefined,
+    {},
+    { from: 'nope', to: 'also nope' },
     { from: '2026-09-07T10:00:00Z', to: '2026-09-07T10:00:00Z' },
     { from: '2026-09-07T12:00:00Z', to: '2026-09-07T10:00:00Z' },
   ].forEach((window) => {
@@ -89,21 +117,27 @@ test('the aliased-metric detector fires on the live data', () => {
 
   // Once the backend computes a real lit-time figure the two diverge, and the
   // labels have to switch back on their own.
-  assert.ok(!isUptimeAliasedToReporting([
-    { operational_uptime_pct: 96.2, reporting_availability_pct: 63.7 },
-    { operational_uptime_pct: 88.1, reporting_availability_pct: 61.0 },
-  ]));
+  assert.ok(
+    !isUptimeAliasedToReporting([
+      { operational_uptime_pct: 96.2, reporting_availability_pct: 63.7 },
+      { operational_uptime_pct: 88.1, reporting_availability_pct: 61.0 },
+    ]),
+  );
 
   // A single coincidental match is not evidence of aliasing.
-  assert.ok(!isUptimeAliasedToReporting([
-    { operational_uptime_pct: 63.7, reporting_availability_pct: 63.7 },
-  ]));
+  assert.ok(
+    !isUptimeAliasedToReporting([
+      { operational_uptime_pct: 63.7, reporting_availability_pct: 63.7 },
+    ]),
+  );
   assert.ok(!isUptimeAliasedToReporting([]));
   // Rows missing either field cannot be compared and must not decide it.
-  assert.ok(!isUptimeAliasedToReporting([
-    { operational_uptime_pct: 50 },
-    { reporting_availability_pct: 50 },
-  ]));
+  assert.ok(
+    !isUptimeAliasedToReporting([
+      { operational_uptime_pct: 50 },
+      { reporting_availability_pct: 50 },
+    ]),
+  );
 });
 
 test('a wider window lowers uptime for the same issue minutes', () => {
@@ -111,10 +145,10 @@ test('a wider window lowers uptime for the same issue minutes', () => {
   // for the same time out of a longer night, so uptime cannot stay equal.
   const row = [{ name: 'Parlimen Batu', total_lanterns: 100, issue_minutes: 36000 }];
   const twelveHour = combineParliamentUptimeRows(row, LIVE_WINDOW)[0];
-  const twentyFourHour = combineParliamentUptimeRows(
-    row,
-    { from: '2026-09-07T10:00:00Z', to: '2026-09-08T10:00:00Z' }
-  )[0];
+  const twentyFourHour = combineParliamentUptimeRows(row, {
+    from: '2026-09-07T10:00:00Z',
+    to: '2026-09-08T10:00:00Z',
+  })[0];
 
   assert.equal(twelveHour.operational_uptime_pct, 50);
   assert.equal(twentyFourHour.operational_uptime_pct, 75);

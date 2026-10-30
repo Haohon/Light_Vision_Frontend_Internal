@@ -47,13 +47,17 @@ const rawRow = {
   dim_ctrl: 0,
 };
 
-test('a raw row with no engine verdict is never judged a day burner by the browser', { skip: !insideDayBurnerWindow }, () => {
-  for (const row of [rawRow, { ...rawRow, effective_command: 'OFF' }]) {
-    const state = getLanternDisplayState(row);
-    assert.notEqual(state.state, 'DAY_BURNER');
-    assert.notEqual(state.ruleId, 'R04');
-  }
-});
+test(
+  'a raw row with no engine verdict is never judged a day burner by the browser',
+  { skip: !insideDayBurnerWindow },
+  () => {
+    for (const row of [rawRow, { ...rawRow, effective_command: 'OFF' }]) {
+      const state = getLanternDisplayState(row);
+      assert.notEqual(state.state, 'DAY_BURNER');
+      assert.notEqual(state.ruleId, 'R04');
+    }
+  },
+);
 
 test('a classified record keeps the engine verdict it already carries', () => {
   const classified = {
@@ -92,22 +96,22 @@ const mustNotBeDayBurner = [
 mustNotBeDayBurner.forEach(([name, patch]) => {
   test(`not a day burner: ${name}`, () => {
     const state = getLanternDisplayState({ ...rawRow, ...patch });
-    assert.notEqual(
-      state.state,
-      'DAY_BURNER',
-      `${name} must not satisfy the DAY_BURNER row`
-    );
+    assert.notEqual(state.state, 'DAY_BURNER', `${name} must not satisfy the DAY_BURNER row`);
     assert.notEqual(state.ruleId, 'R04');
   });
 });
 
-test('commanded ON while drawing load stays lit rather than becoming R04', { skip: !insideDayBurnerWindow }, () => {
-  const state = getLanternDisplayState({
-    ...rawRow,
-    lamp_ctrl: 1,
-    off_ctrl: 0,
-    on_ctrl: 1,
-    effective_command: 'ON',
-  });
-  assert.notEqual(state.state, 'DAY_BURNER');
-});
+test(
+  'commanded ON while drawing load stays lit rather than becoming R04',
+  { skip: !insideDayBurnerWindow },
+  () => {
+    const state = getLanternDisplayState({
+      ...rawRow,
+      lamp_ctrl: 1,
+      off_ctrl: 0,
+      on_ctrl: 1,
+      effective_command: 'ON',
+    });
+    assert.notEqual(state.state, 'DAY_BURNER');
+  },
+);

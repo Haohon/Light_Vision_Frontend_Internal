@@ -10,7 +10,12 @@ test('the MapView clear clears all four filter axes', () => {
   const mapView = readMapViewSource();
   const start = mapView.indexOf('onClearStatusFilter={() => {');
   const clear = mapView.slice(start, mapView.indexOf('lanternListRows={lanternListRows}', start));
-  for (const call of ['setSelectedMapStatuses([])', 'setSelectedOffReason(null)', 'setSelectedFreshness(null)', 'setSelectedWarning(null)']) {
+  for (const call of [
+    'setSelectedMapStatuses([])',
+    'setSelectedOffReason(null)',
+    'setSelectedFreshness(null)',
+    'setSelectedWarning(null)',
+  ]) {
     assert.ok(clear.includes(call), call);
   }
 });

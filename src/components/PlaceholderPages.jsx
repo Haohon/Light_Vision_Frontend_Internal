@@ -23,7 +23,9 @@ function PlaceholderPage({ title, description, icon, features }) {
         {features && features.length > 0 && (
           <div className="mt-12 grid grid-cols-1 md:grid-cols-2 gap-6">
             <div className="md:col-span-2">
-              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">Planned Features</h3>
+              <h3 className="text-lg font-bold text-gray-900 dark:text-white mb-4">
+                Planned Features
+              </h3>
             </div>
             {features.map((feature, index) => (
               <div key={index} className="bg-gray-50 dark:bg-gray-900 p-4 rounded-lg">

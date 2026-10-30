@@ -1,16 +1,45 @@
-import { CITY_ISSUE_HEX_RADIUS_M, EMPTY_ARRAY, LANTERN_SPATIAL_INDEX_CELL_DEGREES } from '../mapViewSettings';
+import {
+  CITY_ISSUE_HEX_RADIUS_M,
+  EMPTY_ARRAY,
+  LANTERN_SPATIAL_INDEX_CELL_DEGREES,
+} from '../mapViewSettings';
 import { LIVE_HEX_COLUMN_STATES, countOperationalOff } from '../mapConstants';
-import { OFF_REASON_FAULT, OFF_REASON_MANUAL_OVERRIDE, OFF_REASON_OUT_OF_SERVICE, OFF_REASON_SCHEDULED, getLanternOffReason, readOffReasonCounts, splitOperationalOff } from '../offReasons';
+import {
+  OFF_REASON_FAULT,
+  OFF_REASON_MANUAL_OVERRIDE,
+  OFF_REASON_OUT_OF_SERVICE,
+  OFF_REASON_SCHEDULED,
+  getLanternOffReason,
+  readOffReasonCounts,
+  splitOperationalOff,
+} from '../offReasons';
 import { STATE_FILTER, isHiddenFromMap } from '../stateDimensions';
 import { buildLanternMarkLayout, buildLanternStructures } from '../lanternStructures';
 import { buildRoadSegments, getLanternPosition, normalizeBearing } from '../geometry/index.js';
-import { countFaultsByOperatingState, getLanternCountedState, getLanternOperatingState, isFaultIssueState, matchesAffectedStatus } from '../lanternStateInfo';
+import {
+  countFaultsByOperatingState,
+  getLanternCountedState,
+  getLanternOperatingState,
+  isFaultIssueState,
+  matchesAffectedStatus,
+} from '../lanternStateInfo';
 import { getDeviceBounds, normalizeName } from '../lanternAreas';
-import { getGroupName, getLanternDisplayId, getNodeZone, isDeviceInGroup, isSameLantern, normalizeMatchName } from '../lanternIdentity';
+import {
+  getGroupName,
+  getLanternDisplayId,
+  getNodeZone,
+  isDeviceInGroup,
+  isSameLantern,
+  normalizeMatchName,
+} from '../lanternIdentity';
 import { getHexBin, getLanternPointFeatureId } from '../mapGeoJson';
 import { getLanternOrientationKey } from '../../../utils/lanternOrientation';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
-import { isBeforeEveningSwitchOn, isRecordFreshForDisplay, isWithinDayBurnerWindow } from '../../../utils/lanternStatus';
+import {
+  isBeforeEveningSwitchOn,
+  isRecordFreshForDisplay,
+  isWithinDayBurnerWindow,
+} from '../../../utils/lanternStatus';
 import { lanternHexScopeFor } from '../lanternHexScope';
 import { useCallback, useMemo, useRef } from 'react';
 
@@ -51,8 +80,7 @@ export default function useLanternScope({
   const lanternMarkLayoutRef = useRef(null);
 
   const isFullMapLanternDetailScope = Boolean(
-    isFullMapLanternZoom
-    && (!selectedParliamentData || focusedIssueArea)
+    isFullMapLanternZoom && (!selectedParliamentData || focusedIssueArea),
   );
 
   // A selected issue column represents one deterministic hex-grid cell. Keep
@@ -89,7 +117,12 @@ export default function useLanternScope({
       keys.add(getHexBin(position[0], position[1], CITY_ISSUE_HEX_RADIUS_M).key);
     });
     return keys;
-  }, [getMapLanternIssueState, mapVisibleLanterns, usesHistoricalSnapshot, visualSelectedParliament]);
+  }, [
+    getMapLanternIssueState,
+    mapVisibleLanterns,
+    usesHistoricalSnapshot,
+    visualSelectedParliament,
+  ]);
 
   /*
    * The cells the map is scoped to, whether one was clicked or zoomed into.
@@ -145,20 +178,24 @@ export default function useLanternScope({
     return keys.size ? keys : null;
   }, [mapVisibleLanterns, selectedAffectedRoad]);
 
-  const lanternHexScope = useMemo(() => lanternHexScopeFor({
-    focusedBin: focusedIssueAreaBin,
-    affectedRoadKeys: affectedRoadHexKeys,
-    columnKeys: issueColumnHexKeys,
-    parliamentSelected: Boolean(visualSelectedParliament),
-    displayMode: fullMapLanternDisplayMode,
-    cityRadius: CITY_ISSUE_HEX_RADIUS_M,
-  }), [
-    affectedRoadHexKeys,
-    focusedIssueAreaBin,
-    fullMapLanternDisplayMode,
-    issueColumnHexKeys,
-    visualSelectedParliament,
-  ]);
+  const lanternHexScope = useMemo(
+    () =>
+      lanternHexScopeFor({
+        focusedBin: focusedIssueAreaBin,
+        affectedRoadKeys: affectedRoadHexKeys,
+        columnKeys: issueColumnHexKeys,
+        parliamentSelected: Boolean(visualSelectedParliament),
+        displayMode: fullMapLanternDisplayMode,
+        cityRadius: CITY_ISSUE_HEX_RADIUS_M,
+      }),
+    [
+      affectedRoadHexKeys,
+      focusedIssueAreaBin,
+      fullMapLanternDisplayMode,
+      issueColumnHexKeys,
+      visualSelectedParliament,
+    ],
+  );
 
   const displayedMapLanterns = useMemo(() => {
     // Filtered results come from the area's full network only; see
@@ -166,22 +203,21 @@ export default function useLanternScope({
     if (hasMapFilters && isAreaNetworkPartial) return EMPTY_ARRAY;
     const baseLanterns = mapVisibleLanterns;
     const statusScopeLanterns = baseLanterns;
-    const stateScopedLanterns = (
-      isFullMapLanternDetailScope
-        && fullMapLanternDisplayMode === 'issues'
-        && !selectedMapStatuses.length
-        ? statusScopeLanterns.filter((device) => (
-          isFaultIssueState(getMapLanternIssueState(device))
-        ))
-        : statusScopeLanterns
-    );
+    const stateScopedLanterns =
+      isFullMapLanternDetailScope &&
+      fullMapLanternDisplayMode === 'issues' &&
+      !selectedMapStatuses.length
+        ? statusScopeLanterns.filter((device) => isFaultIssueState(getMapLanternIssueState(device)))
+        : statusScopeLanterns;
     // Offline lanterns stay in this set on purpose. They are hidden from the
     // overview *glow* (see LanternLayers), not from the map: at pole zoom their
     // 3D models still have to stand there, since lantern3dPartsGeoJson is built
     // from exactly these rows.
     // A decommissioned lantern hidden from the map is drawn only while the
     // Decommissioned row is picked, so it can be found and shown again.
-    const visibleScopedLanterns = selectedMapStatuses.includes(STATE_FILTER.LIFECYCLE_DECOMMISSIONED)
+    const visibleScopedLanterns = selectedMapStatuses.includes(
+      STATE_FILTER.LIFECYCLE_DECOMMISSIONED,
+    )
       ? stateScopedLanterns
       : stateScopedLanterns.filter((device) => !isHiddenFromMap(device));
     const statusFilteredLanterns = !hasMapFilters
@@ -192,7 +228,7 @@ export default function useLanternScope({
       const position = getLanternPosition(device);
       if (!position) return false;
       return lanternHexScope.keys.has(
-        getHexBin(position[0], position[1], lanternHexScope.radius).key
+        getHexBin(position[0], position[1], lanternHexScope.radius).key,
       );
     });
   }, [
@@ -265,13 +301,14 @@ export default function useLanternScope({
     // OFF for every stale lantern from 09:00, faults included, so matching on
     // it highlighted nothing all day: SP_JRB's "Critical fault, 5 affected"
     // zoomed to an empty street.
-    if (selectedAffectedRoad) displayedMapLanterns.forEach((device, index) => {
-      if (!selectedAffectedRoad || !isDeviceInGroup(device, selectedAffectedRoad)) return;
-      const state = getLanternCountedState(device);
-      if (matchesAffectedStatus(device, state, selectedAffectedStatus)) {
-        affected.add(getLanternPointFeatureId(device, index));
-      }
-    });
+    if (selectedAffectedRoad)
+      displayedMapLanterns.forEach((device, index) => {
+        if (!selectedAffectedRoad || !isDeviceInGroup(device, selectedAffectedRoad)) return;
+        const state = getLanternCountedState(device);
+        if (matchesAffectedStatus(device, state, selectedAffectedStatus)) {
+          affected.add(getLanternPointFeatureId(device, index));
+        }
+      });
 
     return { selected, affected };
   }, [
@@ -287,8 +324,8 @@ export default function useLanternScope({
   // Build detailed geometry only at its visible zoom level. Camera gestures
   // commit threshold changes after settling so wheel input never triggers a
   // large geometry build in the middle of an animation frame.
-  const shouldBuildDetailedLanterns = isLive3dLanternZoom
-    && (mapType === '3d' || mapType === 'sat');
+  const shouldBuildDetailedLanterns =
+    isLive3dLanternZoom && (mapType === '3d' || mapType === 'sat');
 
   const detailedLanternSpatialIndex = useMemo(() => {
     const cells = new globalThis.Map();
@@ -334,15 +371,11 @@ export default function useLanternScope({
       }
     }
     return entries;
-  }, [
-    detailedViewportBounds,
-    detailedLanternSpatialIndex,
-    shouldBuildDetailedLanterns,
-  ]);
+  }, [detailedViewportBounds, detailedLanternSpatialIndex, shouldBuildDetailedLanterns]);
 
   const detailedMapLanterns = useMemo(
     () => detailedLanternEntries.map(({ device }) => device),
-    [detailedLanternEntries]
+    [detailedLanternEntries],
   );
 
   const roadSegments = useMemo(() => {
@@ -356,7 +389,9 @@ export default function useLanternScope({
     detailedMapLanterns.forEach((device, index) => {
       const key = getLanternOrientationKey(device);
       const storedBearing = key ? manualLanternBearings[key] : undefined;
-      const assetBearing = Number(device.visual_bearing ?? device.lantern_bearing ?? device.bearing);
+      const assetBearing = Number(
+        device.visual_bearing ?? device.lantern_bearing ?? device.bearing,
+      );
       if (storedBearing !== undefined) nextOverrides[index] = storedBearing;
       else if (Number.isFinite(assetBearing)) nextOverrides[index] = normalizeBearing(assetBearing);
     });
@@ -380,21 +415,26 @@ export default function useLanternScope({
    */
   const lanternMarkLayout = useMemo(() => {
     const drawsLanterns = visualSelectedParliament || showFullMapLanterns || isResetSourceHold;
-    if (!drawsLanterns || !displayedMapLanterns.length) return { marks: new WeakMap(), shared: new WeakSet() };
+    if (!drawsLanterns || !displayedMapLanterns.length)
+      return { marks: new WeakMap(), shared: new WeakSet() };
     // Reused across live refreshes while no lantern moves (buildLanternMarkLayout).
     const layout = buildLanternMarkLayout(displayedMapLanterns, lanternMarkLayoutRef.current);
     lanternMarkLayoutRef.current = layout;
     return layout;
   }, [displayedMapLanterns, isResetSourceHold, showFullMapLanterns, visualSelectedParliament]);
 
-  const getGroundLanternPosition = useCallback((device) => (
-    (device && typeof device === 'object' ? lanternMarkLayout.marks.get(device) : null)
-    || getLanternPosition(device)
-  ), [lanternMarkLayout]);
+  const getGroundLanternPosition = useCallback(
+    (device) =>
+      (device && typeof device === 'object' ? lanternMarkLayout.marks.get(device) : null) ||
+      getLanternPosition(device),
+    [lanternMarkLayout],
+  );
 
-  const isSharedPoleMark = useCallback((device) => (
-    Boolean(device) && typeof device === 'object' && lanternMarkLayout.shared.has(device)
-  ), [lanternMarkLayout]);
+  const isSharedPoleMark = useCallback(
+    (device) =>
+      Boolean(device) && typeof device === 'object' && lanternMarkLayout.shared.has(device),
+    [lanternMarkLayout],
+  );
 
   const lanternStructures = useMemo(() => {
     if (!shouldBuildDetailedLanterns) return [];
@@ -402,11 +442,11 @@ export default function useLanternScope({
       detailedMapLanterns,
       roadSegments,
       combinedLanternBearingOverrides,
-      { positionOf: getGroundLanternPosition }
+      { positionOf: getGroundLanternPosition },
     ).map((structure) => ({
       ...structure,
-      primaryIndex: detailedLanternEntries[structure.primaryIndex]?.displayIndex
-        ?? structure.primaryIndex,
+      primaryIndex:
+        detailedLanternEntries[structure.primaryIndex]?.displayIndex ?? structure.primaryIndex,
       devices: structure.devices.map((entry) => ({
         ...entry,
         index: detailedLanternEntries[entry.index]?.displayIndex ?? entry.index,
@@ -426,10 +466,13 @@ export default function useLanternScope({
     const query = searchQuery.toLowerCase().trim();
     const groups = selectedParliamentData.groups || [];
     if (!query) return groups;
-    return groups.filter((group) => (
-      group.name.toLowerCase().includes(query)
-      || group.devices.some((device) => String(getLanternDisplayId(device)).toLowerCase().includes(query))
-    ));
+    return groups.filter(
+      (group) =>
+        group.name.toLowerCase().includes(query) ||
+        group.devices.some((device) =>
+          String(getLanternDisplayId(device)).toLowerCase().includes(query),
+        ),
+    );
   }, [selectedParliamentData, searchQuery]);
 
   const searchResults = useMemo(() => {
@@ -444,7 +487,8 @@ export default function useLanternScope({
     lanterns.forEach((device) => {
       const groupName = getGroupName(device);
       const lanternId = String(getLanternDisplayId(device));
-      if (!groupName.toLowerCase().includes(query) && !lanternId.toLowerCase().includes(query)) return;
+      if (!groupName.toLowerCase().includes(query) && !lanternId.toLowerCase().includes(query))
+        return;
 
       const parliamentName = device.parlimen || device.parliament || getNodeZone(device);
       const key = `${normalizeName(parliamentName)}:${groupName}`;
@@ -460,7 +504,12 @@ export default function useLanternScope({
     });
 
     const groups = [...groupMap.values()]
-      .sort((a, b) => b.issues - a.issues || b.devices.length - a.devices.length || a.name.localeCompare(b.name))
+      .sort(
+        (a, b) =>
+          b.issues - a.issues ||
+          b.devices.length - a.devices.length ||
+          a.name.localeCompare(b.name),
+      )
       .slice(0, 5);
 
     const lanternMatches = lanterns
@@ -474,7 +523,10 @@ export default function useLanternScope({
         const stateB = getLanternCountedState(b);
         const issueA = isFaultIssueState(stateA) ? 1 : 0;
         const issueB = isFaultIssueState(stateB) ? 1 : 0;
-        return issueB - issueA || String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b)));
+        return (
+          issueB - issueA ||
+          String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b)))
+        );
       })
       .slice(0, 5);
 
@@ -486,35 +538,54 @@ export default function useLanternScope({
     const canonical = overviewSummary?.status_counts;
 
     if (!selectedParliamentData && !selectedGroup && parliaments.length > 0) {
-      const agg = parliaments.reduce((acc, p) => {
-        acc.total += Number(p.nodeCount || p.operationalStats?.total || 0);
-        acc.on += Number(p.online || p.operationalStats?.on || 0);
-        acc.off += Number(p.operationalStats?.off || 0);
-        acc.issues += Number(p.issues || p.operationalStats?.issues || 0);
-        acc.offline += Number(p.offline || p.operationalStats?.offline || 0);
-        acc.critical += Number(p.operationalStats?.critical || 0);
-        acc.lanternFault += Number(p.operationalStats?.lanternFault || 0);
-        acc.supplyFault += Number(p.operationalStats?.supplyFault || 0);
-        acc.dayBurner += Number(p.operationalStats?.dayBurner || 0);
-        acc.nodeFault += Number(p.operationalStats?.nodeFault || 0);
-        acc.sensorFault += Number(p.operationalStats?.sensorFault || 0);
-        acc.assetFault += Number(p.operationalStats?.assetFault || 0);
-        acc.blackoutLanterns += Number(p.operationalStats?.blackoutLanterns || 0);
-        acc.pendingConfirmation += Number(p.operationalStats?.pendingConfirmation || 0);
-        acc.unclassified += Number(p.operationalStats?.unclassified || 0);
-        acc.freshTelemetry += Number(p.operationalStats?.freshTelemetry || 0);
-        acc.offScheduled += Number(p.operationalStats?.offScheduled || 0);
-        acc.offManualOverride += Number(p.operationalStats?.offManualOverride || 0);
-        acc.onFault += Number(p.operationalStats?.onFault || 0);
-        acc.offFault += Number(p.operationalStats?.offFault || 0);
-        return acc;
-      }, {
-        total: 0, on: 0, off: 0, issues: 0, offline: 0,
-        critical: 0, lanternFault: 0, supplyFault: 0, underVoltage: 0, dayBurner: 0,
-        nodeFault: 0, sensorFault: 0, assetFault: 0, blackoutLanterns: 0,
-        pendingConfirmation: 0, unclassified: 0, freshTelemetry: 0,
-        offScheduled: 0, offManualOverride: 0, onFault: 0, offFault: 0,
-      });
+      const agg = parliaments.reduce(
+        (acc, p) => {
+          acc.total += Number(p.nodeCount || p.operationalStats?.total || 0);
+          acc.on += Number(p.online || p.operationalStats?.on || 0);
+          acc.off += Number(p.operationalStats?.off || 0);
+          acc.issues += Number(p.issues || p.operationalStats?.issues || 0);
+          acc.offline += Number(p.offline || p.operationalStats?.offline || 0);
+          acc.critical += Number(p.operationalStats?.critical || 0);
+          acc.lanternFault += Number(p.operationalStats?.lanternFault || 0);
+          acc.supplyFault += Number(p.operationalStats?.supplyFault || 0);
+          acc.dayBurner += Number(p.operationalStats?.dayBurner || 0);
+          acc.nodeFault += Number(p.operationalStats?.nodeFault || 0);
+          acc.sensorFault += Number(p.operationalStats?.sensorFault || 0);
+          acc.assetFault += Number(p.operationalStats?.assetFault || 0);
+          acc.blackoutLanterns += Number(p.operationalStats?.blackoutLanterns || 0);
+          acc.pendingConfirmation += Number(p.operationalStats?.pendingConfirmation || 0);
+          acc.unclassified += Number(p.operationalStats?.unclassified || 0);
+          acc.freshTelemetry += Number(p.operationalStats?.freshTelemetry || 0);
+          acc.offScheduled += Number(p.operationalStats?.offScheduled || 0);
+          acc.offManualOverride += Number(p.operationalStats?.offManualOverride || 0);
+          acc.onFault += Number(p.operationalStats?.onFault || 0);
+          acc.offFault += Number(p.operationalStats?.offFault || 0);
+          return acc;
+        },
+        {
+          total: 0,
+          on: 0,
+          off: 0,
+          issues: 0,
+          offline: 0,
+          critical: 0,
+          lanternFault: 0,
+          supplyFault: 0,
+          underVoltage: 0,
+          dayBurner: 0,
+          nodeFault: 0,
+          sensorFault: 0,
+          assetFault: 0,
+          blackoutLanterns: 0,
+          pendingConfirmation: 0,
+          unclassified: 0,
+          freshTelemetry: 0,
+          offScheduled: 0,
+          offManualOverride: 0,
+          onFault: 0,
+          offFault: 0,
+        },
+      );
 
       const blackout = liveGroupSnapshots.filter((group) => group.blackout > 0).length;
       return {
@@ -565,18 +636,23 @@ export default function useLanternScope({
         noRecentHeartbeat: Math.max(0, cityTotal - freshTelemetry),
         offline,
         unknown: 0,
-        issues: Number(canonical.critical || 0)
-          + Number(canonical.lantern_fault || 0)
-          + Number(canonical.supply_fault || 0)
-          + Number(canonical.day_burner || 0)
-          + Number(canonical.node_fault || 0)
-          + Number(canonical.sensor_fault || 0)
-          + Number(canonical.asset_fault || 0),
+        issues:
+          Number(canonical.critical || 0) +
+          Number(canonical.lantern_fault || 0) +
+          Number(canonical.supply_fault || 0) +
+          Number(canonical.day_burner || 0) +
+          Number(canonical.node_fault || 0) +
+          Number(canonical.sensor_fault || 0) +
+          Number(canonical.asset_fault || 0),
       };
     }
     const blackout = liveGroupSnapshots
       .filter((group) => {
-        if (selectedParliamentData && normalizeName(group.parlimen || '') !== normalizeName(selectedParliamentData.name)) return false;
+        if (
+          selectedParliamentData &&
+          normalizeName(group.parlimen || '') !== normalizeName(selectedParliamentData.name)
+        )
+          return false;
         if (!selectedGroup) return true;
         return normalizeMatchName(group.name) === normalizeMatchName(selectedGroup);
       })
@@ -659,7 +735,15 @@ export default function useLanternScope({
     });
     counts.noRecentHeartbeat = total - counts.freshTelemetry;
     return counts;
-  }, [lanterns, liveGroupSnapshots, overviewSummary, parliaments, selectedGroup, selectedGroupLanterns, selectedParliamentData]);
+  }, [
+    lanterns,
+    liveGroupSnapshots,
+    overviewSummary,
+    parliaments,
+    selectedGroup,
+    selectedGroupLanterns,
+    selectedParliamentData,
+  ]);
 
   // Every branch above reports `off` from a different source (a parliament
   // rollup, the city status_counts, or a pass over the scoped device rows).
@@ -669,23 +753,22 @@ export default function useLanternScope({
     () => {
       // Before the timetable starts, any ordinary ON/DIM is projected to OFF.
       // The only exceptions are faults the current reading says are lit.
-      const projected = isWithinDayBurnerWindow() || isBeforeEveningSwitchOn()
-        ? { ...rawStats, on: Number(rawStats.onFault || 0) }
-        : rawStats;
+      const projected =
+        isWithinDayBurnerWindow() || isBeforeEveningSwitchOn()
+          ? { ...rawStats, on: Number(rawStats.onFault || 0) }
+          : rawStats;
       const off = countOperationalOff(projected);
       return {
         ...projected,
         off,
         // Split after the projection, because the lanterns it just moved into
         // OFF need a reason too. Null leaves the OFF rows showing a dash.
-        offBreakdown: projected.offReasonsKnown
-          ? splitOperationalOff({ ...projected, off })
-          : null,
+        offBreakdown: projected.offReasonsKnown ? splitOperationalOff({ ...projected, off }) : null,
       };
     },
     // controlClock's tick re-runs the time-dependent operating projection.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [controlClock, rawStats]
+    [controlClock, rawStats],
   );
 
   return {

@@ -22,7 +22,8 @@ import { queryKeys } from '../../../query/queryKeys';
  */
 
 // The user's lifecycle table (2026-10-15), in its order.
-const REVIEW_FOOTNOTE = (days) => `After ${days} days an operator reviews it: update or restore, extend, decommission or replace. The marker and status stay until then.`;
+const REVIEW_FOOTNOTE = (days) =>
+  `After ${days} days an operator reviews it: update or restore, extend, decommission or replace. The marker and status stay until then.`;
 const PERIOD_CARDS = [
   { kind: 'project', title: 'Project / Construction lifecycle period', footnote: REVIEW_FOOTNOTE },
   { kind: 'accident', title: 'Accident pole lifecycle period', footnote: REVIEW_FOOTNOTE },
@@ -39,7 +40,12 @@ const formatChangedAt = (iso) => {
   const date = iso ? new Date(iso) : null;
   if (!date || Number.isNaN(date.getTime())) return null;
   return date.toLocaleString('en-GB', {
-    day: '2-digit', month: 'short', year: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false,
+    day: '2-digit',
+    month: 'short',
+    year: 'numeric',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
   });
 };
 
@@ -90,7 +96,10 @@ function PeriodCard({ card, settings, canEdit }) {
       // Marked stale only: refetching here would cancel an overview the map
       // is waiting on.
       if (!appliesToNewReports) {
-        queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overviews, refetchType: 'none' });
+        queryClient.invalidateQueries({
+          queryKey: queryKeys.analytics.overviews,
+          refetchType: 'none',
+        });
       }
     },
   });
@@ -108,7 +117,8 @@ function PeriodCard({ card, settings, canEdit }) {
   let status = null;
   if (mutation.isPending) status = { tone: 'muted', text: 'Saving…' };
   else if (mutation.isError) status = { tone: 'error', text: errorText(mutation.error) };
-  else if (draft !== null && draft !== saved) status = { tone: 'muted', text: 'Let go of the slider to save' };
+  else if (draft !== null && draft !== saved)
+    status = { tone: 'muted', text: 'Let go of the slider to save' };
   else if (mutation.isSuccess) {
     status = {
       tone: 'ok',
@@ -152,9 +162,14 @@ function PeriodCard({ card, settings, canEdit }) {
           {card.footnote(value)}
         </div>
         {status && (
-          <div className={`mt-2 text-xs font-semibold ${status.tone === 'error'
-            ? 'text-rose-600 dark:text-rose-300'
-            : status.tone === 'ok' ? 'text-emerald-600 dark:text-emerald-300' : 'text-slate-500 dark:text-slate-400'}`}
+          <div
+            className={`mt-2 text-xs font-semibold ${
+              status.tone === 'error'
+                ? 'text-rose-600 dark:text-rose-300'
+                : status.tone === 'ok'
+                  ? 'text-emerald-600 dark:text-emerald-300'
+                  : 'text-slate-500 dark:text-slate-400'
+            }`}
           >
             {status.text}
           </div>
@@ -204,9 +219,10 @@ export default function AssetLifecycleTab({ canEdit = false }) {
           Asset conditions
         </h2>
         <p className="mt-1 text-sm text-slate-500">
-          How long each condition lasts on the map. A project / construction or an accident pole keeps its marker and
-          status until its period ends; then an operator reviews it. A lantern installed or replaced recently gets a
-          green ring that is removed by itself at the end of its period. Decommissioned is permanent.
+          How long each condition lasts on the map. A project / construction or an accident pole
+          keeps its marker and status until its period ends; then an operator reviews it. A lantern
+          installed or replaced recently gets a green ring that is removed by itself at the end of
+          its period. Decommissioned is permanent.
         </p>
       </div>
       {settingsQuery.isError ? (
@@ -220,7 +236,12 @@ export default function AssetLifecycleTab({ canEdit = false }) {
       ) : (
         <>
           {PERIOD_CARDS.map((card) => (
-            <PeriodCard key={card.kind} card={card} settings={settingsQuery.data?.[card.kind]} canEdit={canEdit} />
+            <PeriodCard
+              key={card.kind}
+              card={card}
+              settings={settingsQuery.data?.[card.kind]}
+              canEdit={canEdit}
+            />
           ))}
           <PermanentCard />
         </>

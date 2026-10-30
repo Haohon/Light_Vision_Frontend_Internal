@@ -1,7 +1,10 @@
 import assert from 'node:assert/strict';
 import test from 'node:test';
 
-import { getStreetlightV2LiveStatus, OVERVIEW_STATUS_SOURCE } from '../src/utils/streetlightRulePresentation.js';
+import {
+  getStreetlightV2LiveStatus,
+  OVERVIEW_STATUS_SOURCE,
+} from '../src/utils/streetlightRulePresentation.js';
 
 // The 19:00 carry-over is decided by the API (powerUpCarryOverService): an S3
 // lantern that powered up before 19:00 and was lit at the end of last night is
@@ -29,5 +32,8 @@ test('a carried lantern is shown ON although its latest reading is the dark powe
   // running from 19:00, never meets) is applied on top.
   assert.equal(getStreetlightV2LiveStatus(point).state, 'ON');
   // Without the API's carry the same reading is the dark power-up.
-  assert.equal(getStreetlightV2LiveStatus({ ...point, status: 'off', current_state: 'off' }).state, 'OFF');
+  assert.equal(
+    getStreetlightV2LiveStatus({ ...point, status: 'off', current_state: 'off' }).state,
+    'OFF',
+  );
 });

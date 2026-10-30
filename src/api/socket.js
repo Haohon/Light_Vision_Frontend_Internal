@@ -35,7 +35,9 @@ export const disconnectSocket = () => {
 
 export const subscribeSocketEvents = (handlers = {}) => {
   const activeSocket = connectSocket();
-  const subscriptions = Object.entries(handlers).filter(([, handler]) => typeof handler === 'function');
+  const subscriptions = Object.entries(handlers).filter(
+    ([, handler]) => typeof handler === 'function',
+  );
 
   subscriptions.forEach(([event, handler]) => activeSocket.on(event, handler));
 

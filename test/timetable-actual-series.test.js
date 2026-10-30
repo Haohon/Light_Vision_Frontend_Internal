@@ -36,10 +36,13 @@ test('one stored dim level does not displace a night of derived readings', () =>
   ];
   assert.equal(shouldUseDerivedDutySeries(reported, derivedNight), true);
   // Nor does the live reading on its own, with nothing stored at all.
-  assert.equal(shouldUseDerivedDutySeries(
-    [{ key: 'latest-actual', minutes: 1943, value: 0, synthetic: true }],
-    derivedNight,
-  ), true);
+  assert.equal(
+    shouldUseDerivedDutySeries(
+      [{ key: 'latest-actual', minutes: 1943, value: 0, synthetic: true }],
+      derivedNight,
+    ),
+    true,
+  );
 });
 
 test('a reported series that really spans the night keeps the chart', () => {
@@ -70,7 +73,7 @@ test('standby draw is not lit', () => {
 });
 
 // The engine's lamp band (23 Oct; until then a 30 W line of its own).
-test('real lamp output is lit, on the engine\'s lamp band', () => {
+test("real lamp output is lit, on the engine's lamp band", () => {
   assert.equal(LAMP_DARK_BELOW_W, 15);
   // Lit from 15 W, as the engine reads a lamp, so the boundary itself is ON.
   assert.equal(isLitByMeasuredPower(LAMP_DARK_BELOW_W), true);
@@ -105,7 +108,7 @@ test('the profile holds each stage until the next one', () => {
   assert.equal(expectedValueAt([], 100), null);
 });
 
-test('full output is the median lit draw during the profile\'s 100% hours', () => {
+test("full output is the median lit draw during the profile's 100% hours", () => {
   const night = [
     reading(58, 1.1), // 18:58 standby: excluded, and not a 100% hour anyway
     reading(80, 150), // caught mid-ramp just after 19:15

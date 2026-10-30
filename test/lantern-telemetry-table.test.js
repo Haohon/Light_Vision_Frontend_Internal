@@ -1,7 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { buildTelemetryTableRows, isEmptyTelemetryValue } from '../src/features/map/lanternTelemetryTable.js';
+import {
+  buildTelemetryTableRows,
+  isEmptyTelemetryValue,
+} from '../src/features/map/lanternTelemetryTable.js';
 
 // What flattenRawTelemetry hands the drawer: [field, stringValue], nulls as 'null'.
 const selmosEntries = [
@@ -35,7 +38,10 @@ test('every documented SELMOS field gets a named row, electrical first', () => {
   const { readings, others } = buildTelemetryTableRows(selmosEntries);
   assert.equal(readings.length, selmosEntries.length);
   assert.equal(others.length, 0);
-  assert.deepEqual(readings.slice(0, 4).map((row) => row.label), ['Voltage', 'Current', 'Power', 'Power factor']);
+  assert.deepEqual(
+    readings.slice(0, 4).map((row) => row.label),
+    ['Voltage', 'Current', 'Power', 'Power factor'],
+  );
   // The mock-up puts the reading time last; so does the table.
   assert.equal(readings[readings.length - 1].label, 'Reading time');
 });
@@ -48,7 +54,7 @@ test('electrical readings carry units and fixed decimals', () => {
   assert.equal(rows['Power factor'].unit, '');
 });
 
-test('a switched-off lantern\'s fraction of a volt is not given a status', () => {
+test("a switched-off lantern's fraction of a volt is not given a status", () => {
   // Calling 0.38 V "low" would be wrong on every lantern switched off for the day.
   const rows = byLabel(buildTelemetryTableRows(selmosEntries).readings);
   assert.equal(rows.Voltage.status, '');
@@ -62,11 +68,22 @@ test('coded registers are decoded from their documented tables only', () => {
   assert.equal(rows['Lamp command'].status, 'Commanded DIM');
   assert.deepEqual([rows['Mains supply'].status, rows['Mains supply'].tone], ['No mains', 'bad']);
   // The bit alone is not a fault: only the engine's layer 3 (R05) is.
-  assert.deepEqual([rows['Voltage sensor'].status, rows['Voltage sensor'].tone], ['Reports 0, not a fault', null]);
-  const failed = byLabel(buildTelemetryTableRows(selmosEntries, { voltageSensorFailed: true }).readings);
-  assert.deepEqual([failed['Voltage sensor'].status, failed['Voltage sensor'].tone], ['Failed (Node degraded)', 'bad']);
+  assert.deepEqual(
+    [rows['Voltage sensor'].status, rows['Voltage sensor'].tone],
+    ['Reports 0, not a fault', null],
+  );
+  const failed = byLabel(
+    buildTelemetryTableRows(selmosEntries, { voltageSensorFailed: true }).readings,
+  );
+  assert.deepEqual(
+    [failed['Voltage sensor'].status, failed['Voltage sensor'].tone],
+    ['Failed (Node degraded)', 'bad'],
+  );
   // ctrl_mode 1 is manual control: measured against the E4 acknowledgement.
-  assert.deepEqual([rows['Control mode'].status, rows['Control mode'].tone], ['Manual control', 'warn']);
+  assert.deepEqual(
+    [rows['Control mode'].status, rows['Control mode'].tone],
+    ['Manual control', 'warn'],
+  );
   // Single status-byte bits are shown as sent.
   assert.equal(rows['Off control'].status, '');
   assert.equal(rows['Off control'].unit, '');
@@ -77,7 +94,9 @@ test('empty values are flagged, not printed as the word null', () => {
   assert.equal(rows['Power factor'].empty, true);
   assert.equal(rows['Power factor'].value, '');
   assert.equal(rows['Power factor'].status, '');
-  ['null', 'undefined', '', null, undefined].forEach((value) => assert.equal(isEmptyTelemetryValue(value), true));
+  ['null', 'undefined', '', null, undefined].forEach((value) =>
+    assert.equal(isEmptyTelemetryValue(value), true),
+  );
   ['0', 'false', 'H1'].forEach((value) => assert.equal(isEmptyTelemetryValue(value), false));
 });
 
@@ -100,7 +119,10 @@ test('the first non-empty spelling of a reading wins; the others stay listed raw
   const rows = byLabel(readings);
   assert.deepEqual([rows.Power.field, rows.Power.value], ['power_w', '174.40']);
   assert.deepEqual([rows.Voltage.field, rows.Voltage.value], ['vrms', '244.60']);
-  assert.deepEqual(others.map((row) => row.field), ['pwr', 'voltage']);
+  assert.deepEqual(
+    others.map((row) => row.field),
+    ['pwr', 'voltage'],
+  );
 });
 
 test('a canonical heartbeat keeps every field, unknown ones under their raw names', () => {
@@ -118,12 +140,15 @@ test('a canonical heartbeat keeps every field, unknown ones under their raw name
   ];
   const { readings, others } = buildTelemetryTableRows(entries);
   assert.equal(readings.length + others.length, entries.length);
-  assert.deepEqual(others.map((row) => row.field), ['status', 'lat', 'status_counts_24h.H1']);
+  assert.deepEqual(
+    others.map((row) => row.field),
+    ['status', 'lat', 'status_counts_24h.H1'],
+  );
   assert.equal(others[0].label, 'status');
   assert.equal(byLabel(readings)['Reading time'].field, 'ts_ms');
 });
 
-test('time fields use the drawer\'s formatter and fall back to the value as sent', () => {
+test("time fields use the drawer's formatter and fall back to the value as sent", () => {
   const formatted = buildTelemetryTableRows([['ts_ms', '1790549256000']], {
     formatTimestamp: (value) => `formatted:${value}`,
   }).readings[0];
@@ -136,14 +161,19 @@ test('time fields use the drawer\'s formatter and fall back to the value as sent
 });
 
 test('a power factor derived from P / (V x I) says so', () => {
-  const derived = buildTelemetryTableRows([['pf', '0.979']], { powerFactorSource: 'derived_pv_i' }).readings[0];
+  const derived = buildTelemetryTableRows([['pf', '0.979']], { powerFactorSource: 'derived_pv_i' })
+    .readings[0];
   assert.equal(derived.status, 'Calculated from P ÷ (V × I)');
-  const reported = buildTelemetryTableRows([['pf', '0.979']], { powerFactorSource: 'reported' }).readings[0];
+  const reported = buildTelemetryTableRows([['pf', '0.979']], { powerFactorSource: 'reported' })
+    .readings[0];
   assert.equal(reported.status, '');
 });
 
 test('malformed input never throws', () => {
   assert.deepEqual(buildTelemetryTableRows(undefined), { readings: [], others: [] });
   assert.deepEqual(buildTelemetryTableRows(null), { readings: [], others: [] });
-  assert.deepEqual(buildTelemetryTableRows([null, 'x', ['vrms']]).readings.map((row) => row.empty), [true]);
+  assert.deepEqual(
+    buildTelemetryTableRows([null, 'x', ['vrms']]).readings.map((row) => row.empty),
+    [true],
+  );
 });

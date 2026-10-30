@@ -40,7 +40,11 @@ import RecurringHotspotsSection from '../features/statistics/components/Recurrin
 import LiveLanternStateSection from '../features/statistics/components/LiveLanternStateSection';
 import NightOutcomeByParliament from '../features/statistics/components/NightOutcomeByParliament';
 import NightBlackoutGroups from '../features/statistics/components/NightBlackoutGroups';
-import NightOverview, { LoadingPanel, Shimmer, TableLoadingRows } from '../features/statistics/components/NightOverview';
+import NightOverview, {
+  LoadingPanel,
+  Shimmer,
+  TableLoadingRows,
+} from '../features/statistics/components/NightOverview';
 import {
   CustomTooltip,
   NightReportSection,
@@ -92,7 +96,11 @@ import {
   normalizeToken,
   titleize,
 } from '../features/statistics/statisticsNormalize';
-import { getRowExpectedOnLabel, getSwitchOnTimeline, getSwitchOnTiming } from '../features/statistics/switchOnTiming';
+import {
+  getRowExpectedOnLabel,
+  getSwitchOnTimeline,
+  getSwitchOnTiming,
+} from '../features/statistics/switchOnTiming';
 import {
   ANALYTICS_FAULT_TYPES,
   auditNightFaultCodes,
@@ -143,7 +151,12 @@ export default function StatisticsPage() {
     }
     if (isHistoricalNightPeriod) {
       return [
-        { id: 'night-history', number: '01', label: `${historicalNightDays}-Day Nights`, icon: Moon },
+        {
+          id: 'night-history',
+          number: '01',
+          label: `${historicalNightDays}-Day Nights`,
+          icon: Moon,
+        },
         { id: 'energy-by-parliament', number: '02', label: 'Energy', icon: BatteryCharging },
         { id: 'recurring-hotspots', number: '03', label: 'Broken Lights', icon: AlertTriangle },
       ];
@@ -167,13 +180,14 @@ export default function StatisticsPage() {
     setPeriod('night');
   };
   const areaLabel = (value) => value || 'All Kuala Lumpur';
-  const pendingNote = statisticsQuery.pending === 'area'
-    ? `Loading ${areaLabel(selectedParliament)}… still showing ${areaLabel(statisticsQuery.shownScope)}`
-    : statisticsQuery.pending === 'refresh'
-      ? `Updating ${areaLabel(selectedParliament)}…`
-      : statisticsQuery.pending === 'details'
-        ? 'Loading energy and operations…'
-        : null;
+  const pendingNote =
+    statisticsQuery.pending === 'area'
+      ? `Loading ${areaLabel(selectedParliament)}… still showing ${areaLabel(statisticsQuery.shownScope)}`
+      : statisticsQuery.pending === 'refresh'
+        ? `Updating ${areaLabel(selectedParliament)}…`
+        : statisticsQuery.pending === 'details'
+          ? 'Loading energy and operations…'
+          : null;
   const shownNightTitle = nightTitle(nightDate);
   const shownNightPhrase = nightDate ? 'that night' : 'last night';
   // The nights come on their own query, fetched ahead of the click and kept
@@ -237,8 +251,12 @@ export default function StatisticsPage() {
         sensorFault: optionalNumber(row.sensor_fault ?? row.sensor_faults),
         nodeFault: optionalNumber(row.node_fault ?? row.node_faults),
         dayBurner: optionalNumber(row.day_burner ?? row.day_burners),
-        assetFault: optionalNumber(row.asset_fault ?? row.asset_faults ?? row.asset_event ?? row.asset_events),
-        lanternFault: optionalNumber(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.fault),
+        assetFault: optionalNumber(
+          row.asset_fault ?? row.asset_faults ?? row.asset_event ?? row.asset_events,
+        ),
+        lanternFault: optionalNumber(
+          row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.fault,
+        ),
         noData: optionalNumber(row.no_data),
       };
     });
@@ -250,9 +268,7 @@ export default function StatisticsPage() {
   useEffect(() => {
     if (!reportSections.length) return undefined;
 
-    const sections = reportSections
-      .map((item) => document.getElementById(item.id))
-      .filter(Boolean);
+    const sections = reportSections.map((item) => document.getElementById(item.id)).filter(Boolean);
     if (!sections.length) return undefined;
 
     let animationFrame = 0;
@@ -263,14 +279,18 @@ export default function StatisticsPage() {
         const rect = section.getBoundingClientRect();
         return rect.top <= readingLine && rect.bottom >= readingLine;
       });
-      const closestSection = sectionAtReadingLine || sections.reduce((closest, section) => {
-        const rect = section.getBoundingClientRect();
-        const distance = Math.abs(((rect.top + rect.bottom) / 2) - readingLine);
-        return !closest || distance < closest.distance ? { section, distance } : closest;
-      }, null)?.section;
+      const closestSection =
+        sectionAtReadingLine ||
+        sections.reduce((closest, section) => {
+          const rect = section.getBoundingClientRect();
+          const distance = Math.abs((rect.top + rect.bottom) / 2 - readingLine);
+          return !closest || distance < closest.distance ? { section, distance } : closest;
+        }, null)?.section;
 
       if (closestSection?.id) {
-        setActiveNightSection((current) => current === closestSection.id ? current : closestSection.id);
+        setActiveNightSection((current) =>
+          current === closestSection.id ? current : closestSection.id,
+        );
       }
     };
     const scheduleUpdate = () => {
@@ -300,21 +320,23 @@ export default function StatisticsPage() {
   }, [activeNightSection, reportSections]);
 
   const parliamentOptions = useMemo(
-    () => buildParliamentOptions(state.navigationOverview, selectedParliament ? {} : state.dashboard),
-    [selectedParliament, state.dashboard, state.navigationOverview]
+    () =>
+      buildParliamentOptions(state.navigationOverview, selectedParliament ? {} : state.dashboard),
+    [selectedParliament, state.dashboard, state.navigationOverview],
   );
   const selectedPoints = useMemo(() => {
     const selected = normalizeName(selectedParliament);
     return selected
-      ? state.overview.points.filter((point) => normalizeName(getPointParliament(point)) === selected)
+      ? state.overview.points.filter(
+          (point) => normalizeName(getPointParliament(point)) === selected,
+        )
       : state.overview.points;
   }, [selectedParliament, state.overview.points]);
 
-  const liveMetrics = useMemo(() => summarizeLivePoints(
-    selectedPoints,
-    state.overview.summary,
-    state.overview.zones
-  ), [selectedPoints, state.overview.summary, state.overview.zones]);
+  const liveMetrics = useMemo(
+    () => summarizeLivePoints(selectedPoints, state.overview.summary, state.overview.zones),
+    [selectedPoints, state.overview.summary, state.overview.zones],
+  );
 
   const displayScope = selectedParliament || 'All Kuala Lumpur Parliament Zones';
 
@@ -330,280 +352,446 @@ export default function StatisticsPage() {
   // Nullish fallback avoids replacing a real 0 with a dashboard snapshot.
   const periodTotal = number(operationsKpis.total_lanterns ?? dashboardKpis.total_lanterns);
   const periodOn = number(operationsKpis.lantern_on ?? dashboardKpis.lantern_on);
-  const periodCritical = number(operationsKpis.critical ?? dashboardKpis.critical)
-    + number(operationsKpis.power_cut ?? dashboardKpis.power_cut_events ?? dashboardKpis.power_cut ?? 0);
+  const periodCritical =
+    number(operationsKpis.critical ?? dashboardKpis.critical) +
+    number(
+      operationsKpis.power_cut ?? dashboardKpis.power_cut_events ?? dashboardKpis.power_cut ?? 0,
+    );
   const periodFault = number(
-    operationsKpis.lantern_faults
-    ?? operationsKpis.lantern_faulty
-    ?? operationsKpis.faulty
-    ?? dashboardKpis.lantern_faults
-    ?? dashboardKpis.lantern_faulty
-    ?? dashboardKpis.faulty
+    operationsKpis.lantern_faults ??
+      operationsKpis.lantern_faulty ??
+      operationsKpis.faulty ??
+      dashboardKpis.lantern_faults ??
+      dashboardKpis.lantern_faulty ??
+      dashboardKpis.faulty,
   );
   const periodNodeFault = number(operationsKpis.node_fault ?? dashboardKpis.node_fault);
   const periodSensorFault = number(operationsKpis.sensor_fault ?? dashboardKpis.sensor_fault);
-  const periodSupplyFault = number(
-    operationsKpis.supply_fault
-    ?? dashboardKpis.supply_fault
-    ?? 0
+  const periodSupplyFault = number(operationsKpis.supply_fault ?? dashboardKpis.supply_fault ?? 0);
+  const periodExpectedOff = number(
+    operationsKpis.expected_on_but_off ?? dashboardKpis.lantern_late_on,
   );
-  const periodExpectedOff = number(operationsKpis.expected_on_but_off ?? dashboardKpis.lantern_late_on);
   const periodBlackout = isToday
     ? liveMetrics.blackout
     : number(
-      operationsKpis.blackout_zone_count
-      ?? operationsKpis.blackout
-      ?? operationsKpis.lantern_blackout
-      ?? dashboardKpis.blackout_zone_count
-      ?? dashboardKpis.blackout_areas
-      ?? dashboardKpis.lantern_blackout
-    );
+        operationsKpis.blackout_zone_count ??
+          operationsKpis.blackout ??
+          operationsKpis.lantern_blackout ??
+          dashboardKpis.blackout_zone_count ??
+          dashboardKpis.blackout_areas ??
+          dashboardKpis.lantern_blackout,
+      );
   const periodExclusiveOff = Math.max(
     0,
-    periodTotal - periodOn - periodExpectedOff - periodCritical - periodFault - periodNodeFault - periodSensorFault - periodSupplyFault
+    periodTotal -
+      periodOn -
+      periodExpectedOff -
+      periodCritical -
+      periodFault -
+      periodNodeFault -
+      periodSensorFault -
+      periodSupplyFault,
   );
   const livePieData = Object.entries(STATUS_LABELS)
     .filter(([key]) => key !== 'blackout')
-    .map(([key, label]) => ({ name: label, value: liveMetrics[key] || 0, fill: STATUS_COLORS[key] }))
+    .map(([key, label]) => ({
+      name: label,
+      value: liveMetrics[key] || 0,
+      fill: STATUS_COLORS[key],
+    }))
     .filter((item) => item.value > 0);
 
-  const energyByParliament = useMemo(() => asArray(state.dashboard.energy_by_parlimen || state.dashboard.parliament_stats)
-    .map((row) => ({
-      name: row.parlimen || row.zone || 'Unknown',
-      total: number(row.total),
-      kwh: number(row.period_kwh ?? row.kwh),
-      night_kwh: number(row.night_kwh),
-      faults: number(row.critical)
-        + number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.faulty)
-        + number(row.node_fault)
-        + number(row.sensor_fault)
-        + number(row.power_cut_events)
-        + number(row.lantern_blackout),
-      missing: number(row.missing_reports),
-    }))
-    .sort((a, b) => b.kwh - a.kwh), [state.dashboard.energy_by_parlimen, state.dashboard.parliament_stats]);
+  const energyByParliament = useMemo(
+    () =>
+      asArray(state.dashboard.energy_by_parlimen || state.dashboard.parliament_stats)
+        .map((row) => ({
+          name: row.parlimen || row.zone || 'Unknown',
+          total: number(row.total),
+          kwh: number(row.period_kwh ?? row.kwh),
+          night_kwh: number(row.night_kwh),
+          faults:
+            number(row.critical) +
+            number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.faulty) +
+            number(row.node_fault) +
+            number(row.sensor_fault) +
+            number(row.power_cut_events) +
+            number(row.lantern_blackout),
+          missing: number(row.missing_reports),
+        }))
+        .sort((a, b) => b.kwh - a.kwh),
+    [state.dashboard.energy_by_parlimen, state.dashboard.parliament_stats],
+  );
 
   const operationRows = useMemo(() => asArray(state.operations.rows), [state.operations.rows]);
-  const parliamentHealthVisualData = useMemo(() => parliamentOptions
-    .map((item) => ({
-      name: item.name,
-      on: number(item.on),
-      off: number(item.off),
-      critical: number(item.critical),
-      faulty: number(item.faulty),
-      supply: number(item.power_loss ?? item.supply_fault),
-      node: number(item.node_fault),
-      sensor: number(item.sensor_fault),
-      day_burner: number(item.day_burner),
-      asset: number(item.asset_fault),
-      blackout: number(item.blackout),
-      total: number(item.on)
-        + number(item.off)
-        + number(item.critical)
-        + number(item.faulty)
-        + number(item.power_loss ?? item.supply_fault)
-        + number(item.node_fault)
-        + number(item.sensor_fault)
-        + number(item.day_burner)
-        + number(item.asset_fault)
-        + number(item.blackout),
-    }))
-    .filter((item) => (selectedParliament ? normalizeName(item.name) === normalizeName(selectedParliament) : item.total >= 0))
-    .sort((a, b) => b.total - a.total), [parliamentOptions, selectedParliament]);
-  const allNightWarnings = useMemo(() => asArray(state.nightWarnings.items), [state.nightWarnings.items]);
-  const warningsByLantern = useMemo(() => allNightWarnings.reduce((acc, warning) => {
-    const identities = [
-      warning.eui64,
-      warning.node_id,
-      warning.lantern_id,
-    ].filter(Boolean).map((value) => String(value).trim().toLowerCase());
-    identities.forEach((identity) => {
-      if (!acc[identity]) acc[identity] = [];
-      acc[identity].push(warning);
-    });
-    return acc;
-  }, {}), [allNightWarnings]);
+  const parliamentHealthVisualData = useMemo(
+    () =>
+      parliamentOptions
+        .map((item) => ({
+          name: item.name,
+          on: number(item.on),
+          off: number(item.off),
+          critical: number(item.critical),
+          faulty: number(item.faulty),
+          supply: number(item.power_loss ?? item.supply_fault),
+          node: number(item.node_fault),
+          sensor: number(item.sensor_fault),
+          day_burner: number(item.day_burner),
+          asset: number(item.asset_fault),
+          blackout: number(item.blackout),
+          total:
+            number(item.on) +
+            number(item.off) +
+            number(item.critical) +
+            number(item.faulty) +
+            number(item.power_loss ?? item.supply_fault) +
+            number(item.node_fault) +
+            number(item.sensor_fault) +
+            number(item.day_burner) +
+            number(item.asset_fault) +
+            number(item.blackout),
+        }))
+        .filter((item) =>
+          selectedParliament
+            ? normalizeName(item.name) === normalizeName(selectedParliament)
+            : item.total >= 0,
+        )
+        .sort((a, b) => b.total - a.total),
+    [parliamentOptions, selectedParliament],
+  );
+  const allNightWarnings = useMemo(
+    () => asArray(state.nightWarnings.items),
+    [state.nightWarnings.items],
+  );
+  const warningsByLantern = useMemo(
+    () =>
+      allNightWarnings.reduce((acc, warning) => {
+        const identities = [warning.eui64, warning.node_id, warning.lantern_id]
+          .filter(Boolean)
+          .map((value) => String(value).trim().toLowerCase());
+        identities.forEach((identity) => {
+          if (!acc[identity]) acc[identity] = [];
+          acc[identity].push(warning);
+        });
+        return acc;
+      }, {}),
+    [allNightWarnings],
+  );
   const storedNightLanterns = useMemo(
     () => asArray(state.nightSummary.turn_on_analysis?.lanterns),
-    [state.nightSummary.turn_on_analysis?.lanterns]
+    [state.nightSummary.turn_on_analysis?.lanterns],
   );
   const classificationSources = useMemo(
-    () => (storedNightLanterns.length
-      ? storedNightLanterns
-      : ((isNight || isHistoricalNightPeriod) ? [] : (operationRows.length ? operationRows : selectedPoints))),
-    [storedNightLanterns, isNight, isHistoricalNightPeriod, operationRows, selectedPoints]
+    () =>
+      storedNightLanterns.length
+        ? storedNightLanterns
+        : isNight || isHistoricalNightPeriod
+          ? []
+          : operationRows.length
+            ? operationRows
+            : selectedPoints,
+    [storedNightLanterns, isNight, isHistoricalNightPeriod, operationRows, selectedPoints],
   );
-  const nightLanternClassifications = useMemo(() => classificationSources.map((row) => {
-    const identities = [
-      row.eui64,
-      row.node_id,
-      row.lantern_id,
-      row.id,
-    ].filter(Boolean).map((value) => String(value).trim().toLowerCase());
-    const lanternWarnings = Array.from(new Set(
-      identities.flatMap((identity) => warningsByLantern[identity] || [])
-    ));
-    const warningTypes = Array.from(new Set(lanternWarnings.map(
-      (warning) => normalizeToken(warning.warning_type || warning.type || 'UNKNOWN')
-    )));
-    const codes = Array.from(new Set(
-      identities.flatMap((identity) => state.nightFaultAudit?.codesByLantern?.[identity] || [])
-    )).map(normalizeToken);
-    const actionableFaultCodes = codes.filter((code) => /^E[3-5]$/.test(code));
-    const confirmedFailedOffWarning = lanternWarnings.find(isConfirmedFailedToTurnOff);
-    const confirmedFailedToTurnOff = Boolean(confirmedFailedOffWarning);
-    const failedOffReading = confirmedFailedOffWarning?.actual_reading || null;
-    const analyticsFaultTypes = warningTypes.filter((type) => ANALYTICS_FAULT_TYPES.has(type));
-    const sensorEvidenceTypes = warningTypes.filter((type) => SENSOR_EVIDENCE_TYPES.has(type));
-    const powerCutWarnings = (codes.some((c) => ['E2', 'POWER_CUT', 'POWER_LOSS', 'AC_LOSS', 'BLACKOUT'].includes(c))) ? ['CRITICAL_POWER_CUT'] : [];
-    const backendEvidence = getBackendOutcomeEvidence(row);
-    const storedOutcome = normalizeToken(row.outcome || row.worst_state);
-    const v2Classification = getV2NightOutcome(row);
-
-    const isPowerCut = powerCutWarnings.length > 0 || backendEvidence.isCriticalFault || ['CRITICAL', 'POWER_CUT', 'POWER_LOSS', 'E2', 'BLACKOUT'].includes(storedOutcome);
-    const sensorFaultEvidence = sensorEvidenceTypes.length > 0 || backendEvidence.isSensorFault || storedOutcome === 'SENSOR_FAULT';
-    const nodeFaultEvidence = confirmedFailedToTurnOff || backendEvidence.isNodeFault || storedOutcome === 'NODE_FAULT';
-    const supplyFaultEvidence = !isPowerCut && (backendEvidence.isSupplyFault || storedOutcome === 'SUPPLY_FAULT');
-    const lanternFaultEvidence = backendEvidence.isLanternFault || ['FAULT', 'FAULTY', 'LANTERN_FAULT'].includes(storedOutcome);
-
-    const legacyOutcome = storedOutcome === 'DAY_BURNER'
-      ? 'DAY_BURNER'
-      : storedOutcome === 'BLACKOUT'
-        ? 'BLACKOUT'
-          : storedOutcome === 'ASSET_FAULT'
-            ? 'ASSET_FAULT'
-            : storedOutcome === 'NO_DATA'
-              ? 'NO_DATA'
-              : storedOutcome === 'INCOMPLETE_TELEMETRY'
-                ? 'INCOMPLETE_TELEMETRY'
-                : (
-        isPowerCut
-          ? 'CRITICAL'
-          : (
-            lanternFaultEvidence
-              ? 'FAULT'
-              : (
-                supplyFaultEvidence
-                  ? 'SUPPLY_FAULT'
-                  : (
-                    sensorFaultEvidence
-                      ? 'SENSOR_FAULT'
-                      : (
-                        nodeFaultEvidence
-                          ? 'NODE_FAULT'
-                          : (
-                            ['NORMAL', 'WARNING'].includes(storedOutcome)
-                              ? storedOutcome
-                              : (actionableFaultCodes.length ? 'WARNING' : 'NORMAL')
-                          )
-                      )
-                  )
-              )
+  const nightLanternClassifications = useMemo(
+    () =>
+      classificationSources
+        .map((row) => {
+          const identities = [row.eui64, row.node_id, row.lantern_id, row.id]
+            .filter(Boolean)
+            .map((value) => String(value).trim().toLowerCase());
+          const lanternWarnings = Array.from(
+            new Set(identities.flatMap((identity) => warningsByLantern[identity] || [])),
+          );
+          const warningTypes = Array.from(
+            new Set(
+              lanternWarnings.map((warning) =>
+                normalizeToken(warning.warning_type || warning.type || 'UNKNOWN'),
+              ),
+            ),
+          );
+          const codes = Array.from(
+            new Set(
+              identities.flatMap(
+                (identity) => state.nightFaultAudit?.codesByLantern?.[identity] || [],
+              ),
+            ),
+          ).map(normalizeToken);
+          const actionableFaultCodes = codes.filter((code) => /^E[3-5]$/.test(code));
+          const confirmedFailedOffWarning = lanternWarnings.find(isConfirmedFailedToTurnOff);
+          const confirmedFailedToTurnOff = Boolean(confirmedFailedOffWarning);
+          const failedOffReading = confirmedFailedOffWarning?.actual_reading || null;
+          const analyticsFaultTypes = warningTypes.filter((type) =>
+            ANALYTICS_FAULT_TYPES.has(type),
+          );
+          const sensorEvidenceTypes = warningTypes.filter((type) =>
+            SENSOR_EVIDENCE_TYPES.has(type),
+          );
+          const powerCutWarnings = codes.some((c) =>
+            ['E2', 'POWER_CUT', 'POWER_LOSS', 'AC_LOSS', 'BLACKOUT'].includes(c),
           )
-      );
-    const outcome = v2Classification?.outcome || legacyOutcome;
-    const rulePresentation = v2Classification?.rule || getStreetlightRulePresentation(row);
-    const observedTypes = Array.from(new Set([
-      ...(rulePresentation.ruleId ? [`${rulePresentation.ruleId}: ${rulePresentation.label}`] : []),
-      ...(outcome === 'NO_DATA' ? ['NO_HEARTBEAT_DURING_OPERATION'] : []),
-      ...(outcome === 'INCOMPLETE_TELEMETRY' ? [`HEARTBEAT_RECEIVED_BUT_V2_FIELDS_INCOMPLETE (${number(row.classifiable_count)}/${number(row.observation_count)} classifiable)`] : []),
-      ...(outcome === 'PENDING' ? ['Fault readings seen but not confirmed (earlier confirmation policy)'] : []),
-      ...(outcome === 'NODE_FAULT' ? ['NODE_CONTROL_OFF_MISMATCH'] : []),
-      ...powerCutWarnings,
-      ...((outcome === 'FAULT' || outcome === 'WARNING' || outcome === 'SENSOR_FAULT') ? actionableFaultCodes.map((code) => `NODE_REPORTED_${code}`) : []),
-      ...analyticsFaultTypes,
-      ...(backendEvidence.faultCode && backendEvidence.faultCode !== '-' ? [backendEvidence.faultCode] : []),
-      ...(warningTypes.includes('NO_KWH_REPORT') ? ['NO_KWH_REPORT'] : []),
-    ]));
+            ? ['CRITICAL_POWER_CUT']
+            : [];
+          const backendEvidence = getBackendOutcomeEvidence(row);
+          const storedOutcome = normalizeToken(row.outcome || row.worst_state);
+          const v2Classification = getV2NightOutcome(row);
 
-    return {
-      lanternId: row.lantern_id || row.node_id || row.eui64 || 'Unknown lantern',
-      eui64: row.eui64 || row.node_id || '-',
-      group: row.group_id || row.jalan_id || row.jalan || 'Unknown',
-      parlimen: row.parlimen || row.parliament || row.region || 'Unknown',
-      outcome,
-      ruleId: rulePresentation.ruleId || null,
-      ruleLabel: rulePresentation.label,
-      lifecycle: rulePresentation.lifecycle || null,
-      classificationAuthority: v2Classification ? 'streetlight_rule_engine_v2' : 'legacy_nightly_classifier',
-      types: observedTypes.length ? observedTypes : [
-        outcome === 'NO_DATA' ? 'NO_HEARTBEAT_DURING_OPERATION' :
-        ['NORMAL', 'WARNING'].includes(outcome) ? 'NORMAL_OPERATION' : outcome
-      ],
-      confirmedFailedToTurnOff,
-      failedOffEvidence: failedOffReading ? {
-        confirmedAt: failedOffReading.heartbeat_at || confirmedFailedOffWarning.time || null,
-        confirmedPower: failedOffReading.pwr ?? null,
-        confirmedVoltage: failedOffReading.vrms ?? null,
-        turnedOffAt: failedOffReading.turned_off_at || null,
-        turnOffDelayMinutes: failedOffReading.turn_off_delay_minutes ?? null,
-        offPower: failedOffReading.off_pwr ?? null,
-        offVoltage: failedOffReading.off_vrms ?? null,
-        offAckCode: failedOffReading.off_ack_code || null,
-        turnOffReason: failedOffReading.turn_off_reason || null,
-      } : null,
-    };
-  }).sort((a, b) => {
-    const priority = { BLACKOUT: 0, CRITICAL: 1, SUPPLY_FAULT: 2, SENSOR_FAULT: 3, NODE_FAULT: 4, DAY_BURNER: 5, FAULT: 6, ASSET_FAULT: 7, PENDING: 8, WARNING: 9, NODE_DEGRADED: 9, INCOMPLETE_TELEMETRY: 10, NO_DATA: 11, NORMAL: 12 };
-    return priority[a.outcome] - priority[b.outcome] || a.lanternId.localeCompare(b.lanternId);
-  }), [classificationSources, warningsByLantern, state.nightFaultAudit]);
+          const isPowerCut =
+            powerCutWarnings.length > 0 ||
+            backendEvidence.isCriticalFault ||
+            ['CRITICAL', 'POWER_CUT', 'POWER_LOSS', 'E2', 'BLACKOUT'].includes(storedOutcome);
+          const sensorFaultEvidence =
+            sensorEvidenceTypes.length > 0 ||
+            backendEvidence.isSensorFault ||
+            storedOutcome === 'SENSOR_FAULT';
+          const nodeFaultEvidence =
+            confirmedFailedToTurnOff ||
+            backendEvidence.isNodeFault ||
+            storedOutcome === 'NODE_FAULT';
+          const supplyFaultEvidence =
+            !isPowerCut && (backendEvidence.isSupplyFault || storedOutcome === 'SUPPLY_FAULT');
+          const lanternFaultEvidence =
+            backendEvidence.isLanternFault ||
+            ['FAULT', 'FAULTY', 'LANTERN_FAULT'].includes(storedOutcome);
+
+          const legacyOutcome =
+            storedOutcome === 'DAY_BURNER'
+              ? 'DAY_BURNER'
+              : storedOutcome === 'BLACKOUT'
+                ? 'BLACKOUT'
+                : storedOutcome === 'ASSET_FAULT'
+                  ? 'ASSET_FAULT'
+                  : storedOutcome === 'NO_DATA'
+                    ? 'NO_DATA'
+                    : storedOutcome === 'INCOMPLETE_TELEMETRY'
+                      ? 'INCOMPLETE_TELEMETRY'
+                      : isPowerCut
+                        ? 'CRITICAL'
+                        : lanternFaultEvidence
+                          ? 'FAULT'
+                          : supplyFaultEvidence
+                            ? 'SUPPLY_FAULT'
+                            : sensorFaultEvidence
+                              ? 'SENSOR_FAULT'
+                              : nodeFaultEvidence
+                                ? 'NODE_FAULT'
+                                : ['NORMAL', 'WARNING'].includes(storedOutcome)
+                                  ? storedOutcome
+                                  : actionableFaultCodes.length
+                                    ? 'WARNING'
+                                    : 'NORMAL';
+          const outcome = v2Classification?.outcome || legacyOutcome;
+          const rulePresentation = v2Classification?.rule || getStreetlightRulePresentation(row);
+          const observedTypes = Array.from(
+            new Set([
+              ...(rulePresentation.ruleId
+                ? [`${rulePresentation.ruleId}: ${rulePresentation.label}`]
+                : []),
+              ...(outcome === 'NO_DATA' ? ['NO_HEARTBEAT_DURING_OPERATION'] : []),
+              ...(outcome === 'INCOMPLETE_TELEMETRY'
+                ? [
+                    `HEARTBEAT_RECEIVED_BUT_V2_FIELDS_INCOMPLETE (${number(row.classifiable_count)}/${number(row.observation_count)} classifiable)`,
+                  ]
+                : []),
+              ...(outcome === 'PENDING'
+                ? ['Fault readings seen but not confirmed (earlier confirmation policy)']
+                : []),
+              ...(outcome === 'NODE_FAULT' ? ['NODE_CONTROL_OFF_MISMATCH'] : []),
+              ...powerCutWarnings,
+              ...(outcome === 'FAULT' || outcome === 'WARNING' || outcome === 'SENSOR_FAULT'
+                ? actionableFaultCodes.map((code) => `NODE_REPORTED_${code}`)
+                : []),
+              ...analyticsFaultTypes,
+              ...(backendEvidence.faultCode && backendEvidence.faultCode !== '-'
+                ? [backendEvidence.faultCode]
+                : []),
+              ...(warningTypes.includes('NO_KWH_REPORT') ? ['NO_KWH_REPORT'] : []),
+            ]),
+          );
+
+          return {
+            lanternId: row.lantern_id || row.node_id || row.eui64 || 'Unknown lantern',
+            eui64: row.eui64 || row.node_id || '-',
+            group: row.group_id || row.jalan_id || row.jalan || 'Unknown',
+            parlimen: row.parlimen || row.parliament || row.region || 'Unknown',
+            outcome,
+            ruleId: rulePresentation.ruleId || null,
+            ruleLabel: rulePresentation.label,
+            lifecycle: rulePresentation.lifecycle || null,
+            classificationAuthority: v2Classification
+              ? 'streetlight_rule_engine_v2'
+              : 'legacy_nightly_classifier',
+            types: observedTypes.length
+              ? observedTypes
+              : [
+                  outcome === 'NO_DATA'
+                    ? 'NO_HEARTBEAT_DURING_OPERATION'
+                    : ['NORMAL', 'WARNING'].includes(outcome)
+                      ? 'NORMAL_OPERATION'
+                      : outcome,
+                ],
+            confirmedFailedToTurnOff,
+            failedOffEvidence: failedOffReading
+              ? {
+                  confirmedAt:
+                    failedOffReading.heartbeat_at || confirmedFailedOffWarning.time || null,
+                  confirmedPower: failedOffReading.pwr ?? null,
+                  confirmedVoltage: failedOffReading.vrms ?? null,
+                  turnedOffAt: failedOffReading.turned_off_at || null,
+                  turnOffDelayMinutes: failedOffReading.turn_off_delay_minutes ?? null,
+                  offPower: failedOffReading.off_pwr ?? null,
+                  offVoltage: failedOffReading.off_vrms ?? null,
+                  offAckCode: failedOffReading.off_ack_code || null,
+                  turnOffReason: failedOffReading.turn_off_reason || null,
+                }
+              : null,
+          };
+        })
+        .sort((a, b) => {
+          const priority = {
+            BLACKOUT: 0,
+            CRITICAL: 1,
+            SUPPLY_FAULT: 2,
+            SENSOR_FAULT: 3,
+            NODE_FAULT: 4,
+            DAY_BURNER: 5,
+            FAULT: 6,
+            ASSET_FAULT: 7,
+            PENDING: 8,
+            WARNING: 9,
+            NODE_DEGRADED: 9,
+            INCOMPLETE_TELEMETRY: 10,
+            NO_DATA: 11,
+            NORMAL: 12,
+          };
+          return (
+            priority[a.outcome] - priority[b.outcome] || a.lanternId.localeCompare(b.lanternId)
+          );
+        }),
+    [classificationSources, warningsByLantern, state.nightFaultAudit],
+  );
   // Over every lantern of the night (38,212 city-wide): worked out once per
   // answer and filter, not on every render.
-  const nightReportParliamentOptions = useMemo(() => Array.from(new Set(
-    nightLanternClassifications.map((row) => row.parlimen).filter(Boolean)
-  )).sort((a, b) => a.localeCompare(b)), [nightLanternClassifications]);
-  const nightReportJalanOptions = useMemo(() => Array.from(new Set(
-    nightLanternClassifications
-      .filter((row) => !nightReportParliament || normalizeName(row.parlimen) === normalizeName(nightReportParliament))
-      .map((row) => row.group)
-      .filter(Boolean)
-  )).sort((a, b) => a.localeCompare(b)), [nightLanternClassifications, nightReportParliament]);
-  const filteredNightLanternClassifications = useMemo(() => nightLanternClassifications.filter((row) => {
-    const query = nightLanternQuery.trim().toLowerCase();
-    if (nightReportParliament && normalizeName(row.parlimen) !== normalizeName(nightReportParliament)) return false;
-    if (nightReportJalan && normalizeName(row.group) !== normalizeName(nightReportJalan)) return false;
-    if (nightReportOutcome && row.outcome !== nightReportOutcome) return false;
-    if (!query) return true;
-    return [row.lanternId, row.eui64, row.group, row.parlimen, row.outcome, ...row.types]
-      .some((value) => String(value).toLowerCase().includes(query));
-  }), [nightLanternClassifications, nightLanternQuery, nightReportJalan, nightReportOutcome, nightReportParliament]);
-  const classificationCounts = useMemo(() => nightLanternClassifications.reduce((acc, row) => {
-    acc[row.outcome] = (acc[row.outcome] || 0) + 1;
-    return acc;
-  }, { NORMAL: 0, WARNING: 0, NODE_DEGRADED: 0, CRITICAL: 0, BLACKOUT: 0, SUPPLY_FAULT: 0, SENSOR_FAULT: 0, NODE_FAULT: 0, DAY_BURNER: 0, FAULT: 0, ASSET_FAULT: 0, PENDING: 0, INCOMPLETE_TELEMETRY: 0, NO_DATA: 0 }), [nightLanternClassifications]);
-  const classificationTotal = Object.values(classificationCounts).reduce((sum, value) => sum + number(value), 0);
-  const v2ClassifiedCount = useMemo(() => nightLanternClassifications.filter(
-    (row) => row.classificationAuthority === 'streetlight_rule_engine_v2'
-  ).length, [nightLanternClassifications]);
+  const nightReportParliamentOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(nightLanternClassifications.map((row) => row.parlimen).filter(Boolean)),
+      ).sort((a, b) => a.localeCompare(b)),
+    [nightLanternClassifications],
+  );
+  const nightReportJalanOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          nightLanternClassifications
+            .filter(
+              (row) =>
+                !nightReportParliament ||
+                normalizeName(row.parlimen) === normalizeName(nightReportParliament),
+            )
+            .map((row) => row.group)
+            .filter(Boolean),
+        ),
+      ).sort((a, b) => a.localeCompare(b)),
+    [nightLanternClassifications, nightReportParliament],
+  );
+  const filteredNightLanternClassifications = useMemo(
+    () =>
+      nightLanternClassifications.filter((row) => {
+        const query = nightLanternQuery.trim().toLowerCase();
+        if (
+          nightReportParliament &&
+          normalizeName(row.parlimen) !== normalizeName(nightReportParliament)
+        )
+          return false;
+        if (nightReportJalan && normalizeName(row.group) !== normalizeName(nightReportJalan))
+          return false;
+        if (nightReportOutcome && row.outcome !== nightReportOutcome) return false;
+        if (!query) return true;
+        return [row.lanternId, row.eui64, row.group, row.parlimen, row.outcome, ...row.types].some(
+          (value) => String(value).toLowerCase().includes(query),
+        );
+      }),
+    [
+      nightLanternClassifications,
+      nightLanternQuery,
+      nightReportJalan,
+      nightReportOutcome,
+      nightReportParliament,
+    ],
+  );
+  const classificationCounts = useMemo(
+    () =>
+      nightLanternClassifications.reduce(
+        (acc, row) => {
+          acc[row.outcome] = (acc[row.outcome] || 0) + 1;
+          return acc;
+        },
+        {
+          NORMAL: 0,
+          WARNING: 0,
+          NODE_DEGRADED: 0,
+          CRITICAL: 0,
+          BLACKOUT: 0,
+          SUPPLY_FAULT: 0,
+          SENSOR_FAULT: 0,
+          NODE_FAULT: 0,
+          DAY_BURNER: 0,
+          FAULT: 0,
+          ASSET_FAULT: 0,
+          PENDING: 0,
+          INCOMPLETE_TELEMETRY: 0,
+          NO_DATA: 0,
+        },
+      ),
+    [nightLanternClassifications],
+  );
+  const classificationTotal = Object.values(classificationCounts).reduce(
+    (sum, value) => sum + number(value),
+    0,
+  );
+  const v2ClassifiedCount = useMemo(
+    () =>
+      nightLanternClassifications.filter(
+        (row) => row.classificationAuthority === 'streetlight_rule_engine_v2',
+      ).length,
+    [nightLanternClassifications],
+  );
   const legacyClassifiedCount = Math.max(0, classificationTotal - v2ClassifiedCount);
-  const nightClassificationAuthority = classificationTotal === 0
-    ? 'No per-lantern classification records'
-    : legacyClassifiedCount === 0
-      ? 'Streetlight Rule Engine V2'
-      : v2ClassifiedCount === 0
-        ? 'Legacy nightly classifier'
-        : `Mixed: V2 ${formatNumber(v2ClassifiedCount)} · legacy ${formatNumber(legacyClassifiedCount)}`;
+  const nightClassificationAuthority =
+    classificationTotal === 0
+      ? 'No per-lantern classification records'
+      : legacyClassifiedCount === 0
+        ? 'Streetlight Rule Engine V2'
+        : v2ClassifiedCount === 0
+          ? 'Legacy nightly classifier'
+          : `Mixed: V2 ${formatNumber(v2ClassifiedCount)} · legacy ${formatNumber(legacyClassifiedCount)}`;
 
   /*
    * Who classified the night. Read from the lantern rows when they are in;
    * before then (they load after the summary) from the summary's own record,
    * which said "No per-lantern classification records" for the first seconds.
    */
-  const summaryAuthority = String(state.nightSummary.summary?.classification_authority || '').toLowerCase();
-  const nightAuthority = classificationTotal > 0
-    ? {
-      label: legacyClassifiedCount === 0 ? 'Classified by Rule Engine V2' : `Classification: ${nightClassificationAuthority}`,
-      ok: legacyClassifiedCount === 0 && v2ClassifiedCount > 0,
-    }
-    : summaryAuthority === 'streetlight_rule_engine_v2'
-      ? { label: 'Classified by Rule Engine V2', ok: true }
-      : summaryAuthority
-        ? { label: 'Classification: Legacy nightly classifier', ok: false }
-        : null;
+  const summaryAuthority = String(
+    state.nightSummary.summary?.classification_authority || '',
+  ).toLowerCase();
+  const nightAuthority =
+    classificationTotal > 0
+      ? {
+          label:
+            legacyClassifiedCount === 0
+              ? 'Classified by Rule Engine V2'
+              : `Classification: ${nightClassificationAuthority}`,
+          ok: legacyClassifiedCount === 0 && v2ClassifiedCount > 0,
+        }
+      : summaryAuthority === 'streetlight_rule_engine_v2'
+        ? { label: 'Classified by Rule Engine V2', ok: true }
+        : summaryAuthority
+          ? { label: 'Classification: Legacy nightly classifier', ok: false }
+          : null;
 
-  const rawNightSummary = state.nightSummary.summary && typeof state.nightSummary.summary === 'object'
-    ? state.nightSummary.summary
-    : {};
+  const rawNightSummary =
+    state.nightSummary.summary && typeof state.nightSummary.summary === 'object'
+      ? state.nightSummary.summary
+      : {};
   const nightSummary = { ...rawNightSummary };
   Object.entries(state.nightSummary || {}).forEach(([key, value]) => {
     if (key !== 'summary' && value !== undefined && value !== null) {
@@ -621,55 +809,68 @@ export default function StatisticsPage() {
   const turnOnTimelineByHour = mergeSwitchOnTimelineByHour(turnOnTimeline);
   const turnOnBusiestHour = Math.max(1, ...turnOnTimelineByHour.map((bucket) => bucket.lanterns));
   // Switch-on problems first, lanterns with no readings last (switchOnEvidence.js).
-  const turnOnLanterns = useMemo(() => sortSwitchOnEvidence(storedNightLanterns), [storedNightLanterns]);
+  const turnOnLanterns = useMemo(
+    () => sortSwitchOnEvidence(storedNightLanterns),
+    [storedNightLanterns],
+  );
   // The evidence table shows only lanterns with a problem; the export keeps all.
-  const switchOnProblemLanterns = useMemo(() => switchOnProblemRows(storedNightLanterns), [storedNightLanterns]);
+  const switchOnProblemLanterns = useMemo(
+    () => switchOnProblemRows(storedNightLanterns),
+    [storedNightLanterns],
+  );
   const onByCutoffCount = firstPresent(turnOnAnalysis.on_by_cutoff, turnOnAnalysis.on_by_04);
   const onByCutoffPct = firstPresent(turnOnAnalysis.on_by_cutoff_pct, turnOnAnalysis.on_by_04_pct);
   const nightParliamentUptime = asArray(state.nightSummary.uptime_by_parlimen);
   const nightJalanUptime = asArray(state.nightSummary.uptime_by_jalan);
   const summaryTotal = number(nightSummary.total_lanterns);
-  const nightOutcomeCounts = classificationTotal > 0 && !hasLimitedNightDetails
-    ? {
-      total: summaryTotal || classificationTotal,
-      normal: classificationCounts.NORMAL,
-      warning: classificationCounts.WARNING,
-      nodeDegraded: classificationCounts.NODE_DEGRADED,
-      critical: classificationCounts.CRITICAL,
-      blackout: classificationCounts.BLACKOUT,
-      supplyFault: classificationCounts.SUPPLY_FAULT,
-      sensorFault: classificationCounts.SENSOR_FAULT,
-      nodeFault: classificationCounts.NODE_FAULT,
-      dayBurner: classificationCounts.DAY_BURNER,
-      lanternFault: classificationCounts.FAULT,
-      assetFault: classificationCounts.ASSET_FAULT,
-      pending: classificationCounts.PENDING,
-      incompleteTelemetry: classificationCounts.INCOMPLETE_TELEMETRY,
-      noData: classificationCounts.NO_DATA,
-    }
-    : {
-      total: summaryTotal,
-      // An answer from before 27 Oct can still count "unclassified" nights
-      // apart; they were normal nights (see getV2NightOutcome), so add them.
-      normal: number(nightSummary.normal) + number(nightSummary.unclassified),
-      // The API reports the split; `warning` remains the combined total for
-      // older payloads, so fall back to it only when the split is absent.
-      nodeDegraded: number(nightSummary.node_degraded),
-      warning: nightSummary.under_voltage == null
-        ? number(nightSummary.warning)
-        : number(nightSummary.under_voltage),
-      critical: number(nightSummary.critical) + number(nightSummary.power_cut),
-      blackout: number(nightSummary.blackout),
-      supplyFault: number(nightSummary.supply_fault ?? nightSummary.supply_faults),
-      sensorFault: number(nightSummary.sensor_fault ?? nightSummary.sensor_faults),
-      nodeFault: number(nightSummary.node_fault ?? nightSummary.node_faults),
-      dayBurner: number(nightSummary.day_burner ?? nightSummary.day_burners),
-      lanternFault: number(nightSummary.lantern_faults ?? nightSummary.lantern_faulty ?? nightSummary.lantern_fault ?? nightSummary.fault),
-      assetFault: number(nightSummary.asset_fault ?? nightSummary.asset_faults),
-      pending: number(nightSummary.pending_confirmation ?? nightSummary.candidate),
-      incompleteTelemetry: number(nightSummary.incomplete_telemetry),
-      noData: number(nightSummary.no_data),
-    };
+  const nightOutcomeCounts =
+    classificationTotal > 0 && !hasLimitedNightDetails
+      ? {
+          total: summaryTotal || classificationTotal,
+          normal: classificationCounts.NORMAL,
+          warning: classificationCounts.WARNING,
+          nodeDegraded: classificationCounts.NODE_DEGRADED,
+          critical: classificationCounts.CRITICAL,
+          blackout: classificationCounts.BLACKOUT,
+          supplyFault: classificationCounts.SUPPLY_FAULT,
+          sensorFault: classificationCounts.SENSOR_FAULT,
+          nodeFault: classificationCounts.NODE_FAULT,
+          dayBurner: classificationCounts.DAY_BURNER,
+          lanternFault: classificationCounts.FAULT,
+          assetFault: classificationCounts.ASSET_FAULT,
+          pending: classificationCounts.PENDING,
+          incompleteTelemetry: classificationCounts.INCOMPLETE_TELEMETRY,
+          noData: classificationCounts.NO_DATA,
+        }
+      : {
+          total: summaryTotal,
+          // An answer from before 27 Oct can still count "unclassified" nights
+          // apart; they were normal nights (see getV2NightOutcome), so add them.
+          normal: number(nightSummary.normal) + number(nightSummary.unclassified),
+          // The API reports the split; `warning` remains the combined total for
+          // older payloads, so fall back to it only when the split is absent.
+          nodeDegraded: number(nightSummary.node_degraded),
+          warning:
+            nightSummary.under_voltage == null
+              ? number(nightSummary.warning)
+              : number(nightSummary.under_voltage),
+          critical: number(nightSummary.critical) + number(nightSummary.power_cut),
+          blackout: number(nightSummary.blackout),
+          supplyFault: number(nightSummary.supply_fault ?? nightSummary.supply_faults),
+          sensorFault: number(nightSummary.sensor_fault ?? nightSummary.sensor_faults),
+          nodeFault: number(nightSummary.node_fault ?? nightSummary.node_faults),
+          dayBurner: number(nightSummary.day_burner ?? nightSummary.day_burners),
+          lanternFault: number(
+            nightSummary.lantern_faults ??
+              nightSummary.lantern_faulty ??
+              nightSummary.lantern_fault ??
+              nightSummary.fault,
+          ),
+          assetFault: number(nightSummary.asset_fault ?? nightSummary.asset_faults),
+          pending: number(nightSummary.pending_confirmation ?? nightSummary.candidate),
+          incompleteTelemetry: number(nightSummary.incomplete_telemetry),
+          noData: number(nightSummary.no_data),
+        };
   const nightClassificationBadgeCounts = {
     NORMAL: number(nightOutcomeCounts.normal),
     WARNING: number(nightOutcomeCounts.warning),
@@ -689,7 +890,8 @@ export default function StatisticsPage() {
   // A blackout group's lanterns are Critical Faults, one each (user, 8 Oct);
   // the groups have their own card. An R13 lantern -- the area rule has never
   // fired -- is counted with them rather than on a Blackout row of its own.
-  const nightCriticalCount = number(nightOutcomeCounts.critical) + number(nightOutcomeCounts.blackout);
+  const nightCriticalCount =
+    number(nightOutcomeCounts.critical) + number(nightOutcomeCounts.blackout);
   const nightBlackoutGroupList = asArray(state.nightSummary.blackout_groups);
   const lastNightOutcomeGroups = [
     {
@@ -700,9 +902,17 @@ export default function StatisticsPage() {
         { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
         // Under-voltage only. The unclassified rows that used to be summed in
         // here are a data-quality signal and now sit with Telemetry below.
-        { name: WARNING_RULE_LABEL, value: number(nightOutcomeCounts.warning), fill: STATUS_COLORS.dim },
+        {
+          name: WARNING_RULE_LABEL,
+          value: number(nightOutcomeCounts.warning),
+          fill: STATUS_COLORS.dim,
+        },
         // The node reported a failed command while its lamp obeyed (27 Oct).
-        { name: 'Node degraded', value: number(nightOutcomeCounts.nodeDegraded), fill: NODE_DEGRADED_COLOR },
+        {
+          name: 'Node degraded',
+          value: number(nightOutcomeCounts.nodeDegraded),
+          fill: NODE_DEGRADED_COLOR,
+        },
       ],
     },
     {
@@ -711,7 +921,11 @@ export default function StatisticsPage() {
       accent: '#fb7185',
       items: [
         { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
-        { name: 'Supply Fault', value: number(nightOutcomeCounts.supplyFault), fill: STATUS_COLORS.power_loss },
+        {
+          name: 'Supply Fault',
+          value: number(nightOutcomeCounts.supplyFault),
+          fill: STATUS_COLORS.power_loss,
+        },
       ],
     },
     {
@@ -735,11 +949,31 @@ export default function StatisticsPage() {
       title: 'Node & Equipment Issues',
       accent: '#fbbf24',
       items: [
-        { name: 'Node Fault', value: number(nightOutcomeCounts.nodeFault), fill: STATUS_COLORS.node_fault },
-        { name: 'Day Burner', value: number(nightOutcomeCounts.dayBurner), fill: STATUS_COLORS.day_burner },
-        { name: 'Sensor Fault', value: number(nightOutcomeCounts.sensorFault), fill: STATUS_COLORS.sensor_fault },
-        { name: 'Lantern Fault', value: number(nightOutcomeCounts.lanternFault), fill: STATUS_COLORS.faulty },
-        { name: 'Asset Event', value: number(nightOutcomeCounts.assetFault), fill: STATUS_COLORS.asset_fault },
+        {
+          name: 'Node Fault',
+          value: number(nightOutcomeCounts.nodeFault),
+          fill: STATUS_COLORS.node_fault,
+        },
+        {
+          name: 'Day Burner',
+          value: number(nightOutcomeCounts.dayBurner),
+          fill: STATUS_COLORS.day_burner,
+        },
+        {
+          name: 'Sensor Fault',
+          value: number(nightOutcomeCounts.sensorFault),
+          fill: STATUS_COLORS.sensor_fault,
+        },
+        {
+          name: 'Lantern Fault',
+          value: number(nightOutcomeCounts.lanternFault),
+          fill: STATUS_COLORS.faulty,
+        },
+        {
+          name: 'Asset Event',
+          value: number(nightOutcomeCounts.assetFault),
+          fill: STATUS_COLORS.asset_fault,
+        },
       ],
     },
     {
@@ -747,8 +981,16 @@ export default function StatisticsPage() {
       title: 'Telemetry & Data Coverage',
       accent: '#a78bfa',
       items: [
-        { name: 'Legacy pending', value: number(nightOutcomeCounts.pending), fill: STATUS_COLORS.dim },
-        { name: 'Incomplete Telemetry', value: number(nightOutcomeCounts.incompleteTelemetry), fill: '#a78bfa' },
+        {
+          name: 'Legacy pending',
+          value: number(nightOutcomeCounts.pending),
+          fill: STATUS_COLORS.dim,
+        },
+        {
+          name: 'Incomplete Telemetry',
+          value: number(nightOutcomeCounts.incompleteTelemetry),
+          fill: '#a78bfa',
+        },
         { name: 'No Data', value: number(nightOutcomeCounts.noData), fill: STATUS_COLORS.offline },
       ],
     },
@@ -770,104 +1012,173 @@ export default function StatisticsPage() {
   const nightLatePowerStreets = number(nightDimensions?.late_power_on?.streets);
   const nightUnderVoltage = dimension('site', 'UNDER_VOLTAGE');
   const nightOverVoltage = dimension('site', 'OVER_VOLTAGE');
-  const nightSiteLanterns = nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS')
-    + dimension('site', 'LATE_POWER_ON') + nightUnderVoltage + nightOverVoltage;
+  const nightSiteLanterns =
+    nightGroupPowerLossLanterns +
+    dimension('site', 'POWER_LOSS') +
+    dimension('site', 'LATE_POWER_ON') +
+    nightUnderVoltage +
+    nightOverVoltage;
   // The operating state heads the overview as one bar (NightOverview).
-  const nightOperatingData = nightDimensions || nightLoading ? [
-    { name: 'ON', value: dimension('operating', 'ON'), fill: NIGHT_OPERATING_COLORS.ON, hint: 'Lit (15 W or more) at some reading of the night' },
-    { name: 'OFF', value: dimension('operating', 'OFF'), fill: NIGHT_OPERATING_COLORS.OFF, hint: 'Reported during the night, never lit' },
-    { name: 'UNKNOWN / OFFLINE', value: dimension('operating', 'UNKNOWN'), fill: NIGHT_OPERATING_COLORS.UNKNOWN, hint: 'No reading all night' },
-  ] : null;
-  const nightDimensionGroups = nightDimensions || nightLoading ? [
-    {
-      key: 'device',
-      title: 'Device faults',
-      accent: '#fb7185',
-      items: [
-        // New this night vs carried in from an earlier one (the first
-        // safeguard of the state specification; nightStateDimensions).
-        {
-          name: 'Lantern fault',
-          value: dimension('device', 'LANTERN'),
-          fill: STATUS_COLORS.faulty,
-          hint: 'Switched on with mains, but the lamp did not light',
-          detail: nightDimensions?.device_new
-            ? `${formatPercent(dimension('device', 'LANTERN'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'LANTERN'))} new this night`
-            : undefined,
-        },
-        {
-          name: 'Node fault',
-          value: dimension('device', 'NODE'),
-          fill: '#fb923c',
-          hint: "The controller held the lamp off, wouldn't switch it off, or its sensors were wrong",
-          detail: nightDimensions?.device_new
-            ? `${formatPercent(dimension('device', 'NODE'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'NODE'))} new this night`
-            : undefined,
-        },
-      ],
-    },
-    {
-      key: 'site',
-      title: 'Site issues',
-      accent: '#fb923c',
-      badgeText: `${formatNumber(nightSiteLanterns)} · ${formatPercent(nightSiteLanterns, number(nightDimensions?.total))}`,
-      items: [
-        {
-          name: 'Group power loss / Blackout',
-          value: nightBlackoutGroupCount,
-          fill: STATUS_COLORS.blackout,
-          detail: `${nightBlackoutGroupCount === 1 ? 'group' : 'groups'} · ${formatNumber(nightGroupPowerLossLanterns)} lanterns`,
-          hint: 'Lanterns that lost power together, counted by group',
-        },
-        // Every lantern that lost power, in a group or not (user, 28 Oct).
-        {
-          name: 'Individual supply loss',
-          value: nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS'),
-          fill: STATUS_COLORS.critical,
-          hint: nightGroupPowerLossLanterns > 0
-            ? `Each lantern that lost power (power cut / E2) · ${formatNumber(nightGroupPowerLossLanterns)} of them in a group`
-            : 'Each lantern that lost power (power cut / E2)',
-        },
-        {
-          name: 'Late power ON',
-          value: dimension('site', 'LATE_POWER_ON'),
-          fill: '#f59e0b',
-          detail: `${formatPercent(dimension('site', 'LATE_POWER_ON'), number(nightDimensions?.total))} · ${formatNumber(nightLatePowerStreets)} ${nightLatePowerStreets === 1 ? 'street' : 'streets'}`,
-          hint: "Power came after the lantern's own timetable switch-on",
-        },
-        {
-          name: 'Under-voltage / Over-voltage',
-          value: nightUnderVoltage + nightOverVoltage,
-          fill: STATUS_COLORS.dim,
-          detail: `${formatNumber(nightUnderVoltage)} low · ${formatNumber(nightOverVoltage)} high`,
-          hint: `Supply outside 206-260 V: ${formatNumber(nightUnderVoltage)} below 206 V, ${formatNumber(nightOverVoltage)} above 260 V`,
-        },
-      ],
-    },
-    {
-      key: 'lifecycle',
-      title: 'Asset conditions',
-      accent: '#94a3b8',
-      items: [
-        { name: 'Project / Construction', value: dimension('lifecycle', 'PROJECT'), fill: '#94a3b8', hint: 'Out of service for works on site, marked from a field report' },
-        { name: 'Accident pole', value: dimension('lifecycle', 'ACCIDENT'), fill: '#94a3b8', hint: 'Pole hit or damaged, marked from a field report' },
-        { name: 'Decommissioned', value: dimension('lifecycle', 'DECOMMISSIONED'), fill: '#94a3b8', hint: 'Retired from service, still on the register' },
-      ],
-    },
-    // Not a live-map section: what the night's telemetry let us judge at all.
-    lastNightOutcomeGroups.find((group) => group.key === 'telemetry_coverage'),
-  ] : null;
+  const nightOperatingData =
+    nightDimensions || nightLoading
+      ? [
+          {
+            name: 'ON',
+            value: dimension('operating', 'ON'),
+            fill: NIGHT_OPERATING_COLORS.ON,
+            hint: 'Lit (15 W or more) at some reading of the night',
+          },
+          {
+            name: 'OFF',
+            value: dimension('operating', 'OFF'),
+            fill: NIGHT_OPERATING_COLORS.OFF,
+            hint: 'Reported during the night, never lit',
+          },
+          {
+            name: 'UNKNOWN / OFFLINE',
+            value: dimension('operating', 'UNKNOWN'),
+            fill: NIGHT_OPERATING_COLORS.UNKNOWN,
+            hint: 'No reading all night',
+          },
+        ]
+      : null;
+  const nightDimensionGroups =
+    nightDimensions || nightLoading
+      ? [
+          {
+            key: 'device',
+            title: 'Device faults',
+            accent: '#fb7185',
+            items: [
+              // New this night vs carried in from an earlier one (the first
+              // safeguard of the state specification; nightStateDimensions).
+              {
+                name: 'Lantern fault',
+                value: dimension('device', 'LANTERN'),
+                fill: STATUS_COLORS.faulty,
+                hint: 'Switched on with mains, but the lamp did not light',
+                detail: nightDimensions?.device_new
+                  ? `${formatPercent(dimension('device', 'LANTERN'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'LANTERN'))} new this night`
+                  : undefined,
+              },
+              {
+                name: 'Node fault',
+                value: dimension('device', 'NODE'),
+                fill: '#fb923c',
+                hint: "The controller held the lamp off, wouldn't switch it off, or its sensors were wrong",
+                detail: nightDimensions?.device_new
+                  ? `${formatPercent(dimension('device', 'NODE'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'NODE'))} new this night`
+                  : undefined,
+              },
+            ],
+          },
+          {
+            key: 'site',
+            title: 'Site issues',
+            accent: '#fb923c',
+            badgeText: `${formatNumber(nightSiteLanterns)} · ${formatPercent(nightSiteLanterns, number(nightDimensions?.total))}`,
+            items: [
+              {
+                name: 'Group power loss / Blackout',
+                value: nightBlackoutGroupCount,
+                fill: STATUS_COLORS.blackout,
+                detail: `${nightBlackoutGroupCount === 1 ? 'group' : 'groups'} · ${formatNumber(nightGroupPowerLossLanterns)} lanterns`,
+                hint: 'Lanterns that lost power together, counted by group',
+              },
+              // Every lantern that lost power, in a group or not (user, 28 Oct).
+              {
+                name: 'Individual supply loss',
+                value: nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS'),
+                fill: STATUS_COLORS.critical,
+                hint:
+                  nightGroupPowerLossLanterns > 0
+                    ? `Each lantern that lost power (power cut / E2) · ${formatNumber(nightGroupPowerLossLanterns)} of them in a group`
+                    : 'Each lantern that lost power (power cut / E2)',
+              },
+              {
+                name: 'Late power ON',
+                value: dimension('site', 'LATE_POWER_ON'),
+                fill: '#f59e0b',
+                detail: `${formatPercent(dimension('site', 'LATE_POWER_ON'), number(nightDimensions?.total))} · ${formatNumber(nightLatePowerStreets)} ${nightLatePowerStreets === 1 ? 'street' : 'streets'}`,
+                hint: "Power came after the lantern's own timetable switch-on",
+              },
+              {
+                name: 'Under-voltage / Over-voltage',
+                value: nightUnderVoltage + nightOverVoltage,
+                fill: STATUS_COLORS.dim,
+                detail: `${formatNumber(nightUnderVoltage)} low · ${formatNumber(nightOverVoltage)} high`,
+                hint: `Supply outside 206-260 V: ${formatNumber(nightUnderVoltage)} below 206 V, ${formatNumber(nightOverVoltage)} above 260 V`,
+              },
+            ],
+          },
+          {
+            key: 'lifecycle',
+            title: 'Asset conditions',
+            accent: '#94a3b8',
+            items: [
+              {
+                name: 'Project / Construction',
+                value: dimension('lifecycle', 'PROJECT'),
+                fill: '#94a3b8',
+                hint: 'Out of service for works on site, marked from a field report',
+              },
+              {
+                name: 'Accident pole',
+                value: dimension('lifecycle', 'ACCIDENT'),
+                fill: '#94a3b8',
+                hint: 'Pole hit or damaged, marked from a field report',
+              },
+              {
+                name: 'Decommissioned',
+                value: dimension('lifecycle', 'DECOMMISSIONED'),
+                fill: '#94a3b8',
+                hint: 'Retired from service, still on the register',
+              },
+            ],
+          },
+          // Not a live-map section: what the night's telemetry let us judge at all.
+          lastNightOutcomeGroups.find((group) => group.key === 'telemetry_coverage'),
+        ]
+      : null;
   const nightOverviewGroups = nightDimensionGroups || lastNightOutcomeGroups;
   // A night with no live-map sections (rebuilt live from raw heartbeats): its
   // outcomes folded into four for the headline bar.
-  const legacyFaultCount = nightCriticalCount + number(nightOutcomeCounts.supplyFault) + number(nightOutcomeCounts.sensorFault)
-    + number(nightOutcomeCounts.nodeFault) + number(nightOutcomeCounts.dayBurner) + number(nightOutcomeCounts.lanternFault)
-    + number(nightOutcomeCounts.assetFault);
+  const legacyFaultCount =
+    nightCriticalCount +
+    number(nightOutcomeCounts.supplyFault) +
+    number(nightOutcomeCounts.sensorFault) +
+    number(nightOutcomeCounts.nodeFault) +
+    number(nightOutcomeCounts.dayBurner) +
+    number(nightOutcomeCounts.lanternFault) +
+    number(nightOutcomeCounts.assetFault);
   const nightHeadlineSegments = nightOperatingData || [
-    { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on, hint: 'Completed the night normally' },
-    { name: 'Warnings', value: number(nightOutcomeCounts.warning) + number(nightOutcomeCounts.nodeDegraded), fill: STATUS_COLORS.dim, hint: `${WARNING_RULE_LABEL} or node degraded` },
-    { name: 'Faults', value: legacyFaultCount, fill: STATUS_COLORS.critical, hint: 'Any fault outcome' },
-    { name: 'No data', value: number(nightOutcomeCounts.noData) + number(nightOutcomeCounts.incompleteTelemetry) + number(nightOutcomeCounts.pending), fill: STATUS_COLORS.offline, hint: 'No usable reading all night' },
+    {
+      name: 'Normal',
+      value: number(nightOutcomeCounts.normal),
+      fill: STATUS_COLORS.on,
+      hint: 'Completed the night normally',
+    },
+    {
+      name: 'Warnings',
+      value: number(nightOutcomeCounts.warning) + number(nightOutcomeCounts.nodeDegraded),
+      fill: STATUS_COLORS.dim,
+      hint: `${WARNING_RULE_LABEL} or node degraded`,
+    },
+    {
+      name: 'Faults',
+      value: legacyFaultCount,
+      fill: STATUS_COLORS.critical,
+      hint: 'Any fault outcome',
+    },
+    {
+      name: 'No data',
+      value:
+        number(nightOutcomeCounts.noData) +
+        number(nightOutcomeCounts.incompleteTelemetry) +
+        number(nightOutcomeCounts.pending),
+      fill: STATUS_COLORS.offline,
+      hint: 'No usable reading all night',
+    },
   ];
   const nightTotal = number(nightOutcomeCounts.total);
   const nightCompliance = number(nightSummary.operation_compliance_pct);
@@ -912,7 +1223,9 @@ export default function StatisticsPage() {
         // null, never 0, when nothing reported: a parliament nobody polled has
         // no lit rate, and 0 would render as "every lantern dark".
         litPct: nightUptimeIsEvidenceBased
-          ? (litUptime == null ? null : number(litUptime))
+          ? litUptime == null
+            ? null
+            : number(litUptime)
           : number(row.operational_uptime_pct),
         coverage: number(row.observation_coverage_pct),
         silentPct: number(row.silent_lantern_pct),
@@ -932,32 +1245,37 @@ export default function StatisticsPage() {
   | over lanterns, lit share over the observed minutes it is a ratio of -- so the
   | strip agrees with the bars instead of averaging eleven percentages.
   */
-  const nightFleetTotals = nightParliamentRows.reduce((totals, row) => {
-    const possibleMinutes = row.lanterns * nightPossibleMinutesPerLantern;
-    const observedMinutes = possibleMinutes * (row.coverage / 100);
-    totals.lanterns += row.lanterns;
-    totals.observedLanterns += row.observedLanterns;
-    totals.possibleMinutes += possibleMinutes;
-    totals.observedMinutes += observedMinutes;
-    if (row.litPct != null) {
-      totals.litMinutes += observedMinutes * (row.litPct / 100);
-      totals.evidenceMinutes += observedMinutes;
-    }
-    return totals;
-  }, {
-    lanterns: 0,
-    observedLanterns: 0,
-    possibleMinutes: 0,
-    observedMinutes: 0,
-    litMinutes: 0,
-    evidenceMinutes: 0,
-  });
-  const nightFleetCoveragePct = nightFleetTotals.possibleMinutes > 0
-    ? (nightFleetTotals.observedMinutes / nightFleetTotals.possibleMinutes) * 100
-    : 0;
-  const nightFleetLitPct = nightFleetTotals.evidenceMinutes > 0
-    ? (nightFleetTotals.litMinutes / nightFleetTotals.evidenceMinutes) * 100
-    : null;
+  const nightFleetTotals = nightParliamentRows.reduce(
+    (totals, row) => {
+      const possibleMinutes = row.lanterns * nightPossibleMinutesPerLantern;
+      const observedMinutes = possibleMinutes * (row.coverage / 100);
+      totals.lanterns += row.lanterns;
+      totals.observedLanterns += row.observedLanterns;
+      totals.possibleMinutes += possibleMinutes;
+      totals.observedMinutes += observedMinutes;
+      if (row.litPct != null) {
+        totals.litMinutes += observedMinutes * (row.litPct / 100);
+        totals.evidenceMinutes += observedMinutes;
+      }
+      return totals;
+    },
+    {
+      lanterns: 0,
+      observedLanterns: 0,
+      possibleMinutes: 0,
+      observedMinutes: 0,
+      litMinutes: 0,
+      evidenceMinutes: 0,
+    },
+  );
+  const nightFleetCoveragePct =
+    nightFleetTotals.possibleMinutes > 0
+      ? (nightFleetTotals.observedMinutes / nightFleetTotals.possibleMinutes) * 100
+      : 0;
+  const nightFleetLitPct =
+    nightFleetTotals.evidenceMinutes > 0
+      ? (nightFleetTotals.litMinutes / nightFleetTotals.evidenceMinutes) * 100
+      : null;
   /*
    * Lantern counts, not minutes. Everything else in this section is
    * time-weighted and two of those figures are the same number, so "how much
@@ -965,7 +1283,7 @@ export default function StatisticsPage() {
    */
   const nightOutcomes = useMemo(
     () => buildParliamentNightOutcomes(storedNightLanterns),
-    [storedNightLanterns]
+    [storedNightLanterns],
   );
   /*
    * Road-group level, because that is where a crew is sent. Parliament is too
@@ -974,7 +1292,7 @@ export default function StatisticsPage() {
    */
   const nightRoadOutcomes = useMemo(
     () => buildRoadNightOutcomes(storedNightLanterns),
-    [storedNightLanterns]
+    [storedNightLanterns],
   );
 
   const latestCorrectedNightDate = String(state.nightSummary.operation_date || '').slice(0, 10);
@@ -983,111 +1301,117 @@ export default function StatisticsPage() {
     const dateKey = String(row.date || '').slice(0, 10);
     const historicalMetrics = historicalNightMetrics[dateKey] || {};
     const isMissingNightRow = row.missing_stored_night === true;
-    const isLatestCorrectedNight = latestCorrectedNightDate
-      && dateKey === latestCorrectedNightDate;
+    const isLatestCorrectedNight = latestCorrectedNightDate && dateKey === latestCorrectedNightDate;
     // When historical metrics come from the per-date summary API, it may cover a
     // different scope (e.g. all-regions 80k vs trend-scoped 40k). Scale proportionally.
     const trendTotal = number(row.total_lanterns);
     const summaryTotal = number(historicalMetrics.totalLanterns);
-    const scaleFactor = (summaryTotal > 0 && trendTotal > 0 && summaryTotal !== trendTotal)
-      ? trendTotal / summaryTotal
-      : 1;
+    const scaleFactor =
+      summaryTotal > 0 && trendTotal > 0 && summaryTotal !== trendTotal
+        ? trendTotal / summaryTotal
+        : 1;
     const scaled = (value) => Math.round(number(value) * scaleFactor);
     const lateOn = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? optionalNumber(turnOnAnalysis.late_on, nightSummary.late_on, nightSummary.late_on_count)
-      : optionalNumber(
-        row.late_on,
-        row.late_on_count,
-        row.late_on_lanterns,
-        row.turn_on_late,
-        historicalMetrics.lateOn
-      );
+        ? optionalNumber(turnOnAnalysis.late_on, nightSummary.late_on, nightSummary.late_on_count)
+        : optionalNumber(
+            row.late_on,
+            row.late_on_count,
+            row.late_on_lanterns,
+            row.turn_on_late,
+            historicalMetrics.lateOn,
+          );
     const uptime = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? optionalNumber(nightSummary.operational_uptime_pct, nightSummary.uptime_pct)
-      : optionalNumber(
-        row.operational_uptime_pct,
-        row.uptime_pct,
-        row.uptime,
-        row.operation_uptime_pct,
-        historicalMetrics.uptime
-      );
+        ? optionalNumber(nightSummary.operational_uptime_pct, nightSummary.uptime_pct)
+        : optionalNumber(
+            row.operational_uptime_pct,
+            row.uptime_pct,
+            row.uptime,
+            row.operation_uptime_pct,
+            historicalMetrics.uptime,
+          );
     const rawWarning = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.warning)
-      : (historicalMetrics.warning !== null && historicalMetrics.warning !== undefined)
-        ? scaled(historicalMetrics.warning)
-        : number(row.warnings ?? row.active_warnings ?? row.warning);
+        ? number(nightOutcomeCounts.warning)
+        : historicalMetrics.warning !== null && historicalMetrics.warning !== undefined
+          ? scaled(historicalMetrics.warning)
+          : number(row.warnings ?? row.active_warnings ?? row.warning);
     const rawCritical = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.critical)
-      : (historicalMetrics.critical !== null && historicalMetrics.critical !== undefined)
-        ? scaled(historicalMetrics.critical)
-        : number(row.critical) + number(row.power_cut);
+        ? number(nightOutcomeCounts.critical)
+        : historicalMetrics.critical !== null && historicalMetrics.critical !== undefined
+          ? scaled(historicalMetrics.critical)
+          : number(row.critical) + number(row.power_cut);
     const rawSupplyFault = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.supplyFault)
-      : (historicalMetrics.supplyFault !== null && historicalMetrics.supplyFault !== undefined)
-        ? scaled(historicalMetrics.supplyFault)
-        : number(row.supply_fault ?? row.supply_faults);
+        ? number(nightOutcomeCounts.supplyFault)
+        : historicalMetrics.supplyFault !== null && historicalMetrics.supplyFault !== undefined
+          ? scaled(historicalMetrics.supplyFault)
+          : number(row.supply_fault ?? row.supply_faults);
     const rawSensorFault = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.sensorFault)
-      : (historicalMetrics.sensorFault !== null && historicalMetrics.sensorFault !== undefined)
-        ? scaled(historicalMetrics.sensorFault)
-        : number(row.sensor_fault ?? row.sensor_faults);
+        ? number(nightOutcomeCounts.sensorFault)
+        : historicalMetrics.sensorFault !== null && historicalMetrics.sensorFault !== undefined
+          ? scaled(historicalMetrics.sensorFault)
+          : number(row.sensor_fault ?? row.sensor_faults);
     const rawNodeFault = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.nodeFault)
-      : (historicalMetrics.nodeFault !== null && historicalMetrics.nodeFault !== undefined)
-        ? scaled(historicalMetrics.nodeFault)
-        : number(row.node_fault ?? row.node_faults);
+        ? number(nightOutcomeCounts.nodeFault)
+        : historicalMetrics.nodeFault !== null && historicalMetrics.nodeFault !== undefined
+          ? scaled(historicalMetrics.nodeFault)
+          : number(row.node_fault ?? row.node_faults);
     const rawDayBurner = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.dayBurner)
-      : (historicalMetrics.dayBurner !== null && historicalMetrics.dayBurner !== undefined)
-        ? scaled(historicalMetrics.dayBurner)
-        : number(row.day_burner ?? row.day_burners);
+        ? number(nightOutcomeCounts.dayBurner)
+        : historicalMetrics.dayBurner !== null && historicalMetrics.dayBurner !== undefined
+          ? scaled(historicalMetrics.dayBurner)
+          : number(row.day_burner ?? row.day_burners);
     const rawAssetFault = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.assetFault)
-      : (historicalMetrics.assetFault !== null && historicalMetrics.assetFault !== undefined)
-        ? scaled(historicalMetrics.assetFault)
-        : number(row.asset_fault ?? row.asset_faults ?? row.asset_event ?? row.asset_events);
+        ? number(nightOutcomeCounts.assetFault)
+        : historicalMetrics.assetFault !== null && historicalMetrics.assetFault !== undefined
+          ? scaled(historicalMetrics.assetFault)
+          : number(row.asset_fault ?? row.asset_faults ?? row.asset_event ?? row.asset_events);
     const rawLanternFault = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.lanternFault)
-      : (historicalMetrics.lanternFault !== null && historicalMetrics.lanternFault !== undefined)
-        ? scaled(historicalMetrics.lanternFault)
-        : number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.fault);
+        ? number(nightOutcomeCounts.lanternFault)
+        : historicalMetrics.lanternFault !== null && historicalMetrics.lanternFault !== undefined
+          ? scaled(historicalMetrics.lanternFault)
+          : number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.fault);
     const rawNormal = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.normal)
-      : (historicalMetrics.normal !== null && historicalMetrics.normal !== undefined)
-        ? scaled(historicalMetrics.normal)
-        : number(row.normal);
+        ? number(nightOutcomeCounts.normal)
+        : historicalMetrics.normal !== null && historicalMetrics.normal !== undefined
+          ? scaled(historicalMetrics.normal)
+          : number(row.normal);
     const rawNoData = isMissingNightRow
       ? null
       : isLatestCorrectedNight
-      ? number(nightOutcomeCounts.noData)
-      : (historicalMetrics.noData !== null && historicalMetrics.noData !== undefined)
-        ? scaled(historicalMetrics.noData)
-        : number(row.no_data);
+        ? number(nightOutcomeCounts.noData)
+        : historicalMetrics.noData !== null && historicalMetrics.noData !== undefined
+          ? scaled(historicalMetrics.noData)
+          : number(row.no_data);
     const totalFault = isMissingNightRow
       ? null
-      : rawCritical + rawSupplyFault + rawSensorFault + rawNodeFault + rawDayBurner + rawAssetFault + rawLanternFault;
+      : rawCritical +
+        rawSupplyFault +
+        rawSensorFault +
+        rawNodeFault +
+        rawDayBurner +
+        rawAssetFault +
+        rawLanternFault;
     return {
       date: row.date,
       label: formatDate(row.date),
@@ -1118,7 +1442,10 @@ export default function StatisticsPage() {
   const missingHistoricalNightDates = nightTrend
     .filter((row) => row.dataMissing)
     .map((row) => row.date);
-  const nightEnergyRows = buildContinuousNightRows(state.nightEnergyPattern.rows, historicalNightDays).map((row) => ({
+  const nightEnergyRows = buildContinuousNightRows(
+    state.nightEnergyPattern.rows,
+    historicalNightDays,
+  ).map((row) => ({
     date: row.date,
     label: formatDate(row.date),
     kwh: row.missing_stored_night ? null : number(row.total_night_kwh),
@@ -1144,38 +1471,146 @@ export default function StatisticsPage() {
         ],
         rows: [
           { metric: 'Report Scope', value: displayScope, detail: '' },
-          { metric: 'Exported At (MYT)', value: exportedAt, detail: 'Live API snapshot at export time' },
-          { metric: 'Live Lanterns', value: liveMetrics.total, detail: selectedParliament ? 'Selected parliament' : 'All parliament zones' },
-          { metric: 'ON', value: liveMetrics.on, detail: `${formatPercent(liveMetrics.on, liveMetrics.total)} of network` },
-          { metric: 'DIM', value: liveMetrics.dim, detail: `${formatPercent(liveMetrics.dim, liveMetrics.total)} of network` },
-          { metric: 'OFF', value: liveMetrics.off, detail: `${formatPercent(liveMetrics.off, liveMetrics.total)} of network` },
-          { metric: 'Critical', value: liveMetrics.critical, detail: `${formatPercent(liveMetrics.critical, liveMetrics.total)} of network` },
-          { metric: 'Lantern Fault', value: liveMetrics.faulty, detail: `${formatPercent(liveMetrics.faulty, liveMetrics.total)} confirmed lantern fault` },
-          { metric: 'Supply Fault', value: liveMetrics.power_loss, detail: `${formatPercent(liveMetrics.power_loss, liveMetrics.total)} of network` },
-          { metric: 'Day Burner', value: liveMetrics.day_burner, detail: `${formatPercent(liveMetrics.day_burner, liveMetrics.total)} on outside timetable` },
-          { metric: 'Node Fault', value: liveMetrics.node_fault, detail: `${formatPercent(liveMetrics.node_fault, liveMetrics.total)} of network` },
-          { metric: 'Incomplete Telemetry', value: liveMetrics.incomplete_telemetry, detail: `${formatPercent(liveMetrics.incomplete_telemetry, liveMetrics.total)} of network` },
-          { metric: 'Sensor Fault', value: liveMetrics.sensor_fault, detail: `${formatPercent(liveMetrics.sensor_fault, liveMetrics.total)} of network` },
-          { metric: 'Asset Event', value: liveMetrics.asset_fault, detail: `${formatPercent(liveMetrics.asset_fault, liveMetrics.total)} of network` },
+          {
+            metric: 'Exported At (MYT)',
+            value: exportedAt,
+            detail: 'Live API snapshot at export time',
+          },
+          {
+            metric: 'Live Lanterns',
+            value: liveMetrics.total,
+            detail: selectedParliament ? 'Selected parliament' : 'All parliament zones',
+          },
+          {
+            metric: 'ON',
+            value: liveMetrics.on,
+            detail: `${formatPercent(liveMetrics.on, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'DIM',
+            value: liveMetrics.dim,
+            detail: `${formatPercent(liveMetrics.dim, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'OFF',
+            value: liveMetrics.off,
+            detail: `${formatPercent(liveMetrics.off, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Critical',
+            value: liveMetrics.critical,
+            detail: `${formatPercent(liveMetrics.critical, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Lantern Fault',
+            value: liveMetrics.faulty,
+            detail: `${formatPercent(liveMetrics.faulty, liveMetrics.total)} confirmed lantern fault`,
+          },
+          {
+            metric: 'Supply Fault',
+            value: liveMetrics.power_loss,
+            detail: `${formatPercent(liveMetrics.power_loss, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Day Burner',
+            value: liveMetrics.day_burner,
+            detail: `${formatPercent(liveMetrics.day_burner, liveMetrics.total)} on outside timetable`,
+          },
+          {
+            metric: 'Node Fault',
+            value: liveMetrics.node_fault,
+            detail: `${formatPercent(liveMetrics.node_fault, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Incomplete Telemetry',
+            value: liveMetrics.incomplete_telemetry,
+            detail: `${formatPercent(liveMetrics.incomplete_telemetry, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Sensor Fault',
+            value: liveMetrics.sensor_fault,
+            detail: `${formatPercent(liveMetrics.sensor_fault, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Asset Event',
+            value: liveMetrics.asset_fault,
+            detail: `${formatPercent(liveMetrics.asset_fault, liveMetrics.total)} of network`,
+          },
           ...Object.entries(liveMetrics.ruleCounts || {})
             .filter(([, count]) => Number(count) > 0)
-            .map(([ruleId, count]) => ({ metric: `Backend Rule ${ruleId}`, value: count, detail: 'Confirmed by streetlight rule engine V2' })),
+            .map(([ruleId, count]) => ({
+              metric: `Backend Rule ${ruleId}`,
+              value: count,
+              detail: 'Confirmed by streetlight rule engine V2',
+            })),
           ...Object.entries(liveMetrics.candidateRuleCounts || {})
             .filter(([, count]) => Number(count) > 0)
-            .map(([ruleId, count]) => ({ metric: `Candidate Rule ${ruleId}`, value: count, detail: 'Pending confirmation; excluded from fault totals' })),
-          { metric: 'Offline', value: liveMetrics.offline, detail: `${formatPercent(liveMetrics.offline, liveMetrics.total)} of network` },
-          { metric: 'Availability %', value: liveMetrics.availability, detail: 'From live lantern overview' },
-          { metric: 'Period Total Lanterns', value: periodTotal, detail: 'From lantern operations API' },
-          { metric: 'Period ON', value: periodOn, detail: `${formatPercent(periodOn, periodTotal)} active ratio` },
-          { metric: 'Period OFF', value: periodExclusiveOff, detail: `${formatPercent(periodExclusiveOff, periodTotal)} confirmed normal off` },
-          { metric: 'Expected ON but OFF', value: periodExpectedOff, detail: `${formatPercent(periodExpectedOff, periodTotal)} current snapshot` },
-          { metric: 'Critical', value: periodCritical, detail: `${formatPercent(periodCritical, periodTotal)} severe electrical issue` },
-          { metric: 'Lantern Fault', value: periodFault, detail: `${formatPercent(periodFault, periodTotal)} confirmed lantern fault` },
-          { metric: 'Supply Fault', value: periodSupplyFault, detail: `${formatPercent(periodSupplyFault, periodTotal)} classified supply anomaly` },
-          { metric: 'Node Fault', value: periodNodeFault, detail: `${formatPercent(periodNodeFault, periodTotal)} controller/circuit issue` },
-          { metric: 'Sensor Fault', value: periodSensorFault, detail: `${formatPercent(periodSensorFault, periodTotal)} measurement issue` },
+            .map(([ruleId, count]) => ({
+              metric: `Candidate Rule ${ruleId}`,
+              value: count,
+              detail: 'Pending confirmation; excluded from fault totals',
+            })),
+          {
+            metric: 'Offline',
+            value: liveMetrics.offline,
+            detail: `${formatPercent(liveMetrics.offline, liveMetrics.total)} of network`,
+          },
+          {
+            metric: 'Availability %',
+            value: liveMetrics.availability,
+            detail: 'From live lantern overview',
+          },
+          {
+            metric: 'Period Total Lanterns',
+            value: periodTotal,
+            detail: 'From lantern operations API',
+          },
+          {
+            metric: 'Period ON',
+            value: periodOn,
+            detail: `${formatPercent(periodOn, periodTotal)} active ratio`,
+          },
+          {
+            metric: 'Period OFF',
+            value: periodExclusiveOff,
+            detail: `${formatPercent(periodExclusiveOff, periodTotal)} confirmed normal off`,
+          },
+          {
+            metric: 'Expected ON but OFF',
+            value: periodExpectedOff,
+            detail: `${formatPercent(periodExpectedOff, periodTotal)} current snapshot`,
+          },
+          {
+            metric: 'Critical',
+            value: periodCritical,
+            detail: `${formatPercent(periodCritical, periodTotal)} severe electrical issue`,
+          },
+          {
+            metric: 'Lantern Fault',
+            value: periodFault,
+            detail: `${formatPercent(periodFault, periodTotal)} confirmed lantern fault`,
+          },
+          {
+            metric: 'Supply Fault',
+            value: periodSupplyFault,
+            detail: `${formatPercent(periodSupplyFault, periodTotal)} classified supply anomaly`,
+          },
+          {
+            metric: 'Node Fault',
+            value: periodNodeFault,
+            detail: `${formatPercent(periodNodeFault, periodTotal)} controller/circuit issue`,
+          },
+          {
+            metric: 'Sensor Fault',
+            value: periodSensorFault,
+            detail: `${formatPercent(periodSensorFault, periodTotal)} measurement issue`,
+          },
           { metric: 'Blackout Zones', value: periodBlackout, detail: 'Group-level metric' },
-          { metric: 'Period kWh', value: dashboardKpis.period_kwh, detail: `${formatNumber(dashboardKpis.night_kwh, 3)} night kWh` },
+          {
+            metric: 'Period kWh',
+            value: dashboardKpis.period_kwh,
+            detail: `${formatNumber(dashboardKpis.night_kwh, 3)} night kWh`,
+          },
         ],
       },
       {
@@ -1212,7 +1647,12 @@ export default function StatisticsPage() {
           group: point.group_id || point.jalan_id || point.jalan || point.zone_name || '',
           power: point.pwr ?? point.power ?? point.powerW ?? '',
           voltage: point.vrms ?? point.voltage ?? '',
-          lastHeartbeat: point.last_heartbeat || point.last_heartbeat_at || point.heartbeat_at || point.updated_at || '',
+          lastHeartbeat:
+            point.last_heartbeat ||
+            point.last_heartbeat_at ||
+            point.heartbeat_at ||
+            point.updated_at ||
+            '',
           latitude: point.latitude ?? point.lat ?? '',
           longitude: point.longitude ?? point.lng ?? point.lon ?? '',
         })),
@@ -1257,79 +1697,94 @@ export default function StatisticsPage() {
 
   const exportHistoricalArchiveCsv = async () => {
     const energyByDate = Object.fromEntries(
-      nightEnergyRows.map((row) => [String(row.date || '').slice(0, 10), row])
+      nightEnergyRows.map((row) => [String(row.date || '').slice(0, 10), row]),
     );
-    await downloadSectionedXlsx(`lighting-network-${historicalNightDays}-day-night-history.xlsx`, [{
-      title: `${historicalNightDays}-DAY NIGHT REPORT ARCHIVE`,
-      columns: [
-        { key: 'date', label: 'Operation Date' },
-        { key: 'total', label: 'Total Lanterns' },
-        { key: 'normal', label: 'Normal' },
-        { key: 'warning', label: 'Warning' },
-        { key: 'critical', label: 'Critical Fault' },
-        { key: 'lanternFault', label: 'Lantern Fault' },
-        { key: 'supplyFault', label: 'Supply Fault' },
-        { key: 'nodeFault', label: 'Node Fault' },
-        { key: 'sensorFault', label: 'Sensor Fault' },
-        { key: 'dayBurner', label: 'Day Burner' },
-        { key: 'assetFault', label: 'Asset Event' },
-        { key: 'totalFault', label: 'Total Fault' },
-        { key: 'noData', label: 'No Data' },
-        { key: 'uptime', label: 'Telemetry Reporting Rate %' },
-        { key: 'lateOn', label: 'Late ON' },
-        { key: 'kwh', label: 'Night Energy kWh' },
-        { key: 'missingKwh', label: 'Missing kWh Reports' },
-      ],
-      rows: nightTrend.map((row) => {
-        const date = String(row.date || '').slice(0, 10);
-        const energy = energyByDate[date] || {};
-        return {
-          date,
-          total: row.dataMissing ? null : number(row.normal) + number(row.warning) + number(row.fault) + number(row.no_data),
-          normal: row.normal,
-          warning: row.warning,
-          critical: row.critical,
-          lanternFault: row.lantern_fault,
-          supplyFault: row.supply_fault,
-          nodeFault: row.node_fault,
-          sensorFault: row.sensor_fault,
-          dayBurner: row.day_burner,
-          assetFault: row.asset_fault,
-          totalFault: row.fault,
-          noData: row.no_data,
-          uptime: row.uptime,
-          lateOn: row.lateOn,
-          kwh: energy.kwh,
-          missingKwh: energy.missing,
-        };
-      }),
-    }]);
+    await downloadSectionedXlsx(`lighting-network-${historicalNightDays}-day-night-history.xlsx`, [
+      {
+        title: `${historicalNightDays}-DAY NIGHT REPORT ARCHIVE`,
+        columns: [
+          { key: 'date', label: 'Operation Date' },
+          { key: 'total', label: 'Total Lanterns' },
+          { key: 'normal', label: 'Normal' },
+          { key: 'warning', label: 'Warning' },
+          { key: 'critical', label: 'Critical Fault' },
+          { key: 'lanternFault', label: 'Lantern Fault' },
+          { key: 'supplyFault', label: 'Supply Fault' },
+          { key: 'nodeFault', label: 'Node Fault' },
+          { key: 'sensorFault', label: 'Sensor Fault' },
+          { key: 'dayBurner', label: 'Day Burner' },
+          { key: 'assetFault', label: 'Asset Event' },
+          { key: 'totalFault', label: 'Total Fault' },
+          { key: 'noData', label: 'No Data' },
+          { key: 'uptime', label: 'Telemetry Reporting Rate %' },
+          { key: 'lateOn', label: 'Late ON' },
+          { key: 'kwh', label: 'Night Energy kWh' },
+          { key: 'missingKwh', label: 'Missing kWh Reports' },
+        ],
+        rows: nightTrend.map((row) => {
+          const date = String(row.date || '').slice(0, 10);
+          const energy = energyByDate[date] || {};
+          return {
+            date,
+            total: row.dataMissing
+              ? null
+              : number(row.normal) + number(row.warning) + number(row.fault) + number(row.no_data),
+            normal: row.normal,
+            warning: row.warning,
+            critical: row.critical,
+            lanternFault: row.lantern_fault,
+            supplyFault: row.supply_fault,
+            nodeFault: row.node_fault,
+            sensorFault: row.sensor_fault,
+            dayBurner: row.day_burner,
+            assetFault: row.asset_fault,
+            totalFault: row.fault,
+            noData: row.no_data,
+            uptime: row.uptime,
+            lateOn: row.lateOn,
+            kwh: energy.kwh,
+            missingKwh: energy.missing,
+          };
+        }),
+      },
+    ]);
   };
 
   const exportLastNightCsv = async () => {
-    const safeDate = String(state.nightSummary.operation_date || 'last-night').replace(/[^0-9A-Za-z-]/g, '-');
+    const safeDate = String(state.nightSummary.operation_date || 'last-night').replace(
+      /[^0-9A-Za-z-]/g,
+      '-',
+    );
     const summaryRows = [
       ['Report Scope', displayScope],
       ['Operation Date', state.nightSummary.operation_date || safeDate],
       ['Total Lanterns', nightOutcomeCounts.total],
       // The Live Map's four sections for this night (nightDimensions).
-      ...(nightDimensions ? [
-        ['Operating state: ON (lit at some reading)', dimension('operating', 'ON')],
-        ['Operating state: OFF (reported, never lit)', dimension('operating', 'OFF')],
-        ['Operating state: UNKNOWN / OFFLINE (no reading all night)', dimension('operating', 'UNKNOWN')],
-        ['Device faults: Lantern fault', dimension('device', 'LANTERN')],
-        ['Device faults: Node fault', dimension('device', 'NODE')],
-        ['Site issues: Group power loss / Blackout (groups)', nightBlackoutGroupCount],
-        ['Site issues: Group power loss / Blackout (lanterns)', nightGroupPowerLossLanterns],
-        ['Site issues: Individual supply loss', nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS')],
-        ['Site issues: Late power ON', dimension('site', 'LATE_POWER_ON')],
-        ['Site issues: Late power ON (streets)', nightLatePowerStreets],
-        ['Site issues: Under-voltage (below 206 V)', nightUnderVoltage],
-        ['Site issues: Over-voltage (above 260 V)', nightOverVoltage],
-        ['Asset conditions: Project / Construction', dimension('lifecycle', 'PROJECT')],
-        ['Asset conditions: Accident pole', dimension('lifecycle', 'ACCIDENT')],
-        ['Asset conditions: Decommissioned', dimension('lifecycle', 'DECOMMISSIONED')],
-      ] : []),
+      ...(nightDimensions
+        ? [
+            ['Operating state: ON (lit at some reading)', dimension('operating', 'ON')],
+            ['Operating state: OFF (reported, never lit)', dimension('operating', 'OFF')],
+            [
+              'Operating state: UNKNOWN / OFFLINE (no reading all night)',
+              dimension('operating', 'UNKNOWN'),
+            ],
+            ['Device faults: Lantern fault', dimension('device', 'LANTERN')],
+            ['Device faults: Node fault', dimension('device', 'NODE')],
+            ['Site issues: Group power loss / Blackout (groups)', nightBlackoutGroupCount],
+            ['Site issues: Group power loss / Blackout (lanterns)', nightGroupPowerLossLanterns],
+            [
+              'Site issues: Individual supply loss',
+              nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS'),
+            ],
+            ['Site issues: Late power ON', dimension('site', 'LATE_POWER_ON')],
+            ['Site issues: Late power ON (streets)', nightLatePowerStreets],
+            ['Site issues: Under-voltage (below 206 V)', nightUnderVoltage],
+            ['Site issues: Over-voltage (above 260 V)', nightOverVoltage],
+            ['Asset conditions: Project / Construction', dimension('lifecycle', 'PROJECT')],
+            ['Asset conditions: Accident pole', dimension('lifecycle', 'ACCIDENT')],
+            ['Asset conditions: Decommissioned', dimension('lifecycle', 'DECOMMISSIONED')],
+          ]
+        : []),
       ['Normal', nightOutcomeCounts.normal],
       ['Warning', nightOutcomeCounts.warning],
       ['Critical / Power Loss', nightCriticalCount],
@@ -1400,13 +1855,14 @@ export default function StatisticsPage() {
         lantern: row.lantern_id || row.node_id || row.eui64,
         eui64: row.eui64 || row.node_id,
         expectedOn: getRowExpectedOnLabel(row),
-        result: status === 'on_time'
-          ? 'ON'
-          : status === 'late_on'
-            ? 'LATE ON'
-            : status === 'never_on'
-              ? 'OFF / NEVER ON'
-              : 'NO DATA',
+        result:
+          status === 'on_time'
+            ? 'ON'
+            : status === 'late_on'
+              ? 'LATE ON'
+              : status === 'never_on'
+                ? 'OFF / NEVER ON'
+                : 'NO DATA',
         firstOnAt: row.first_on_at ? formatMalaysiaTime(row.first_on_at) : '--',
         delayMinutes: row.turn_on_delay_minutes ?? '--',
         earlyOff: row.early_off_status === 'early_off' ? 'EARLY OFF' : '—',
@@ -1430,13 +1886,19 @@ export default function StatisticsPage() {
         observedStatuses: row.types.map(titleize).join(' | '),
         faultEvidence: row.confirmedFailedToTurnOff
           ? [
-            `Confirmed ${evidence.confirmedAt ? new Date(evidence.confirmedAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false }) : ''}`,
-            evidence.confirmedPower != null ? `${evidence.confirmedPower} W` : '',
-            evidence.confirmedVoltage != null ? `${evidence.confirmedVoltage} V` : '',
-            evidence.turnedOffAt ? `First OFF ${new Date(evidence.turnedOffAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false })}` : '',
-            evidence.turnOffDelayMinutes != null ? `${evidence.turnOffDelayMinutes} min delay` : '',
-            titleize(evidence.turnOffReason || ''),
-          ].filter(Boolean).join(' | ')
+              `Confirmed ${evidence.confirmedAt ? new Date(evidence.confirmedAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false }) : ''}`,
+              evidence.confirmedPower != null ? `${evidence.confirmedPower} W` : '',
+              evidence.confirmedVoltage != null ? `${evidence.confirmedVoltage} V` : '',
+              evidence.turnedOffAt
+                ? `First OFF ${new Date(evidence.turnedOffAt).toLocaleString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour12: false })}`
+                : '',
+              evidence.turnOffDelayMinutes != null
+                ? `${evidence.turnOffDelayMinutes} min delay`
+                : '',
+              titleize(evidence.turnOffReason || ''),
+            ]
+              .filter(Boolean)
+              .join(' | ')
           : '—',
       };
     });
@@ -1444,7 +1906,10 @@ export default function StatisticsPage() {
     const sections = [
       {
         title: 'REPORT SUMMARY',
-        columns: [{ key: 'field', label: 'Metric' }, { key: 'value', label: 'Value' }],
+        columns: [
+          { key: 'field', label: 'Metric' },
+          { key: 'value', label: 'Value' },
+        ],
         rows: summaryRows,
       },
       {
@@ -1565,7 +2030,9 @@ export default function StatisticsPage() {
 
   return (
     <div className="custom-scrollbar h-full overflow-y-auto bg-slate-50 p-4 text-slate-900 sm:p-5 dark:bg-slate-950 dark:text-slate-100">
-      <div className={`grid gap-5 transition-[grid-template-columns] duration-300 ${showSidebar ? 'xl:grid-cols-[340px_minmax(0,1fr)]' : 'xl:grid-cols-[56px_minmax(0,1fr)]'}`}>
+      <div
+        className={`grid gap-5 transition-[grid-template-columns] duration-300 ${showSidebar ? 'xl:grid-cols-[340px_minmax(0,1fr)]' : 'xl:grid-cols-[56px_minmax(0,1fr)]'}`}
+      >
         <ParliamentSidebar
           filteredParliamentOptions={filteredParliamentOptions}
           searchQuery={searchQuery}
@@ -1623,7 +2090,12 @@ export default function StatisticsPage() {
               icon={Moon}
             >
               {statisticsQuery.nightError ? (
-                <ErrorState message={statisticsQuery.nightError.message || 'The night report could not be loaded.'} onRetry={() => statisticsQuery.refetch()} />
+                <ErrorState
+                  message={
+                    statisticsQuery.nightError.message || 'The night report could not be loaded.'
+                  }
+                  onRetry={() => statisticsQuery.refetch()}
+                />
               ) : (
                 <div className="space-y-4">
                   <NightReportSection
@@ -1639,7 +2111,11 @@ export default function StatisticsPage() {
                       total={nightTotal}
                       scopeLabel={displayScope}
                       authority={nightAuthority}
-                      explanation={nightDimensions || nightLoading ? NIGHT_DIMENSIONS_EXPLANATION : NIGHT_OUTCOME_EXPLANATION}
+                      explanation={
+                        nightDimensions || nightLoading
+                          ? NIGHT_DIMENSIONS_EXPLANATION
+                          : NIGHT_OUTCOME_EXPLANATION
+                      }
                       operating={nightHeadlineSegments}
                       groups={nightOverviewGroups}
                       pulse={[
@@ -1650,24 +2126,37 @@ export default function StatisticsPage() {
                           label: 'Lit when seen',
                           value: nightFleetLitPct == null ? 0 : nightFleetLitPct,
                           color: '#a78bfa',
-                          caption: nightFleetLitPct == null
-                            ? `No telemetry arrived ${shownNightPhrase}`
-                            : `Of the ${formatNumber(nightFleetCoveragePct, 0)}% of the night telemetry covered`,
+                          caption:
+                            nightFleetLitPct == null
+                              ? `No telemetry arrived ${shownNightPhrase}`
+                              : `Of the ${formatNumber(nightFleetCoveragePct, 0)}% of the night telemetry covered`,
                         },
-                        { label: 'Operation compliance', value: nightCompliance, color: '#34d399', caption: `${formatNumber(nightSummary.normal)} lanterns completed normally` },
-                        { label: 'Heartbeat reporting', value: nightHeartbeat, color: '#38bdf8', caption: `${formatNumber(nightSummary.missing_heartbeat)} heartbeat reports missing` },
+                        {
+                          label: 'Operation compliance',
+                          value: nightCompliance,
+                          color: '#34d399',
+                          caption: `${formatNumber(nightSummary.normal)} lanterns completed normally`,
+                        },
+                        {
+                          label: 'Heartbeat reporting',
+                          value: nightHeartbeat,
+                          color: '#38bdf8',
+                          caption: `${formatNumber(nightSummary.missing_heartbeat)} heartbeat reports missing`,
+                        },
                       ]}
                     />
 
                     <div className="grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                      <StatCard loading={nightLoading}
+                      <StatCard
+                        loading={nightLoading}
                         icon={Clock3}
                         label="Late On"
                         value={formatNumber(turnOnAnalysis.late_on)}
                         detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% ${switchOnTiming.lateDetail}`}
                         tone="amber"
                       />
-                      <StatCard loading={nightLoading}
+                      <StatCard
+                        loading={nightLoading}
                         icon={PowerOff}
                         label="Early Off"
                         value={formatNumber(turnOnAnalysis.early_off)}
@@ -1676,12 +2165,37 @@ export default function StatisticsPage() {
                         detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} lost power between 05:00 and 07:00, before the morning switch-off`}
                         tone="rose"
                       />
-                      <StatCard loading={nightLoading} icon={ShieldCheck} label="SLA" value={`${formatNumber(nightSummary.sla_performance_pct, 1)}%`} detail={nightSummary.sla_status === 'met' ? 'target met' : 'target missed'} tone={nightSummary.sla_status === 'met' ? 'emerald' : 'rose'} />
-                      <StatCard loading={nightLoading} icon={BatteryCharging} label="Night Energy" value={`${formatNumber(nightSummary.total_night_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.missing_kwh_report)} reports missing`} tone="cyan" />
-                      <StatCard loading={nightLoading} icon={BatteryCharging} label="Accumulator" value={`${formatNumber(nightSummary.consumption_accumulator_kwh, 3)} kWh`} detail={`${formatNumber(nightSummary.avg_consumption_accumulator_kwh, 3)} average`} tone="violet" />
+                      <StatCard
+                        loading={nightLoading}
+                        icon={ShieldCheck}
+                        label="SLA"
+                        value={`${formatNumber(nightSummary.sla_performance_pct, 1)}%`}
+                        detail={nightSummary.sla_status === 'met' ? 'target met' : 'target missed'}
+                        tone={nightSummary.sla_status === 'met' ? 'emerald' : 'rose'}
+                      />
+                      <StatCard
+                        loading={nightLoading}
+                        icon={BatteryCharging}
+                        label="Night Energy"
+                        value={`${formatNumber(nightSummary.total_night_kwh, 3)} kWh`}
+                        detail={`${formatNumber(nightSummary.missing_kwh_report)} reports missing`}
+                        tone="cyan"
+                      />
+                      <StatCard
+                        loading={nightLoading}
+                        icon={BatteryCharging}
+                        label="Accumulator"
+                        value={`${formatNumber(nightSummary.consumption_accumulator_kwh, 3)} kWh`}
+                        detail={`${formatNumber(nightSummary.avg_consumption_accumulator_kwh, 3)} average`}
+                        tone="violet"
+                      />
                     </div>
 
-                    <NightBlackoutGroups loading={nightLoading} groups={asArray(state.nightSummary.blackout_groups)} color={STATUS_COLORS.blackout} />
+                    <NightBlackoutGroups
+                      loading={nightLoading}
+                      groups={asArray(state.nightSummary.blackout_groups)}
+                      color={STATUS_COLORS.blackout}
+                    />
                   </NightReportSection>
 
                   <NightReportSection
@@ -1692,58 +2206,113 @@ export default function StatisticsPage() {
                     icon={Clock3}
                     active={activeNightSection === 'night-switch-on'}
                   >
-                    <GlowingCard glowColor="251 191 36" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
+                    <GlowingCard
+                      glowColor="251 191 36"
+                      className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4"
+                    >
                       <div className="flex flex-col gap-3 sm:flex-row sm:items-start sm:justify-between">
                         <div>
-                          <div className="text-sm font-black text-slate-900 dark:text-white">Switch-On Timeline Analysis</div>
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            Switch-On Timeline Analysis
+                          </div>
                           <div className="mt-1 text-xs font-semibold text-slate-500">
-                            {switchOnTiming.explanation} OFF readings after the cutoff do not change the first-on result.
+                            {switchOnTiming.explanation} OFF readings after the cutoff do not change
+                            the first-on result.
                           </div>
                         </div>
                       </div>
 
                       <div className="mt-4 grid gap-3 sm:grid-cols-2 xl:grid-cols-5">
-                        <StatCard loading={nightLoading} icon={CheckCircle2} label={switchOnTiming.onTimeLabel} value={formatNumber(turnOnAnalysis.on_time)} detail={`${formatNumber(turnOnAnalysis.on_time_pct, 1)}% on within expected window`} tone="emerald" />
-                        <StatCard loading={nightLoading} icon={Clock3} label={switchOnTiming.lateOnLabel} value={formatNumber(turnOnAnalysis.late_on)} detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% switched on late`} tone="amber" />
-                        <StatCard loading={nightLoading} icon={PowerOff} label="Early OFF 05:00-07:00" value={formatNumber(turnOnAnalysis.early_off)} detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} without power before the 07:00 switch-off`} tone="rose" />
-                        <StatCard loading={nightLoading} icon={Moon} label={switchOnTiming.neverOnLabel} value={formatNumber(turnOnAnalysis.never_on)} detail={`${formatNumber(turnOnAnalysis.never_on_pct, 1)}% remained off`} tone="rose" />
-                        <StatCard loading={nightLoading} icon={ShieldCheck} label={switchOnTiming.onByCutoffLabel} value={`${formatNumber(onByCutoffPct, 1)}%`} detail={`${formatNumber(onByCutoffCount)} of ${formatNumber(turnOnAnalysis.total_lanterns)} lanterns`} tone="cyan" />
+                        <StatCard
+                          loading={nightLoading}
+                          icon={CheckCircle2}
+                          label={switchOnTiming.onTimeLabel}
+                          value={formatNumber(turnOnAnalysis.on_time)}
+                          detail={`${formatNumber(turnOnAnalysis.on_time_pct, 1)}% on within expected window`}
+                          tone="emerald"
+                        />
+                        <StatCard
+                          loading={nightLoading}
+                          icon={Clock3}
+                          label={switchOnTiming.lateOnLabel}
+                          value={formatNumber(turnOnAnalysis.late_on)}
+                          detail={`${formatNumber(turnOnAnalysis.late_on_pct, 1)}% switched on late`}
+                          tone="amber"
+                        />
+                        <StatCard
+                          loading={nightLoading}
+                          icon={PowerOff}
+                          label="Early OFF 05:00-07:00"
+                          value={formatNumber(turnOnAnalysis.early_off)}
+                          detail={`${number(turnOnAnalysis.early_off) === 1 ? 'lantern' : 'lanterns'} without power before the 07:00 switch-off`}
+                          tone="rose"
+                        />
+                        <StatCard
+                          loading={nightLoading}
+                          icon={Moon}
+                          label={switchOnTiming.neverOnLabel}
+                          value={formatNumber(turnOnAnalysis.never_on)}
+                          detail={`${formatNumber(turnOnAnalysis.never_on_pct, 1)}% remained off`}
+                          tone="rose"
+                        />
+                        <StatCard
+                          loading={nightLoading}
+                          icon={ShieldCheck}
+                          label={switchOnTiming.onByCutoffLabel}
+                          value={`${formatNumber(onByCutoffPct, 1)}%`}
+                          detail={`${formatNumber(onByCutoffCount)} of ${formatNumber(turnOnAnalysis.total_lanterns)} lanterns`}
+                          tone="cyan"
+                        />
                       </div>
 
                       <div className="mt-4 grid gap-4 2xl:grid-cols-[minmax(0,0.9fr)_minmax(620px,1.1fr)]">
                         <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/45 p-3">
-                          <div className="mb-3 text-xs font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Hourly first ON distribution</div>
+                          <div className="mb-3 text-xs font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                            Hourly first ON distribution
+                          </div>
                           <div className="space-y-2">
                             {/* One bar per hour, one colour: how many lanterns switched on in it.
                                 Lengths are relative to the busiest hour. */}
-                            {nightLoading && Array.from({ length: 12 }, (_, index) => (
-                              <div key={index} aria-hidden="true">
-                                <div className="mb-1 flex items-center justify-between gap-3"><Shimmer className="h-2.5 w-10" /><Shimmer className="h-2.5 w-16" /></div>
-                                <div className="h-2 animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />
-                              </div>
-                            ))}
-                            {!nightLoading && turnOnTimelineByHour.map((bucket) => (
-                              <div key={bucket.label}>
-                                <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold">
-                                  <span className="text-slate-600 dark:text-slate-300">{bucket.label}</span>
-                                  <span className="text-slate-500">
-                                    {formatNumber(bucket.lanterns)} {bucket.lanterns === 1 ? 'lantern' : 'lanterns'}
-                                  </span>
+                            {nightLoading &&
+                              Array.from({ length: 12 }, (_, index) => (
+                                <div key={index} aria-hidden="true">
+                                  <div className="mb-1 flex items-center justify-between gap-3">
+                                    <Shimmer className="h-2.5 w-10" />
+                                    <Shimmer className="h-2.5 w-16" />
+                                  </div>
+                                  <div className="h-2 animate-pulse rounded-full bg-slate-200 dark:bg-slate-800" />
                                 </div>
-                                <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
-                                  <div
-                                    className="h-full rounded-full bg-emerald-400 transition-all duration-500"
-                                    style={{ width: `${bucket.lanterns ? Math.max(2, (bucket.lanterns / turnOnBusiestHour) * 100) : 0}%` }}
-                                  />
+                              ))}
+                            {!nightLoading &&
+                              turnOnTimelineByHour.map((bucket) => (
+                                <div key={bucket.label}>
+                                  <div className="mb-1 flex items-center justify-between gap-3 text-[10px] font-bold">
+                                    <span className="text-slate-600 dark:text-slate-300">
+                                      {bucket.label}
+                                    </span>
+                                    <span className="text-slate-500">
+                                      {formatNumber(bucket.lanterns)}{' '}
+                                      {bucket.lanterns === 1 ? 'lantern' : 'lanterns'}
+                                    </span>
+                                  </div>
+                                  <div className="h-2 overflow-hidden rounded-full bg-slate-200 dark:bg-slate-800">
+                                    <div
+                                      className="h-full rounded-full bg-emerald-400 transition-all duration-500"
+                                      style={{
+                                        width: `${bucket.lanterns ? Math.max(2, (bucket.lanterns / turnOnBusiestHour) * 100) : 0}%`,
+                                      }}
+                                    />
+                                  </div>
                                 </div>
-                              </div>
-                            ))}
+                              ))}
                           </div>
                         </div>
 
                         <div className="overflow-hidden rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-950/45">
                           <div className="border-b border-slate-200 dark:border-slate-800 px-3 py-3">
-                            <div className="text-xs font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">Lanterns with a switch-on problem</div>
+                            <div className="text-xs font-black uppercase tracking-wide text-slate-500 dark:text-slate-400">
+                              Lanterns with a switch-on problem
+                            </div>
                             <div className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
                               {nightLanternsLoading
                                 ? 'Loading the lanterns that switched on late, stayed off all night, or lost power between 05:00 and 07:00…'
@@ -1765,41 +2334,88 @@ export default function StatisticsPage() {
                                 </tr>
                               </thead>
                               <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                                {nightLanternsLoading ? <TableLoadingRows columns={8} /> : switchOnProblemLanterns.length ? switchOnProblemLanterns.slice(0, 250).map((row) => (
-                                  <tr key={`${row.eui64}-${row.lantern_id}`} className="hover:bg-slate-100 dark:hover:bg-white/[0.03]">
-                                    <td className="px-3 py-2.5">
-                                      <div className="font-black text-slate-900 dark:text-white">{row.lantern_id || row.eui64}</div>
-                                      <div className="font-mono text-[9px] text-slate-500 dark:text-slate-600">{row.eui64}</div>
+                                {nightLanternsLoading ? (
+                                  <TableLoadingRows columns={8} />
+                                ) : switchOnProblemLanterns.length ? (
+                                  switchOnProblemLanterns.slice(0, 250).map((row) => (
+                                    <tr
+                                      key={`${row.eui64}-${row.lantern_id}`}
+                                      className="hover:bg-slate-100 dark:hover:bg-white/[0.03]"
+                                    >
+                                      <td className="px-3 py-2.5">
+                                        <div className="font-black text-slate-900 dark:text-white">
+                                          {row.lantern_id || row.eui64}
+                                        </div>
+                                        <div className="font-mono text-[9px] text-slate-500 dark:text-slate-600">
+                                          {row.eui64}
+                                        </div>
+                                      </td>
+                                      <td className="px-3 py-2.5 font-semibold text-slate-600 dark:text-slate-400">
+                                        {row.group_id || 'Unassigned'}
+                                      </td>
+                                      <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">
+                                        {getRowExpectedOnLabel(row)}
+                                      </td>
+                                      <td className="px-3 py-2.5">
+                                        <div className="flex flex-wrap gap-1">
+                                          {switchOnProblems(row).map((problem) => (
+                                            <GlowingBadge
+                                              key={problem}
+                                              status={SWITCH_ON_PROBLEM_BADGES[problem].status}
+                                              className={
+                                                SWITCH_ON_PROBLEM_BADGES[problem].className
+                                              }
+                                            >
+                                              {SWITCH_ON_PROBLEM_BADGES[problem].label}
+                                            </GlowingBadge>
+                                          ))}
+                                        </div>
+                                      </td>
+                                      <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">
+                                        {row.first_on_at
+                                          ? formatMalaysiaTime(row.first_on_at)
+                                          : '--'}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-bold text-slate-500 dark:text-slate-400">
+                                        {row.turn_on_delay_minutes == null
+                                          ? '--'
+                                          : `${formatNumber(row.turn_on_delay_minutes, 1)} min`}
+                                      </td>
+                                      <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">
+                                        {row.early_off_at
+                                          ? `${isStandingEarlyOff(row) ? 'Out since ' : ''}${formatMalaysiaTime(row.early_off_at)}`
+                                          : '--'}
+                                      </td>
+                                      <td className="px-3 py-2.5 text-right font-bold text-rose-600 dark:text-rose-300">
+                                        {row.early_off_event_count
+                                          ? formatNumber(row.early_off_event_count)
+                                          : '--'}
+                                      </td>
+                                    </tr>
+                                  ))
+                                ) : (
+                                  <tr>
+                                    <td
+                                      colSpan={8}
+                                      className="px-3 py-8 text-center font-semibold text-slate-500"
+                                    >
+                                      {turnOnLanterns.length
+                                        ? 'No lantern switched on late, stayed off all night or lost power early.'
+                                        : 'No stored switch-on or early-off analysis is available.'}
                                     </td>
-                                    <td className="px-3 py-2.5 font-semibold text-slate-600 dark:text-slate-400">{row.group_id || 'Unassigned'}</td>
-                                    <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">{getRowExpectedOnLabel(row)}</td>
-                                    <td className="px-3 py-2.5">
-                                      <div className="flex flex-wrap gap-1">
-                                        {switchOnProblems(row).map((problem) => (
-                                          <GlowingBadge key={problem} status={SWITCH_ON_PROBLEM_BADGES[problem].status} className={SWITCH_ON_PROBLEM_BADGES[problem].className}>
-                                            {SWITCH_ON_PROBLEM_BADGES[problem].label}
-                                          </GlowingBadge>
-                                        ))}
-                                      </div>
-                                    </td>
-                                    <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">{row.first_on_at ? formatMalaysiaTime(row.first_on_at) : '--'}</td>
-                                    <td className="px-3 py-2.5 text-right font-bold text-slate-500 dark:text-slate-400">{row.turn_on_delay_minutes == null ? '--' : `${formatNumber(row.turn_on_delay_minutes, 1)} min`}</td>
-                                    <td className="px-3 py-2.5 font-bold text-slate-700 dark:text-slate-300">
-                                      {row.early_off_at
-                                        ? `${isStandingEarlyOff(row) ? 'Out since ' : ''}${formatMalaysiaTime(row.early_off_at)}`
-                                        : '--'}
-                                    </td>
-                                    <td className="px-3 py-2.5 text-right font-bold text-rose-600 dark:text-rose-300">{row.early_off_event_count ? formatNumber(row.early_off_event_count) : '--'}</td>
                                   </tr>
-                                )) : (
-                                  <tr><td colSpan={8} className="px-3 py-8 text-center font-semibold text-slate-500">
-                                    {turnOnLanterns.length
-                                      ? 'No lantern switched on late, stayed off all night or lost power early.'
-                                      : 'No stored switch-on or early-off analysis is available.'}
-                                  </td></tr>
                                 )}
                                 {switchOnProblemLanterns.length > 250 && (
-                                  <tr><td colSpan={8} className="px-3 py-4 text-center text-xs font-semibold text-slate-500">Showing first 250 of {formatNumber(switchOnProblemLanterns.length)} lanterns. Export to view all.</td></tr>
+                                  <tr>
+                                    <td
+                                      colSpan={8}
+                                      className="px-3 py-4 text-center text-xs font-semibold text-slate-500"
+                                    >
+                                      Showing first 250 of{' '}
+                                      {formatNumber(switchOnProblemLanterns.length)} lanterns.
+                                      Export to view all.
+                                    </td>
+                                  </tr>
                                 )}
                               </tbody>
                             </table>
@@ -1819,7 +2435,10 @@ export default function StatisticsPage() {
                   >
                     {/* Counted from each lantern's row, which loads after the summary. */}
                     {nightLanternsLoading ? (
-                      <LoadingPanel label="Loading each lantern's night…" className="min-h-[420px]" />
+                      <LoadingPanel
+                        label="Loading each lantern's night…"
+                        className="min-h-[420px]"
+                      />
                     ) : (
                       <NightOutcomeByParliament
                         rows={nightOutcomes.rows}
@@ -1842,9 +2461,13 @@ export default function StatisticsPage() {
                     <div className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
                       <div className="flex flex-col gap-3">
                         <div>
-                          <div className="text-sm font-black text-slate-900 dark:text-white">{shownNightTitle} Lantern Classification</div>
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            {shownNightTitle} Lantern Classification
+                          </div>
                           <div className="mt-1 text-xs font-semibold text-slate-500">
-                            V2 rows use the persisted backend rule and lifecycle exactly. Older rows without V2 authority remain labelled as legacy and are never presented as a V2 result.
+                            V2 rows use the persisted backend rule and lifecycle exactly. Older rows
+                            without V2 authority remain labelled as legacy and are never presented
+                            as a V2 result.
                             {hasLimitedNightDetails
                               ? ` Totals below use the full backend summary for ${formatNumber(number(nightSummary.total_lanterns))} lanterns; the table shows ${formatNumber(selmosNightMeta.detail_count)} SELMOS evidence sample rows.`
                               : ''}
@@ -1860,7 +2483,11 @@ export default function StatisticsPage() {
                             className="h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-cyan-400/60"
                           >
                             <option value="">All Parliaments</option>
-                            {nightReportParliamentOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                            {nightReportParliamentOptions.map((name) => (
+                              <option key={name} value={name}>
+                                {name}
+                              </option>
+                            ))}
                           </select>
                           <select
                             value={nightReportJalan}
@@ -1868,7 +2495,11 @@ export default function StatisticsPage() {
                             className="h-10 rounded-lg border border-slate-300 dark:border-slate-700 bg-white dark:bg-slate-950 px-3 text-xs font-semibold text-slate-900 dark:text-white outline-none focus:border-cyan-400/60"
                           >
                             <option value="">All Jalan / Groups</option>
-                            {nightReportJalanOptions.map((name) => <option key={name} value={name}>{name}</option>)}
+                            {nightReportJalanOptions.map((name) => (
+                              <option key={name} value={name}>
+                                {name}
+                              </option>
+                            ))}
                           </select>
                           <select
                             value={nightReportOutcome}
@@ -1904,19 +2535,52 @@ export default function StatisticsPage() {
                       </div>
 
                       <div className="mt-3 flex flex-wrap gap-2 text-xs font-black">
-                        <span className="rounded bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">Normal {formatNumber(nightClassificationBadgeCounts.NORMAL)}</span>
-                        <span className="rounded bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">Warning {formatNumber(nightClassificationBadgeCounts.WARNING)}</span>
-                        <span className="rounded bg-red-500/10 px-2.5 py-1.5 text-red-700 dark:text-red-300">Critical {formatNumber(nightClassificationBadgeCounts.CRITICAL)}</span>
-                        <span className="rounded bg-violet-500/10 px-2.5 py-1.5 text-violet-700 dark:text-violet-300">Blackout {formatNumber(nightClassificationBadgeCounts.BLACKOUT)}</span>
-                        <span className="rounded bg-blue-500/10 px-2.5 py-1.5 text-blue-700 dark:text-blue-300">Supply Fault {formatNumber(nightClassificationBadgeCounts.SUPPLY_FAULT)}</span>
-                        <span className="rounded bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">Sensor Fault {formatNumber(nightClassificationBadgeCounts.SENSOR_FAULT)}</span>
-                        <span className="rounded bg-orange-500/10 px-2.5 py-1.5 text-orange-700 dark:text-orange-300">Node Fault {formatNumber(nightClassificationBadgeCounts.NODE_FAULT)}</span>
-                        <span className="rounded bg-orange-500/10 px-2.5 py-1.5 text-orange-700 dark:text-orange-300">Day Burner {formatNumber(nightClassificationBadgeCounts.DAY_BURNER)}</span>
-                        <span className="rounded bg-rose-500/10 px-2.5 py-1.5 text-rose-700 dark:text-rose-300">Lantern Fault {formatNumber(nightClassificationBadgeCounts.FAULT)}</span>
-                        <span className="rounded bg-pink-500/10 px-2.5 py-1.5 text-pink-700 dark:text-pink-300">Asset Event {formatNumber(nightClassificationBadgeCounts.ASSET_FAULT)}</span>
-                        <span className="rounded bg-yellow-500/10 px-2.5 py-1.5 text-yellow-700 dark:text-yellow-300" title="Records kept from an earlier confirmation policy. A fault is now accepted on its first valid reading.">Legacy Pending {formatNumber(nightClassificationBadgeCounts.PENDING)}</span>
-                        <span className="rounded bg-violet-500/10 px-2.5 py-1.5 text-violet-700 dark:text-violet-300" title="Heartbeat received, but required V2 electrical fields were missing or invalid.">Incomplete Telemetry {formatNumber(nightClassificationBadgeCounts.INCOMPLETE_TELEMETRY)}</span>
-                        <span className="rounded bg-slate-500/10 px-2.5 py-1.5 text-slate-600 dark:text-slate-300">No Data {formatNumber(nightClassificationBadgeCounts.NO_DATA)}</span>
+                        <span className="rounded bg-emerald-500/10 px-2.5 py-1.5 text-emerald-700 dark:text-emerald-300">
+                          Normal {formatNumber(nightClassificationBadgeCounts.NORMAL)}
+                        </span>
+                        <span className="rounded bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">
+                          Warning {formatNumber(nightClassificationBadgeCounts.WARNING)}
+                        </span>
+                        <span className="rounded bg-red-500/10 px-2.5 py-1.5 text-red-700 dark:text-red-300">
+                          Critical {formatNumber(nightClassificationBadgeCounts.CRITICAL)}
+                        </span>
+                        <span className="rounded bg-violet-500/10 px-2.5 py-1.5 text-violet-700 dark:text-violet-300">
+                          Blackout {formatNumber(nightClassificationBadgeCounts.BLACKOUT)}
+                        </span>
+                        <span className="rounded bg-blue-500/10 px-2.5 py-1.5 text-blue-700 dark:text-blue-300">
+                          Supply Fault {formatNumber(nightClassificationBadgeCounts.SUPPLY_FAULT)}
+                        </span>
+                        <span className="rounded bg-amber-500/10 px-2.5 py-1.5 text-amber-700 dark:text-amber-300">
+                          Sensor Fault {formatNumber(nightClassificationBadgeCounts.SENSOR_FAULT)}
+                        </span>
+                        <span className="rounded bg-orange-500/10 px-2.5 py-1.5 text-orange-700 dark:text-orange-300">
+                          Node Fault {formatNumber(nightClassificationBadgeCounts.NODE_FAULT)}
+                        </span>
+                        <span className="rounded bg-orange-500/10 px-2.5 py-1.5 text-orange-700 dark:text-orange-300">
+                          Day Burner {formatNumber(nightClassificationBadgeCounts.DAY_BURNER)}
+                        </span>
+                        <span className="rounded bg-rose-500/10 px-2.5 py-1.5 text-rose-700 dark:text-rose-300">
+                          Lantern Fault {formatNumber(nightClassificationBadgeCounts.FAULT)}
+                        </span>
+                        <span className="rounded bg-pink-500/10 px-2.5 py-1.5 text-pink-700 dark:text-pink-300">
+                          Asset Event {formatNumber(nightClassificationBadgeCounts.ASSET_FAULT)}
+                        </span>
+                        <span
+                          className="rounded bg-yellow-500/10 px-2.5 py-1.5 text-yellow-700 dark:text-yellow-300"
+                          title="Records kept from an earlier confirmation policy. A fault is now accepted on its first valid reading."
+                        >
+                          Legacy Pending {formatNumber(nightClassificationBadgeCounts.PENDING)}
+                        </span>
+                        <span
+                          className="rounded bg-violet-500/10 px-2.5 py-1.5 text-violet-700 dark:text-violet-300"
+                          title="Heartbeat received, but required V2 electrical fields were missing or invalid."
+                        >
+                          Incomplete Telemetry{' '}
+                          {formatNumber(nightClassificationBadgeCounts.INCOMPLETE_TELEMETRY)}
+                        </span>
+                        <span className="rounded bg-slate-500/10 px-2.5 py-1.5 text-slate-600 dark:text-slate-300">
+                          No Data {formatNumber(nightClassificationBadgeCounts.NO_DATA)}
+                        </span>
                       </div>
 
                       <div className="custom-scrollbar mt-4 max-h-[520px] overflow-auto rounded-lg border border-slate-200 dark:border-slate-800">
@@ -1932,120 +2596,178 @@ export default function StatisticsPage() {
                             </tr>
                           </thead>
                           <tbody className="divide-y divide-slate-200 dark:divide-slate-800">
-                            {nightLanternsLoading ? <TableLoadingRows columns={6} /> : filteredNightLanternClassifications.length ? filteredNightLanternClassifications.slice(0, 250).map((row) => (
-                              <tr key={`${row.eui64}-${row.lanternId}`} className="bg-slate-50 dark:bg-slate-950/30 hover:bg-slate-100 dark:hover:bg-slate-900/60">
-                                <td className="px-3 py-3 font-black text-slate-900 dark:text-white">{row.lanternId}</td>
-                                <td className="px-3 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">{row.eui64}</td>
-                                <td className="px-3 py-3">
-                                  <div className="font-semibold text-slate-900 dark:text-slate-300">{row.group}</div>
-                                  <div className="mt-0.5 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-600">{row.parlimen}</div>
-                                </td>
-                                <td className="px-3 py-3">
-                                  <GlowingBadge status={row.outcome} className={`${row.outcome === 'SUPPLY_FAULT'
-                                    ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
-                                    : row.outcome === 'SENSOR_FAULT'
-                                      ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                    : row.outcome === 'NODE_FAULT'
-                                        ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                                        : row.outcome === 'DAY_BURNER'
-                                          ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
-                                          : row.outcome === 'BLACKOUT'
-                                            ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                            : row.outcome === 'ASSET_FAULT'
-                                              ? 'bg-pink-500/15 text-pink-700 dark:text-pink-300'
-                                        : row.outcome === 'FAULT'
-                                          ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
-                                          : (row.outcome === 'WARNING' || row.outcome === 'NODE_DEGRADED')
-                                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
-                                            : row.outcome === 'INCOMPLETE_TELEMETRY'
-                                              ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
-                                            : row.outcome === 'NO_DATA'
-                                              ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
-                                              : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
-                                    }`}>
-                                    {row.outcome === 'NO_DATA' ? 'NO DATA' : row.outcome.replace(/_/g, ' ')}
-                                  </GlowingBadge>
-                                  <div className="mt-1 text-[10px] font-bold text-slate-500">
-                                    {row.ruleId
-                                      ? `${row.ruleId} · ${row.ruleLabel}`
-                                      : row.outcome === 'INCOMPLETE_TELEMETRY'
-                                        ? 'V2 held · required telemetry missing'
-                                        : 'No confirmed V2 rule'}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-3">
-                                  <div className="flex flex-wrap gap-1.5">
-                                    {row.types.map((type) => (
-                                      <span
-                                        key={type}
-                                        className={`rounded border px-2 py-1 text-[10px] font-bold ${type === 'NO_KWH_REPORT'
-                                          ? 'border-slate-300 dark:border-slate-600/30 bg-slate-200 dark:bg-slate-700/20 text-slate-600 dark:text-slate-400'
-                                          : type === 'NORMAL_OPERATION'
-                                            ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
-                                            : type.startsWith('FAULT_')
-                                              || ANALYTICS_FAULT_TYPES.has(type)
-                                              || (type === 'FAILED_TO_TURN_OFF' && row.confirmedFailedToTurnOff)
-                                              ? 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300'
-                                              : 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300'
-                                          }`}
-                                      >
-                                        {type === 'FAILED_TO_TURN_OFF'
-                                          ? row.confirmedFailedToTurnOff
-                                            ? 'Failed To Turn Off · Confirmed After 07:00'
-                                            : 'Failed To Turn Off · Before 07:00 (Normal)'
-                                          : type === 'NODE_CONTROL_OFF_MISMATCH'
-                                            ? 'Day Burner'
-                                            : titleize(type)}
-                                      </span>
-                                    ))}
-                                  </div>
-                                </td>
-                                <td className="px-3 py-3">
-                                  {row.failedOffEvidence ? (
-                                    <div className="min-w-[260px] rounded-lg border border-rose-500/20 bg-rose-50 dark:bg-rose-500/[0.06] p-2.5 text-[10px]">
-                                      <div className="font-black text-rose-700 dark:text-rose-300">
-                                        Confirmed {formatMalaysiaTime(row.failedOffEvidence.confirmedAt)}
-                                        {' · '}{formatNumber(row.failedOffEvidence.confirmedPower, 2)} W
-                                        {' · '}{formatNumber(row.failedOffEvidence.confirmedVoltage, 2)} V
-                                      </div>
-                                      {row.failedOffEvidence.turnedOffAt ? (
-                                        <>
-                                          <div className="mt-1.5 font-bold text-emerald-700 dark:text-emerald-300">
-                                            First OFF {formatMalaysiaTime(row.failedOffEvidence.turnedOffAt)}
-                                            {' · '}{formatNumber(row.failedOffEvidence.turnOffDelayMinutes, 2)} min after 07:00
-                                          </div>
-                                          <div className="mt-1 text-slate-500 dark:text-slate-400">
-                                            {formatNumber(row.failedOffEvidence.offPower, 2)} W
-                                            {' · '}{formatNumber(row.failedOffEvidence.offVoltage, 2)} V
-                                            {row.failedOffEvidence.offAckCode ? ` · ${row.failedOffEvidence.offAckCode}` : ''}
-                                            {row.failedOffEvidence.turnOffReason ? ` · ${titleize(row.failedOffEvidence.turnOffReason)}` : ''}
-                                          </div>
-                                        </>
-                                      ) : (
-                                        <div className="mt-1.5 font-bold text-amber-700 dark:text-amber-300">No OFF heartbeat found before 12:00 MYT</div>
-                                      )}
+                            {nightLanternsLoading ? (
+                              <TableLoadingRows columns={6} />
+                            ) : filteredNightLanternClassifications.length ? (
+                              filteredNightLanternClassifications.slice(0, 250).map((row) => (
+                                <tr
+                                  key={`${row.eui64}-${row.lanternId}`}
+                                  className="bg-slate-50 dark:bg-slate-950/30 hover:bg-slate-100 dark:hover:bg-slate-900/60"
+                                >
+                                  <td className="px-3 py-3 font-black text-slate-900 dark:text-white">
+                                    {row.lanternId}
+                                  </td>
+                                  <td className="px-3 py-3 font-mono text-xs text-slate-500 dark:text-slate-400">
+                                    {row.eui64}
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    <div className="font-semibold text-slate-900 dark:text-slate-300">
+                                      {row.group}
                                     </div>
-                                  ) : (
-                                    <span className="text-xs font-semibold text-slate-500 dark:text-slate-600">—</span>
-                                  )}
-                                </td>
-                              </tr>
-                            )) : (
+                                    <div className="mt-0.5 text-[10px] font-bold uppercase text-slate-500 dark:text-slate-600">
+                                      {row.parlimen}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    <GlowingBadge
+                                      status={row.outcome}
+                                      className={`${
+                                        row.outcome === 'SUPPLY_FAULT'
+                                          ? 'bg-blue-500/15 text-blue-700 dark:text-blue-300'
+                                          : row.outcome === 'SENSOR_FAULT'
+                                            ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                            : row.outcome === 'NODE_FAULT'
+                                              ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                                              : row.outcome === 'DAY_BURNER'
+                                                ? 'bg-orange-500/15 text-orange-700 dark:text-orange-300'
+                                                : row.outcome === 'BLACKOUT'
+                                                  ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                                  : row.outcome === 'ASSET_FAULT'
+                                                    ? 'bg-pink-500/15 text-pink-700 dark:text-pink-300'
+                                                    : row.outcome === 'FAULT'
+                                                      ? 'bg-rose-500/15 text-rose-700 dark:text-rose-300'
+                                                      : row.outcome === 'WARNING' ||
+                                                          row.outcome === 'NODE_DEGRADED'
+                                                        ? 'bg-amber-500/15 text-amber-700 dark:text-amber-300'
+                                                        : row.outcome === 'INCOMPLETE_TELEMETRY'
+                                                          ? 'bg-violet-500/15 text-violet-700 dark:text-violet-300'
+                                                          : row.outcome === 'NO_DATA'
+                                                            ? 'bg-slate-500/15 text-slate-600 dark:text-slate-300'
+                                                            : 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-300'
+                                      }`}
+                                    >
+                                      {row.outcome === 'NO_DATA'
+                                        ? 'NO DATA'
+                                        : row.outcome.replace(/_/g, ' ')}
+                                    </GlowingBadge>
+                                    <div className="mt-1 text-[10px] font-bold text-slate-500">
+                                      {row.ruleId
+                                        ? `${row.ruleId} · ${row.ruleLabel}`
+                                        : row.outcome === 'INCOMPLETE_TELEMETRY'
+                                          ? 'V2 held · required telemetry missing'
+                                          : 'No confirmed V2 rule'}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    <div className="flex flex-wrap gap-1.5">
+                                      {row.types.map((type) => (
+                                        <span
+                                          key={type}
+                                          className={`rounded border px-2 py-1 text-[10px] font-bold ${
+                                            type === 'NO_KWH_REPORT'
+                                              ? 'border-slate-300 dark:border-slate-600/30 bg-slate-200 dark:bg-slate-700/20 text-slate-600 dark:text-slate-400'
+                                              : type === 'NORMAL_OPERATION'
+                                                ? 'border-emerald-500/20 bg-emerald-500/10 text-emerald-700 dark:text-emerald-300'
+                                                : type.startsWith('FAULT_') ||
+                                                    ANALYTICS_FAULT_TYPES.has(type) ||
+                                                    (type === 'FAILED_TO_TURN_OFF' &&
+                                                      row.confirmedFailedToTurnOff)
+                                                  ? 'border-rose-500/20 bg-rose-500/10 text-rose-700 dark:text-rose-300'
+                                                  : 'border-amber-500/20 bg-amber-500/10 text-amber-700 dark:text-amber-300'
+                                          }`}
+                                        >
+                                          {type === 'FAILED_TO_TURN_OFF'
+                                            ? row.confirmedFailedToTurnOff
+                                              ? 'Failed To Turn Off · Confirmed After 07:00'
+                                              : 'Failed To Turn Off · Before 07:00 (Normal)'
+                                            : type === 'NODE_CONTROL_OFF_MISMATCH'
+                                              ? 'Day Burner'
+                                              : titleize(type)}
+                                        </span>
+                                      ))}
+                                    </div>
+                                  </td>
+                                  <td className="px-3 py-3">
+                                    {row.failedOffEvidence ? (
+                                      <div className="min-w-[260px] rounded-lg border border-rose-500/20 bg-rose-50 dark:bg-rose-500/[0.06] p-2.5 text-[10px]">
+                                        <div className="font-black text-rose-700 dark:text-rose-300">
+                                          Confirmed{' '}
+                                          {formatMalaysiaTime(row.failedOffEvidence.confirmedAt)}
+                                          {' · '}
+                                          {formatNumber(row.failedOffEvidence.confirmedPower, 2)} W
+                                          {' · '}
+                                          {formatNumber(
+                                            row.failedOffEvidence.confirmedVoltage,
+                                            2,
+                                          )}{' '}
+                                          V
+                                        </div>
+                                        {row.failedOffEvidence.turnedOffAt ? (
+                                          <>
+                                            <div className="mt-1.5 font-bold text-emerald-700 dark:text-emerald-300">
+                                              First OFF{' '}
+                                              {formatMalaysiaTime(
+                                                row.failedOffEvidence.turnedOffAt,
+                                              )}
+                                              {' · '}
+                                              {formatNumber(
+                                                row.failedOffEvidence.turnOffDelayMinutes,
+                                                2,
+                                              )}{' '}
+                                              min after 07:00
+                                            </div>
+                                            <div className="mt-1 text-slate-500 dark:text-slate-400">
+                                              {formatNumber(row.failedOffEvidence.offPower, 2)} W
+                                              {' · '}
+                                              {formatNumber(row.failedOffEvidence.offVoltage, 2)} V
+                                              {row.failedOffEvidence.offAckCode
+                                                ? ` · ${row.failedOffEvidence.offAckCode}`
+                                                : ''}
+                                              {row.failedOffEvidence.turnOffReason
+                                                ? ` · ${titleize(row.failedOffEvidence.turnOffReason)}`
+                                                : ''}
+                                            </div>
+                                          </>
+                                        ) : (
+                                          <div className="mt-1.5 font-bold text-amber-700 dark:text-amber-300">
+                                            No OFF heartbeat found before 12:00 MYT
+                                          </div>
+                                        )}
+                                      </div>
+                                    ) : (
+                                      <span className="text-xs font-semibold text-slate-500 dark:text-slate-600">
+                                        —
+                                      </span>
+                                    )}
+                                  </td>
+                                </tr>
+                              ))
+                            ) : (
                               <tr>
-                                <td colSpan={6} className="px-3 py-8 text-center font-semibold text-slate-500 dark:text-slate-400">
+                                <td
+                                  colSpan={6}
+                                  className="px-3 py-8 text-center font-semibold text-slate-500 dark:text-slate-400"
+                                >
                                   No lanterns match this search.
                                 </td>
                               </tr>
                             )}
                             {filteredNightLanternClassifications.length > 250 && (
-                              <tr><td colSpan={6} className="px-3 py-4 text-center text-xs font-semibold text-slate-500">Showing first 250 of {filteredNightLanternClassifications.length} lanterns. Export to view all.</td></tr>
+                              <tr>
+                                <td
+                                  colSpan={6}
+                                  className="px-3 py-4 text-center text-xs font-semibold text-slate-500"
+                                >
+                                  Showing first 250 of {filteredNightLanternClassifications.length}{' '}
+                                  lanterns. Export to view all.
+                                </td>
+                              </tr>
                             )}
                           </tbody>
                         </table>
                       </div>
                     </div>
                   </NightReportSection>
-
                 </div>
               )}
             </Section>
@@ -2054,13 +2776,27 @@ export default function StatisticsPage() {
           {!isNight && (
             <>
               {isHistoricalNightPeriod && (
-                <Section id="night-history" title={`${historicalNightLabel} Night History`} subtitle={`${displayScope}: stored nightly operation rows from night_operation_lantern_daily`} icon={Moon}>
+                <Section
+                  id="night-history"
+                  title={`${historicalNightLabel} Night History`}
+                  subtitle={`${displayScope}: stored nightly operation rows from night_operation_lantern_daily`}
+                  icon={Moon}
+                >
                   <div className="mb-4 flex flex-col gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
                     <div>
-                      <div className="text-sm font-black text-slate-900 dark:text-white">{historicalNightDays}-day report export</div>
-                      <div className="mt-1 text-xs font-semibold text-slate-500">Download the historical data represented in the visualizations below.</div>
+                      <div className="text-sm font-black text-slate-900 dark:text-white">
+                        {historicalNightDays}-day report export
+                      </div>
+                      <div className="mt-1 text-xs font-semibold text-slate-500">
+                        Download the historical data represented in the visualizations below.
+                      </div>
                     </div>
-                    <button type="button" onClick={exportHistoricalArchiveCsv} disabled={!nightTrend.length} className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15 disabled:opacity-40">
+                    <button
+                      type="button"
+                      onClick={exportHistoricalArchiveCsv}
+                      disabled={!nightTrend.length}
+                      className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15 disabled:opacity-40"
+                    >
                       <Download className="h-4 w-4" />
                       Export {historicalNightDays}-Day Excel
                     </button>
@@ -2068,13 +2804,17 @@ export default function StatisticsPage() {
 
                   {nightHistoryLoading ? (
                     <div className="grid gap-4 xl:grid-cols-2" aria-busy="true" aria-live="polite">
-                      <span className="sr-only">Loading {historicalNightDays}-day night history…</span>
+                      <span className="sr-only">
+                        Loading {historicalNightDays}-day night history…
+                      </span>
                       {NIGHT_HISTORY_CHART_TITLES.map((chartTitle, index) => (
                         <div
                           key={chartTitle}
                           className={`rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 ${index === 0 ? 'xl:col-span-2' : ''}`}
                         >
-                          <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">{chartTitle}</div>
+                          <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">
+                            {chartTitle}
+                          </div>
                           <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-950/40">
                             <div className="flex items-center gap-2.5 text-xs font-bold text-slate-500 dark:text-slate-400">
                               <span
@@ -2090,111 +2830,279 @@ export default function StatisticsPage() {
                   ) : nightHistoryError ? (
                     <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100/60 dark:bg-slate-950/40 px-4 text-center">
                       <div className="flex flex-col items-center gap-3 text-xs font-bold text-slate-500 dark:text-slate-400">
-                        Could not load the last {historicalNightDays} nights. The server may be busy.
-                        <button type="button" onClick={() => statisticsQuery.refetch()} className="inline-flex h-8 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15">
+                        Could not load the last {historicalNightDays} nights. The server may be
+                        busy.
+                        <button
+                          type="button"
+                          onClick={() => statisticsQuery.refetch()}
+                          className="inline-flex h-8 items-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-3 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15"
+                        >
                           Try again
                         </button>
                       </div>
                     </div>
                   ) : (
-                  <div className="grid gap-4 xl:grid-cols-2">
-                    <GlowingCard glowColor="56 189 248" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 xl:col-span-2">
-                      <div className="mb-3">
-                        <div className="text-sm font-black text-slate-900 dark:text-white">Night Outcome Timeline</div>
-                        <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-                          Dates are the night-ending morning in MYT
-                          {latestHistoricalNightDate && latestHistoricalNightStartDate
-                            ? ` · ${formatDate(latestHistoricalNightDate)} covers ${formatDate(latestHistoricalNightStartDate)} 19:00 → ${formatDate(latestHistoricalNightDate)} 07:00`
-                            : ''}
-                        </div>
-                        {missingHistoricalNightDates.length > 0 && (
-                          <div className="mt-2 rounded-md border border-amber-400/35 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
-                            Missing stored nightly aggregate: {missingHistoricalNightDates.map(formatDate).join(', ')}
+                    <div className="grid gap-4 xl:grid-cols-2">
+                      <GlowingCard
+                        glowColor="56 189 248"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 xl:col-span-2"
+                      >
+                        <div className="mb-3">
+                          <div className="text-sm font-black text-slate-900 dark:text-white">
+                            Night Outcome Timeline
                           </div>
-                        )}
-                      </div>
-                      <div className="h-[340px]">
-                        <ResponsiveContainer width="100%" height="100%">
-                          <LineChart data={nightTrend}>
-                            <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" vertical={false} />
-                            <XAxis dataKey="date" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                            <YAxis tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                            <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                            {missingHistoricalNightDates.map((date) => (
-                              <ReferenceLine
-                                key={date}
-                                x={date}
-                                stroke="#f59e0b"
-                                strokeDasharray="4 4"
-                                label={{ value: 'Missing', fill: '#f59e0b', fontSize: 9, position: 'insideTop' }}
-                              />
-                            ))}
-                            <Line type="monotone" dataKey="normal" name="Normal" stroke="#10b981" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="warning" name="Warning" stroke="#f59e0b" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="critical" name="Critical Fault" stroke="#dc2626" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="lantern_fault" name="Lantern Fault" stroke="#f43f5e" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="supply_fault" name="Supply Fault" stroke="#f97316" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="node_fault" name="Node Fault" stroke="#ea580c" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="sensor_fault" name="Sensor Fault" stroke="#eab308" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="day_burner" name="Day Burner" stroke="#fb7185" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="asset_fault" name="Asset Event" stroke="#f472b6" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                            <Line type="monotone" dataKey="no_data" name="No Data" stroke="#94a3b8" strokeWidth={2} dot={{ r: 2, strokeWidth: 1 }} />
-                          </LineChart>
-                        </ResponsiveContainer>
-                      </div>
-                    </GlowingCard>
-
-                    <GlowingCard glowColor="245 158 11" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                      <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Daily Late ON</div>
-                      <div className="mb-3 text-xs font-semibold text-slate-500">Lanterns first switching ON after their timetable expected-on grace window for each night.</div>
-                      {hasHistoricalLateOn ? (
-                        <div className="h-[300px]">
-                          <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={nightTrend}>
-                              <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" vertical={false} />
-                              <XAxis dataKey="label" minTickGap={period === '30days' ? 24 : 8} tick={{ fill: '#64748b', fontSize: 10 }} axisLine={false} tickLine={false} />
-                              <YAxis allowDecimals={false} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                              <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                              <Bar dataKey="lateOn" name="Late ON" fill="#f59e0b" radius={[6, 6, 0, 0]} maxBarSize={34} />
-                            </BarChart>
-                          </ResponsiveContainer>
+                          <div className="mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+                            Dates are the night-ending morning in MYT
+                            {latestHistoricalNightDate && latestHistoricalNightStartDate
+                              ? ` · ${formatDate(latestHistoricalNightDate)} covers ${formatDate(latestHistoricalNightStartDate)} 19:00 → ${formatDate(latestHistoricalNightDate)} 07:00`
+                              : ''}
+                          </div>
+                          {missingHistoricalNightDates.length > 0 && (
+                            <div className="mt-2 rounded-md border border-amber-400/35 bg-amber-400/10 px-2.5 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
+                              Missing stored nightly aggregate:{' '}
+                              {missingHistoricalNightDates.map(formatDate).join(', ')}
+                            </div>
+                          )}
                         </div>
-                      ) : (
-                        <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/40 px-4 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
-                          No daily Late ON history was returned for this period.
-                        </div>
-                      )}
-                    </GlowingCard>
-
-                    <GlowingCard glowColor="52 211 153" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4">
-                      <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">Daily Telemetry Reporting Rate</div>
-                      {/* This series is operational_uptime_pct / uptime_pct, which the
-                          backend returns equal to heartbeat_reporting_rate_pct. It has
-                          never been lit time, so it is no longer titled as though it
-                          were, and the bare 95% line no longer implies an uptime SLA. */}
-                      <div className="mb-3 text-xs font-semibold text-slate-500">Share of lanterns that reported telemetry each night. Not a lit rate.</div>
-                      {hasHistoricalUptime ? (
-                        <div className="h-[300px]">
+                        <div className="h-[340px]">
                           <ResponsiveContainer width="100%" height="100%">
                             <LineChart data={nightTrend}>
-                              <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" vertical={false} />
-                              <XAxis dataKey="label" minTickGap={period === '30days' ? 24 : 8} tick={{ fill: '#64748b', fontSize: 10 }} axisLine={false} tickLine={false} />
-                              <YAxis domain={[0, 100]} tickFormatter={(value) => `${value}%`} tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
+                              <CartesianGrid
+                                stroke="#cbd5e1"
+                                className="stroke-slate-200 dark:stroke-slate-800"
+                                strokeDasharray="3 6"
+                                vertical={false}
+                              />
+                              <XAxis
+                                dataKey="date"
+                                tick={{ fill: '#64748b', fontSize: 11 }}
+                                axisLine={false}
+                                tickLine={false}
+                              />
+                              <YAxis
+                                tick={{ fill: '#64748b', fontSize: 11 }}
+                                axisLine={false}
+                                tickLine={false}
+                              />
                               <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                              <ReferenceLine y={95} stroke="#f59e0b" strokeDasharray="5 5" />
-                              <Line type="monotone" dataKey="uptime" name="Reporting rate %" stroke="#34d399" strokeWidth={3} connectNulls={false} dot={{ r: 3, fill: '#34d399' }} activeDot={{ r: 5 }} />
+                              {missingHistoricalNightDates.map((date) => (
+                                <ReferenceLine
+                                  key={date}
+                                  x={date}
+                                  stroke="#f59e0b"
+                                  strokeDasharray="4 4"
+                                  label={{
+                                    value: 'Missing',
+                                    fill: '#f59e0b',
+                                    fontSize: 9,
+                                    position: 'insideTop',
+                                  }}
+                                />
+                              ))}
+                              <Line
+                                type="monotone"
+                                dataKey="normal"
+                                name="Normal"
+                                stroke="#10b981"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="warning"
+                                name="Warning"
+                                stroke="#f59e0b"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="critical"
+                                name="Critical Fault"
+                                stroke="#dc2626"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="lantern_fault"
+                                name="Lantern Fault"
+                                stroke="#f43f5e"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="supply_fault"
+                                name="Supply Fault"
+                                stroke="#f97316"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="node_fault"
+                                name="Node Fault"
+                                stroke="#ea580c"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="sensor_fault"
+                                name="Sensor Fault"
+                                stroke="#eab308"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="day_burner"
+                                name="Day Burner"
+                                stroke="#fb7185"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="asset_fault"
+                                name="Asset Event"
+                                stroke="#f472b6"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
+                              <Line
+                                type="monotone"
+                                dataKey="no_data"
+                                name="No Data"
+                                stroke="#94a3b8"
+                                strokeWidth={2}
+                                dot={{ r: 2, strokeWidth: 1 }}
+                              />
                             </LineChart>
                           </ResponsiveContainer>
                         </div>
-                      ) : (
-                        <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/40 px-4 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
-                          No daily reporting history was returned for this period.
-                        </div>
-                      )}
-                    </GlowingCard>
-                  </div>
-                  )}
+                      </GlowingCard>
 
+                      <GlowingCard
+                        glowColor="245 158 11"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4"
+                      >
+                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">
+                          Daily Late ON
+                        </div>
+                        <div className="mb-3 text-xs font-semibold text-slate-500">
+                          Lanterns first switching ON after their timetable expected-on grace window
+                          for each night.
+                        </div>
+                        {hasHistoricalLateOn ? (
+                          <div className="h-[300px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <BarChart data={nightTrend}>
+                                <CartesianGrid
+                                  stroke="#cbd5e1"
+                                  className="stroke-slate-200 dark:stroke-slate-800"
+                                  strokeDasharray="3 6"
+                                  vertical={false}
+                                />
+                                <XAxis
+                                  dataKey="label"
+                                  minTickGap={period === '30days' ? 24 : 8}
+                                  tick={{ fill: '#64748b', fontSize: 10 }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                />
+                                <YAxis
+                                  allowDecimals={false}
+                                  tick={{ fill: '#64748b', fontSize: 11 }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                />
+                                <Tooltip
+                                  content={<CustomTooltip />}
+                                  cursor={CHART_TOOLTIP_CURSOR}
+                                />
+                                <Bar
+                                  dataKey="lateOn"
+                                  name="Late ON"
+                                  fill="#f59e0b"
+                                  radius={[6, 6, 0, 0]}
+                                  maxBarSize={34}
+                                />
+                              </BarChart>
+                            </ResponsiveContainer>
+                          </div>
+                        ) : (
+                          <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/40 px-4 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
+                            No daily Late ON history was returned for this period.
+                          </div>
+                        )}
+                      </GlowingCard>
+
+                      <GlowingCard
+                        glowColor="52 211 153"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4"
+                      >
+                        <div className="mb-1 text-sm font-black text-slate-900 dark:text-white">
+                          Daily Telemetry Reporting Rate
+                        </div>
+                        {/* This series is operational_uptime_pct / uptime_pct, which the
+                          backend returns equal to heartbeat_reporting_rate_pct. It has
+                          never been lit time, so it is no longer titled as though it
+                          were, and the bare 95% line no longer implies an uptime SLA. */}
+                        <div className="mb-3 text-xs font-semibold text-slate-500">
+                          Share of lanterns that reported telemetry each night. Not a lit rate.
+                        </div>
+                        {hasHistoricalUptime ? (
+                          <div className="h-[300px]">
+                            <ResponsiveContainer width="100%" height="100%">
+                              <LineChart data={nightTrend}>
+                                <CartesianGrid
+                                  stroke="#cbd5e1"
+                                  className="stroke-slate-200 dark:stroke-slate-800"
+                                  strokeDasharray="3 6"
+                                  vertical={false}
+                                />
+                                <XAxis
+                                  dataKey="label"
+                                  minTickGap={period === '30days' ? 24 : 8}
+                                  tick={{ fill: '#64748b', fontSize: 10 }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                />
+                                <YAxis
+                                  domain={[0, 100]}
+                                  tickFormatter={(value) => `${value}%`}
+                                  tick={{ fill: '#64748b', fontSize: 11 }}
+                                  axisLine={false}
+                                  tickLine={false}
+                                />
+                                <Tooltip
+                                  content={<CustomTooltip />}
+                                  cursor={CHART_TOOLTIP_CURSOR}
+                                />
+                                <ReferenceLine y={95} stroke="#f59e0b" strokeDasharray="5 5" />
+                                <Line
+                                  type="monotone"
+                                  dataKey="uptime"
+                                  name="Reporting rate %"
+                                  stroke="#34d399"
+                                  strokeWidth={3}
+                                  connectNulls={false}
+                                  dot={{ r: 3, fill: '#34d399' }}
+                                  activeDot={{ r: 5 }}
+                                />
+                              </LineChart>
+                            </ResponsiveContainer>
+                          </div>
+                        ) : (
+                          <div className="grid h-[300px] place-items-center rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-100 dark:bg-slate-950/40 px-4 text-center text-sm font-bold text-slate-500 dark:text-slate-400">
+                            No daily reporting history was returned for this period.
+                          </div>
+                        )}
+                      </GlowingCard>
+                    </div>
+                  )}
                 </Section>
               )}
 
@@ -2208,28 +3116,119 @@ export default function StatisticsPage() {
               )}
 
               {isToday && (
-                <Section id="lantern-operation-visuals" title="Lantern Operation Visuals" subtitle={`${displayScope}: parliament health, power comparison, and kWh distribution`} icon={Clock3}>
+                <Section
+                  id="lantern-operation-visuals"
+                  title="Lantern Operation Visuals"
+                  subtitle={`${displayScope}: parliament health, power comparison, and kWh distribution`}
+                  icon={Clock3}
+                >
                   {operationRows.length || parliamentHealthVisualData.length ? (
                     <div className="grid gap-4 xl:grid-cols-2">
-                      <GlowingCard glowColor="52 211 153" className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 xl:col-span-2">
-                        <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">Parliament Health</div>
+                      <GlowingCard
+                        glowColor="52 211 153"
+                        className="rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4 xl:col-span-2"
+                      >
+                        <div className="mb-3 text-sm font-black text-slate-900 dark:text-white">
+                          Parliament Health
+                        </div>
                         <div className="h-[340px]">
                           <ResponsiveContainer width="100%" height="100%">
-                            <BarChart data={parliamentHealthVisualData} layout="vertical" margin={{ left: 18, right: 18 }}>
-                              <CartesianGrid stroke="#cbd5e1" className="stroke-slate-200 dark:stroke-slate-800" strokeDasharray="3 6" horizontal={false} />
-                              <XAxis type="number" tick={{ fill: '#64748b', fontSize: 11 }} axisLine={false} tickLine={false} />
-                              <YAxis type="category" dataKey="name" width={132} tick={{ fill: '#475569', fontSize: 10, fontWeight: 800 }} axisLine={false} tickLine={false} />
+                            <BarChart
+                              data={parliamentHealthVisualData}
+                              layout="vertical"
+                              margin={{ left: 18, right: 18 }}
+                            >
+                              <CartesianGrid
+                                stroke="#cbd5e1"
+                                className="stroke-slate-200 dark:stroke-slate-800"
+                                strokeDasharray="3 6"
+                                horizontal={false}
+                              />
+                              <XAxis
+                                type="number"
+                                tick={{ fill: '#64748b', fontSize: 11 }}
+                                axisLine={false}
+                                tickLine={false}
+                              />
+                              <YAxis
+                                type="category"
+                                dataKey="name"
+                                width={132}
+                                tick={{ fill: '#475569', fontSize: 10, fontWeight: 800 }}
+                                axisLine={false}
+                                tickLine={false}
+                              />
                               <Tooltip content={<CustomTooltip />} cursor={CHART_TOOLTIP_CURSOR} />
-                              <Bar dataKey="on" name="ON" stackId="health" fill="#10b981" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="off" name="Off" stackId="health" fill="#94a3b8" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="critical" name="Critical" stackId="health" fill="#7f1d1d" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="faulty" name="Lantern Fault" stackId="health" fill="#ef4444" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="supply" name="Supply Fault" stackId="health" fill="#3b82f6" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="node" name="Node Fault" stackId="health" fill="#f97316" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="sensor" name="Sensor Fault" stackId="health" fill="#f59e0b" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="day_burner" name="Day Burner" stackId="health" fill="#fb7185" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="asset" name="Asset Event" stackId="health" fill="#f472b6" radius={[0, 0, 0, 0]} />
-                              <Bar dataKey="blackout" name="Blackout" stackId="health" fill="#dc2626" radius={[0, 6, 6, 0]} />
+                              <Bar
+                                dataKey="on"
+                                name="ON"
+                                stackId="health"
+                                fill="#10b981"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="off"
+                                name="Off"
+                                stackId="health"
+                                fill="#94a3b8"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="critical"
+                                name="Critical"
+                                stackId="health"
+                                fill="#7f1d1d"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="faulty"
+                                name="Lantern Fault"
+                                stackId="health"
+                                fill="#ef4444"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="supply"
+                                name="Supply Fault"
+                                stackId="health"
+                                fill="#3b82f6"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="node"
+                                name="Node Fault"
+                                stackId="health"
+                                fill="#f97316"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="sensor"
+                                name="Sensor Fault"
+                                stackId="health"
+                                fill="#f59e0b"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="day_burner"
+                                name="Day Burner"
+                                stackId="health"
+                                fill="#fb7185"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="asset"
+                                name="Asset Event"
+                                stackId="health"
+                                fill="#f472b6"
+                                radius={[0, 0, 0, 0]}
+                              />
+                              <Bar
+                                dataKey="blackout"
+                                name="Blackout"
+                                stackId="health"
+                                fill="#dc2626"
+                                radius={[0, 6, 6, 0]}
+                              />
                             </BarChart>
                           </ResponsiveContainer>
                         </div>
@@ -2244,7 +3243,6 @@ export default function StatisticsPage() {
               )}
             </>
           )}
-
         </main>
       </div>
     </div>

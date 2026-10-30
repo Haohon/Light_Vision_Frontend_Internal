@@ -62,8 +62,8 @@ const TICKS = Object.freeze(
         isMid,
         label: isLabelled ? formatHistoricalOffsetLabel(offsetMinutes) : null,
       };
-    }
-  )
+    },
+  ),
 );
 
 const LABELLED_TICKS = Object.freeze(TICKS.filter((tick) => tick.label));
@@ -104,31 +104,37 @@ function HistoricalTimelineRail({
   const committedOffset = getHistoricalRailOffset(historicalHour, historicalMinute);
   const maxOffset = useMemo(
     () => getHistoricalMaxOffset(historicalDate, new Date()),
-    [historicalDate]
+    [historicalDate],
   );
 
   const cursorOffset = dragOffset ?? committedOffset;
   const cursorPosition = getHistoricalPositionAtOffset(cursorOffset);
   const nextDayLabel = formatHistoricalDateLabel(shiftIsoDate(historicalDate, 1));
 
-  const offsetFromEvent = useCallback((event) => {
-    const track = trackRef.current;
-    if (!track) return null;
-    const rect = track.getBoundingClientRect();
-    if (!rect.width) return null;
-    const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
-    const raw = ratio * HISTORICAL_RAIL_MINUTES;
-    // The navigation interval is also the rail's grid, so dragging and
-    // stepping can never land the cursor on positions the other cannot reach.
-    const snapped = Math.round(raw / stepMinutes) * stepMinutes;
-    return Math.max(0, Math.min(maxOffset, snapped));
-  }, [maxOffset, stepMinutes]);
+  const offsetFromEvent = useCallback(
+    (event) => {
+      const track = trackRef.current;
+      if (!track) return null;
+      const rect = track.getBoundingClientRect();
+      if (!rect.width) return null;
+      const ratio = Math.max(0, Math.min(1, (event.clientX - rect.left) / rect.width));
+      const raw = ratio * HISTORICAL_RAIL_MINUTES;
+      // The navigation interval is also the rail's grid, so dragging and
+      // stepping can never land the cursor on positions the other cannot reach.
+      const snapped = Math.round(raw / stepMinutes) * stepMinutes;
+      return Math.max(0, Math.min(maxOffset, snapped));
+    },
+    [maxOffset, stepMinutes],
+  );
 
-  const commitOffset = useCallback((offsetMinutes) => {
-    const { hour, minute } = getHistoricalPositionAtOffset(offsetMinutes);
-    onCommit?.(hour, minute);
-    onPrefetch?.(hour);
-  }, [onCommit, onPrefetch]);
+  const commitOffset = useCallback(
+    (offsetMinutes) => {
+      const { hour, minute } = getHistoricalPositionAtOffset(offsetMinutes);
+      onCommit?.(hour, minute);
+      onPrefetch?.(hour);
+    },
+    [onCommit, onPrefetch],
+  );
 
   const handlePointerDown = (event) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
@@ -178,9 +184,10 @@ function HistoricalTimelineRail({
     return () => window.removeEventListener('pointercancel', cancel);
   }, [dragOffset]);
 
-
   return (
-    <div className={`rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur dark:border-white/10 dark:bg-slate-950/90 ${className}`}>
+    <div
+      className={`rounded-2xl border border-slate-200 bg-white/95 px-4 py-3 shadow-xl backdrop-blur dark:border-white/10 dark:bg-slate-950/90 ${className}`}
+    >
       <div className="mb-3 flex flex-wrap items-center justify-between gap-x-4 gap-y-2">
         <div className="flex min-w-0 items-center gap-2.5">
           <Clock3 className="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />
@@ -191,7 +198,10 @@ function HistoricalTimelineRail({
             {formatHistoricalStamp(historicalDate, cursorPosition.hour, cursorPosition.minute)}
           </span>
           {isFetching && (
-            <Loader2 className="h-4 w-4 shrink-0 animate-spin text-slate-400" aria-label="Loading snapshot" />
+            <Loader2
+              className="h-4 w-4 shrink-0 animate-spin text-slate-400"
+              aria-label="Loading snapshot"
+            />
           )}
         </div>
 
@@ -219,7 +229,11 @@ function HistoricalTimelineRail({
         aria-valuemin={0}
         aria-valuemax={HISTORICAL_RAIL_MINUTES}
         aria-valuenow={committedOffset}
-        aria-valuetext={formatHistoricalStamp(historicalDate, cursorPosition.hour, cursorPosition.minute)}
+        aria-valuetext={formatHistoricalStamp(
+          historicalDate,
+          cursorPosition.hour,
+          cursorPosition.minute,
+        )}
         onPointerDown={handlePointerDown}
         onPointerMove={handlePointerMove}
         onPointerUp={endDrag}
@@ -253,11 +267,13 @@ function HistoricalTimelineRail({
           <span
             key={tick.offsetMinutes}
             aria-hidden="true"
-            className={`absolute -translate-x-1/2 ${tick.isMajor
-              ? 'top-[34px] h-[7px] w-px bg-slate-500/70 dark:bg-white/50'
-              : tick.isMid
-                ? 'top-[34px] h-[5px] w-px bg-slate-500/45 dark:bg-white/30'
-                : 'top-[34px] h-[3px] w-px bg-slate-500/25 dark:bg-white/20'}`}
+            className={`absolute -translate-x-1/2 ${
+              tick.isMajor
+                ? 'top-[34px] h-[7px] w-px bg-slate-500/70 dark:bg-white/50'
+                : tick.isMid
+                  ? 'top-[34px] h-[5px] w-px bg-slate-500/45 dark:bg-white/30'
+                  : 'top-[34px] h-[3px] w-px bg-slate-500/25 dark:bg-white/20'
+            }`}
             style={{ left: `${percent(tick.offsetMinutes)}%` }}
           />
         ))}
@@ -274,7 +290,10 @@ function HistoricalTimelineRail({
         <span
           aria-hidden="true"
           className="absolute top-[10px] h-6 w-6 -translate-x-1/2 rounded-full border-2 border-white bg-sky-500 shadow-[0_0_12px_rgba(56,189,248,0.65)] transition-transform dark:border-sky-100 dark:bg-sky-400"
-          style={{ left: `${percent(cursorOffset)}%`, transform: `translateX(-50%) scale(${dragOffset === null ? 1 : 1.15})` }}
+          style={{
+            left: `${percent(cursorOffset)}%`,
+            transform: `translateX(-50%) scale(${dragOffset === null ? 1 : 1.15})`,
+          }}
         />
       </div>
 

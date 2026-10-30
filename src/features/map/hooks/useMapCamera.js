@@ -1,4 +1,8 @@
-import { CAMERA_IDLE_FALLBACK_MS, FULL_MAP_LANTERN_ZOOM, isCameraHeavyLayer } from '../mapViewSettings';
+import {
+  CAMERA_IDLE_FALLBACK_MS,
+  FULL_MAP_LANTERN_ZOOM,
+  isCameraHeavyLayer,
+} from '../mapViewSettings';
 import { HISTORICAL_LANTERN_MIN_ZOOM } from '../historicalMapView';
 import { KL_CENTER, LIVE_3D_LANTERN_MIN_ZOOM } from '../mapConstants';
 import { startTransition, useCallback, useEffect, useRef } from 'react';
@@ -50,98 +54,105 @@ export default function useMapCamera({
 }) {
   const historicalLanternZoomModeRef = useRef(KL_CENTER.zoom >= HISTORICAL_LANTERN_MIN_ZOOM);
 
-  const suspendCameraHeavyLayers = useCallback((map) => {
-    if (!map?.getStyle) return;
-    if (cameraLayerRestoreTimerRef.current) {
-      window.clearTimeout(cameraLayerRestoreTimerRef.current);
-      cameraLayerRestoreTimerRef.current = null;
-    }
-    const savedVisibility = cameraLayerVisibilityRef.current;
-    map.getStyle()?.layers?.forEach((layer) => {
-      if (!isCameraHeavyLayer(layer.id) || savedVisibility.has(layer.id)) return;
-      try {
-        savedVisibility.set(
-          layer.id,
-          map.getLayoutProperty(layer.id, 'visibility') || 'visible'
-        );
-        map.setLayoutProperty(layer.id, 'visibility', 'none');
-      } catch (_) {
-        savedVisibility.delete(layer.id);
+  const suspendCameraHeavyLayers = useCallback(
+    (map) => {
+      if (!map?.getStyle) return;
+      if (cameraLayerRestoreTimerRef.current) {
+        window.clearTimeout(cameraLayerRestoreTimerRef.current);
+        cameraLayerRestoreTimerRef.current = null;
       }
-    });
-  }, [cameraLayerRestoreTimerRef, cameraLayerVisibilityRef]);
-
-  const resumeCameraHeavyLayers = useCallback((map) => {
-    if (cameraLayerRestoreTimerRef.current) {
-      window.clearTimeout(cameraLayerRestoreTimerRef.current);
-    }
-    cameraLayerRestoreTimerRef.current = window.setTimeout(() => {
-      cameraLayerRestoreTimerRef.current = null;
-      if (map?.isMoving?.()) return;
-      cameraLayerVisibilityRef.current.forEach((visibility, layerId) => {
+      const savedVisibility = cameraLayerVisibilityRef.current;
+      map.getStyle()?.layers?.forEach((layer) => {
+        if (!isCameraHeavyLayer(layer.id) || savedVisibility.has(layer.id)) return;
         try {
-          if (map.getLayer(layerId)) {
-            map.setLayoutProperty(layerId, 'visibility', visibility);
-          }
+          savedVisibility.set(layer.id, map.getLayoutProperty(layer.id, 'visibility') || 'visible');
+          map.setLayoutProperty(layer.id, 'visibility', 'none');
         } catch (_) {
-          // A style switch may replace a saved layer before restoration.
+          savedVisibility.delete(layer.id);
         }
       });
-      cameraLayerVisibilityRef.current.clear();
-    }, 80);
-  }, [cameraLayerRestoreTimerRef, cameraLayerVisibilityRef]);
+    },
+    [cameraLayerRestoreTimerRef, cameraLayerVisibilityRef],
+  );
 
-  const syncFullMapZoomMode = useCallback((map) => {
-    if (usesHistoricalSnapshot) return;
-    const camera = map?.getZoom ? map : map?.target;
-    const zoom = Number(camera?.getZoom?.() ?? KL_CENTER.zoom);
-    const nextIsLanternZoom = zoom >= FULL_MAP_LANTERN_ZOOM - 0.35;
-    const shouldEnter = zoom >= FULL_MAP_LANTERN_ZOOM;
-    const shouldStay = zoomModeRef.current && nextIsLanternZoom;
-    const next = shouldEnter || shouldStay;
-    if (zoomModeRef.current !== next) {
-      zoomModeRef.current = next;
-      startTransition(() => {
-        setIsFullMapLanternZoom(next);
-      });
-    }
-  }, [usesHistoricalSnapshot, setIsFullMapLanternZoom, zoomModeRef]);
+  const resumeCameraHeavyLayers = useCallback(
+    (map) => {
+      if (cameraLayerRestoreTimerRef.current) {
+        window.clearTimeout(cameraLayerRestoreTimerRef.current);
+      }
+      cameraLayerRestoreTimerRef.current = window.setTimeout(() => {
+        cameraLayerRestoreTimerRef.current = null;
+        if (map?.isMoving?.()) return;
+        cameraLayerVisibilityRef.current.forEach((visibility, layerId) => {
+          try {
+            if (map.getLayer(layerId)) {
+              map.setLayoutProperty(layerId, 'visibility', visibility);
+            }
+          } catch (_) {
+            // A style switch may replace a saved layer before restoration.
+          }
+        });
+        cameraLayerVisibilityRef.current.clear();
+      }, 80);
+    },
+    [cameraLayerRestoreTimerRef, cameraLayerVisibilityRef],
+  );
 
-  const syncLive3dZoomMode = useCallback((map) => {
-    if (usesHistoricalSnapshot) return;
-    const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
-    const shouldEnter = zoom >= LIVE_3D_LANTERN_MIN_ZOOM;
-    const shouldStay = (
-      live3dZoomModeRef.current
-      && zoom >= LIVE_3D_LANTERN_MIN_ZOOM - 0.35
-    );
-    const next = shouldEnter || shouldStay;
-    if (live3dZoomModeRef.current !== next) {
-      live3dZoomModeRef.current = next;
-      startTransition(() => {
-        setIsLive3dLanternZoom(next);
-      });
-    }
-  }, [usesHistoricalSnapshot, live3dZoomModeRef, setIsLive3dLanternZoom]);
+  const syncFullMapZoomMode = useCallback(
+    (map) => {
+      if (usesHistoricalSnapshot) return;
+      const camera = map?.getZoom ? map : map?.target;
+      const zoom = Number(camera?.getZoom?.() ?? KL_CENTER.zoom);
+      const nextIsLanternZoom = zoom >= FULL_MAP_LANTERN_ZOOM - 0.35;
+      const shouldEnter = zoom >= FULL_MAP_LANTERN_ZOOM;
+      const shouldStay = zoomModeRef.current && nextIsLanternZoom;
+      const next = shouldEnter || shouldStay;
+      if (zoomModeRef.current !== next) {
+        zoomModeRef.current = next;
+        startTransition(() => {
+          setIsFullMapLanternZoom(next);
+        });
+      }
+    },
+    [usesHistoricalSnapshot, setIsFullMapLanternZoom, zoomModeRef],
+  );
+
+  const syncLive3dZoomMode = useCallback(
+    (map) => {
+      if (usesHistoricalSnapshot) return;
+      const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
+      const shouldEnter = zoom >= LIVE_3D_LANTERN_MIN_ZOOM;
+      const shouldStay = live3dZoomModeRef.current && zoom >= LIVE_3D_LANTERN_MIN_ZOOM - 0.35;
+      const next = shouldEnter || shouldStay;
+      if (live3dZoomModeRef.current !== next) {
+        live3dZoomModeRef.current = next;
+        startTransition(() => {
+          setIsLive3dLanternZoom(next);
+        });
+      }
+    },
+    [usesHistoricalSnapshot, live3dZoomModeRef, setIsLive3dLanternZoom],
+  );
 
   // Historical mode keeps its own threshold: below it the map shows aggregate
   // issue columns, above it every lantern is drawn as a 3D pole.
-  const syncHistoricalLanternZoomMode = useCallback((map) => {
-    if (!isHistoricalMode) return;
-    const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
-    const shouldEnter = zoom >= HISTORICAL_LANTERN_MIN_ZOOM;
-    const shouldStay = (
-      historicalLanternZoomModeRef.current
-      && zoom >= HISTORICAL_LANTERN_MIN_ZOOM - 0.35
-    );
-    const next = shouldEnter || shouldStay;
-    if (historicalLanternZoomModeRef.current !== next) {
-      historicalLanternZoomModeRef.current = next;
-      startTransition(() => {
-        setIsHistoricalLanternZoom(next);
-      });
-    }
-  }, [isHistoricalMode, setIsHistoricalLanternZoom]);
+  const syncHistoricalLanternZoomMode = useCallback(
+    (map) => {
+      if (!isHistoricalMode) return;
+      const zoom = Number(map?.getZoom?.() ?? map?.target?.getZoom?.() ?? KL_CENTER.zoom);
+      const shouldEnter = zoom >= HISTORICAL_LANTERN_MIN_ZOOM;
+      const shouldStay =
+        historicalLanternZoomModeRef.current && zoom >= HISTORICAL_LANTERN_MIN_ZOOM - 0.35;
+      const next = shouldEnter || shouldStay;
+      if (historicalLanternZoomModeRef.current !== next) {
+        historicalLanternZoomModeRef.current = next;
+        startTransition(() => {
+          setIsHistoricalLanternZoom(next);
+        });
+      }
+    },
+    [isHistoricalMode, setIsHistoricalLanternZoom],
+  );
 
   // Entering/leaving the historical timeline does not move the camera, so the
   // gate has to be evaluated against the zoom the map already sits at.
@@ -150,21 +161,34 @@ export default function useMapCamera({
     syncHistoricalLanternZoomMode(mapRef.current);
   }, [isHistoricalMode, syncHistoricalLanternZoomMode, mapRef]);
 
-  const handleMoveStart = useCallback((event) => {
-    mapMovingRef.current = true;
-    suspendCameraHeavyLayers(event?.target);
-    const canvas = event?.target?.getCanvas?.();
-    if (canvas?.style.cursor) canvas.style.cursor = '';
-    if (heartbeatCommitTimerRef.current) {
-      window.clearTimeout(heartbeatCommitTimerRef.current);
-      heartbeatCommitTimerRef.current = null;
-      pendingHeartbeatsRef.current = latestHeartbeatSnapshotRef.current;
-    }
-    clearIssueAreaHover();
-    clearIncidentMapHover();
-    cancelCameraSettle();
-    mapShellRef.current?.classList.add('map-camera-moving');
-  }, [cancelCameraSettle, clearIncidentMapHover, clearIssueAreaHover, suspendCameraHeavyLayers, heartbeatCommitTimerRef, latestHeartbeatSnapshotRef, mapMovingRef, mapShellRef, pendingHeartbeatsRef]);
+  const handleMoveStart = useCallback(
+    (event) => {
+      mapMovingRef.current = true;
+      suspendCameraHeavyLayers(event?.target);
+      const canvas = event?.target?.getCanvas?.();
+      if (canvas?.style.cursor) canvas.style.cursor = '';
+      if (heartbeatCommitTimerRef.current) {
+        window.clearTimeout(heartbeatCommitTimerRef.current);
+        heartbeatCommitTimerRef.current = null;
+        pendingHeartbeatsRef.current = latestHeartbeatSnapshotRef.current;
+      }
+      clearIssueAreaHover();
+      clearIncidentMapHover();
+      cancelCameraSettle();
+      mapShellRef.current?.classList.add('map-camera-moving');
+    },
+    [
+      cancelCameraSettle,
+      clearIncidentMapHover,
+      clearIssueAreaHover,
+      suspendCameraHeavyLayers,
+      heartbeatCommitTimerRef,
+      latestHeartbeatSnapshotRef,
+      mapMovingRef,
+      mapShellRef,
+      pendingHeartbeatsRef,
+    ],
+  );
 
   const handleMove = useCallback(() => {
     // Keep handleMove completely free of React state updates during active dragging/zooming
@@ -172,111 +196,146 @@ export default function useMapCamera({
     if (!initialCameraAppliedRef.current) cameraMovedBeforeLoadRef.current = true;
   }, [cameraMovedBeforeLoadRef, initialCameraAppliedRef]);
 
-  const handleMoveEnd = useCallback((event) => {
-    cancelCameraSettle();
-    const map = event.target;
-    let settled = false;
-    const hasDeferredCameraCommit = Boolean(
-      pendingParliamentSelectionRef.current
-      || pendingLanternNavigationRef.current
-    );
-    if (!hasDeferredCameraCommit) {
-      // Ordinary drags should look responsive as soon as the pointer is
-      // released; data/viewport work can still wait for Mapbox idle below.
-      mapMovingRef.current = false;
-      mapShellRef.current?.classList.remove('map-camera-moving');
-      setParliamentFlightActive(false);
-    }
-
-    const finishCameraSettle = () => {
-      if (settled) return;
-      settled = true;
+  const handleMoveEnd = useCallback(
+    (event) => {
       cancelCameraSettle();
-
-      syncFullMapZoomMode(event.target);
-      syncLive3dZoomMode(event.target);
-      syncHistoricalLanternZoomMode(event.target);
-      if (live3dZoomModeRef.current) {
-        syncDetailedViewportBounds(event.target);
+      const map = event.target;
+      let settled = false;
+      const hasDeferredCameraCommit = Boolean(
+        pendingParliamentSelectionRef.current || pendingLanternNavigationRef.current,
+      );
+      if (!hasDeferredCameraCommit) {
+        // Ordinary drags should look responsive as soon as the pointer is
+        // released; data/viewport work can still wait for Mapbox idle below.
+        mapMovingRef.current = false;
+        mapShellRef.current?.classList.remove('map-camera-moving');
+        setParliamentFlightActive(false);
       }
 
-      const pendingSelection = pendingParliamentSelectionRef.current;
-      if (pendingSelection) {
-        pendingParliamentSelectionRef.current = null;
-        if (parliamentSelectionFrameRef.current) {
-          window.clearTimeout(parliamentSelectionFrameRef.current);
-          parliamentSelectionFrameRef.current = 0;
+      const finishCameraSettle = () => {
+        if (settled) return;
+        settled = true;
+        cancelCameraSettle();
+
+        syncFullMapZoomMode(event.target);
+        syncLive3dZoomMode(event.target);
+        syncHistoricalLanternZoomMode(event.target);
+        if (live3dZoomModeRef.current) {
+          syncDetailedViewportBounds(event.target);
         }
-        pendingSelection.apply();
-      }
 
-      commitPendingLanternNavigation();
-      // Both commits above can clear the lantern-zoom flag (a selection
-      // committed with the camera already at pole zoom); read it back from
-      // the camera, which has stopped, so it is never left off down there.
-      syncFullMapZoomMode(event.target);
-      const pendingHeartbeats = pendingHeartbeatsRef.current;
+        const pendingSelection = pendingParliamentSelectionRef.current;
+        if (pendingSelection) {
+          pendingParliamentSelectionRef.current = null;
+          if (parliamentSelectionFrameRef.current) {
+            window.clearTimeout(parliamentSelectionFrameRef.current);
+            parliamentSelectionFrameRef.current = 0;
+          }
+          pendingSelection.apply();
+        }
+
+        commitPendingLanternNavigation();
+        // Both commits above can clear the lantern-zoom flag (a selection
+        // committed with the camera already at pole zoom); read it back from
+        // the camera, which has stopped, so it is never left off down there.
+        syncFullMapZoomMode(event.target);
+        const pendingHeartbeats = pendingHeartbeatsRef.current;
+        pendingHeartbeatsRef.current = null;
+        const pendingOverview = pendingOverviewRef.current;
+        if (pendingOverview) {
+          pendingOverviewRef.current = null;
+          commitOverviewSnapshotForScope(pendingOverview);
+        }
+
+        mapMovingRef.current = false;
+        mapShellRef.current?.classList.remove('map-camera-moving');
+        setParliamentFlightActive(false);
+        resumeCameraHeavyLayers(map);
+        if (pendingHeartbeats) queueHeartbeatSnapshot(pendingHeartbeats);
+      };
+
+      if (isHistoricalMode) syncHistoricalViewport(map);
+      // `idle` means visible tiles and label placement are complete. A bounded
+      // fallback prevents a slow/missing tile from delaying interaction.
+      const idleHandler = () => finishCameraSettle();
+      cameraIdleListenerRef.current = { map, handler: idleHandler };
+      map.once('idle', idleHandler);
+      cameraSettleTimerRef.current = window.setTimeout(finishCameraSettle, CAMERA_IDLE_FALLBACK_MS);
+    },
+    [
+      cancelCameraSettle,
+      commitOverviewSnapshotForScope,
+      commitPendingLanternNavigation,
+      isHistoricalMode,
+      queueHeartbeatSnapshot,
+      resumeCameraHeavyLayers,
+      syncDetailedViewportBounds,
+      syncFullMapZoomMode,
+      syncHistoricalLanternZoomMode,
+      syncHistoricalViewport,
+      syncLive3dZoomMode,
+      cameraIdleListenerRef,
+      cameraSettleTimerRef,
+      live3dZoomModeRef,
+      mapMovingRef,
+      mapShellRef,
+      parliamentSelectionFrameRef,
+      pendingHeartbeatsRef,
+      pendingLanternNavigationRef,
+      pendingOverviewRef,
+      pendingParliamentSelectionRef,
+      setParliamentFlightActive,
+    ],
+  );
+
+  useEffect(
+    () => () => {
+      if (hoverFrameRef.current) cancelAnimationFrame(hoverFrameRef.current);
+      if (parliamentSelectionFrameRef.current)
+        window.clearTimeout(parliamentSelectionFrameRef.current);
+      if (pendingParliamentCameraFallbackRef.current)
+        window.clearTimeout(pendingParliamentCameraFallbackRef.current);
+      if (parliamentLanternRevealTimerRef.current)
+        window.clearTimeout(parliamentLanternRevealTimerRef.current);
+      if (resetCommitFrameRef.current) window.cancelAnimationFrame(resetCommitFrameRef.current);
+      if (resetSourceCleanupRef.current) {
+        const pendingCleanup = resetSourceCleanupRef.current;
+        if (pendingCleanup.type === 'idle') window.cancelIdleCallback(pendingCleanup.id);
+        else window.clearTimeout(pendingCleanup.id);
+      }
+      if (lanternNavigationTimerRef.current) window.clearTimeout(lanternNavigationTimerRef.current);
+      if (heartbeatCommitTimerRef.current) window.clearTimeout(heartbeatCommitTimerRef.current);
+      if (wheelTimeoutRef.current) window.clearTimeout(wheelTimeoutRef.current);
+      if (cameraLayerRestoreTimerRef.current)
+        window.clearTimeout(cameraLayerRestoreTimerRef.current);
+      cancelPendingGroupSelectionCommit();
+      rightClickMoveCleanupRef.current?.();
+      cancelCameraSettle();
+      pendingParliamentSelectionRef.current = null;
+      pendingLanternNavigationRef.current = null;
       pendingHeartbeatsRef.current = null;
-      const pendingOverview = pendingOverviewRef.current;
-      if (pendingOverview) {
-        pendingOverviewRef.current = null;
-        commitOverviewSnapshotForScope(pendingOverview);
-      }
-
-      mapMovingRef.current = false;
-      mapShellRef.current?.classList.remove('map-camera-moving');
-      setParliamentFlightActive(false);
-      resumeCameraHeavyLayers(map);
-      if (pendingHeartbeats) queueHeartbeatSnapshot(pendingHeartbeats);
-    };
-
-    if (isHistoricalMode) syncHistoricalViewport(map);
-    // `idle` means visible tiles and label placement are complete. A bounded
-    // fallback prevents a slow/missing tile from delaying interaction.
-    const idleHandler = () => finishCameraSettle();
-    cameraIdleListenerRef.current = { map, handler: idleHandler };
-    map.once('idle', idleHandler);
-    cameraSettleTimerRef.current = window.setTimeout(
-      finishCameraSettle,
-      CAMERA_IDLE_FALLBACK_MS
-    );
-  }, [
-    cancelCameraSettle,
-    commitOverviewSnapshotForScope,
-    commitPendingLanternNavigation,
-    isHistoricalMode,
-    queueHeartbeatSnapshot,
-    resumeCameraHeavyLayers,
-    syncDetailedViewportBounds,
-    syncFullMapZoomMode,
-    syncHistoricalLanternZoomMode,
-    syncHistoricalViewport,
-    syncLive3dZoomMode, cameraIdleListenerRef, cameraSettleTimerRef, live3dZoomModeRef, mapMovingRef, mapShellRef, parliamentSelectionFrameRef, pendingHeartbeatsRef, pendingLanternNavigationRef, pendingOverviewRef, pendingParliamentSelectionRef, setParliamentFlightActive,
-  ]);
-
-  useEffect(() => () => {
-    if (hoverFrameRef.current) cancelAnimationFrame(hoverFrameRef.current);
-    if (parliamentSelectionFrameRef.current) window.clearTimeout(parliamentSelectionFrameRef.current);
-    if (pendingParliamentCameraFallbackRef.current) window.clearTimeout(pendingParliamentCameraFallbackRef.current);
-    if (parliamentLanternRevealTimerRef.current) window.clearTimeout(parliamentLanternRevealTimerRef.current);
-    if (resetCommitFrameRef.current) window.cancelAnimationFrame(resetCommitFrameRef.current);
-    if (resetSourceCleanupRef.current) {
-      const pendingCleanup = resetSourceCleanupRef.current;
-      if (pendingCleanup.type === 'idle') window.cancelIdleCallback(pendingCleanup.id);
-      else window.clearTimeout(pendingCleanup.id);
-    }
-    if (lanternNavigationTimerRef.current) window.clearTimeout(lanternNavigationTimerRef.current);
-    if (heartbeatCommitTimerRef.current) window.clearTimeout(heartbeatCommitTimerRef.current);
-    if (wheelTimeoutRef.current) window.clearTimeout(wheelTimeoutRef.current);
-    if (cameraLayerRestoreTimerRef.current) window.clearTimeout(cameraLayerRestoreTimerRef.current);
-    cancelPendingGroupSelectionCommit();
-    rightClickMoveCleanupRef.current?.();
-    cancelCameraSettle();
-    pendingParliamentSelectionRef.current = null;
-    pendingLanternNavigationRef.current = null;
-    pendingHeartbeatsRef.current = null;
-    cameraLayerVisibilityRef.current.clear();
-  }, [cancelCameraSettle, cancelPendingGroupSelectionCommit, cameraLayerRestoreTimerRef, cameraLayerVisibilityRef, heartbeatCommitTimerRef, hoverFrameRef, lanternNavigationTimerRef, parliamentLanternRevealTimerRef, parliamentSelectionFrameRef, pendingHeartbeatsRef, pendingLanternNavigationRef, pendingParliamentCameraFallbackRef, pendingParliamentSelectionRef, resetCommitFrameRef, resetSourceCleanupRef, rightClickMoveCleanupRef, wheelTimeoutRef]);
+      cameraLayerVisibilityRef.current.clear();
+    },
+    [
+      cancelCameraSettle,
+      cancelPendingGroupSelectionCommit,
+      cameraLayerRestoreTimerRef,
+      cameraLayerVisibilityRef,
+      heartbeatCommitTimerRef,
+      hoverFrameRef,
+      lanternNavigationTimerRef,
+      parliamentLanternRevealTimerRef,
+      parliamentSelectionFrameRef,
+      pendingHeartbeatsRef,
+      pendingLanternNavigationRef,
+      pendingParliamentCameraFallbackRef,
+      pendingParliamentSelectionRef,
+      resetCommitFrameRef,
+      resetSourceCleanupRef,
+      rightClickMoveCleanupRef,
+      wheelTimeoutRef,
+    ],
+  );
 
   return {
     handleMove,

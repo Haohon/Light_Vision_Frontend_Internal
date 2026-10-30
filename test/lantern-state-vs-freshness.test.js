@@ -136,8 +136,14 @@ test('freshness follows the backend when the snapshot declares it', () => {
 });
 
 test('the offline threshold is the boundary, not a state', () => {
-  const justInside = { ...silentButLit(), last_seen: iso(LIGHT_VISION_OFFLINE_THRESHOLD_MS - 60_000) };
-  const justOutside = { ...silentButLit(), last_seen: iso(LIGHT_VISION_OFFLINE_THRESHOLD_MS + 60_000) };
+  const justInside = {
+    ...silentButLit(),
+    last_seen: iso(LIGHT_VISION_OFFLINE_THRESHOLD_MS - 60_000),
+  };
+  const justOutside = {
+    ...silentButLit(),
+    last_seen: iso(LIGHT_VISION_OFFLINE_THRESHOLD_MS + 60_000),
+  };
   assert.equal(getLanternFreshness(justInside), 'FRESH');
   assert.equal(getLanternFreshness(justOutside), 'STALE');
   // Both sides of the boundary report the same lantern state.
@@ -239,11 +245,12 @@ test('reading the resolved label is never materially slower than re-deriving it'
   // millisecond budget is machine-dependent, so this compares the two paths.
   // That the stamped label is returned at all is the test above; this one
   // only keeps the stamped path from becoming the slow one.
-  const build = (stamped) => Array.from({ length: 20000 }, (_, index) => ({
-    ...silentButLit(),
-    lantern_id: `L${index}`,
-    ...(stamped ? { status_source: 'analytics_overview_v2', status: 'on' } : {}),
-  }));
+  const build = (stamped) =>
+    Array.from({ length: 20000 }, (_, index) => ({
+      ...silentButLit(),
+      lantern_id: `L${index}`,
+      ...(stamped ? { status_source: 'analytics_overview_v2', status: 'on' } : {}),
+    }));
   const stamped = build(true);
   const derived = build(false);
 
@@ -264,7 +271,7 @@ test('reading the resolved label is never materially slower than re-deriving it'
   const derivedMs = best(derived);
   assert.ok(
     stampedMs <= derivedMs * 1.5 + 10,
-    `reading the resolved label (${stampedMs.toFixed(0)}ms) should not be slower than re-deriving it (${derivedMs.toFixed(0)}ms)`
+    `reading the resolved label (${stampedMs.toFixed(0)}ms) should not be slower than re-deriving it (${derivedMs.toFixed(0)}ms)`,
   );
 });
 
@@ -306,11 +313,11 @@ test('the map carries staleness to the paint layer as its own property', () => {
 test('the paint expressions fade and mute stale lanterns rather than recolouring them', () => {
   const layers = readFileSync(
     new URL('../src/features/map/components/LanternLayers.jsx', import.meta.url),
-    'utf8'
+    'utf8',
   );
   const paint = readFileSync(
     new URL('../src/features/map/lanternPaint.js', import.meta.url),
-    'utf8'
+    'utf8',
   );
 
   // The shadow under a lantern is what expresses its STATE, so that is what

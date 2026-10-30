@@ -12,9 +12,7 @@ const PATHS = {
       <path d="M12 10v8M9 18h6" />
     </>
   ),
-  bolt: (
-    <path d="M13.5 3 5.5 13h5l-2 8 8-11h-5l2-7Z" fill="currentColor" stroke="none" />
-  ),
+  bolt: <path d="M13.5 3 5.5 13h5l-2 8 8-11h-5l2-7Z" fill="currentColor" stroke="none" />,
   controller: (
     <>
       <rect x="6.5" y="9" width="11" height="9.5" rx="1.5" />

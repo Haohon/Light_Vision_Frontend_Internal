@@ -49,9 +49,8 @@ class AppErrorBoundary extends Component {
             The dashboard hit an unexpected error
           </h1>
           <p className="mt-2 text-sm text-slate-600 dark:text-slate-400">
-            Live monitoring has stopped updating on this screen. Reloading usually
-            restores it. If it keeps happening, report the time it occurred so the
-            logs can be checked.
+            Live monitoring has stopped updating on this screen. Reloading usually restores it. If
+            it keeps happening, report the time it occurred so the logs can be checked.
           </p>
           <p className="mt-3 break-words font-mono text-[11px] text-slate-500 dark:text-slate-500">
             {String(error?.message || error)}

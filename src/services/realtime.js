@@ -3,7 +3,11 @@
  * Handles WebSocket connections for live data updates
  */
 
-import { connectSocket, disconnectSocket as closeSocket, getSocket as readSocket } from '../api/socket';
+import {
+  connectSocket,
+  disconnectSocket as closeSocket,
+  getSocket as readSocket,
+} from '../api/socket';
 import { queryClient } from '../query/queryClient';
 import { queryKeys } from '../query/queryKeys';
 import {
@@ -32,25 +36,32 @@ const deviceRowIndexCache = new WeakMap();
 const liveMapOverviewQueryKey = queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS);
 const pendingDetailParliaments = new Set();
 
-const normalizeIdentity = (value) => String(value ?? '').trim().toUpperCase();
+const normalizeIdentity = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
 
-const heartbeatIdentityKeys = (heartbeat = {}) => [
-  heartbeat.eui64,
-  heartbeat.node_id,
-  heartbeat.lantern_id,
-  heartbeat.id,
-  ...(Array.isArray(heartbeat.aliases) ? heartbeat.aliases : []),
-].map(normalizeIdentity).filter(Boolean);
+const heartbeatIdentityKeys = (heartbeat = {}) =>
+  [
+    heartbeat.eui64,
+    heartbeat.node_id,
+    heartbeat.lantern_id,
+    heartbeat.id,
+    ...(Array.isArray(heartbeat.aliases) ? heartbeat.aliases : []),
+  ]
+    .map(normalizeIdentity)
+    .filter(Boolean);
 
 // A heartbeat is spread onto the lantern rows, so it may carry nothing of the
 // stored state: ON / OFF is the API's (storedLanternState.js).
 const normalizeRealtimeHeartbeat = (heartbeat = {}) => {
-  const timestamp = heartbeat.ts_ms
-    || heartbeat.timestamp_ms
-    || heartbeat.last_seen_at
-    || heartbeat.timestamp
-    || heartbeat.reported_time
-    || Date.now();
+  const timestamp =
+    heartbeat.ts_ms ||
+    heartbeat.timestamp_ms ||
+    heartbeat.last_seen_at ||
+    heartbeat.timestamp ||
+    heartbeat.reported_time ||
+    Date.now();
   return {
     ...withoutStoredLanternState(heartbeat),
     controller_status: heartbeat.controller_status || 'online',
@@ -111,8 +122,9 @@ const updateLatestHeartbeatCacheBatch = (current, incomingUpdates = []) => {
   }
 
   const source = current && typeof current === 'object' ? current : {};
-  const arrayContainerKey = ['items', 'data', 'devices', 'rows', 'heartbeats']
-    .find((key) => Array.isArray(source[key]));
+  const arrayContainerKey = ['items', 'data', 'devices', 'rows', 'heartbeats'].find((key) =>
+    Array.isArray(source[key]),
+  );
   if (arrayContainerKey) {
     return {
       ...source,
@@ -130,10 +142,11 @@ const updateLatestHeartbeatCacheBatch = (current, incomingUpdates = []) => {
   });
   const nextSource = { ...source };
   updates.forEach((update) => {
-    const cacheKey = heartbeatIdentityKeys(update)
-      .map((identity) => cacheKeyByIdentity.get(identity))
-      .find(Boolean)
-      || normalizeIdentity(update.eui64 || update.node_id || update.lantern_id || update.id);
+    const cacheKey =
+      heartbeatIdentityKeys(update)
+        .map((identity) => cacheKeyByIdentity.get(identity))
+        .find(Boolean) ||
+      normalizeIdentity(update.eui64 || update.node_id || update.lantern_id || update.id);
     if (!cacheKey) return;
     nextSource[cacheKey] = {
       ...(source[cacheKey] || {}),
@@ -172,7 +185,7 @@ const updateRowsBatch = (value, updates = []) => {
   const updatesById = new Map(
     updates
       .filter((update) => update?.id !== null && update?.id !== undefined)
-      .map((update) => [update.id, withoutStoredLanternState(update)])
+      .map((update) => [update.id, withoutStoredLanternState(update)]),
   );
   if (!updatesById.size) return value;
   if (Array.isArray(value)) {
@@ -197,10 +210,8 @@ const updateRows = (value, update) => updateRowsBatch(value, [update]);
 
 const activeDeviceCollectionFilter = {
   queryKey: queryKeys.devices.all,
-  predicate: (query) => (
-    query.queryKey?.[1] !== queryKeys.devices.latestHeartbeats[1]
-    && query.getObserversCount() > 0
-  ),
+  predicate: (query) =>
+    query.queryKey?.[1] !== queryKeys.devices.latestHeartbeats[1] && query.getObserversCount() > 0,
 };
 
 const flushOverviewInvalidation = () => {
@@ -210,18 +221,18 @@ const flushOverviewInvalidation = () => {
   const updatedAt = Number(overviewQueryState?.dataUpdatedAt || 0);
   const remainingCooldown = OVERVIEW_MIN_REFRESH_INTERVAL_MS - (Date.now() - updatedAt);
   if (updatedAt && remainingCooldown > 0) {
-    overviewInvalidationTimer = window.setTimeout(
-      flushOverviewInvalidation,
-      remainingCooldown
-    );
+    overviewInvalidationTimer = window.setTimeout(flushOverviewInvalidation, remainingCooldown);
     return;
   }
   overviewRefreshPending = false;
-  queryClient.invalidateQueries({
-    queryKey: liveMapOverviewQueryKey,
-    exact: true,
-    refetchType: 'active',
-  }, { cancelRefetch: false });
+  queryClient.invalidateQueries(
+    {
+      queryKey: liveMapOverviewQueryKey,
+      exact: true,
+      refetchType: 'active',
+    },
+    { cancelRefetch: false },
+  );
 };
 
 const scheduleOverviewInvalidation = () => {
@@ -229,20 +240,17 @@ const scheduleOverviewInvalidation = () => {
   if (document.hidden || overviewInvalidationTimer) return;
   overviewInvalidationTimer = window.setTimeout(
     flushOverviewInvalidation,
-    OVERVIEW_INVALIDATION_DELAY_MS
+    OVERVIEW_INVALIDATION_DELAY_MS,
   );
 };
 
 const flushDetailOverviewInvalidation = () => {
   detailInvalidationTimer = null;
   if (document.hidden) return;
-  const remainingCooldown = OVERVIEW_MIN_REFRESH_INTERVAL_MS
-    - (Date.now() - detailLastInvalidatedAt);
+  const remainingCooldown =
+    OVERVIEW_MIN_REFRESH_INTERVAL_MS - (Date.now() - detailLastInvalidatedAt);
   if (detailLastInvalidatedAt && remainingCooldown > 0) {
-    detailInvalidationTimer = window.setTimeout(
-      flushDetailOverviewInvalidation,
-      remainingCooldown
-    );
+    detailInvalidationTimer = window.setTimeout(flushDetailOverviewInvalidation, remainingCooldown);
     return;
   }
 
@@ -250,20 +258,23 @@ const flushDetailOverviewInvalidation = () => {
   pendingDetailParliaments.clear();
   detailRefreshPending = false;
   detailLastInvalidatedAt = Date.now();
-  queryClient.invalidateQueries({
-    queryKey: queryKeys.analytics.overviews,
-    predicate: (query) => (
-      parliaments.some((parlimen) => matchesMapDetailClassificationScope(
-        query.queryKey,
-        { parlimen }
-      ))
-    ),
-    refetchType: 'active',
-  }, { cancelRefetch: false });
+  queryClient.invalidateQueries(
+    {
+      queryKey: queryKeys.analytics.overviews,
+      predicate: (query) =>
+        parliaments.some((parlimen) =>
+          matchesMapDetailClassificationScope(query.queryKey, { parlimen }),
+        ),
+      refetchType: 'active',
+    },
+    { cancelRefetch: false },
+  );
 };
 
 const scheduleDetailOverviewInvalidation = (update = {}) => {
-  const parlimen = String(update.parlimen || update.parliament || '').trim().toUpperCase();
+  const parlimen = String(update.parlimen || update.parliament || '')
+    .trim()
+    .toUpperCase();
   if (!parlimen) {
     pendingDetailParliaments.clear();
     pendingDetailParliaments.add('');
@@ -274,7 +285,7 @@ const scheduleDetailOverviewInvalidation = (update = {}) => {
   if (document.hidden || detailInvalidationTimer) return;
   detailInvalidationTimer = window.setTimeout(
     flushDetailOverviewInvalidation,
-    OVERVIEW_INVALIDATION_DELAY_MS
+    OVERVIEW_INVALIDATION_DELAY_MS,
   );
 };
 
@@ -290,12 +301,17 @@ const scheduleDetailOverviewInvalidation = (update = {}) => {
 const STATE_CYCLE_REFRESH_SPREAD_MS = 2_000;
 const STATE_CYCLE_RECHECK_MS = [10_000, 30_000];
 
-const invalidateOverviewsOlderThan = (eventAtMs) => queryClient.invalidateQueries({
-  queryKey: queryKeys.analytics.overviews,
-  refetchType: 'active',
-  predicate: (query) => query.state.fetchStatus !== 'fetching'
-    && Number(query.state.dataUpdatedAt || 0) < eventAtMs,
-}, { cancelRefetch: false });
+const invalidateOverviewsOlderThan = (eventAtMs) =>
+  queryClient.invalidateQueries(
+    {
+      queryKey: queryKeys.analytics.overviews,
+      refetchType: 'active',
+      predicate: (query) =>
+        query.state.fetchStatus !== 'fetching' &&
+        Number(query.state.dataUpdatedAt || 0) < eventAtMs,
+    },
+    { cancelRefetch: false },
+  );
 
 const refreshForStateCycle = () => {
   const eventAtMs = Date.now();
@@ -341,17 +357,15 @@ const bindVisibilityRefresh = () => {
 };
 
 const updateDeviceCaches = (update) => {
-  queryClient.setQueriesData(
-    activeDeviceCollectionFilter,
-    (current) => updateRows(current, update)
+  queryClient.setQueriesData(activeDeviceCollectionFilter, (current) =>
+    updateRows(current, update),
   );
   scheduleOverviewInvalidation();
 };
 
 const updateHeartbeatCachesBatch = (heartbeats) => {
-  queryClient.setQueryData(
-    queryKeys.devices.latestHeartbeats,
-    (current) => updateLatestHeartbeatCacheBatch(current, heartbeats)
+  queryClient.setQueryData(queryKeys.devices.latestHeartbeats, (current) =>
+    updateLatestHeartbeatCacheBatch(current, heartbeats),
   );
   updateDeviceCachesBatch(heartbeats.map(normalizeRealtimeHeartbeat));
 };
@@ -367,10 +381,9 @@ const flushHeartbeatBatch = () => {
 const queueHeartbeatUpdate = (heartbeat) => {
   const normalized = normalizeRealtimeHeartbeat(heartbeat);
   const identityKeys = heartbeatIdentityKeys(normalized);
-  const cacheKey = identityKeys
-    .map((identity) => pendingHeartbeatKeysByIdentity.get(identity))
-    .find(Boolean)
-    || identityKeys[0];
+  const cacheKey =
+    identityKeys.map((identity) => pendingHeartbeatKeysByIdentity.get(identity)).find(Boolean) ||
+    identityKeys[0];
   if (!cacheKey) return;
   const mergedHeartbeat = {
     ...(pendingHeartbeatUpdates.get(cacheKey) || {}),
@@ -386,9 +399,8 @@ const queueHeartbeatUpdate = (heartbeat) => {
 };
 
 const updateDeviceCachesBatch = (updates = []) => {
-  queryClient.setQueriesData(
-    activeDeviceCollectionFilter,
-    (current) => updateRowsBatch(current, updates)
+  queryClient.setQueriesData(activeDeviceCollectionFilter, (current) =>
+    updateRowsBatch(current, updates),
   );
   scheduleOverviewInvalidation();
 };
@@ -412,15 +424,21 @@ export const initializeSocket = async () => {
         connectedBefore = true;
         return;
       }
-      window.setTimeout(() => {
-        if (document.hidden) return;
-        queryClient.invalidateQueries({
-          queryKey: queryKeys.devices.latestHeartbeats,
-          refetchType: 'active',
-        }, { cancelRefetch: false });
-        scheduleOverviewInvalidation();
-        scheduleDetailOverviewInvalidation();
-      }, 2_000 + Math.random() * 10_000);
+      window.setTimeout(
+        () => {
+          if (document.hidden) return;
+          queryClient.invalidateQueries(
+            {
+              queryKey: queryKeys.devices.latestHeartbeats,
+              refetchType: 'active',
+            },
+            { cancelRefetch: false },
+          );
+          scheduleOverviewInvalidation();
+          scheduleDetailOverviewInvalidation();
+        },
+        2_000 + Math.random() * 10_000,
+      );
     });
 
     socket.on('disconnect', () => {
@@ -459,10 +477,13 @@ export const initializeSocket = async () => {
     socket.on('streetlight:classification-update', (data) => {
       scheduleOverviewInvalidation();
       scheduleDetailOverviewInvalidation(data);
-      queryClient.invalidateQueries({
-        queryKey: queryKeys.incidents.all,
-        refetchType: 'active',
-      }, { cancelRefetch: false });
+      queryClient.invalidateQueries(
+        {
+          queryKey: queryKeys.incidents.all,
+          refetchType: 'active',
+        },
+        { cancelRefetch: false },
+      );
     });
 
     // SELMOS status feeds can change a lamp's ordinary ON/OFF state without
@@ -484,10 +505,10 @@ export const initializeSocket = async () => {
 
     // Listen for analytics updates
     socket.on('analytics:update', (data) => {
-      queryClient.setQueriesData(
-        { queryKey: queryKeys.analytics.dashboards },
-        (current) => ({ ...(current || {}), ...data })
-      );
+      queryClient.setQueriesData({ queryKey: queryKeys.analytics.dashboards }, (current) => ({
+        ...(current || {}),
+        ...data,
+      }));
     });
 
     // Listen for command execution

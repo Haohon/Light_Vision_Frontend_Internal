@@ -60,8 +60,9 @@ export const useUiStore = create((set) => ({
   toasts: [],
   accountUser: initialAccountSession?.user || null,
   accountReady: Boolean(initialAccountSession?.user),
-  canManageUsers: initialAccountSession?.can_manage_users === true
-    || hasPermission(initialAccountSession?.user, 'users.manage'),
+  canManageUsers:
+    initialAccountSession?.can_manage_users === true ||
+    hasPermission(initialAccountSession?.user, 'users.manage'),
 
   setPage: (page, options = {}) => {
     const nextPage = isPageId(page) ? page : DEFAULT_PAGE;
@@ -75,8 +76,7 @@ export const useUiStore = create((set) => ({
     const longitude = Number(focus?.longitude);
     const hasCoordinates = Number.isFinite(latitude) && Number.isFinite(longitude);
     const hasBlackoutGroupTarget =
-      focus?.kind === 'blackout_group' &&
-      Boolean(focus?.groupId || focus?.lanternIds?.length);
+      focus?.kind === 'blackout_group' && Boolean(focus?.groupId || focus?.lanternIds?.length);
     if (!hasCoordinates && !hasBlackoutGroupTarget) return;
     set({
       mapFocus: {
@@ -102,9 +102,10 @@ export const useUiStore = create((set) => ({
   },
 
   setTheme: (preference) => {
-    const nextPref = preference === 'light' || preference === 'dark' || preference === 'auto'
-      ? preference
-      : 'auto';
+    const nextPref =
+      preference === 'light' || preference === 'dark' || preference === 'auto'
+        ? preference
+        : 'auto';
     try {
       localStorage.setItem(STORAGE_KEY, nextPref);
     } catch (err) {

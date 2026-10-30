@@ -34,7 +34,7 @@ export default function MapBaseLayers({
           paint={{
             'fill-color': isBasemapDark ? '#111622' : '#e2e8f0',
             'fill-opacity': isBasemapDark ? 0.85 : 0.75,
-            'fill-outline-color': isBasemapDark ? '#1e293b' : '#cbd5e1'
+            'fill-outline-color': isBasemapDark ? '#1e293b' : '#cbd5e1',
           }}
         />
       )}
@@ -55,7 +55,7 @@ export default function MapBaseLayers({
               'line-color': '#0ea5e9',
               'line-width': ['interpolate', ['linear'], ['zoom'], 10, 2.5, 15, 1],
               'line-blur': ['interpolate', ['linear'], ['zoom'], 10, 2, 15, 0.5],
-              'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 0.15]
+              'line-opacity': ['interpolate', ['linear'], ['zoom'], 10, 0.6, 14, 0.15],
             }}
           />
         </Source>
@@ -110,12 +110,17 @@ export default function MapBaseLayers({
           >
             <div className="group flex -translate-y-1 flex-col items-center">
               <div className="mb-1 max-w-[220px] rounded-xl border border-cyan-300/40 bg-slate-950/95 px-3 py-2 text-center text-[10px] font-black text-white shadow-xl backdrop-blur">
-                <div className="truncate">{resolvedMapFocus.label || resolvedMapFocus.title || 'Maintenance location'}</div>
+                <div className="truncate">
+                  {resolvedMapFocus.label || resolvedMapFocus.title || 'Maintenance location'}
+                </div>
                 <div className="mt-0.5 font-mono text-[9px] font-semibold text-cyan-300">
-                  {Number(resolvedMapFocus.latitude).toFixed(6)}, {Number(resolvedMapFocus.longitude).toFixed(6)}
+                  {Number(resolvedMapFocus.latitude).toFixed(6)},{' '}
+                  {Number(resolvedMapFocus.longitude).toFixed(6)}
                 </div>
                 <div className="mt-1 text-[8px] font-black uppercase tracking-wide text-emerald-300">
-                  {resolvedMapFocus.usesLivePosition ? 'Live lantern position' : 'Inventory position'}
+                  {resolvedMapFocus.usesLivePosition
+                    ? 'Live lantern position'
+                    : 'Inventory position'}
                 </div>
               </div>
               <div className="relative grid h-10 w-10 place-items-center rounded-full border-4 border-white bg-cyan-500 shadow-xl shadow-cyan-500/40">

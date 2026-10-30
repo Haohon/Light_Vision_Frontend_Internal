@@ -34,7 +34,9 @@ const parsePercentValue = (value = '') => {
 const getNodeKey = (node = {}) => node?.node_id || node?.eui64 || node?.lantern_id || node?.id;
 
 const getTelemetryValue = (...values) => {
-  const value = values.find((candidate) => candidate !== null && candidate !== undefined && candidate !== '');
+  const value = values.find(
+    (candidate) => candidate !== null && candidate !== undefined && candidate !== '',
+  );
   if (value === null || value === undefined || value === '') return null;
   const number = Number(value);
   return Number.isFinite(number) ? number : value;
@@ -43,12 +45,12 @@ const getTelemetryValue = (...values) => {
 const getActualBrightnessValue = (node = {}, stateInfo = null) => {
   if (!node || typeof node !== 'object') return null;
   const state = String(
-    stateInfo?.state
-    || node.actual_state
-    || node.lantern_actual_state
-    || node.current_state
-    || node.status
-    || ''
+    stateInfo?.state ||
+      node.actual_state ||
+      node.lantern_actual_state ||
+      node.current_state ||
+      node.status ||
+      '',
   ).toUpperCase();
   if (state === 'OFF' || state === 'BLACKOUT' || state === 'CRITICAL' || state === 'POWER_LOSS') {
     return 0;
@@ -80,48 +82,52 @@ const formatAxisTime = (minutes) => {
   return `${String(Math.floor(normalized / 60)).padStart(2, '0')}:${String(normalized % 60).padStart(2, '0')}`;
 };
 
-const getRowTimestamp = (row = {}) => (
-  row && typeof row === 'object' ? (
-  row.last_seen_at
-  || row.last_seen
-  || row.last_heartbeat
-  || row.last_heartbeat_at
-  || row.latest_heartbeat_at
-  || row.heartbeat_at
-  || row.created_at
-  || row.ts
-  || row.ts_ms
-  || row.timestamp_ms
-  || row.timestamp
-  || row.time_stamp
-  || row.heartbeat_time
-  || row.heartbeat_timestamp
-  || row.event_time
-  || row.observed_at
-  || row.occurred_at
-  || row.reported_time
-  || row.source_timestamp
-  || row.latest_update_at
-  || row.updatedAt
-  || row.refresh_time
-  || row.generate_time
-  || row.reported_at
-  || row.updated_at
-  ) : null
-);
+const getRowTimestamp = (row = {}) =>
+  row && typeof row === 'object'
+    ? row.last_seen_at ||
+      row.last_seen ||
+      row.last_heartbeat ||
+      row.last_heartbeat_at ||
+      row.latest_heartbeat_at ||
+      row.heartbeat_at ||
+      row.created_at ||
+      row.ts ||
+      row.ts_ms ||
+      row.timestamp_ms ||
+      row.timestamp ||
+      row.time_stamp ||
+      row.heartbeat_time ||
+      row.heartbeat_timestamp ||
+      row.event_time ||
+      row.observed_at ||
+      row.occurred_at ||
+      row.reported_time ||
+      row.source_timestamp ||
+      row.latest_update_at ||
+      row.updatedAt ||
+      row.refresh_time ||
+      row.generate_time ||
+      row.reported_at ||
+      row.updated_at
+    : null;
 
 const getNumericTelemetryValue = (...values) => {
   for (const value of values) {
     if (value === null || value === undefined || value === '') continue;
     if (typeof value === 'number' && Number.isFinite(value)) return value;
-    const match = String(value).replace(/,/g, '').match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/i);
+    const match = String(value)
+      .replace(/,/g, '')
+      .match(/[-+]?\d*\.?\d+(?:e[-+]?\d+)?/i);
     const number = match ? Number(match[0]) : NaN;
     if (Number.isFinite(number)) return number;
   }
   return null;
 };
 
-const normalizeTelemetryKey = (key) => String(key || '').toLowerCase().replace(/[^a-z0-9]/g, '');
+const normalizeTelemetryKey = (key) =>
+  String(key || '')
+    .toLowerCase()
+    .replace(/[^a-z0-9]/g, '');
 
 const getHistoryMetric = (row = {}, keys = []) => {
   // Heartbeat-history responses are not all shaped alike. In particular,
@@ -157,9 +163,11 @@ const getHistoryMetric = (row = {}, keys = []) => {
     row.details,
   ].filter((source) => source && typeof source === 'object' && !Array.isArray(source));
   const wantedKeys = new Set(keys.map(normalizeTelemetryKey));
-  const values = nestedSources.flatMap((source) => Object.entries(source)
-    .filter(([key]) => wantedKeys.has(normalizeTelemetryKey(key)))
-    .map(([, value]) => value));
+  const values = nestedSources.flatMap((source) =>
+    Object.entries(source)
+      .filter(([key]) => wantedKeys.has(normalizeTelemetryKey(key)))
+      .map(([, value]) => value),
+  );
   return getNumericTelemetryValue(...values);
 };
 
@@ -169,9 +177,8 @@ const getHistoryMetric = (row = {}, keys = []) => {
  * accepts strings, so every bare Date.parse on one of these values silently
  * returned NaN. Use this everywhere such a value is turned into a time.
  */
-const formatHistoryMetric = (value, decimals, unit = '') => (
-  Number.isFinite(value) ? `${value.toFixed(decimals)}${unit}` : '--'
-);
+const formatHistoryMetric = (value, decimals, unit = '') =>
+  Number.isFinite(value) ? `${value.toFixed(decimals)}${unit}` : '--';
 
 /*
  * Heartbeat history is read as a NIGHT, not as a calendar day: the window runs
@@ -183,9 +190,7 @@ const formatHistoryMetric = (value, decimals, unit = '') => (
 const getNightWindowStart = (nightKey) => {
   if (!nightKey) return NaN;
   const midnight = new Date(`${nightKey}T00:00:00+08:00`).getTime();
-  return Number.isFinite(midnight)
-    ? midnight + NIGHT_WINDOW_START_HOUR * 60 * 60 * 1000
-    : NaN;
+  return Number.isFinite(midnight) ? midnight + NIGHT_WINDOW_START_HOUR * 60 * 60 * 1000 : NaN;
 };
 
 // `compact` drops the year so the caption stays on one line in the drawer; the
@@ -327,10 +332,9 @@ const canonicalHistoryRowToTelemetry = (row, node = {}) => ({
 
 const selectDocumentedSelmosTelemetry = (telemetry) => {
   if (!telemetry || typeof telemetry !== 'object' || Array.isArray(telemetry)) return null;
-  return Object.fromEntries(SELMOS_DOCUMENTED_TELEMETRY_FIELDS.map((field) => [
-    field,
-    telemetry[field] ?? null,
-  ]));
+  return Object.fromEntries(
+    SELMOS_DOCUMENTED_TELEMETRY_FIELDS.map((field) => [field, telemetry[field] ?? null]),
+  );
 };
 
 const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt = null) => {
@@ -360,10 +364,11 @@ const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt =
     // Same minute of the same night means the same reading, whatever the two
     // sides call the dim level -- the stored row keeps the slot, so the live
     // value can never turn up as a second point sitting on top of it.
-    const duplicateFallback = points.some((point) => (
-      point.nightKey === fallbackClock.nightKey
-      && Math.abs(point.minutes - fallbackClock.minutes) < 1
-    ));
+    const duplicateFallback = points.some(
+      (point) =>
+        point.nightKey === fallbackClock.nightKey &&
+        Math.abs(point.minutes - fallbackClock.minutes) < 1,
+    );
     if (!duplicateFallback) {
       points.push({
         key: 'latest-actual',
@@ -405,26 +410,33 @@ const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt =
  * legend read "1 point". That is why one dot sat at the current time and
  * nothing before it.
  */
-const getRawDerivedDutyPoints = (rows = []) => (Array.isArray(rows) ? rows : [])
-  .map((row, index) => {
-    const clock = getTimetableClock(getRowTimestamp(row));
-    const power = getHistoryMetric(row, ['power_w', 'pwr', 'active_power_w', 'power', 'active_power']);
-    if (!clock || !Number.isFinite(power)) return null;
-    return {
-      key: `duty-${clock.timestampMs}-${index}`,
-      minutes: clock.minutes,
-      timestampMs: clock.timestampMs,
-      nightKey: clock.nightKey,
-      dateLabel: clock.dateLabel,
-      value: isLitByMeasuredPower(power) ? 100 : 0,
-      lit: isLitByMeasuredPower(power),
-      watts: power,
-      derived: true,
-      time: formatAxisTime(clock.minutes),
-    };
-  })
-  .filter(Boolean)
-  .sort((a, b) => a.timestampMs - b.timestampMs);
+const getRawDerivedDutyPoints = (rows = []) =>
+  (Array.isArray(rows) ? rows : [])
+    .map((row, index) => {
+      const clock = getTimetableClock(getRowTimestamp(row));
+      const power = getHistoryMetric(row, [
+        'power_w',
+        'pwr',
+        'active_power_w',
+        'power',
+        'active_power',
+      ]);
+      if (!clock || !Number.isFinite(power)) return null;
+      return {
+        key: `duty-${clock.timestampMs}-${index}`,
+        minutes: clock.minutes,
+        timestampMs: clock.timestampMs,
+        nightKey: clock.nightKey,
+        dateLabel: clock.dateLabel,
+        value: isLitByMeasuredPower(power) ? 100 : 0,
+        lit: isLitByMeasuredPower(power),
+        watts: power,
+        derived: true,
+        time: formatAxisTime(clock.minutes),
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.timestampMs - b.timestampMs);
 
 const buildExpectedDayPoints = (stages = []) => {
   if (!Array.isArray(stages)) return [];
@@ -465,7 +477,9 @@ const buildExpectedDayPoints = (stages = []) => {
     });
   }
 
-  return points.filter((point, index, list) => index === 0 || point.minutes !== list[index - 1].minutes);
+  return points.filter(
+    (point, index, list) => index === 0 || point.minutes !== list[index - 1].minutes,
+  );
 };
 
 export {

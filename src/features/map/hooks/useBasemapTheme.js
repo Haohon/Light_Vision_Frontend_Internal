@@ -1,4 +1,11 @@
-import { BASEMAP_GROUND_LAYERS, BASEMAP_PAINTED_PROPERTIES, BASEMAP_PALETTES, BASEMAP_ROAD_WIDTH, isElevatedRoadLayer, isRailLayer } from '../mapConstants';
+import {
+  BASEMAP_GROUND_LAYERS,
+  BASEMAP_PAINTED_PROPERTIES,
+  BASEMAP_PALETTES,
+  BASEMAP_ROAD_WIDTH,
+  isElevatedRoadLayer,
+  isRailLayer,
+} from '../mapConstants';
 import { registerFaultOverviewIcons } from '../faultOverviewIcons';
 import { registerIncidentLanternIcon } from '../incidentLanternIcons';
 import { registerIncidentNightIcons } from '../incidentNightIcons';
@@ -7,11 +14,7 @@ import { useCallback, useEffect, useRef } from 'react';
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
-export default function useBasemapTheme({
-  isBasemapDark,
-  isMapReady,
-  mapRef,
-}) {
+export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // layerId -> { paintProperty: publishedValue }, captured on style load.
   const basemapOriginalPaintRef = useRef(new globalThis.Map());
   // Cleared on style.load, set once the pristine style has been read. See the
@@ -107,7 +110,7 @@ export default function useBasemapTheme({
         const appSourceIds = new Set(
           Object.entries(style?.sources || {})
             .filter(([, source]) => source?.type === 'geojson')
-            .map(([sourceId]) => sourceId)
+            .map(([sourceId]) => sourceId),
         );
         style?.layers?.forEach((layer) => {
           const properties = BASEMAP_PAINTED_PROPERTIES[layer.type];
@@ -134,66 +137,73 @@ export default function useBasemapTheme({
   // Both themes are painted explicitly. The shared style is a dark one, so
   // light mode cannot simply leave the defaults alone the way it used to
   // when it had a light stylesheet of its own.
-  const applyBasemapPalette = useCallback((map) => {
-    if (!map?.getStyle) return;
-    const palette = BASEMAP_PALETTES[isBasemapDark ? 'dark' : 'light'];
+  const applyBasemapPalette = useCallback(
+    (map) => {
+      if (!map?.getStyle) return;
+      const palette = BASEMAP_PALETTES[isBasemapDark ? 'dark' : 'light'];
 
-    map.setFog({
-      color: palette.fog,
-      'high-color': palette.fogHigh,
-      'horizon-blend': 0.08,
-    });
-
-    try {
-      // Back to the stylesheet's own colours first, so whatever this theme
-      // does not name is the style's value rather than the other theme's.
-      for (const [layerId, original] of basemapOriginalPaintRef.current) {
-        if (!map.getLayer(layerId)) continue;
-        for (const [property, value] of Object.entries(original)) {
-          map.setPaintProperty(layerId, property, value);
-        }
-      }
-
-      // The ground, by the layer ids the style actually has. A palette that
-      // leaves one out keeps the published colour, which is what the dark
-      // theme wants for land/aeroway and the light theme never wants.
-      for (const [layerId, paintProperty, paletteKey] of BASEMAP_GROUND_LAYERS) {
-        if (!map.getLayer(layerId)) continue;
-        const value = palette[paletteKey];
-        if (value === undefined) continue;
-        map.setPaintProperty(layerId, paintProperty, value);
-      }
-
-      const style = map.getStyle();
-      style?.layers?.forEach((layer) => {
-        if (layer.type === 'fill' && layer.id.includes('building')) {
-          map.setPaintProperty(layer.id, 'fill-color', palette.building);
-          map.setPaintProperty(layer.id, 'fill-opacity', palette.buildingOpacity);
-        }
-        if (layer.type === 'line' && layer.id.includes('road')) {
-          map.setPaintProperty(layer.id, 'line-color', palette.road);
-          map.setPaintProperty(layer.id, 'line-opacity', palette.roadOpacity);
-        }
-        // Road furniture the "road" match misses. Only the light theme names
-        // these; under dark they keep the greys restored above, exactly as
-        // the map has always shown them.
-        if (layer.type === 'line' && palette.elevatedRoad && isElevatedRoadLayer(layer.id)) {
-          map.setPaintProperty(layer.id, 'line-color', palette.elevatedRoad);
-        }
-        if (layer.type === 'line' && palette.rail && isRailLayer(layer.id)) {
-          map.setPaintProperty(layer.id, 'line-color', palette.rail);
-        }
-        if (layer.type === 'symbol' && layer.source === 'composite' && layer.id.includes('road-label')) {
-          map.setPaintProperty(layer.id, 'text-color', palette.labelText);
-          map.setPaintProperty(layer.id, 'text-halo-color', palette.labelHalo);
-          map.setPaintProperty(layer.id, 'text-halo-width', palette.labelHaloWidth);
-          map.setPaintProperty(layer.id, 'text-opacity', palette.labelOpacity);
-        }
+      map.setFog({
+        color: palette.fog,
+        'high-color': palette.fogHigh,
+        'horizon-blend': 0.08,
       });
-    } catch (err) {
-      console.warn('Could not apply basemap palette', err);
-    }
-  }, [isBasemapDark]);
+
+      try {
+        // Back to the stylesheet's own colours first, so whatever this theme
+        // does not name is the style's value rather than the other theme's.
+        for (const [layerId, original] of basemapOriginalPaintRef.current) {
+          if (!map.getLayer(layerId)) continue;
+          for (const [property, value] of Object.entries(original)) {
+            map.setPaintProperty(layerId, property, value);
+          }
+        }
+
+        // The ground, by the layer ids the style actually has. A palette that
+        // leaves one out keeps the published colour, which is what the dark
+        // theme wants for land/aeroway and the light theme never wants.
+        for (const [layerId, paintProperty, paletteKey] of BASEMAP_GROUND_LAYERS) {
+          if (!map.getLayer(layerId)) continue;
+          const value = palette[paletteKey];
+          if (value === undefined) continue;
+          map.setPaintProperty(layerId, paintProperty, value);
+        }
+
+        const style = map.getStyle();
+        style?.layers?.forEach((layer) => {
+          if (layer.type === 'fill' && layer.id.includes('building')) {
+            map.setPaintProperty(layer.id, 'fill-color', palette.building);
+            map.setPaintProperty(layer.id, 'fill-opacity', palette.buildingOpacity);
+          }
+          if (layer.type === 'line' && layer.id.includes('road')) {
+            map.setPaintProperty(layer.id, 'line-color', palette.road);
+            map.setPaintProperty(layer.id, 'line-opacity', palette.roadOpacity);
+          }
+          // Road furniture the "road" match misses. Only the light theme names
+          // these; under dark they keep the greys restored above, exactly as
+          // the map has always shown them.
+          if (layer.type === 'line' && palette.elevatedRoad && isElevatedRoadLayer(layer.id)) {
+            map.setPaintProperty(layer.id, 'line-color', palette.elevatedRoad);
+          }
+          if (layer.type === 'line' && palette.rail && isRailLayer(layer.id)) {
+            map.setPaintProperty(layer.id, 'line-color', palette.rail);
+          }
+          if (
+            layer.type === 'symbol' &&
+            layer.source === 'composite' &&
+            layer.id.includes('road-label')
+          ) {
+            map.setPaintProperty(layer.id, 'text-color', palette.labelText);
+            map.setPaintProperty(layer.id, 'text-halo-color', palette.labelHalo);
+            map.setPaintProperty(layer.id, 'text-halo-width', palette.labelHaloWidth);
+            map.setPaintProperty(layer.id, 'text-opacity', palette.labelOpacity);
+          }
+        });
+      } catch (err) {
+        console.warn('Could not apply basemap palette', err);
+      }
+    },
+    [isBasemapDark],
+  );
 
   /*
    * Symbol paint set AFTER a tile's labels were uploaded never reaches the
@@ -222,10 +232,11 @@ export default function useBasemapTheme({
     let ids = [];
     try {
       ids = (map.getStyle()?.layers || [])
-        .filter((layer) => (
-          layer.type === 'symbol'
-          && (map.getLayoutProperty(layer.id, 'visibility') || 'visible') !== 'none'
-        ))
+        .filter(
+          (layer) =>
+            layer.type === 'symbol' &&
+            (map.getLayoutProperty(layer.id, 'visibility') || 'visible') !== 'none',
+        )
         .map((layer) => layer.id);
     } catch (err) {
       console.warn('Could not list symbol layers to re-place', err);
@@ -233,19 +244,25 @@ export default function useBasemapTheme({
     }
     if (!ids.length) return;
 
-    const setVisibility = (value) => ids.forEach((id) => {
-      try {
-        if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', value);
-      } catch { /* layer went away mid-bounce; nothing to restore */ }
-    });
+    const setVisibility = (value) =>
+      ids.forEach((id) => {
+        try {
+          if (map.getLayer(id)) map.setLayoutProperty(id, 'visibility', value);
+        } catch {
+          /* layer went away mid-bounce; nothing to restore */
+        }
+      });
     setVisibility('none');
     window.requestAnimationFrame(() => setVisibility('visible'));
   }, []);
 
-  const applyBasemapStyleOverrides = useCallback((map) => {
-    applyBasemapStructure(map);
-    applyBasemapPalette(map);
-  }, [applyBasemapPalette, applyBasemapStructure]);
+  const applyBasemapStyleOverrides = useCallback(
+    (map) => {
+      applyBasemapStructure(map);
+      applyBasemapPalette(map);
+    },
+    [applyBasemapPalette, applyBasemapStructure],
+  );
 
   applyBasemapStyleOverridesRef.current = applyBasemapStyleOverrides;
 
@@ -290,8 +307,10 @@ export default function useBasemapTheme({
       applyBasemapStyleOverrides(map);
       // First application of a style is already correct -- the labels were
       // uploaded under this very theme. Only a CHANGE leaves them behind.
-      if (lastAppliedBasemapThemeRef.current !== null
-        && lastAppliedBasemapThemeRef.current !== isBasemapDark) {
+      if (
+        lastAppliedBasemapThemeRef.current !== null &&
+        lastAppliedBasemapThemeRef.current !== isBasemapDark
+      ) {
         replaceSymbolBuckets(map);
       }
       lastAppliedBasemapThemeRef.current = isBasemapDark;

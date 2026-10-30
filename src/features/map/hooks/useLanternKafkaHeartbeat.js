@@ -1,7 +1,11 @@
 import { useEffect, useRef } from 'react';
 import { subscribeSocketEvents } from '../../../api/socket';
 
-const normalize = (value) => String(value ?? '').trim().replace(/^0x/i, '').toUpperCase();
+const normalize = (value) =>
+  String(value ?? '')
+    .trim()
+    .replace(/^0x/i, '')
+    .toUpperCase();
 // A burst (a power cut's E2s arrive several to a second) costs one refetch at
 // the start and one at the end, not one per message.
 const THROTTLE_MS = 1500;
@@ -49,10 +53,13 @@ export default function useLanternKafkaHeartbeat(identities, onHeartbeat, { enab
         }
         pending = notice;
         if (!timer) {
-          timer = window.setTimeout(() => {
-            timer = null;
-            fire(pending);
-          }, Math.max(0, THROTTLE_MS - sinceLast));
+          timer = window.setTimeout(
+            () => {
+              timer = null;
+              fire(pending);
+            },
+            Math.max(0, THROTTLE_MS - sinceLast),
+          );
         }
       },
     });

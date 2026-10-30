@@ -48,7 +48,10 @@ export const DEVICE_NODE = 'NODE';
 // obeyed) are no longer raised, the control path not being checked.
 export const DEVICE_NODE_DEGRADED = 'NODE_DEGRADED';
 const NODE_DEGRADED_RULE_IDS = new Set(['R05', 'R21', 'R22']);
-const ruleIdOf = (device = {}) => String(device?.active_rule_id || device?.rule_id || '').trim().toUpperCase();
+const ruleIdOf = (device = {}) =>
+  String(device?.active_rule_id || device?.rule_id || '')
+    .trim()
+    .toUpperCase();
 export const isNodeDegradedRule = (device = {}) => NODE_DEGRADED_RULE_IDS.has(ruleIdOf(device));
 
 export const SITE_GROUP_POWER_LOSS = 'GROUP_POWER_LOSS';
@@ -148,7 +151,9 @@ export const isMarkerFilter = (token) => isDeviceFilter(token) || isSiteFilter(t
 // service. From its open field report.
 export const getLanternLifecycle = (device = {}) => {
   if (!device?.field_report_id) return null;
-  return LIFECYCLE_BY_REPORT_TYPE[String(device.field_report_type || 'node_issue')] || LIFECYCLE_PROJECT;
+  return (
+    LIFECYCLE_BY_REPORT_TYPE[String(device.field_report_type || 'node_issue')] || LIFECYCLE_PROJECT
+  );
 };
 
 /*
@@ -159,7 +164,11 @@ export const getLanternLifecycle = (device = {}) => {
  */
 export const hasUsableReading = (device = {}, at = Date.now()) => {
   const readingMs = getHeartbeatTimeMs(device);
-  return Number.isFinite(readingMs) && !isAheadOfClock(readingMs, at) && at - readingMs < MAP_LAST_STATUS_RETENTION_MS;
+  return (
+    Number.isFinite(readingMs) &&
+    !isAheadOfClock(readingMs, at) &&
+    at - readingMs < MAP_LAST_STATUS_RETENTION_MS
+  );
 };
 
 /*
@@ -181,14 +190,12 @@ export const getOperatingState = (device = {}, at = Date.now()) => {
 export const isNewlyInstalled = (device = {}) => device?.newly_installed === true;
 
 // Inferred from the lit cycle, not yet confirmed by a heartbeat.
-export const isOperatingStateInferred = (device = {}) => (
-  device?.state_source === 'schedule' && device?.state_confirmed === false
-);
+export const isOperatingStateInferred = (device = {}) =>
+  device?.state_source === 'schedule' && device?.state_confirmed === false;
 
 // Kept here for the panel's callers; it lives with the rest of the rule in
 // utils/controllerFault.js.
 export { isControllerHoldingLampOff };
-
 
 /*
  * The rule engine's device fault layers (user, 29 Oct), on the reading's own
@@ -244,9 +251,10 @@ export const getLatePowerOnMinutes = (device = {}) => {
 };
 
 // The street a late lantern is counted under: the API's own key.
-export const latePowerOnStreetKey = (device = {}) => String(
-  device?.group_id || device?.jalan || 'Unassigned',
-).trim().toUpperCase();
+export const latePowerOnStreetKey = (device = {}) =>
+  String(device?.group_id || device?.jalan || 'Unassigned')
+    .trim()
+    .toUpperCase();
 
 /*
  * The site condition, in priority order: a group power loss (a blackout, R13,
@@ -258,7 +266,8 @@ export const getSiteCondition = (device = {}, at = Date.now()) => {
   if (!device || getLanternLifecycle(device) || !hasUsableReading(device, at)) return null;
   const state = getLanternCountedState(device);
   if (state === 'BLACKOUT') return SITE_GROUP_POWER_LOSS;
-  if (state === 'CRITICAL') return device.blackout_cluster_id ? SITE_GROUP_POWER_LOSS : SITE_POWER_LOSS;
+  if (state === 'CRITICAL')
+    return device.blackout_cluster_id ? SITE_GROUP_POWER_LOSS : SITE_POWER_LOSS;
   if (getLatePowerOnMinutes(device) !== null) return SITE_LATE_POWER_ON;
   if (state === 'SUPPLY_FAULT') return SITE_OVER_VOLTAGE;
   if (getStreetlightRuleWarning(device)?.ruleId === 'R10') return SITE_UNDER_VOLTAGE;
@@ -271,10 +280,10 @@ export const getSiteCondition = (device = {}, at = Date.now()) => {
  * stays one per lantern, so Site issues still counts each lantern once; only
  * this row also takes the group's lanterns.
  */
-export const isSupplyLossSite = (site) => site === SITE_POWER_LOSS || site === SITE_GROUP_POWER_LOSS;
-export const supplyLossCount = (site = {}) => (
-  Number(site?.[SITE_POWER_LOSS] || 0) + Number(site?.[SITE_GROUP_POWER_LOSS] || 0)
-);
+export const isSupplyLossSite = (site) =>
+  site === SITE_POWER_LOSS || site === SITE_GROUP_POWER_LOSS;
+export const supplyLossCount = (site = {}) =>
+  Number(site?.[SITE_POWER_LOSS] || 0) + Number(site?.[SITE_GROUP_POWER_LOSS] || 0);
 
 // Whether a lantern belongs to one panel row's filter token.
 export const matchesStateFilter = (device, token, at = Date.now()) => {
@@ -326,7 +335,8 @@ export const matchesStateFilter = (device, token, at = Date.now()) => {
   }
 };
 
-export const isStateFilterToken = (token) => Object.values(STATE_FILTER).includes(token) || token === 'DIM';
+export const isStateFilterToken = (token) =>
+  Object.values(STATE_FILTER).includes(token) || token === 'DIM';
 
 /*
  * Every count the panel's four sections show, from one pass over the lanterns
@@ -339,21 +349,29 @@ export const isStateFilterToken = (token) => Object.values(STATE_FILTER).include
 // Its project / construction / accident period has ended: still out of
 // service exactly as it was, waiting for an operator to extend the period or
 // decommission the lantern (the API's field_report_review_due).
-export const isLifecycleReviewDue = (device = {}) => Boolean(device?.field_report_id) && device?.field_report_review_due === true;
+export const isLifecycleReviewDue = (device = {}) =>
+  Boolean(device?.field_report_id) && device?.field_report_review_due === true;
 
 // A decommissioned lantern an operator took off the live map (the API's
 // field_report_hidden): not drawn and in no count but Decommissioned.
-export const isHiddenFromMap = (device = {}) => Boolean(device?.field_report_id) && device?.field_report_hidden === true;
+export const isHiddenFromMap = (device = {}) =>
+  Boolean(device?.field_report_id) && device?.field_report_hidden === true;
 
-export const lifecycleOfReport = (report = {}) => getLanternLifecycle({
-  field_report_id: report.id ?? true,
-  field_report_type: report.problem_type,
-});
+export const lifecycleOfReport = (report = {}) =>
+  getLanternLifecycle({
+    field_report_id: report.id ?? true,
+    field_report_type: report.problem_type,
+  });
 
 export function countStateDimensions(devices = [], { blackoutGroups = [], at = Date.now() } = {}) {
   const counts = {
     total: 0,
-    operating: { [OPERATING_ON]: 0, [OPERATING_OFF]: 0, [OPERATING_LIFECYCLE]: 0, [OPERATING_UNKNOWN]: 0 },
+    operating: {
+      [OPERATING_ON]: 0,
+      [OPERATING_OFF]: 0,
+      [OPERATING_LIFECYCLE]: 0,
+      [OPERATING_UNKNOWN]: 0,
+    },
     // Of ON and OFF, how many are inferred from the lit cycle and still wait
     // for a heartbeat to confirm them.
     inferred: { [OPERATING_ON]: 0, [OPERATING_OFF]: 0 },
@@ -399,12 +417,14 @@ export function countStateDimensions(devices = [], { blackoutGroups = [], at = D
     counts.total += 1;
     const operating = getOperatingState(device, at);
     counts.operating[operating] = (counts.operating[operating] || 0) + 1;
-    if (isOperatingStateInferred(device) && counts.inferred[operating] !== undefined) counts.inferred[operating] += 1;
+    if (isOperatingStateInferred(device) && counts.inferred[operating] !== undefined)
+      counts.inferred[operating] += 1;
     const fault = getDeviceFault(device, at);
     if (fault) {
       counts.device[fault] += 1;
       const freshness = String(device.fault_freshness || '').toUpperCase();
-      if (counts.deviceFreshness[fault][freshness] !== undefined) counts.deviceFreshness[fault][freshness] += 1;
+      if (counts.deviceFreshness[fault][freshness] !== undefined)
+        counts.deviceFreshness[fault][freshness] += 1;
     }
     const site = getSiteCondition(device, at);
     if (site) counts.site[site] += 1;

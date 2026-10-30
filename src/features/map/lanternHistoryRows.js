@@ -7,7 +7,18 @@
 import { asArray } from '../../api/client.js';
 
 export const extractHeartbeatHistoryRows = (payload) => {
-  const historyKeys = ['items', 'data', 'rows', 'devices', 'heartbeats', 'history', 'records', 'results', 'points', 'timeline'];
+  const historyKeys = [
+    'items',
+    'data',
+    'rows',
+    'devices',
+    'heartbeats',
+    'history',
+    'records',
+    'results',
+    'points',
+    'timeline',
+  ];
   const visit = (value, depth = 0) => {
     if (Array.isArray(value)) return value;
     if (!value || typeof value !== 'object' || depth > 4) return [];
@@ -57,12 +68,11 @@ const SELMOS_TELEMETRY_FIELDS = new Set([
   'raw_pf',
 ]);
 
-const isSelmosTelemetryRow = (value) => (
-  Boolean(value)
-  && !Array.isArray(value)
-  && typeof value === 'object'
-  && Object.keys(value).some((key) => SELMOS_TELEMETRY_FIELDS.has(key))
-);
+const isSelmosTelemetryRow = (value) =>
+  Boolean(value) &&
+  !Array.isArray(value) &&
+  typeof value === 'object' &&
+  Object.keys(value).some((key) => SELMOS_TELEMETRY_FIELDS.has(key));
 
 export const extractSelmosStatusHistoryRows = (payload) => {
   const visit = (value, depth = 0) => {
@@ -123,14 +133,24 @@ export const buildCanonicalSelmosTelemetryRow = (device = {}) => {
   // Keep a single stable field order/schema whether the source is a live raw
   // response, synchronized storage, or the normalized map point.
   return {
-    time_stamp: read('time_stamp', 'reported_at', 'raw_reported_at', 'last_seen_at', 'last_seen', 'refresh_time', 'generate_time'),
+    time_stamp: read(
+      'time_stamp',
+      'reported_at',
+      'raw_reported_at',
+      'last_seen_at',
+      'last_seen',
+      'refresh_time',
+      'generate_time',
+    ),
     dc_status: read('dc_status'),
     vrms: read('vrms', 'voltage', 'raw_vrms', 'raw_voltage'),
     irms: read('irms', 'current', 'raw_irms', 'raw_current'),
     pwr: read('pwr', 'power', 'active_power', 'raw_pwr', 'raw_power'),
     // Do not place a calculated value into the provider's raw `pf` field.
     // Derived power factor remains clearly labelled in the Electrical card.
-    pf: powerFactorSource.startsWith('derived_') ? null : read('pf', 'power_factor', 'raw_pf', 'raw_power_factor'),
+    pf: powerFactorSource.startsWith('derived_')
+      ? null
+      : read('pf', 'power_factor', 'raw_pf', 'raw_power_factor'),
     node_id: read('node_id', 'node', 'lantern_id'),
     ack_code: acknowledgementCode,
     msg_id: read('msg_id', 'message_id'),
@@ -150,7 +170,10 @@ export const buildCanonicalSelmosTelemetryRow = (device = {}) => {
     __telemetryMeta: {
       source: telemetrySource,
       liveRefreshOk: device?.live_refresh_ok !== false,
-      providerPlaceholder: String(acknowledgementCode || '').trim().toUpperCase() === 'FAKE',
+      providerPlaceholder:
+        String(acknowledgementCode || '')
+          .trim()
+          .toUpperCase() === 'FAKE',
     },
   };
 };

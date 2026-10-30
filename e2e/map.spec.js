@@ -32,9 +32,11 @@ test.beforeEach(async ({ page }) => {
   await exposeMapInstance(page);
 });
 
-const panel = (page, title) => page.locator('section')
-  .filter({ has: page.getByText(title, { exact: true }) })
-  .first();
+const panel = (page, title) =>
+  page
+    .locator('section')
+    .filter({ has: page.getByText(title, { exact: true }) })
+    .first();
 
 // A panel's text with the parts that move by the second masked out.
 async function panelText(page, title) {
@@ -87,16 +89,20 @@ test('Historical shows last night with its timeline', async ({ page }) => {
   await switchMapMode(page, 'Historical');
 
   await expect(page.getByText('Lit 18:00', { exact: false }).first()).toBeVisible();
-  await expect(panel(page, 'Status & Issues')).toContainText('Faults per hour', { ignoreCase: true });
+  await expect(panel(page, 'Status & Issues')).toContainText('Faults per hour', {
+    ignoreCase: true,
+  });
 });
 
-test('Incidents draws last night\'s incident markers', async ({ page }) => {
+test("Incidents draws last night's incident markers", async ({ page }) => {
   await openLiveMap(page);
   await switchMapMode(page, 'Incidents');
 
-  await expect.poll(async () => (await readMapDrawing(page))?.features['incident-night-source'] ?? 0, {
-    timeout: 30_000,
-  }).toBeGreaterThan(0);
+  await expect
+    .poll(async () => (await readMapDrawing(page))?.features['incident-night-source'] ?? 0, {
+      timeout: 30_000,
+    })
+    .toBeGreaterThan(0);
 });
 
 test('fingerprint: the map draws exactly what it drew before', async ({ page }) => {
@@ -107,7 +113,9 @@ test('fingerprint: the map draws exactly what it drew before', async ({ page }) 
   fingerprint.city = {
     drawing: await settledDrawing(page),
     statusPanel: await panelText(page, 'Status & Issues'),
-    areaRows: await page.locator('button[title*=" lanterns"]').evaluateAll((rows) => rows.map((row) => row.title)),
+    areaRows: await page
+      .locator('button[title*=" lanterns"]')
+      .evaluateAll((rows) => rows.map((row) => row.title)),
   };
 
   await openArea(page);

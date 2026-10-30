@@ -26,27 +26,24 @@ export const HISTORICAL_OPERATIONAL_WINDOW_END_HOUR = 7;
 export const HISTORICAL_RAIL_MINUTES = 24 * 60;
 
 // Minutes from 18:00 at which the lit window gives way to daytime: 13 hours.
-export const HISTORICAL_OPERATIONAL_WINDOW_MINUTES = (
-  (HISTORICAL_OPERATIONAL_WINDOW_END_HOUR - HISTORICAL_OPERATION_START_HOUR + 24) % 24
-) * 60;
+export const HISTORICAL_OPERATIONAL_WINDOW_MINUTES =
+  ((HISTORICAL_OPERATIONAL_WINDOW_END_HOUR - HISTORICAL_OPERATION_START_HOUR + 24) % 24) * 60;
 
 // Rail order, not clock order: index 0 is 18:00 of the selected date and the
 // list walks forward in real time from there.
 export const HISTORICAL_HOURS = Object.freeze(
-  Array.from({ length: 24 }, (_, offset) => (HISTORICAL_OPERATION_START_HOUR + offset) % 24)
+  Array.from({ length: 24 }, (_, offset) => (HISTORICAL_OPERATION_START_HOUR + offset) % 24),
 );
 
 export const HISTORICAL_NIGHT_HOURS = HISTORICAL_HOURS;
 
 /** Minutes from the rail's 18:00 origin for a clock position. */
-export const getHistoricalRailOffset = (hour, minute = 0) => (
-  ((Number(hour) - HISTORICAL_OPERATION_START_HOUR + 24) % 24) * 60 + (Number(minute) || 0)
-);
+export const getHistoricalRailOffset = (hour, minute = 0) =>
+  ((Number(hour) - HISTORICAL_OPERATION_START_HOUR + 24) % 24) * 60 + (Number(minute) || 0);
 
 /** True while the position is inside the 18:00-07:00 lit window. */
-export const isWithinOperationalWindow = (hour, minute = 0) => (
-  getHistoricalRailOffset(hour, minute) < HISTORICAL_OPERATIONAL_WINDOW_MINUTES
-);
+export const isWithinOperationalWindow = (hour, minute = 0) =>
+  getHistoricalRailOffset(hour, minute) < HISTORICAL_OPERATIONAL_WINDOW_MINUTES;
 export const HISTORICAL_ISSUE_CACHE_VERSION = 'hourly-v2-heartbeat-v5';
 
 const FAULT_COUNT_KEYS = Object.freeze({
@@ -68,19 +65,16 @@ export const getHistoricalHourIndex = (hour) => {
 
 export const getHistoricalNightHourIndex = getHistoricalHourIndex;
 
-export const getHistoricalHourAtIndex = (index) => (
-  HISTORICAL_HOURS[Math.max(0, Math.min(
-    HISTORICAL_HOURS.length - 1,
-    Number(index) || 0,
-  ))]
-);
+export const getHistoricalHourAtIndex = (index) =>
+  HISTORICAL_HOURS[Math.max(0, Math.min(HISTORICAL_HOURS.length - 1, Number(index) || 0))];
 
 export const getHistoricalNightHourAtIndex = getHistoricalHourAtIndex;
 
 export const getHistoricalPointFaultCount = (point, faultType) => {
   if (!point) return 0;
   if (!faultType || faultType === 'ALL_FAULTS') {
-    if (point.all_faults === null || (point.all_faults === undefined && point.total === null)) return null;
+    if (point.all_faults === null || (point.all_faults === undefined && point.total === null))
+      return null;
     const val = point.all_faults ?? point.total;
     if (val === undefined) return 0;
     return Number(val);
@@ -113,9 +107,10 @@ export const getHistoricalPointNewlyConfirmedCount = (point, faultType) => {
   return Number(val);
 };
 
-export const getHistoricalTrendPoint = (trendData, hour) => (
-  (Array.isArray(trendData) ? trendData : []).find((point) => Number(point.hour) === Number(hour)) || null
-);
+export const getHistoricalTrendPoint = (trendData, hour) =>
+  (Array.isArray(trendData) ? trendData : []).find(
+    (point) => Number(point.hour) === Number(hour),
+  ) || null;
 
 /*
 |--------------------------------------------------------------------------
@@ -157,7 +152,9 @@ export const HISTORICAL_TICK_MID_MINUTES = 30;
 export const HISTORICAL_TICK_MINOR_MINUTES = 15;
 
 export const shiftIsoDate = (value, days) => {
-  const [year, month, day] = String(value || '').split('-').map(Number);
+  const [year, month, day] = String(value || '')
+    .split('-')
+    .map(Number);
   if (!year || !month || !day) return null;
   const shifted = new Date(Date.UTC(year, month - 1, day + days));
   return shifted.toISOString().slice(0, 10);
@@ -169,10 +166,12 @@ export const formatMalaysiaDateInput = (date = new Date()) => {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(date).reduce((acc, part) => {
-    if (part.type !== 'literal') acc[part.type] = part.value;
-    return acc;
-  }, {});
+  })
+    .formatToParts(date)
+    .reduce((acc, part) => {
+      if (part.type !== 'literal') acc[part.type] = part.value;
+      return acc;
+    }, {});
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
@@ -203,9 +202,7 @@ const pad2 = (value) => String(value).padStart(2, '0');
 export const resolveHistoricalCalendarDate = (operationDate, hour) => {
   const value = Number(hour);
   // 18:00-23:00 is the selected evening; everything after midnight is the day after.
-  return value >= HISTORICAL_OPERATION_START_HOUR
-    ? operationDate
-    : shiftIsoDate(operationDate, 1);
+  return value >= HISTORICAL_OPERATION_START_HOUR ? operationDate : shiftIsoDate(operationDate, 1);
 };
 
 /** The `date` parameter to send with `hour` so the API resolves that position. */
@@ -214,28 +211,38 @@ export const resolveHistoricalRequestDate = (operationDate, hour) => {
   // The API rolls hours 0-6 forward by a day on its own, so those are asked
   // for against the selected date. The daytime tail is not rolled, so it has
   // to be asked for against the following day explicitly.
-  return (value >= HISTORICAL_OPERATIONAL_WINDOW_END_HOUR
-    && value < HISTORICAL_OPERATION_START_HOUR)
+  return value >= HISTORICAL_OPERATIONAL_WINDOW_END_HOUR && value < HISTORICAL_OPERATION_START_HOUR
     ? shiftIsoDate(operationDate, 1)
     : operationDate;
 };
 
 const MONTHS = Object.freeze([
-  'Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun',
-  'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec',
+  'Jan',
+  'Feb',
+  'Mar',
+  'Apr',
+  'May',
+  'Jun',
+  'Jul',
+  'Aug',
+  'Sep',
+  'Oct',
+  'Nov',
+  'Dec',
 ]);
 
 /** `07 Sep 2026` from an ISO date, for the rail's readouts. */
 export const formatHistoricalDateLabel = (isoDate) => {
-  const [year, month, day] = String(isoDate || '').split('-').map(Number);
+  const [year, month, day] = String(isoDate || '')
+    .split('-')
+    .map(Number);
   if (!year || !month || !day) return '--';
   return `${pad2(day)} ${MONTHS[month - 1]} ${year}`;
 };
 
 /** `07 Sep 2026 · 22:15` -- the stamp shown while scrubbing the rail. */
-export const formatHistoricalStamp = (operationDate, hour, minute = 0) => (
-  `${formatHistoricalDateLabel(resolveHistoricalCalendarDate(operationDate, hour))} · ${pad2(hour)}:${pad2(minute)}`
-);
+export const formatHistoricalStamp = (operationDate, hour, minute = 0) =>
+  `${formatHistoricalDateLabel(resolveHistoricalCalendarDate(operationDate, hour))} · ${pad2(hour)}:${pad2(minute)}`;
 
 /** Clock label for a rail offset, e.g. 780 -> `07:00`. */
 export const formatHistoricalOffsetLabel = (offsetMinutes) => {
@@ -256,7 +263,10 @@ export const getHistoricalPositionAtOffset = (offsetMinutes) => {
  * carries the calendar date its clock time falls on and the request date the
  * API needs for it, so nothing downstream has to re-derive either.
  */
-export const buildHistoricalTimeSteps = (operationDate, gapMinutes = HISTORICAL_DEFAULT_STEP_MINUTES) => {
+export const buildHistoricalTimeSteps = (
+  operationDate,
+  gapMinutes = HISTORICAL_DEFAULT_STEP_MINUTES,
+) => {
   const gap = Number(gapMinutes) > 0 ? Number(gapMinutes) : HISTORICAL_DEFAULT_STEP_MINUTES;
   const steps = [];
   // Inclusive of the closing 18:00 so the rail ends on the boundary it names
@@ -313,7 +323,9 @@ export const findHistoricalStepIndex = (steps, hour, minute = 0) => {
 
 /** Latest rail offset that has happened yet, for clamping a drag. */
 export const getHistoricalMaxOffset = (operationDate, now = new Date()) => {
-  const start = new Date(`${operationDate}T${pad2(HISTORICAL_OPERATION_START_HOUR)}:00:00.000+08:00`);
+  const start = new Date(
+    `${operationDate}T${pad2(HISTORICAL_OPERATION_START_HOUR)}:00:00.000+08:00`,
+  );
   const elapsed = Math.floor((now.getTime() - start.getTime()) / 60000);
   return Math.max(0, Math.min(HISTORICAL_RAIL_MINUTES, elapsed));
 };
@@ -346,9 +358,7 @@ export const getHistoricalMaxOffset = (operationDate, now = new Date()) => {
 /** The instant a rail position names, as an epoch millisecond value. */
 export const getHistoricalCursorTime = (operationDate, hour, minute = 0) => {
   const calendarDate = resolveHistoricalCalendarDate(operationDate, hour);
-  const parsed = Date.parse(
-    `${calendarDate}T${pad2(hour)}:${pad2(minute)}:00.000+08:00`
-  );
+  const parsed = Date.parse(`${calendarDate}T${pad2(hour)}:${pad2(minute)}:00.000+08:00`);
   return Number.isFinite(parsed) ? parsed : null;
 };
 
@@ -357,7 +367,12 @@ export const getHistoricalCursorTime = (operationDate, hour, minute = 0) => {
  * asking about: "22:15" with 15-minute resolution means the state as of 22:29,
  * the same way the hourly view means the state as of :59.
  */
-export const getHistoricalCursorWindowEnd = (operationDate, hour, minute = 0, resolutionMinutes = 60) => {
+export const getHistoricalCursorWindowEnd = (
+  operationDate,
+  hour,
+  minute = 0,
+  resolutionMinutes = 60,
+) => {
   const start = getHistoricalCursorTime(operationDate, hour, minute);
   if (start === null) return null;
   const span = Number(resolutionMinutes) > 0 ? Number(resolutionMinutes) : 60;
@@ -375,9 +390,7 @@ export const getHistoricalCursorWindowEnd = (operationDate, hour, minute = 0, re
  */
 export const isStandingAtHistoricalCursor = (properties, cursorEndMs) => {
   if (!Number.isFinite(cursorEndMs)) return true;
-  const confirmed = Date.parse(
-    properties?.confirmed_at || properties?.sampled_at || ''
-  );
+  const confirmed = Date.parse(properties?.confirmed_at || properties?.sampled_at || '');
   if (!Number.isFinite(confirmed)) return true;
   return confirmed <= cursorEndMs;
 };
@@ -424,12 +437,15 @@ export const HISTORICAL_COUNT_SEMANTICS = Object.freeze({
 });
 
 export const HISTORICAL_HEARTBEAT_LABEL = 'V2 heartbeat-classified issues';
-export const HISTORICAL_HEARTBEAT_HINT = 'Counts a V2 fault that started in this hour, and one already standing that the lantern was still reporting in this hour. A lantern that went silent carries nothing forward. Raw voltage or SELMOS status labels never create a fault.';
+export const HISTORICAL_HEARTBEAT_HINT =
+  'Counts a V2 fault that started in this hour, and one already standing that the lantern was still reporting in this hour. A lantern that went silent carries nothing forward. Raw voltage or SELMOS status labels never create a fault.';
 
 // Compatibility exports for older consumers/tests. The historical screen no
 // longer uses these standing/discrete labels; new code should use the
 // fresh-heartbeat names above.
 export const HISTORICAL_STANDING_LABEL = 'Standing at this hour';
-export const HISTORICAL_STANDING_HINT = 'Legacy standing-fault measure; not used by the historical screen.';
+export const HISTORICAL_STANDING_HINT =
+  'Legacy standing-fault measure; not used by the historical screen.';
 export const HISTORICAL_DISCRETE_LABEL = 'Newly confirmed this hour';
-export const HISTORICAL_DISCRETE_HINT = 'Legacy discrete-confirmation measure; not used by the historical screen.';
+export const HISTORICAL_DISCRETE_HINT =
+  'Legacy discrete-confirmation measure; not used by the historical screen.';

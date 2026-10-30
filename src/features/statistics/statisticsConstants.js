@@ -4,7 +4,6 @@
  * Moved verbatim out of StatisticsPage.jsx.
  */
 
-
 const PARLIAMENT_COLORS = {
   'BANDAR TUN RAZAK': '#5eead4',
   BATU: '#22c55e',
@@ -23,9 +22,21 @@ const KL_PARLIAMENTS = Object.keys(PARLIAMENT_COLORS).sort((a, b) => a.localeCom
 
 // Badges for the switch-on problem table (switchOnProblems).
 const SWITCH_ON_PROBLEM_BADGES = Object.freeze({
-  late_on: { label: 'Late on', status: 'LATE_ON', className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300' },
-  never_on: { label: 'Never on all night', status: 'NEVER_ON', className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300' },
-  early_off: { label: 'Early off', status: 'EARLY_OFF', className: 'bg-violet-500/10 text-violet-700 dark:text-violet-300' },
+  late_on: {
+    label: 'Late on',
+    status: 'LATE_ON',
+    className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  },
+  never_on: {
+    label: 'Never on all night',
+    status: 'NEVER_ON',
+    className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
+  },
+  early_off: {
+    label: 'Early off',
+    status: 'EARLY_OFF',
+    className: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
+  },
 });
 
 const PERIODS = [

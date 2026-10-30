@@ -38,7 +38,8 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
 
   const resolved = episodes.filter((episode) => episode.recovered_at);
   const meanRecovery = resolved.length
-    ? resolved.reduce((sum, episode) => sum + (Number(episode.recovery_seconds) || 0), 0) / resolved.length
+    ? resolved.reduce((sum, episode) => sum + (Number(episode.recovery_seconds) || 0), 0) /
+      resolved.length
     : 0;
 
   return (
@@ -65,7 +66,9 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
               </p>
             </div>
             <div className="flex items-center gap-2">
-              <span className={`rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase ${band.badge}`}>
+              <span
+                className={`rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase ${band.badge}`}
+              >
                 {band.label}
               </span>
               <button
@@ -96,8 +99,12 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
               </dd>
             </div>
             <div className="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
-              <dt className="text-[9px] font-black uppercase tracking-wider text-slate-400">Recovered</dt>
-              <dd className="mt-1 text-2xl font-black text-emerald-500">{formatCount(resolved.length)}</dd>
+              <dt className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                Recovered
+              </dt>
+              <dd className="mt-1 text-2xl font-black text-emerald-500">
+                {formatCount(resolved.length)}
+              </dd>
             </div>
             <div className="rounded-2xl border border-slate-200 p-3 dark:border-white/10">
               <dt className="flex items-center gap-1 text-[9px] font-black uppercase tracking-wider text-slate-400">
@@ -113,7 +120,9 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
           </dl>
 
           {isPending && (
-            <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">Loading recovery timeline…</p>
+            <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+              Loading recovery timeline…
+            </p>
           )}
           {error && (
             <p className="rounded-xl bg-rose-500/10 p-3 text-xs font-bold text-rose-500">
@@ -169,7 +178,9 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
                         <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">
                           Started
                         </span>
-                        <span className="text-slate-700 dark:text-slate-200">{formatDateTime(episode.started_at)}</span>
+                        <span className="text-slate-700 dark:text-slate-200">
+                          {formatDateTime(episode.started_at)}
+                        </span>
                       </div>
                       <div>
                         <span className="block text-[9px] font-black uppercase tracking-wider text-slate-400">
@@ -187,7 +198,9 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
                           <Clock3 className="h-3 w-3 text-slate-400" />
                           {episode.recovery_seconds != null
                             ? formatFaultDuration(episode.recovery_seconds)
-                            : formatFaultDuration((Date.now() - new Date(episode.started_at).getTime()) / 1000)}
+                            : formatFaultDuration(
+                                (Date.now() - new Date(episode.started_at).getTime()) / 1000,
+                              )}
                         </span>
                       </div>
                     </div>
@@ -199,7 +212,8 @@ export default function LanternEpisodesDrawer({ lantern, onClose }) {
 
           {data?.total > episodes.length && (
             <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              Showing the {formatCount(episodes.length)} most recent of {formatCount(data.total)} recorded episodes.
+              Showing the {formatCount(episodes.length)} most recent of {formatCount(data.total)}{' '}
+              recorded episodes.
             </p>
           )}
         </div>

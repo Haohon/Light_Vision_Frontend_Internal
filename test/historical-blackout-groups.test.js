@@ -10,7 +10,14 @@ import {
 const feature = (id, status, extra = {}) => ({
   type: 'Feature',
   geometry: { type: 'Point', coordinates: [101.69, 3.07] },
-  properties: { id, status, state: status, parlimen: 'Parlimen Seputeh', group_id: extra.group_id || 'S_JKL', ...extra },
+  properties: {
+    id,
+    status,
+    state: status,
+    parlimen: 'Parlimen Seputeh',
+    group_id: extra.group_id || 'S_JKL',
+    ...extra,
+  },
 });
 const hour = [
   feature('D12C', 'CRITICAL', { blackout_group_id: 'BLK-97217' }),
@@ -21,14 +28,29 @@ const hour = [
 
 test('a blackout group lantern stays a Critical Fault', () => {
   const critical = hour.filter((f) => matchesHistoricalFaultType(f.properties, 'CRITICAL'));
-  assert.deepEqual(critical.map((f) => f.properties.id), ['D12C', 'D177', 'BED8']);
-  assert.equal(hour.filter((f) => matchesHistoricalFaultType(f.properties, 'ALL_FAULTS')).length, 4);
+  assert.deepEqual(
+    critical.map((f) => f.properties.id),
+    ['D12C', 'D177', 'BED8'],
+  );
+  assert.equal(
+    hour.filter((f) => matchesHistoricalFaultType(f.properties, 'ALL_FAULTS')).length,
+    4,
+  );
 });
 
 test('picking Blackout shows the critical faults inside the groups', () => {
   const blackout = hour.filter((f) => matchesHistoricalFaultType(f.properties, 'BLACKOUT'));
-  assert.deepEqual(blackout.map((f) => f.properties.id), ['D12C', 'D177']);
-  const { groups, totalIssues } = buildHistoricalGroupHierarchy(hour, { parliamentName: 'Seputeh', faultType: 'BLACKOUT' });
+  assert.deepEqual(
+    blackout.map((f) => f.properties.id),
+    ['D12C', 'D177'],
+  );
+  const { groups, totalIssues } = buildHistoricalGroupHierarchy(hour, {
+    parliamentName: 'Seputeh',
+    faultType: 'BLACKOUT',
+  });
   assert.equal(totalIssues, 2);
-  assert.deepEqual(groups.map((g) => [g.groupId, g.issues, g.states[0].state]), [['S_JKL', 2, 'CRITICAL']]);
+  assert.deepEqual(
+    groups.map((g) => [g.groupId, g.issues, g.states[0].state]),
+    [['S_JKL', 2, 'CRITICAL']],
+  );
 });

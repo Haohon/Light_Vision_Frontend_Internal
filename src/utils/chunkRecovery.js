@@ -12,7 +12,11 @@ export const isReloadingForChunk = () => reloading;
 
 // Reloads the page unless it already did so in the last 30 s. Returns whether
 // it reloaded. Without session storage there is no loop guard, so no reload.
-export function reloadForFailedChunk({ storage = globalThis.sessionStorage, location = globalThis.location, now = Date.now() } = {}) {
+export function reloadForFailedChunk({
+  storage = globalThis.sessionStorage,
+  location = globalThis.location,
+  now = Date.now(),
+} = {}) {
   if (reloading) return true;
   try {
     const lastRecoveryAt = Number(storage.getItem(RECOVERY_KEY) || 0);

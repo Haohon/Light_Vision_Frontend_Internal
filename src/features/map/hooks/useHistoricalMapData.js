@@ -1,10 +1,30 @@
 import { EMPTY_ARRAY, emptyFeatureCollection } from '../mapViewSettings';
-import { HISTORICAL_ISSUE_COLORS, HISTORICAL_ISSUE_LABELS, buildHistoricalGroupHierarchy, historicalFeatureGroupId, historicalFeatureState, historicalRetainedColor, isHistoricalFaultState, isWithinHistoricalGeometryBounds, matchesHistoricalFaultType, padHistoricalGeometryBounds } from '../historicalHierarchy';
-import { HISTORICAL_OPERATION_START_HOUR, getHistoricalCursorTime, getHistoricalCursorWindowEnd, isStandingAtHistoricalCursor } from '../historicalNight';
+import {
+  HISTORICAL_ISSUE_COLORS,
+  HISTORICAL_ISSUE_LABELS,
+  buildHistoricalGroupHierarchy,
+  historicalFeatureGroupId,
+  historicalFeatureState,
+  historicalRetainedColor,
+  isHistoricalFaultState,
+  isWithinHistoricalGeometryBounds,
+  matchesHistoricalFaultType,
+  padHistoricalGeometryBounds,
+} from '../historicalHierarchy';
+import {
+  HISTORICAL_OPERATION_START_HOUR,
+  getHistoricalCursorTime,
+  getHistoricalCursorWindowEnd,
+  isStandingAtHistoricalCursor,
+} from '../historicalNight';
 import { STATE_FILTER_LABELS } from '../stateDimensions';
 import { asArray } from '../../../api/client';
 import { buildIssueAreaGeoJson } from '../mapGeoJson';
-import { buildLanternMarkPositions, buildRoadSegments, getLanternPosition } from '../geometry/index.js';
+import {
+  buildLanternMarkPositions,
+  buildRoadSegments,
+  getLanternPosition,
+} from '../geometry/index.js';
 import { buildLanternStructureParts, buildLanternStructures } from '../lanternStructures';
 import { formatHistoricalWindowLabel } from '../historicalMapView';
 import { getDeviceBounds, normalizeName } from '../lanternAreas';
@@ -48,7 +68,7 @@ export default function useHistoricalMapData({
   // box limits the geometry without touching the counts.
   const historicalGeometryBounds = useMemo(
     () => padHistoricalGeometryBounds(historicalViewport),
-    [historicalViewport]
+    [historicalViewport],
   );
 
   // A selected group is an explicit request for those lanterns, so it lifts the
@@ -63,10 +83,11 @@ export default function useHistoricalMapData({
     const snapshot = historicalLanternQuery.data;
     const index = new globalThis.Map();
     if (
-      !snapshot
-      || Number(snapshot.hour) !== Number(historicalHour)
-      || snapshot.date !== historicalDate
-    ) return index;
+      !snapshot ||
+      Number(snapshot.hour) !== Number(historicalHour) ||
+      snapshot.date !== historicalDate
+    )
+      return index;
     asArray(snapshot.data?.features).forEach((feature) => {
       const props = feature.properties || {};
       [props.id, props.lantern_id, props.node_id, props.eui64].forEach((key) => {
@@ -101,12 +122,12 @@ export default function useHistoricalMapData({
       historicalDate,
       historicalHour,
       historicalMinute,
-      historicalStepMinutes
+      historicalStepMinutes,
     );
     if (cursorEnd === null) return features;
-    return features.filter((feature) => (
-      isStandingAtHistoricalCursor(feature.properties, cursorEnd)
-    ));
+    return features.filter((feature) =>
+      isStandingAtHistoricalCursor(feature.properties, cursorEnd),
+    );
   }, [
     historicalDate,
     historicalHour,
@@ -120,15 +141,15 @@ export default function useHistoricalMapData({
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
     }
     if (
-      historicalMapQuery.data?.hour !== undefined
-      && Number(historicalMapQuery.data.hour) !== Number(historicalHour)
+      historicalMapQuery.data?.hour !== undefined &&
+      Number(historicalMapQuery.data.hour) !== Number(historicalHour)
     ) {
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
     }
     if (
-      historicalWindow.span
-      && Number(historicalMapQuery.data?.span) === historicalWindow.span
-      && Number(historicalMapQuery.data?.minute) !== historicalWindow.minute
+      historicalWindow.span &&
+      Number(historicalMapQuery.data?.span) === historicalWindow.span &&
+      Number(historicalMapQuery.data?.minute) !== historicalWindow.minute
     ) {
       return { groups: EMPTY_ARRAY, totalIssues: 0, bounds: null };
     }
@@ -153,23 +174,24 @@ export default function useHistoricalMapData({
     if (!isHistoricalMode || !Array.isArray(data?.blackout_groups)) return EMPTY_ARRAY;
     if (data.hour !== undefined && Number(data.hour) !== Number(historicalHour)) return EMPTY_ARRAY;
     if (!selectedParliamentData) return data.blackout_groups;
-    return data.blackout_groups.filter((group) => (
-      normalizeName(group.parlimen || '') === normalizeName(selectedParliamentData.name)
-    ));
+    return data.blackout_groups.filter(
+      (group) => normalizeName(group.parlimen || '') === normalizeName(selectedParliamentData.name),
+    );
   }, [historicalHour, historicalMapQuery.data, isHistoricalMode, selectedParliamentData]);
 
   const historicalLanternRecords = useMemo(() => {
     if (!isHistoricalMode || !historicalLanternsVisible) return [];
     if (
-      historicalMapQuery.data?.hour !== undefined
-      && Number(historicalMapQuery.data.hour) !== Number(historicalHour)
-    ) return [];
+      historicalMapQuery.data?.hour !== undefined &&
+      Number(historicalMapQuery.data.hour) !== Number(historicalHour)
+    )
+      return [];
 
     const lanternFeatures = historicalCursorFeatures;
     if (!lanternFeatures.length) return [];
 
     const isTypeFiltered = Boolean(
-      selectedHistoricalFaultType && selectedHistoricalFaultType !== 'ALL_FAULTS'
+      selectedHistoricalFaultType && selectedHistoricalFaultType !== 'ALL_FAULTS',
     );
 
     const geometryBounds = historicalGeometryBounds;
@@ -182,7 +204,8 @@ export default function useHistoricalMapData({
         if (normalizeName(parliamentName) !== normalizeName(selectedParliamentData.name)) return;
       }
       // Drilled into a group: only that group's faulty lanterns are on the map.
-      if (selectedHistoricalGroup && historicalFeatureGroupId(props) !== selectedHistoricalGroup) return;
+      if (selectedHistoricalGroup && historicalFeatureGroupId(props) !== selectedHistoricalGroup)
+        return;
 
       const center = feature.geometry?.coordinates;
       const lon = Number(Array.isArray(center) ? center[0] : props.lon);
@@ -192,8 +215,8 @@ export default function useHistoricalMapData({
       // Off-screen lanterns get no pole geometry. Skipped while a group is
       // selected: that geometry is committed before the camera flies to it
       // (paint-then-fly), so the group is legitimately still off-screen.
-      if (!selectedHistoricalGroup
-        && !isWithinHistoricalGeometryBounds(geometryBounds, lon, lat)) return;
+      if (!selectedHistoricalGroup && !isWithinHistoricalGeometryBounds(geometryBounds, lon, lat))
+        return;
 
       const status = String(props.status || props.final_status || '').toUpperCase();
       const state = historicalFeatureState(props);
@@ -207,7 +230,7 @@ export default function useHistoricalMapData({
       if (isTypeFiltered && !matchesHistoricalFaultType(props, selectedHistoricalFaultType)) return;
 
       const identity = String(
-        props.id || props.lantern_id || props.node_id || props.eui64 || ''
+        props.id || props.lantern_id || props.node_id || props.eui64 || '',
       ).trim();
       const snapshotRow = identity ? historicalSnapshotByIdentity.get(identity) : null;
 
@@ -226,11 +249,12 @@ export default function useHistoricalMapData({
         state,
         status,
         is_fault: true,
-        label: props.fault_label
-          || props.label
-          || HISTORICAL_ISSUE_LABELS[state]
-          || HISTORICAL_ISSUE_LABELS[status]
-          || status,
+        label:
+          props.fault_label ||
+          props.label ||
+          HISTORICAL_ISSUE_LABELS[state] ||
+          HISTORICAL_ISSUE_LABELS[status] ||
+          status,
         color: props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316',
         // A fault the lantern was latched into while reporting nothing inside
         // the reviewed hour. It stays on the map -- going quiet does not
@@ -238,9 +262,10 @@ export default function useHistoricalMapData({
         // colour so a carried-over fault is distinguishable from one the hour
         // actually observed.
         telemetry_fresh: props.telemetry_fresh !== false,
-        display_color: props.telemetry_fresh === false
-          ? historicalRetainedColor(props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316')
-          : (props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316'),
+        display_color:
+          props.telemetry_fresh === false
+            ? historicalRetainedColor(props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316')
+            : props.color || HISTORICAL_ISSUE_COLORS[state] || '#f97316',
         lantern_id: props.lantern_id || props.node_id || props.eui64 || 'Historical lantern',
         power: props.pwr ?? props.power ?? null,
         voltage: props.vrms ?? props.voltage ?? null,
@@ -294,7 +319,7 @@ export default function useHistoricalMapData({
       windowLabel: formatHistoricalWindowLabel(
         historicalMapQuery.data?.window || historicalLanternQuery.data?.window,
         historicalDate,
-        historicalHour
+        historicalHour,
       ),
       stateInfo: {
         state,
@@ -315,15 +340,14 @@ export default function useHistoricalMapData({
       // ON / OFF / UNKNOWN / LIFECYCLE as the lantern view classified that
       // hour; absent for a lantern opened from the hex bars' fault poles.
       operatingState: selectedHistoricalLantern.historical_operating_state || null,
-      faultLabel: selectedHistoricalLantern.fault_label
-        || selectedHistoricalLantern.label
-        || null,
+      faultLabel: selectedHistoricalLantern.fault_label || selectedHistoricalLantern.label || null,
       // A fault the lantern was still latched into while sending nothing in
       // the reviewed window. It is kept on the map -- silence does not clear
       // a fault -- so the card has to say which of the two it is looking at.
-      telemetryLabel: selectedHistoricalLantern.telemetry_fresh === false
-        ? 'Hour snapshot · fault retained, no heartbeat in the reviewed window'
-        : 'Hour snapshot · last heartbeat in the reviewed window',
+      telemetryLabel:
+        selectedHistoricalLantern.telemetry_fresh === false
+          ? 'Hour snapshot · fault retained, no heartbeat in the reviewed window'
+          : 'Hour snapshot · last heartbeat in the reviewed window',
     };
   }, [
     historicalDate,
@@ -352,32 +376,38 @@ export default function useHistoricalMapData({
     });
   }, [historicalRecordByIdentity, setSelectedHistoricalLantern]);
 
-  const openHistoricalLanternDetails = useCallback((record) => {
-    if (!record) return;
-    setSelectedHistoricalLantern({
-      ...record,
-      // The generic drawer helpers resolve "last seen" from these keys.
-      last_heartbeat_at: record.last_heartbeat_at || record.sampled_at || null,
-    });
-    setIsLanternDetailExpanded(true);
-  }, [setIsLanternDetailExpanded, setSelectedHistoricalLantern]);
+  const openHistoricalLanternDetails = useCallback(
+    (record) => {
+      if (!record) return;
+      setSelectedHistoricalLantern({
+        ...record,
+        // The generic drawer helpers resolve "last seen" from these keys.
+        last_heartbeat_at: record.last_heartbeat_at || record.sampled_at || null,
+      });
+      setIsLanternDetailExpanded(true);
+    },
+    [setIsLanternDetailExpanded, setSelectedHistoricalLantern],
+  );
 
   // A lantern of the Historical lantern view or list, in the shape the drawer's
   // historical context reads: its state at that hour and the rule behind it.
-  const openHistoricalAreaLantern = useCallback((record) => {
-    if (!record) return;
-    const info = historicalStateInfoOf(record);
-    openHistoricalLanternDetails({
-      ...record,
-      id: record.identity_key,
-      lon: record.lng,
-      parlimen: selectedParliamentData?.name || null,
-      state: info.state,
-      fault_label: info.state === record.operating ? null : info.displayLabel,
-      telemetry_fresh: Boolean(record.fresh),
-      historical_operating_state: record.operating,
-    });
-  }, [openHistoricalLanternDetails, selectedParliamentData]);
+  const openHistoricalAreaLantern = useCallback(
+    (record) => {
+      if (!record) return;
+      const info = historicalStateInfoOf(record);
+      openHistoricalLanternDetails({
+        ...record,
+        id: record.identity_key,
+        lon: record.lng,
+        parlimen: selectedParliamentData?.name || null,
+        state: info.state,
+        fault_label: info.state === record.operating ? null : info.displayLabel,
+        telemetry_fresh: Boolean(record.fresh),
+        historical_operating_state: record.operating,
+      });
+    },
+    [openHistoricalLanternDetails, selectedParliamentData],
+  );
 
   // Road-facing bearings, exactly as the live 3D lanterns are oriented.
   const historicalRoadSegments = useMemo(() => {
@@ -389,11 +419,12 @@ export default function useHistoricalMapData({
   // coordinates, stacks fanned by the same rule, poles built around them.
   const historicalLanternMarks = useMemo(
     () => buildLanternMarkPositions(historicalLanternRecords),
-    [historicalLanternRecords]
+    [historicalLanternRecords],
   );
-  const getHistoricalMarkPosition = useCallback((record) => (
-    historicalLanternMarks.get(record) || getLanternPosition(record)
-  ), [historicalLanternMarks]);
+  const getHistoricalMarkPosition = useCallback(
+    (record) => historicalLanternMarks.get(record) || getLanternPosition(record),
+    [historicalLanternMarks],
+  );
 
   const historicalIssueLantern3dGeoJson = useMemo(() => {
     // These polygons feed layers with minzoom HISTORICAL_LANTERN_MIN_ZOOM.
@@ -405,11 +436,16 @@ export default function useHistoricalMapData({
       historicalLanternRecords,
       historicalRoadSegments,
       {},
-      { positionOf: getHistoricalMarkPosition }
+      { positionOf: getHistoricalMarkPosition },
     );
 
     const toProperties = (record) => ({
-      id: record.id || record.lantern_id || record.node_id || record.eui64 || `historical-${record.historical_index}`,
+      id:
+        record.id ||
+        record.lantern_id ||
+        record.node_id ||
+        record.eui64 ||
+        `historical-${record.historical_index}`,
       array_index: record.historical_index,
       state: record.state,
       status: record.status,
@@ -433,11 +469,13 @@ export default function useHistoricalMapData({
       has_heartbeat: record.has_heartbeat ?? null,
     });
 
-    const features = structures.flatMap((structure) => buildLanternStructureParts(
-      structure,
-      toProperties(structure.devices[0].device),
-      ({ device }) => toProperties(device)
-    ));
+    const features = structures.flatMap((structure) =>
+      buildLanternStructureParts(
+        structure,
+        toProperties(structure.devices[0].device),
+        ({ device }) => toProperties(device),
+      ),
+    );
 
     return { type: 'FeatureCollection', features };
   }, [getHistoricalMarkPosition, historicalLanternRecords, historicalRoadSegments]);
@@ -451,21 +489,28 @@ export default function useHistoricalMapData({
     const features = historicalLanternRecords.flatMap((record, index) => {
       const position = getHistoricalMarkPosition(record);
       if (!position) return [];
-      return [{
-        type: 'Feature',
-        id: record.id || record.lantern_id || record.node_id || `historical-shadow-${index}`,
-        geometry: { type: 'Point', coordinates: position },
-        properties: {
-          id: record.id || record.lantern_id || record.node_id || record.eui64 || `historical-${index}`,
-          array_index: record.historical_index ?? index,
-          lantern_id: record.lantern_id || null,
-          node_id: record.node_id || null,
-          eui64: record.eui64 || record.node_id || null,
-          state: record.state,
-          color: record.display_color || record.color || '#f97316',
-          telemetry_fresh: record.telemetry_fresh !== false,
+      return [
+        {
+          type: 'Feature',
+          id: record.id || record.lantern_id || record.node_id || `historical-shadow-${index}`,
+          geometry: { type: 'Point', coordinates: position },
+          properties: {
+            id:
+              record.id ||
+              record.lantern_id ||
+              record.node_id ||
+              record.eui64 ||
+              `historical-${index}`,
+            array_index: record.historical_index ?? index,
+            lantern_id: record.lantern_id || null,
+            node_id: record.node_id || null,
+            eui64: record.eui64 || record.node_id || null,
+            state: record.state,
+            color: record.display_color || record.color || '#f97316',
+            telemetry_fresh: record.telemetry_fresh !== false,
+          },
         },
-      }];
+      ];
     });
     return { type: 'FeatureCollection', features };
   }, [getHistoricalMarkPosition, historicalLanternRecords]);
@@ -484,12 +529,17 @@ export default function useHistoricalMapData({
     // 2026-10-20), from the same classified records the row counts.
     if (historicalMapStatuses.length) {
       if (!historicalArea.matches) return emptyFeatureCollection;
-      const label = historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' · ');
+      const label = historicalMapStatuses
+        .map((token) => STATE_FILTER_LABELS[token] || token)
+        .join(' · ');
       return buildIssueAreaGeoJson(
         {
           type: 'FeatureCollection',
           features: historicalArea.matches
-            .filter((record) => Number.isFinite(Number(record.lng)) && Number.isFinite(Number(record.lat)))
+            .filter(
+              (record) =>
+                Number.isFinite(Number(record.lng)) && Number.isFinite(Number(record.lat)),
+            )
             .map((record) => ({
               type: 'Feature',
               geometry: { type: 'Point', coordinates: [Number(record.lng), Number(record.lat)] },
@@ -500,10 +550,13 @@ export default function useHistoricalMapData({
         null,
         liveIssueAreaBaselineBins,
         activeIssueColorFilter,
-        { acceptAnyState: true, label }
+        { acceptAnyState: true, label },
       );
     }
-    if (historicalMapQuery.data?.hour !== undefined && Number(historicalMapQuery.data.hour) !== Number(historicalHour)) {
+    if (
+      historicalMapQuery.data?.hour !== undefined &&
+      Number(historicalMapQuery.data.hour) !== Number(historicalHour)
+    ) {
       return emptyFeatureCollection;
     }
     const sourceFeatures = historicalCursorFeatures;
@@ -511,7 +564,11 @@ export default function useHistoricalMapData({
       if (feature.properties?.kind === 'aggregate') return false;
 
       if (selectedParliamentData && !focusedIssueArea) {
-        const parliamentName = feature.properties?.parliament || feature.properties?.parlimen || feature.properties?.PARLIMEN || feature.properties?.region;
+        const parliamentName =
+          feature.properties?.parliament ||
+          feature.properties?.parlimen ||
+          feature.properties?.PARLIMEN ||
+          feature.properties?.region;
         if (normalizeName(parliamentName) !== normalizeName(selectedParliamentData.name)) {
           return false;
         }
@@ -519,38 +576,73 @@ export default function useHistoricalMapData({
 
       const state = historicalFeatureState(feature.properties);
       if (selectedHistoricalFaultType === 'ALL_FAULTS') {
-        return ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT'].includes(state);
+        return [
+          'CRITICAL',
+          'BLACKOUT',
+          'SUPPLY_FAULT',
+          'LANTERN_FAULT',
+          'DAY_BURNER',
+          'SENSOR_FAULT',
+          'NODE_FAULT',
+          'ASSET_FAULT',
+        ].includes(state);
       }
       return matchesHistoricalFaultType(feature.properties, selectedHistoricalFaultType);
     });
     // Blackout's lanterns are Critical Faults inside a group; their columns
     // are binned as Blackout.
-    const areaFeatures = selectedHistoricalFaultType === 'BLACKOUT'
-      ? nonAggregateFeatures.map((feature) => ({
-        ...feature,
-        properties: { ...feature.properties, issueState: 'BLACKOUT' },
-      }))
-      : nonAggregateFeatures;
+    const areaFeatures =
+      selectedHistoricalFaultType === 'BLACKOUT'
+        ? nonAggregateFeatures.map((feature) => ({
+            ...feature,
+            properties: { ...feature.properties, issueState: 'BLACKOUT' },
+          }))
+        : nonAggregateFeatures;
 
-    const allowedStates = selectedHistoricalFaultType === 'ALL_FAULTS'
-      ? ['CRITICAL', 'BLACKOUT', 'SUPPLY_FAULT', 'LANTERN_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT']
-      : [selectedHistoricalFaultType];
+    const allowedStates =
+      selectedHistoricalFaultType === 'ALL_FAULTS'
+        ? [
+            'CRITICAL',
+            'BLACKOUT',
+            'SUPPLY_FAULT',
+            'LANTERN_FAULT',
+            'DAY_BURNER',
+            'SENSOR_FAULT',
+            'NODE_FAULT',
+            'ASSET_FAULT',
+          ]
+        : [selectedHistoricalFaultType];
 
     return buildIssueAreaGeoJson(
       { type: 'FeatureCollection', features: areaFeatures },
       45,
       allowedStates,
       liveIssueAreaBaselineBins,
-      activeIssueColorFilter
+      activeIssueColorFilter,
     );
-  }, [historicalArea.matches, historicalCursorFeatures, historicalMapQuery.data, historicalHour, historicalMapStatuses, isHistoricalMode, liveIssueAreaBaselineBins, activeIssueColorFilter, selectedParliamentData, selectedHistoricalFaultType, selectedHistoricalGroup, focusedIssueArea]);
+  }, [
+    historicalArea.matches,
+    historicalCursorFeatures,
+    historicalMapQuery.data,
+    historicalHour,
+    historicalMapStatuses,
+    isHistoricalMode,
+    liveIssueAreaBaselineBins,
+    activeIssueColorFilter,
+    selectedParliamentData,
+    selectedHistoricalFaultType,
+    selectedHistoricalGroup,
+    focusedIssueArea,
+  ]);
 
-  const historicalAffectedLanterns = useMemo(() => (
-    historicalIssueAreaGeoJson.features.reduce(
-      (total, feature) => total + Number(feature.properties?.count || 0),
-      0
-    )
-  ), [historicalIssueAreaGeoJson]);
+  const historicalAffectedLanterns = useMemo(
+    () =>
+      historicalIssueAreaGeoJson.features.reduce(
+        (total, feature) => total + Number(feature.properties?.count || 0),
+        0,
+      ),
+    [historicalIssueAreaGeoJson],
+  );
 
   return {
     historicalAffectedLanterns,

@@ -9,7 +9,14 @@ import { firstPresent } from './recordFields.js';
 import { getLanternDisplayId } from './lanternIdentity.js';
 
 export const getDevicePower = (device) => {
-  const power = Number(device?.pwr ?? device?.power ?? device?.power_consumption ?? device?.active_power ?? device?.powerW ?? device?.power_w);
+  const power = Number(
+    device?.pwr ??
+      device?.power ??
+      device?.power_consumption ??
+      device?.active_power ??
+      device?.powerW ??
+      device?.power_w,
+  );
   return Number.isFinite(power) ? power : 0;
 };
 
@@ -23,7 +30,11 @@ export const formatDetailValue = (value, fallback = '--') => {
   return String(value);
 };
 
-export const normalizePopupEui64 = (value) => String(value || '').trim().replace(/^0x/i, '').toUpperCase();
+export const normalizePopupEui64 = (value) =>
+  String(value || '')
+    .trim()
+    .replace(/^0x/i, '')
+    .toUpperCase();
 
 export const formatMaybeNumber = (value, digits = 2, unit = '') => {
   // Number(null) and Number('') are both 0, a finite number, so a genuinely
@@ -74,8 +85,10 @@ export const getIncidentAge = (device) => formatRelativeTime(getLanternLastSeenR
 
 const getLanternProfileField = (summary = {}, ...keys) => {
   const summaryData = summary || {};
-  const heartbeat = summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
-  const realtime = summaryData.realtime || summaryData.latest_realtime || summaryData.latestRealtime || {};
+  const heartbeat =
+    summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
+  const realtime =
+    summaryData.realtime || summaryData.latest_realtime || summaryData.latestRealtime || {};
   const candidates = [summaryData, heartbeat, realtime];
   for (const source of candidates) {
     for (const key of keys) {
@@ -88,7 +101,8 @@ const getLanternProfileField = (summary = {}, ...keys) => {
 
 export const getLanternLastSeenRaw = (summary = {}, device = {}) => {
   const summaryData = summary || {};
-  const heartbeat = summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
+  const heartbeat =
+    summaryData.heartbeat || summaryData.latest_heartbeat || summaryData.latestHeartbeat || {};
   const deviceHeartbeat = device.latestHeartbeat || device.heartbeat || {};
   return firstPresent(
     summaryData.last_seen_at,
@@ -130,7 +144,7 @@ export const getLanternLastSeenRaw = (summary = {}, device = {}) => {
     deviceHeartbeat.ts,
     deviceHeartbeat.timestamp,
     deviceHeartbeat.time_stamp,
-    deviceHeartbeat.reported_at
+    deviceHeartbeat.reported_at,
   );
 };
 
@@ -144,7 +158,9 @@ const getLanternLastSeenTime = (summary = {}, device = {}) => {
 
 export const isLanternHeartbeatStale = (device = {}, summary = {}) => {
   const lastSeenTime = getLanternLastSeenTime(summary, device);
-  return Number.isFinite(lastSeenTime) && Date.now() - lastSeenTime > STALE_HEARTBEAT_SECONDS * 1000;
+  return (
+    Number.isFinite(lastSeenTime) && Date.now() - lastSeenTime > STALE_HEARTBEAT_SECONDS * 1000
+  );
 };
 
 export const getLanternAvailability = (summary = {}, device = {}) => {
@@ -153,21 +169,41 @@ export const getLanternAvailability = (summary = {}, device = {}) => {
   }
 
   return firstPresent(
-    getLanternProfileField(summary, 'availability_status', 'availability', 'lantern_availability', 'node_availability'),
+    getLanternProfileField(
+      summary,
+      'availability_status',
+      'availability',
+      'lantern_availability',
+      'node_availability',
+    ),
     device.availability_status,
     device.availability,
-    '--'
+    '--',
   );
 };
 
-const formatLanternTitle = (value) => String(value || 'Lantern').trim().replace(/\s+(?=\d+$)/, '').replace(/^RND\s+TESTING/i, 'RNDTESTING');
+const formatLanternTitle = (value) =>
+  String(value || 'Lantern')
+    .trim()
+    .replace(/\s+(?=\d+$)/, '')
+    .replace(/^RND\s+TESTING/i, 'RNDTESTING');
 
-export const getLanternDossierTitle = (summary = {}, device = {}) => formatLanternTitle(firstPresent(
-  getLanternProfileField(summary, 'lantern_id', 'display_name', 'lantern_name', 'device_name', 'name'),
-  device.lantern_id,
-  device.lanternId,
-  getLanternDisplayId(device)
-));
+export const getLanternDossierTitle = (summary = {}, device = {}) =>
+  formatLanternTitle(
+    firstPresent(
+      getLanternProfileField(
+        summary,
+        'lantern_id',
+        'display_name',
+        'lantern_name',
+        'device_name',
+        'name',
+      ),
+      device.lantern_id,
+      device.lanternId,
+      getLanternDisplayId(device),
+    ),
+  );
 
 const formatLanternDateTime = (value) => {
   const date = new Date(value || '');

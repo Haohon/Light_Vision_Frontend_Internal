@@ -6,32 +6,42 @@ import { canonicalizeParliamentName } from '../mapConstants';
 const PARLIAMENT_COLOR_MATCH = [
   'match',
   ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
-  'KEPONG', '#e6194B',
-  'BATU', '#3cb44b',
-  'WANGSA MAJU', '#ffe119',
-  'SEGAMBUT', '#4363d8',
-  'SETIAWANGSA', '#f58231',
-  'TITIWANGSA', '#911eb4',
-  'BUKIT BINTANG', '#42d4f4',
-  'LEMBAH PANTAI', '#f032e6',
-  'SEPUTEH', '#bfef45',
-  'CHERAS', '#fabed4',
-  'BANDAR TUN RAZAK', '#469990',
+  'KEPONG',
+  '#e6194B',
+  'BATU',
+  '#3cb44b',
+  'WANGSA MAJU',
+  '#ffe119',
+  'SEGAMBUT',
+  '#4363d8',
+  'SETIAWANGSA',
+  '#f58231',
+  'TITIWANGSA',
+  '#911eb4',
+  'BUKIT BINTANG',
+  '#42d4f4',
+  'LEMBAH PANTAI',
+  '#f032e6',
+  'SEPUTEH',
+  '#bfef45',
+  'CHERAS',
+  '#fabed4',
+  'BANDAR TUN RAZAK',
+  '#469990',
   '#911eb4',
 ];
 
-function BoundaryLayers({
-  geoJsonData,
-  isDarkMode,
-  parliamentLabelsGeoJson,
-  selectedParliament,
-}) {
-  const normalizedSelected = selectedParliament ? canonicalizeParliamentName(selectedParliament) : null;
-  const isSelectedFilter = normalizedSelected ? [
-    'in',
-    ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
-    ['literal', [normalizedSelected, selectedParliament]]
-  ] : false;
+function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, selectedParliament }) {
+  const normalizedSelected = selectedParliament
+    ? canonicalizeParliamentName(selectedParliament)
+    : null;
+  const isSelectedFilter = normalizedSelected
+    ? [
+        'in',
+        ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
+        ['literal', [normalizedSelected, selectedParliament]],
+      ]
+    : false;
 
   return (
     <>
@@ -51,23 +61,15 @@ function BoundaryLayers({
             layout={{ 'line-join': 'round', 'line-cap': 'round' }}
             paint={{
               'line-color': PARLIAMENT_COLOR_MATCH,
-              'line-opacity': normalizedSelected
-                ? ['case', isSelectedFilter, 1, 0.15]
-                : 0.8,
-              'line-width': normalizedSelected
-                ? ['case', isSelectedFilter, 4, 1.5]
-                : 2,
+              'line-opacity': normalizedSelected ? ['case', isSelectedFilter, 1, 0.15] : 0.8,
+              'line-width': normalizedSelected ? ['case', isSelectedFilter, 4, 1.5] : 2,
             }}
           />
         </Source>
       )}
 
       {parliamentLabelsGeoJson && (
-        <Source
-          id="parliament-labels-source"
-          type="geojson"
-          data={parliamentLabelsGeoJson}
-        >
+        <Source id="parliament-labels-source" type="geojson" data={parliamentLabelsGeoJson}>
           <Layer
             id="parliament-labels"
             type="symbol"
@@ -82,9 +84,7 @@ function BoundaryLayers({
             }}
             paint={{
               'text-color': isDarkMode ? '#ffffff' : '#0f172a',
-              'text-halo-color': isDarkMode
-                ? 'rgba(0, 0, 0, 0.88)'
-                : 'rgba(255, 255, 255, 0.9)',
+              'text-halo-color': isDarkMode ? 'rgba(0, 0, 0, 0.88)' : 'rgba(255, 255, 255, 0.9)',
               'text-halo-width': 2.2,
               // Fade the constituency names out as the user zooms past district level
               // so they don't sit on top of the street/lantern detail.
@@ -96,7 +96,12 @@ function BoundaryLayers({
                 ['zoom'],
                 13.4,
                 normalizedSelected
-                  ? ['case', ['in', ['get', 'key'], ['literal', [normalizedSelected, selectedParliament]]], 1, 0.25]
+                  ? [
+                      'case',
+                      ['in', ['get', 'key'], ['literal', [normalizedSelected, selectedParliament]]],
+                      1,
+                      0.25,
+                    ]
                   : 1,
                 15,
                 0,

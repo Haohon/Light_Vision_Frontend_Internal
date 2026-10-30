@@ -1,13 +1,27 @@
 import { asArray } from '../../../api/client';
 import { buildMapDetailOverviewQueryKey, prefetchMapDetailOverview } from '../liveMapOverviewQuery';
 import { buildParliamentSummaryIndex } from '../parliamentSummary';
-import { calculateBBox, getLanternResolvedParliamentKey, getParliamentName, normalizeName } from '../lanternAreas';
+import {
+  calculateBBox,
+  getLanternResolvedParliamentKey,
+  getParliamentName,
+  normalizeName,
+} from '../lanternAreas';
 import { countOperationalOff, getParliamentColor, isConnectivityOnlyState } from '../mapConstants';
 import { getGroupName, normalizeGroupName } from '../lanternIdentity';
-import { getLanternCountedState, getLanternOperatingState, getLanternPositionIndexAxes, isFaultIssueState } from '../lanternStateInfo';
+import {
+  getLanternCountedState,
+  getLanternOperatingState,
+  getLanternPositionIndexAxes,
+  isFaultIssueState,
+} from '../lanternStateInfo';
 import { getLanternPosition } from '../geometry/index.js';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
-import { isBeforeEveningSwitchOn, isRecordFreshForDisplay, isWithinDayBurnerWindow } from '../../../utils/lanternStatus';
+import {
+  isBeforeEveningSwitchOn,
+  isRecordFreshForDisplay,
+  isWithinDayBurnerWindow,
+} from '../../../utils/lanternStatus';
 import { normalizeLanternOverview } from '../mapData';
 import { readOffReasonCounts } from '../offReasons';
 import { rememberLanternPositions } from '../lanternPositionCache';
@@ -48,20 +62,23 @@ export default function useParliamentData({
   // per-area counts, so an area reports the same ON/OFF/FAULT figures whether
   // it is being read from the full-map list or from its own drilled-in header.
   // The scoped summary only fills areas the city snapshot has not reported.
-  const parliamentSummaryByKey = useMemo(() => buildParliamentSummaryIndex({
-    cityRows: bootstrapParliamentBreakdown,
-    scopedRows: overviewSummary?.parliament_breakdown,
-    normalizeKey: normalizeName,
-  }), [bootstrapParliamentBreakdown, overviewSummary?.parliament_breakdown]);
+  const parliamentSummaryByKey = useMemo(
+    () =>
+      buildParliamentSummaryIndex({
+        cityRows: bootstrapParliamentBreakdown,
+        scopedRows: overviewSummary?.parliament_breakdown,
+        normalizeKey: normalizeName,
+      }),
+    [bootstrapParliamentBreakdown, overviewSummary?.parliament_breakdown],
+  );
 
   // The same fallback for group cards. Per parliament this is one source or the
   // other and never a mix, so a scoped snapshot can never leave stale groups
   // behind for the parliament it does cover.
   const bootstrapZones = bootstrapOverview?.zones;
   const effectiveOverviewZones = useMemo(() => {
-    const zoneParliamentKey = (zone) => normalizeName(
-      zone?.parlimen || zone?.parliament || zone?.region || ''
-    );
+    const zoneParliamentKey = (zone) =>
+      normalizeName(zone?.parlimen || zone?.parliament || zone?.region || '');
     const scopedKeys = new Set();
     overviewZones.forEach((zone) => {
       const key = zoneParliamentKey(zone);
@@ -80,11 +97,13 @@ export default function useParliamentData({
     const holdScheduledOn = isWithinDayBurnerWindow() || isBeforeEveningSwitchOn();
     const parliamentFeatures = geoJsonData.features;
     const parliamentKeys = new Set(
-      parliamentFeatures.map((feature) => normalizeName(getParliamentName(feature)))
+      parliamentFeatures.map((feature) => normalizeName(getParliamentName(feature))),
     );
     const nodesByParliament = new globalThis.Map();
     lanterns.forEach((lantern) => {
-      let parliamentKey = normalizeName(lantern.parlimen || lantern.parliament || lantern.region || '');
+      let parliamentKey = normalizeName(
+        lantern.parlimen || lantern.parliament || lantern.region || '',
+      );
       if (!parliamentKey || parliamentKey === 'UNKNOWN' || !parliamentKeys.has(parliamentKey)) {
         parliamentKey = getLanternResolvedParliamentKey(lantern, parliamentFeatures);
       }
@@ -104,288 +123,323 @@ export default function useParliamentData({
       else zonesByParliament.set(zoneKey, [zone]);
     });
 
-    return parliamentFeatures.map((feature) => {
-      const name = getParliamentName(feature);
-      const key = normalizeName(name);
-      const bbox = feature._bbox || calculateBBox(feature);
-      feature._bbox = bbox;
-      const nodes = nodesByParliament.get(key) || [];
-      const groupsByName = new globalThis.Map();
-      const operationalStats = {
-        total: nodes.length,
-        on: 0,
-        off: 0,
-        critical: 0,
-        lanternFault: 0,
-        supplyFault: 0,
-        // Warnings are counted apart from issues: a warned lantern is still
-        // counted under its own ON/OFF state, so adding this to `issues`
-        // would put under-voltage back among the faults it just left.
-        underVoltage: 0,
-        dayBurner: 0,
-        nodeFault: 0,
-        sensorFault: 0,
-        assetFault: 0,
-        // Lanterns whose own state is BLACKOUT. Distinct from `blackout`
-        // elsewhere in this file, which counts affected *groups*; mixing the
-        // two into the panel's Site issue row would add groups to lanterns.
-        blackoutLanterns: 0,
-        pendingConfirmation: 0,
-        unclassified: 0,
-        freshTelemetry: 0,
-        noRecentHeartbeat: 0,
-        offline: 0,
-        unknown: 0,
-        issues: 0,
-        // Why the OFF lanterns are off (see offReasons.js). Only the canonical
-        // breakdown below carries them; without it they stay unknown.
-        offScheduled: 0,
-        offManualOverride: 0,
-        offReasonsKnown: false,
-        // Faulty lanterns by their operating state (user rule 2026-10-13: ON
-        // and OFF count every lantern, a faulty one by whether it is lit, and
-        // Fault counts it again as health). The API's breakdown counts faults
-        // in neither ON nor OFF, so these are what turn its figures into
-        // operating ones: `onFault` joins its ON, and `offFault` is the OFF
-        // breakdown's "Off with a fault". Counted from the faults the browser
-        // holds -- every one, since the city bootstrap carries all of them.
-        onFault: 0,
-        offFault: 0,
-      };
-      let online = 0;
-      let issues = 0;
-      nodes.forEach((node) => {
-        const state = getLanternCountedState(node);
-        const isLit = getLanternOperatingState(node) === 'ON';
-        const hasFault = isFaultIssueState(state);
-        if (isLit) online += 1;
-        if (hasFault) issues += 1;
-
-        if (isLit) operationalStats.on += 1;
-        else operationalStats.off += 1;
-        if (hasFault && isLit) operationalStats.onFault += 1;
-        if (hasFault && !isLit) operationalStats.offFault += 1;
-        if (state === 'CRITICAL') operationalStats.critical += 1;
-        else if (state === 'LANTERN_FAULT') operationalStats.lanternFault += 1;
-        else if (state === 'SUPPLY_FAULT') operationalStats.supplyFault += 1;
-        else if (state === 'DAY_BURNER') operationalStats.dayBurner += 1;
-        else if (state === 'NODE_FAULT') operationalStats.nodeFault += 1;
-        else if (state === 'SENSOR_FAULT') operationalStats.sensorFault += 1;
-        else if (state === 'ASSET_FAULT') operationalStats.assetFault += 1;
-        else if (state === 'BLACKOUT') operationalStats.blackoutLanterns += 1;
-        else if (state === 'PENDING_CONFIRMATION') operationalStats.pendingConfirmation += 1;
-        else if (state === 'INCOMPLETE_TELEMETRY') operationalStats.unclassified += 1;
-        if (getStreetlightRuleWarning(node)?.ruleId === 'R10') operationalStats.underVoltage += 1;
-        if (state === 'OFFLINE') operationalStats.offline += 1;
-        if (state === 'UNKNOWN') operationalStats.unknown += 1;
-        if (isFaultIssueState(state)) operationalStats.issues += 1;
-        if (isRecordFreshForDisplay(node)) operationalStats.freshTelemetry += 1;
-
-        const groupName = getGroupName(node);
-        const groupKey = normalizeGroupName(groupName);
-        const group = groupsByName.get(groupKey) || {
-          name: groupName,
-          parliamentName: name,
-          devices: [],
-          total: 0,
+    return parliamentFeatures
+      .map((feature) => {
+        const name = getParliamentName(feature);
+        const key = normalizeName(name);
+        const bbox = feature._bbox || calculateBBox(feature);
+        feature._bbox = bbox;
+        const nodes = nodesByParliament.get(key) || [];
+        const groupsByName = new globalThis.Map();
+        const operationalStats = {
+          total: nodes.length,
           on: 0,
           off: 0,
-          issues: 0,
-          onFault: 0,
+          critical: 0,
+          lanternFault: 0,
+          supplyFault: 0,
+          // Warnings are counted apart from issues: a warned lantern is still
+          // counted under its own ON/OFF state, so adding this to `issues`
+          // would put under-voltage back among the faults it just left.
+          underVoltage: 0,
+          dayBurner: 0,
+          nodeFault: 0,
+          sensorFault: 0,
+          assetFault: 0,
+          // Lanterns whose own state is BLACKOUT. Distinct from `blackout`
+          // elsewhere in this file, which counts affected *groups*; mixing the
+          // two into the panel's Site issue row would add groups to lanterns.
+          blackoutLanterns: 0,
+          pendingConfirmation: 0,
+          unclassified: 0,
+          freshTelemetry: 0,
+          noRecentHeartbeat: 0,
           offline: 0,
+          unknown: 0,
+          issues: 0,
+          // Why the OFF lanterns are off (see offReasons.js). Only the canonical
+          // breakdown below carries them; without it they stay unknown.
+          offScheduled: 0,
+          offManualOverride: 0,
+          offReasonsKnown: false,
+          // Faulty lanterns by their operating state (user rule 2026-10-13: ON
+          // and OFF count every lantern, a faulty one by whether it is lit, and
+          // Fault counts it again as health). The API's breakdown counts faults
+          // in neither ON nor OFF, so these are what turn its figures into
+          // operating ones: `onFault` joins its ON, and `offFault` is the OFF
+          // breakdown's "Off with a fault". Counted from the faults the browser
+          // holds -- every one, since the city bootstrap carries all of them.
+          onFault: 0,
+          offFault: 0,
         };
-        group.devices.push(node);
-        group.total += 1;
-        // ON or OFF by operating state, so every lantern is in one of the two,
-        // and a fault is counted again under issues (see onFault above).
-        // `offline` is still counted, as connectivity, because it orders the
-        // group list.
-        if (isLit) group.on += 1;
-        else group.off += 1;
-        if (hasFault) group.issues += 1;
-        if (hasFault && isLit) group.onFault += 1;
-        if (isConnectivityOnlyState(state)) group.offline += 1;
-        groupsByName.set(groupKey, group);
-      });
-      let offline = nodes.length - online;
-      operationalStats.noRecentHeartbeat = nodes.length - operationalStats.freshTelemetry;
+        let online = 0;
+        let issues = 0;
+        nodes.forEach((node) => {
+          const state = getLanternCountedState(node);
+          const isLit = getLanternOperatingState(node) === 'ON';
+          const hasFault = isFaultIssueState(state);
+          if (isLit) online += 1;
+          if (hasFault) issues += 1;
 
-      const matchingZones = zonesByParliament.get(key) || [];
-      const canonical = parliamentSummaryByKey.get(key);
-      const canonicalTotal = Number(canonical?.total_lanterns || 0);
-      // The city overview only transfers issue-scoped points, so `nodes` is a
-      // handful of fault markers here -- not the parliament. Any counter
-      // derived from that sample undercounts every lantern the payload does
-      // not carry, which is how the area badge came to report fewer issues
-      // than the same area's drill-in (the drill-in counts the full scoped
-      // snapshot). Treat these rows as authoritative only once they actually
-      // cover the parliament, using the same 50% coverage test the header
-      // applies in `stats`, so the badge and the header can never end up
-      // reading from different sources for the same area.
-      const hasScopedDeviceRows = nodes.length > 0
-        && (canonicalTotal === 0 || nodes.length >= canonicalTotal * 0.5);
+          if (isLit) operationalStats.on += 1;
+          else operationalStats.off += 1;
+          if (hasFault && isLit) operationalStats.onFault += 1;
+          if (hasFault && !isLit) operationalStats.offFault += 1;
+          if (state === 'CRITICAL') operationalStats.critical += 1;
+          else if (state === 'LANTERN_FAULT') operationalStats.lanternFault += 1;
+          else if (state === 'SUPPLY_FAULT') operationalStats.supplyFault += 1;
+          else if (state === 'DAY_BURNER') operationalStats.dayBurner += 1;
+          else if (state === 'NODE_FAULT') operationalStats.nodeFault += 1;
+          else if (state === 'SENSOR_FAULT') operationalStats.sensorFault += 1;
+          else if (state === 'ASSET_FAULT') operationalStats.assetFault += 1;
+          else if (state === 'BLACKOUT') operationalStats.blackoutLanterns += 1;
+          else if (state === 'PENDING_CONFIRMATION') operationalStats.pendingConfirmation += 1;
+          else if (state === 'INCOMPLETE_TELEMETRY') operationalStats.unclassified += 1;
+          if (getStreetlightRuleWarning(node)?.ruleId === 'R10') operationalStats.underVoltage += 1;
+          if (state === 'OFFLINE') operationalStats.offline += 1;
+          if (state === 'UNKNOWN') operationalStats.unknown += 1;
+          if (isFaultIssueState(state)) operationalStats.issues += 1;
+          if (isRecordFreshForDisplay(node)) operationalStats.freshTelemetry += 1;
 
-      if (matchingZones.length > 0) {
-        matchingZones.forEach((zone) => {
-          const groupName = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
+          const groupName = getGroupName(node);
           const groupKey = normalizeGroupName(groupName);
-          const groupTotal = Number(zone.total || zone.total_lanterns || 0);
-          const groupOn = holdScheduledOn
-            ? 0
-            : Number(zone.on || zone.on_count || 0) + Number(zone.dim || 0);
-          const groupOff = Number(zone.off || zone.off_count || 0);
-          const groupIssues = Number(zone.power_loss || zone.critical || 0)
-            + Number(zone.supply_fault || 0)
-            + Number(zone.faulty || zone.lantern_fault || 0)
-            + Number(zone.day_burner || 0)
-            + Number(zone.node_fault || 0)
-            + Number(zone.sensor_fault || 0)
-            + Number(zone.asset_fault || 0);
-          const groupOffline = Number(zone.offline || zone.offline_count || 0);
-
-          const existing = groupsByName.get(groupKey);
-          const hasLoadedDevices = hasScopedDeviceRows
-            && Boolean(existing?.devices && existing.devices.length > 0);
-          // Once the scoped telemetry-22 rows are loaded, every visible count
-          // must be derived from that exact V2-classified snapshot. Zone
-          // counters are a lightweight bootstrap only; they intentionally do
-          // not contain every normal OFF row.
-          groupsByName.set(groupKey, {
+          const group = groupsByName.get(groupKey) || {
             name: groupName,
             parliamentName: name,
-            devices: existing?.devices || [],
-            total: hasLoadedDevices ? existing.total : groupTotal,
-            // The zone counts no fault as ON; the group's lit faults are
-            // among the fault rows the browser already holds.
-            on: hasLoadedDevices ? existing.on : groupOn + Number(existing?.onFault || 0),
-            off: hasLoadedDevices ? existing.off : groupOff,
-            issues: hasLoadedDevices ? existing.issues : groupIssues,
-            offline: hasLoadedDevices ? existing.offline : groupOffline,
-          });
+            devices: [],
+            total: 0,
+            on: 0,
+            off: 0,
+            issues: 0,
+            onFault: 0,
+            offline: 0,
+          };
+          group.devices.push(node);
+          group.total += 1;
+          // ON or OFF by operating state, so every lantern is in one of the two,
+          // and a fault is counted again under issues (see onFault above).
+          // `offline` is still counted, as connectivity, because it orders the
+          // group list.
+          if (isLit) group.on += 1;
+          else group.off += 1;
+          if (hasFault) group.issues += 1;
+          if (hasFault && isLit) group.onFault += 1;
+          if (isConnectivityOnlyState(state)) group.offline += 1;
+          groupsByName.set(groupKey, group);
         });
-      }
+        let offline = nodes.length - online;
+        operationalStats.noRecentHeartbeat = nodes.length - operationalStats.freshTelemetry;
 
-      // Whether or not this parliament's device rows are loaded, its counters
-      // come from the canonical breakdown. The scoped rows the browser holds
-      // are re-classified client-side against a heartbeat freshness window, so
-      // counting them here produced a second, disagreeing answer that appeared
-      // only after drilling in - the `1 ON` that became `0 ON` on click. The
-      // rows still drive the markers, the group cards and the lantern list;
-      // they no longer redefine how many lanterns are ON.
-      if (canonical) {
-        const counts = canonical.status_counts || {};
-        // Keep the old resilience: if a breakdown row somehow carries no total,
-        // loaded device rows are a better answer than zero.
-        operationalStats.total = Number(
-          canonical.total_lanterns || (hasScopedDeviceRows ? nodes.length : 0)
-        );
-        operationalStats.on = (holdScheduledOn
-          ? 0
-          : Number(counts.on || 0) + Number(counts.dim || 0)) + operationalStats.onFault;
-        operationalStats.off = Number(counts.off || 0);
-        // The stored operating state (lanternStateService) when the API sends
-        // it. Before the switch-on, only lit fault points remain ON.
-        if (canonical.operating_counts && Number.isFinite(Number(canonical.operating_counts.ON))) {
-          operationalStats.on = holdScheduledOn
-            ? operationalStats.onFault
-            : Number(canonical.operating_counts.ON || 0);
-          operationalStats.off = Number(canonical.operating_counts.OFF || 0);
+        const matchingZones = zonesByParliament.get(key) || [];
+        const canonical = parliamentSummaryByKey.get(key);
+        const canonicalTotal = Number(canonical?.total_lanterns || 0);
+        // The city overview only transfers issue-scoped points, so `nodes` is a
+        // handful of fault markers here -- not the parliament. Any counter
+        // derived from that sample undercounts every lantern the payload does
+        // not carry, which is how the area badge came to report fewer issues
+        // than the same area's drill-in (the drill-in counts the full scoped
+        // snapshot). Treat these rows as authoritative only once they actually
+        // cover the parliament, using the same 50% coverage test the header
+        // applies in `stats`, so the badge and the header can never end up
+        // reading from different sources for the same area.
+        const hasScopedDeviceRows =
+          nodes.length > 0 && (canonicalTotal === 0 || nodes.length >= canonicalTotal * 0.5);
+
+        if (matchingZones.length > 0) {
+          matchingZones.forEach((zone) => {
+            const groupName =
+              zone.zone_name ||
+              zone.blackout_group_id ||
+              zone.group_id ||
+              zone.jalan ||
+              'Unassigned group';
+            const groupKey = normalizeGroupName(groupName);
+            const groupTotal = Number(zone.total || zone.total_lanterns || 0);
+            const groupOn = holdScheduledOn
+              ? 0
+              : Number(zone.on || zone.on_count || 0) + Number(zone.dim || 0);
+            const groupOff = Number(zone.off || zone.off_count || 0);
+            const groupIssues =
+              Number(zone.power_loss || zone.critical || 0) +
+              Number(zone.supply_fault || 0) +
+              Number(zone.faulty || zone.lantern_fault || 0) +
+              Number(zone.day_burner || 0) +
+              Number(zone.node_fault || 0) +
+              Number(zone.sensor_fault || 0) +
+              Number(zone.asset_fault || 0);
+            const groupOffline = Number(zone.offline || zone.offline_count || 0);
+
+            const existing = groupsByName.get(groupKey);
+            const hasLoadedDevices =
+              hasScopedDeviceRows && Boolean(existing?.devices && existing.devices.length > 0);
+            // Once the scoped telemetry-22 rows are loaded, every visible count
+            // must be derived from that exact V2-classified snapshot. Zone
+            // counters are a lightweight bootstrap only; they intentionally do
+            // not contain every normal OFF row.
+            groupsByName.set(groupKey, {
+              name: groupName,
+              parliamentName: name,
+              devices: existing?.devices || [],
+              total: hasLoadedDevices ? existing.total : groupTotal,
+              // The zone counts no fault as ON; the group's lit faults are
+              // among the fault rows the browser already holds.
+              on: hasLoadedDevices ? existing.on : groupOn + Number(existing?.onFault || 0),
+              off: hasLoadedDevices ? existing.off : groupOff,
+              issues: hasLoadedDevices ? existing.issues : groupIssues,
+              offline: hasLoadedDevices ? existing.offline : groupOffline,
+            });
+          });
         }
-        operationalStats.critical = Number(counts.critical || 0);
-        operationalStats.lanternFault = Number(counts.lantern_fault || 0);
-        operationalStats.supplyFault = Number(counts.supply_fault || 0);
-        operationalStats.dayBurner = Number(counts.day_burner || 0);
-        operationalStats.nodeFault = Number(counts.node_fault || 0);
-        operationalStats.sensorFault = Number(counts.sensor_fault || 0);
-        operationalStats.assetFault = Number(counts.asset_fault || 0);
-        operationalStats.pendingConfirmation = Number(counts.pending_confirmation || 0);
-        operationalStats.unclassified = Number(counts.unclassified || 0);
-        operationalStats.offline = Number(counts.offline || 0);
-        // Freshness is its own axis now and cannot be derived from `offline`:
-        // a lantern that stopped reporting is counted under the state it last
-        // held (ON, OFF or a fault), not under offline, so `total - offline`
-        // would report almost the whole fleet as fresh. The snapshot resolves
-        // and sends both counts; fall back to the freshness of the loaded
-        // rows rather than to arithmetic that no longer holds.
-        operationalStats.freshTelemetry = Number.isFinite(Number(canonical.fresh_count))
-          ? Number(canonical.fresh_count)
-          : nodes.filter(isRecordFreshForDisplay).length;
-        operationalStats.noRecentHeartbeat = Math.max(
-          0,
-          operationalStats.total - operationalStats.freshTelemetry,
-        );
-        operationalStats.issues = Number(canonical.issues || (
-          operationalStats.critical
-          + operationalStats.lanternFault
-          + operationalStats.supplyFault
-          + operationalStats.dayBurner
-          + operationalStats.nodeFault
-          + operationalStats.sensorFault
-          + operationalStats.assetFault
-        ));
-        const offReasons = readOffReasonCounts(canonical.off_reason_counts);
-        if (offReasons) Object.assign(operationalStats, offReasons, { offReasonsKnown: true });
-        online = operationalStats.on;
-        offline = operationalStats.offline;
-        issues = operationalStats.issues;
-      } else if (!hasScopedDeviceRows && matchingZones.length > 0) {
-        operationalStats.total = matchingZones.reduce((sum, zone) => sum + Number(zone.total || 0), 0);
-        operationalStats.on = (holdScheduledOn
-          ? 0
-          : matchingZones.reduce((sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0), 0))
-          + operationalStats.onFault;
-        operationalStats.off = matchingZones.reduce((sum, zone) => sum + Number(zone.off || 0), 0);
-        operationalStats.offline = matchingZones.reduce((sum, zone) => sum + Number(zone.offline || 0), 0);
-        operationalStats.issues = matchingZones.reduce((sum, zone) => sum
-          + Number(zone.power_loss || 0)
-          + Number(zone.supply_fault || 0)
-          + Number(zone.faulty || 0)
-          + Number(zone.day_burner || 0)
-          + Number(zone.node_fault || 0)
-          + Number(zone.sensor_fault || 0), 0);
-        online = operationalStats.on;
-        offline = operationalStats.offline;
-        issues = operationalStats.issues;
-      }
 
-      // Whichever branch above supplied the counts, OFF is the remainder of ON,
-      // so ON and OFF always add up to the area's lantern total, with silent
-      // and dark faulty lanterns inside OFF rather than beside it.
-      operationalStats.off = countOperationalOff(operationalStats);
+        // Whether or not this parliament's device rows are loaded, its counters
+        // come from the canonical breakdown. The scoped rows the browser holds
+        // are re-classified client-side against a heartbeat freshness window, so
+        // counting them here produced a second, disagreeing answer that appeared
+        // only after drilling in - the `1 ON` that became `0 ON` on click. The
+        // rows still drive the markers, the group cards and the lantern list;
+        // they no longer redefine how many lanterns are ON.
+        if (canonical) {
+          const counts = canonical.status_counts || {};
+          // Keep the old resilience: if a breakdown row somehow carries no total,
+          // loaded device rows are a better answer than zero.
+          operationalStats.total = Number(
+            canonical.total_lanterns || (hasScopedDeviceRows ? nodes.length : 0),
+          );
+          operationalStats.on =
+            (holdScheduledOn ? 0 : Number(counts.on || 0) + Number(counts.dim || 0)) +
+            operationalStats.onFault;
+          operationalStats.off = Number(counts.off || 0);
+          // The stored operating state (lanternStateService) when the API sends
+          // it. Before the switch-on, only lit fault points remain ON.
+          if (
+            canonical.operating_counts &&
+            Number.isFinite(Number(canonical.operating_counts.ON))
+          ) {
+            operationalStats.on = holdScheduledOn
+              ? operationalStats.onFault
+              : Number(canonical.operating_counts.ON || 0);
+            operationalStats.off = Number(canonical.operating_counts.OFF || 0);
+          }
+          operationalStats.critical = Number(counts.critical || 0);
+          operationalStats.lanternFault = Number(counts.lantern_fault || 0);
+          operationalStats.supplyFault = Number(counts.supply_fault || 0);
+          operationalStats.dayBurner = Number(counts.day_burner || 0);
+          operationalStats.nodeFault = Number(counts.node_fault || 0);
+          operationalStats.sensorFault = Number(counts.sensor_fault || 0);
+          operationalStats.assetFault = Number(counts.asset_fault || 0);
+          operationalStats.pendingConfirmation = Number(counts.pending_confirmation || 0);
+          operationalStats.unclassified = Number(counts.unclassified || 0);
+          operationalStats.offline = Number(counts.offline || 0);
+          // Freshness is its own axis now and cannot be derived from `offline`:
+          // a lantern that stopped reporting is counted under the state it last
+          // held (ON, OFF or a fault), not under offline, so `total - offline`
+          // would report almost the whole fleet as fresh. The snapshot resolves
+          // and sends both counts; fall back to the freshness of the loaded
+          // rows rather than to arithmetic that no longer holds.
+          operationalStats.freshTelemetry = Number.isFinite(Number(canonical.fresh_count))
+            ? Number(canonical.fresh_count)
+            : nodes.filter(isRecordFreshForDisplay).length;
+          operationalStats.noRecentHeartbeat = Math.max(
+            0,
+            operationalStats.total - operationalStats.freshTelemetry,
+          );
+          operationalStats.issues = Number(
+            canonical.issues ||
+              operationalStats.critical +
+                operationalStats.lanternFault +
+                operationalStats.supplyFault +
+                operationalStats.dayBurner +
+                operationalStats.nodeFault +
+                operationalStats.sensorFault +
+                operationalStats.assetFault,
+          );
+          const offReasons = readOffReasonCounts(canonical.off_reason_counts);
+          if (offReasons) Object.assign(operationalStats, offReasons, { offReasonsKnown: true });
+          online = operationalStats.on;
+          offline = operationalStats.offline;
+          issues = operationalStats.issues;
+        } else if (!hasScopedDeviceRows && matchingZones.length > 0) {
+          operationalStats.total = matchingZones.reduce(
+            (sum, zone) => sum + Number(zone.total || 0),
+            0,
+          );
+          operationalStats.on =
+            (holdScheduledOn
+              ? 0
+              : matchingZones.reduce(
+                  (sum, zone) => sum + Number(zone.on || 0) + Number(zone.dim || 0),
+                  0,
+                )) + operationalStats.onFault;
+          operationalStats.off = matchingZones.reduce(
+            (sum, zone) => sum + Number(zone.off || 0),
+            0,
+          );
+          operationalStats.offline = matchingZones.reduce(
+            (sum, zone) => sum + Number(zone.offline || 0),
+            0,
+          );
+          operationalStats.issues = matchingZones.reduce(
+            (sum, zone) =>
+              sum +
+              Number(zone.power_loss || 0) +
+              Number(zone.supply_fault || 0) +
+              Number(zone.faulty || 0) +
+              Number(zone.day_burner || 0) +
+              Number(zone.node_fault || 0) +
+              Number(zone.sensor_fault || 0),
+            0,
+          );
+          online = operationalStats.on;
+          offline = operationalStats.offline;
+          issues = operationalStats.issues;
+        }
 
-      // Group rows get the same treatment, and they need it more: until the
-      // scoped device rows arrive their counts come from the zone bootstrap,
-      // whose `off` deliberately carries only lanterns it saw reported OFF --
-      // not the normal unlit majority. Reading it directly is what made every
-      // group in a freshly opened area show `0 0 0` under a subtitle saying it
-      // has 473 lanterns. Derived, a group is complete from the first paint,
-      // with no wait for the scoped snapshot.
-      const groups = [...groupsByName.values()]
-        .map((group) => ({ ...group, off: countOperationalOff(group) }))
-        .sort((a, b) => b.issues - a.issues || b.offline - a.offline || a.name.localeCompare(b.name));
+        // Whichever branch above supplied the counts, OFF is the remainder of ON,
+        // so ON and OFF always add up to the area's lantern total, with silent
+        // and dark faulty lanterns inside OFF rather than beside it.
+        operationalStats.off = countOperationalOff(operationalStats);
 
-      return {
-        key,
-        name,
-        color: getParliamentColor(key),
-        feature,
-        bbox,
-        nodes,
-        groups,
-        operationalStats,
-        nodeCount: canonical ? Number(canonical.total_lanterns || 0) : (nodes.length || operationalStats.total),
-        online,
-        off: operationalStats.off,
-        offline,
-        issues,
-      };
-    }).sort((a, b) => a.name.localeCompare(b.name));
-  // controlClock is not read here: its tick re-runs the time-dependent
-  // operating states (switch-on, schedule) these counts are built from.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+        // Group rows get the same treatment, and they need it more: until the
+        // scoped device rows arrive their counts come from the zone bootstrap,
+        // whose `off` deliberately carries only lanterns it saw reported OFF --
+        // not the normal unlit majority. Reading it directly is what made every
+        // group in a freshly opened area show `0 0 0` under a subtitle saying it
+        // has 473 lanterns. Derived, a group is complete from the first paint,
+        // with no wait for the scoped snapshot.
+        const groups = [...groupsByName.values()]
+          .map((group) => ({ ...group, off: countOperationalOff(group) }))
+          .sort(
+            (a, b) => b.issues - a.issues || b.offline - a.offline || a.name.localeCompare(b.name),
+          );
+
+        return {
+          key,
+          name,
+          color: getParliamentColor(key),
+          feature,
+          bbox,
+          nodes,
+          groups,
+          operationalStats,
+          nodeCount: canonical
+            ? Number(canonical.total_lanterns || 0)
+            : nodes.length || operationalStats.total,
+          online,
+          off: operationalStats.off,
+          offline,
+          issues,
+        };
+      })
+      .sort((a, b) => a.name.localeCompare(b.name));
+    // controlClock is not read here: its tick re-runs the time-dependent
+    // operating states (switch-on, schedule) these counts are built from.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controlClock, effectiveOverviewZones, geoJsonData, lanterns, parliamentSummaryByKey]);
 
-  const selectedParliamentData = useMemo(() => parliaments.find((p) => p.key === selectedParliament) || null, [parliaments, selectedParliament]);
+  const selectedParliamentData = useMemo(
+    () => parliaments.find((p) => p.key === selectedParliament) || null,
+    [parliaments, selectedParliament],
+  );
 
   // The lantern view belongs to one area; the picked rows carry over from the
   // city into an area (as the live map's do) and end with the Historical tab.
@@ -407,12 +461,18 @@ export default function useParliamentData({
     lanternView: historicalLanternView && Boolean(selectedParliamentData),
     filters: historicalMapStatuses,
   });
-  const showsHistoricalLanterns = isHistoricalMode && historicalLanternView && Boolean(selectedParliamentData);
+  const showsHistoricalLanterns =
+    isHistoricalMode && historicalLanternView && Boolean(selectedParliamentData);
   const showsHistoricalLanternToggle = isHistoricalMode && Boolean(selectedParliamentData);
   const historicalPanelDateLabel = useMemo(() => {
     const parsed = Date.parse(`${historicalDate}T12:00:00+08:00`);
     return Number.isFinite(parsed)
-      ? new Intl.DateTimeFormat('en-GB', { timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', year: 'numeric' }).format(parsed)
+      ? new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Kuala_Lumpur',
+          day: 'numeric',
+          month: 'short',
+          year: 'numeric',
+        }).format(parsed)
       : historicalDate;
   }, [historicalDate]);
 
@@ -451,7 +511,7 @@ export default function useParliamentData({
    */
   const parliamentKeySignature = useMemo(
     () => parliaments.map((parliament) => parliament.key).join('|'),
-    [parliaments]
+    [parliaments],
   );
 
   useEffect(() => {
@@ -513,39 +573,40 @@ export default function useParliamentData({
     // network from local storage. Deferred to idle and done one area at a
     // time, because it walks that area's points and then writes a few hundred
     // KB synchronously -- neither belongs on a frame the camera is using.
-    const indexPositions = (key) => runWhenIdle(() => {
-      if (cancelled) return;
-      const payload = queryClient.getQueryData(buildMapDetailOverviewQueryKey(key));
-      if (!payload) return;
-      // Memoized per payload object in mapData, so this is the same result the
-      // prefetch already computed rather than a second unpack.
-      const points = normalizeLanternOverview(payload)?.points;
-      if (!points?.length) return;
-      const entries = [];
-      // A slice per idle callback: one area in one go was a ~400 ms task
-      // (26 Oct, headless), and a click landing in it waited that long.
-      const indexSlice = (start) => {
+    const indexPositions = (key) =>
+      runWhenIdle(() => {
         if (cancelled) return;
-        const end = Math.min(points.length, start + POSITION_INDEX_SLICE);
-        for (let index = start; index < end; index += 1) {
-          const point = points[index];
-          const position = getLanternPosition(point);
-          if (!position) continue;
-          entries.push({
-            lon: position[0],
-            lat: position[1],
-            // Both state tokens, not toOperationalStatus's collapse of them: the
-            // index has to be able to repaint each fault's own sprite over the
-            // disc colour the display axis gives it, not just a red dot. See the
-            // format note in lanternPositionCache.
-            ...getLanternPositionIndexAxes(point),
-          });
-        }
-        if (end < points.length) runWhenIdle(() => indexSlice(end));
-        else rememberLanternPositions(key, entries);
-      };
-      indexSlice(0);
-    });
+        const payload = queryClient.getQueryData(buildMapDetailOverviewQueryKey(key));
+        if (!payload) return;
+        // Memoized per payload object in mapData, so this is the same result the
+        // prefetch already computed rather than a second unpack.
+        const points = normalizeLanternOverview(payload)?.points;
+        if (!points?.length) return;
+        const entries = [];
+        // A slice per idle callback: one area in one go was a ~400 ms task
+        // (26 Oct, headless), and a click landing in it waited that long.
+        const indexSlice = (start) => {
+          if (cancelled) return;
+          const end = Math.min(points.length, start + POSITION_INDEX_SLICE);
+          for (let index = start; index < end; index += 1) {
+            const point = points[index];
+            const position = getLanternPosition(point);
+            if (!position) continue;
+            entries.push({
+              lon: position[0],
+              lat: position[1],
+              // Both state tokens, not toOperationalStatus's collapse of them: the
+              // index has to be able to repaint each fault's own sprite over the
+              // disc colour the display axis gives it, not just a red dot. See the
+              // format note in lanternPositionCache.
+              ...getLanternPositionIndexAxes(point),
+            });
+          }
+          if (end < points.length) runWhenIdle(() => indexSlice(end));
+          else rememberLanternPositions(key, entries);
+        };
+        indexSlice(0);
+      });
 
     // Yield to the operator. SWEEP_CONCURRENCY leaves connections free, but
     // "free" is not the same as "first": a click landing mid-sweep still
@@ -554,13 +615,12 @@ export default function useParliamentData({
     // A lane about to start a new request stands down instead while the
     // selection's own fetch is outstanding.
     const SWEEP_YIELD_POLL_MS = 200;
-    const waitForSelectionIdle = () => (
+    const waitForSelectionIdle = () =>
       !cancelled && selectionFetchInFlightRef.current > 0
         ? new Promise((resolve) => {
-          window.setTimeout(() => resolve(waitForSelectionIdle()), SWEEP_YIELD_POLL_MS);
-        })
-        : Promise.resolve()
-    );
+            window.setTimeout(() => resolve(waitForSelectionIdle()), SWEEP_YIELD_POLL_MS);
+          })
+        : Promise.resolve();
 
     const runNext = () => {
       if (cancelled) return Promise.resolve();
@@ -582,7 +642,13 @@ export default function useParliamentData({
       cancelled = true;
       window.clearTimeout(startTimer);
     };
-  }, [isMapReady, parliamentKeySignature, queryClient, usesHistoricalSnapshot, selectionFetchInFlightRef]);
+  }, [
+    isMapReady,
+    parliamentKeySignature,
+    queryClient,
+    usesHistoricalSnapshot,
+    selectionFetchInFlightRef,
+  ]);
 
   return {
     historicalArea,

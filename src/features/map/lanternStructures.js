@@ -63,10 +63,9 @@ const buildGroupBearingContext = (devices = []) => {
   const context = new globalThis.Map();
   positionsByGroup.forEach((positions, key) => {
     if (positions.length < 2) return;
-    const centroid = positions.reduce(
-      ([lngTotal, latTotal], [lng, lat]) => [lngTotal + lng, latTotal + lat],
-      [0, 0]
-    ).map((total) => total / positions.length);
+    const centroid = positions
+      .reduce(([lngTotal, latTotal], [lng, lat]) => [lngTotal + lng, latTotal + lat], [0, 0])
+      .map((total) => total / positions.length);
     let covarianceXX = 0;
     let covarianceYY = 0;
     let covarianceXY = 0;
@@ -79,17 +78,10 @@ const buildGroupBearingContext = (devices = []) => {
       maxDistance = Math.max(maxDistance, Math.hypot(dx, dy));
     });
     if (maxDistance <= 0.25) return;
-    const principalAngle = 0.5 * Math.atan2(
-      2 * covarianceXY,
-      covarianceXX - covarianceYY
-    );
+    const principalAngle = 0.5 * Math.atan2(2 * covarianceXY, covarianceXX - covarianceYY);
     context.set(key, {
       centroid,
-      roadAxisBearing: getBearingFromMeters(
-        Math.cos(principalAngle),
-        Math.sin(principalAngle),
-        90
-      ),
+      roadAxisBearing: getBearingFromMeters(Math.cos(principalAngle), Math.sin(principalAngle), 90),
     });
   });
   return context;
@@ -105,7 +97,7 @@ const getBearingFromGroupContext = (device, groupContext, fallback = 90) => {
   const [toCentroidDx, toCentroidDy] = getLocalMetersFrom(position, alignment.centroid);
   const rightBearing = normalizeBearing(alignment.roadAxisBearing + 90);
   const rightAngle = (rightBearing * Math.PI) / 180;
-  const rightDot = (toCentroidDx * Math.sin(rightAngle)) + (toCentroidDy * Math.cos(rightAngle));
+  const rightDot = toCentroidDx * Math.sin(rightAngle) + toCentroidDy * Math.cos(rightAngle);
   if (Math.abs(rightDot) > 0.25) {
     return rightDot > 0 ? rightBearing : normalizeBearing(alignment.roadAxisBearing - 90);
   }
@@ -189,7 +181,9 @@ const poleKeysOf = (device) => {
     const poleId = getPoleId(device);
     keys = {
       poleId: poleId ? poleId.toUpperCase() : '',
-      street: String(getGroupName(device) || '').trim().toUpperCase(),
+      street: String(getGroupName(device) || '')
+        .trim()
+        .toUpperCase(),
     };
     poleKeyCache.set(device, keys);
   }
@@ -233,7 +227,9 @@ export const planLanternPoles = (devices = [], positionOf = getLanternPosition) 
           if (!cell) continue;
           for (const clusterIndex of cell) {
             if (best !== -1 && clusterIndex >= best) continue;
-            if (nearMeters(clusters[clusterIndex][0].position, item.position) <= POLE_GROUP_RADIUS_M) {
+            if (
+              nearMeters(clusters[clusterIndex][0].position, item.position) <= POLE_GROUP_RADIUS_M
+            ) {
               best = clusterIndex;
             }
           }
@@ -263,7 +259,9 @@ export const planLanternPoles = (devices = [], positionOf = getLanternPosition) 
       group.reduce((sum, item) => sum + item.position[0], 0) / group.length,
       group.reduce((sum, item) => sum + item.position[1], 0) / group.length,
     ];
-    const allClose = group.every((item) => nearMeters(group[0].position, item.position) <= POLE_GROUP_RADIUS_M);
+    const allClose = group.every(
+      (item) => nearMeters(group[0].position, item.position) <= POLE_GROUP_RADIUS_M,
+    );
     const reachable = group.every((item) => nearMeters(position, item.position) <= MAX_ARM_REACH_M);
     if (!allClose || !reachable) {
       singles.push(...group);
@@ -298,9 +296,11 @@ const sameMarkInputs = (previous, next) => {
   if (lanternStackOrderKey(previous) !== lanternStackOrderKey(next)) return false;
   const keysA = poleKeysOf(previous);
   const keysB = poleKeysOf(next);
-  return keysA.poleId === keysB.poleId
-    && keysA.street === keysB.street
-    && getArmSlot(previous) === getArmSlot(next);
+  return (
+    keysA.poleId === keysB.poleId &&
+    keysA.street === keysB.street &&
+    getArmSlot(previous) === getArmSlot(next)
+  );
 };
 
 const reuseLanternMarkLayout = (previous, devices) => {
@@ -377,9 +377,9 @@ export const buildLanternStructures = (
       if (items.length === 2) {
         angleOffset = i === 0 ? -90 : 90; // Perpendicular to road
       } else if (items.length === 3) {
-        angleOffset = -90 + (i * 120); // 120 degrees apart
+        angleOffset = -90 + i * 120; // 120 degrees apart
       } else if (items.length === 4) {
-        angleOffset = -45 + (i * 90); // 90 degrees apart in an X shape
+        angleOffset = -45 + i * 90; // 90 degrees apart in an X shape
       } else {
         angleOffset = i * (360 / items.length); // Evenly spaced
       }
@@ -391,7 +391,13 @@ export const buildLanternStructures = (
       const reach = Math.hypot(dx, dy);
       const explicit = bearingOverrides[item.index];
       if (reach >= MIN_ARM_REACH_M && explicit === undefined) {
-        return { device: item.device, index: item.index, side: 1, bearing: getBearingFromMeters(dx, dy), reach };
+        return {
+          device: item.device,
+          index: item.index,
+          side: 1,
+          bearing: getBearingFromMeters(dx, dy),
+          reach,
+        };
       }
       return {
         device: item.device,
@@ -455,30 +461,41 @@ export const buildLanternStructureParts = (structure, poleProperties, resolveArm
     const armProperties = resolveArmProperties(entry);
     // The arm runs from just inside the pole out to the head, which sits
     // `reach` from the pole: above the lantern's own mark on a multi-arm pole.
-    const reach = Number.isFinite(entry.reach) && entry.reach > 0 ? entry.reach : LANTERN_ARM_HEAD_REACH_M;
+    const reach =
+      Number.isFinite(entry.reach) && entry.reach > 0 ? entry.reach : LANTERN_ARM_HEAD_REACH_M;
     const armLength = reach + 0.05;
     const armCenter = metersToLngLatByBearing(pos, (reach - 0.05) / 2, bearing);
     const headCenter = metersToLngLatByBearing(pos, reach, bearing);
-    const glassCenter = structure.type === 'double-arm'
-      ? metersToLngLatByBearing(headCenter, 0.08 * side, bearing + 90)
-      : headCenter;
+    const glassCenter =
+      structure.type === 'double-arm'
+        ? metersToLngLatByBearing(headCenter, 0.08 * side, bearing + 90)
+        : headCenter;
 
     parts.push(
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(armCenter, armLength, 0.5, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(armCenter, armLength, 0.5, bearing),
+        },
         properties: { ...armProperties, part: 'arm', base: 10.05, height: 10.25 },
       },
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing),
+        },
         properties: { ...armProperties, part: 'lamp-head', base: 9.85, height: 10.18 },
       },
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(glassCenter, 0.9, 0.6, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(glassCenter, 0.9, 0.6, bearing),
+        },
         properties: { ...armProperties, part: 'lamp-glass', base: 10.18, height: 10.24 },
-      }
+      },
     );
   });
 

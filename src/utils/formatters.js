@@ -58,7 +58,7 @@ export const formatCoordinate = (coord) => {
 
 export const formatStatusBadge = (status) => {
   const status_lower = status?.toLowerCase() || 'unknown';
-  
+
   switch (status_lower) {
     case 'online':
       return { text: 'Online', color: 'bg-green-500', textColor: 'text-green-600' };
@@ -75,7 +75,7 @@ export const formatStatusBadge = (status) => {
 
 export const getStatusColor = (status) => {
   const status_lower = status?.toLowerCase() || 'unknown';
-  
+
   switch (status_lower) {
     case 'online':
       return '#10b981'; // green
@@ -114,19 +114,19 @@ export const shortenEui64 = (eui64) => {
 
 export const timeAgo = (date) => {
   if (!date) return '-';
-  
+
   const now = new Date();
   const diff = now.getTime() - new Date(date).getTime();
-  
+
   const seconds = Math.floor(diff / 1000);
   const minutes = Math.floor(seconds / 60);
   const hours = Math.floor(minutes / 60);
   const days = Math.floor(hours / 24);
-  
+
   if (seconds < 60) return `${seconds}s ago`;
   if (minutes < 60) return `${minutes}m ago`;
   if (hours < 24) return `${hours}h ago`;
   if (days < 7) return `${days}d ago`;
-  
+
   return formatDate(date);
 };

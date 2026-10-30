@@ -3,7 +3,14 @@ import { memo } from 'react';
 import { CheckCircle2, Clock3, MapPin, PauseCircle } from 'lucide-react';
 import { RESOLUTION_LABELS, holdReasonLabel } from '../maintenanceConstants';
 import { formatAge, parliamentName, stillAffectedCount, ticketPlace } from '../maintenanceUtils';
-import { CrewChip, PriorityBadge, SourceBadge, textMuted, textPrimary, textSecondary } from './maintenanceUi';
+import {
+  CrewChip,
+  PriorityBadge,
+  SourceBadge,
+  textMuted,
+  textPrimary,
+  textSecondary,
+} from './maintenanceUi';
 
 /*
  * One ticket on the board: what is wrong, where, how long it has been open and
@@ -33,7 +40,9 @@ function TicketCard({ ticket, onOpen, dragging = false, nowMs = Date.now() }) {
         <span className={`font-mono text-xs ${textMuted}`}>{ticket.ticket_no}</span>
       </div>
 
-      <h3 className={`mt-2.5 text-[15px] font-semibold leading-snug ${textPrimary}`}>{ticket.title}</h3>
+      <h3 className={`mt-2.5 text-[15px] font-semibold leading-snug ${textPrimary}`}>
+        {ticket.title}
+      </h3>
 
       <p className={`mt-1 flex items-start gap-1.5 text-[13px] leading-snug ${textSecondary}`}>
         <MapPin className="mt-0.5 h-3.5 w-3.5 shrink-0" aria-hidden="true" />
@@ -43,17 +52,23 @@ function TicketCard({ ticket, onOpen, dragging = false, nowMs = Date.now() }) {
         </span>
       </p>
 
-      {affected !== null && !isResolved && ticket.lanterns?.length > 1 && affected < ticket.lanterns.length && (
-        <p className="mt-1 text-[13px] text-emerald-700 dark:text-emerald-300">
-          {ticket.lanterns.length - affected} of {ticket.lanterns.length} have power again
-        </p>
-      )}
+      {affected !== null &&
+        !isResolved &&
+        ticket.lanterns?.length > 1 &&
+        affected < ticket.lanterns.length && (
+          <p className="mt-1 text-[13px] text-emerald-700 dark:text-emerald-300">
+            {ticket.lanterns.length - affected} of {ticket.lanterns.length} have power again
+          </p>
+        )}
 
       {/* Two nights with no reading that could test the fault
           (lanternStateService.faultCheckSummary). */}
       {!isResolved && ticket.fault_check?.needs_site_check && (
         <p className="mt-2 rounded-md bg-amber-50 px-2 py-1 text-[12px] font-semibold text-amber-900 dark:bg-amber-400/10 dark:text-amber-100">
-          Needs a site check · not re-checked {ticket.fault_check.freshness === 'UNVERIFIED' ? 'for 48 h' : `for ${ticket.fault_check.nights_unchecked} nights`}
+          Needs a site check · not re-checked{' '}
+          {ticket.fault_check.freshness === 'UNVERIFIED'
+            ? 'for 48 h'
+            : `for ${ticket.fault_check.nights_unchecked} nights`}
         </p>
       )}
 
@@ -69,13 +84,18 @@ function TicketCard({ ticket, onOpen, dragging = false, nowMs = Date.now() }) {
           <span className="flex items-center gap-1.5 text-[13px] font-medium text-emerald-700 dark:text-emerald-300">
             <CheckCircle2 className="h-4 w-4" aria-hidden="true" />
             {RESOLUTION_LABELS[ticket.resolution] || 'Resolved'}
-            <span className={`font-normal ${textMuted}`}>· {formatAge(ticket.resolved_at, nowMs)} ago</span>
+            <span className={`font-normal ${textMuted}`}>
+              · {formatAge(ticket.resolved_at, nowMs)} ago
+            </span>
           </span>
         ) : (
           <CrewChip crew={ticket.crew} members={ticket.members} />
         )}
         {!isResolved && (
-          <span className={`flex items-center gap-1 text-xs ${textMuted}`} title={readingAge ? `Last reading ${readingAge} ago` : undefined}>
+          <span
+            className={`flex items-center gap-1 text-xs ${textMuted}`}
+            title={readingAge ? `Last reading ${readingAge} ago` : undefined}
+          >
             <Clock3 className="h-3.5 w-3.5" aria-hidden="true" />
             Open {formatAge(ticket.opened_at, nowMs)}
           </span>

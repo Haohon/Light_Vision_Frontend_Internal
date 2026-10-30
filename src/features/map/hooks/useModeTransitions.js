@@ -67,7 +67,5 @@ export default function useModeTransitions({
     setSelectedHistoricalLantern(null);
   }, [historicalDate, historicalHour, isHistoricalMode, setSelectedHistoricalLantern]);
 
-  return {
-
-  };
+  return {};
 }

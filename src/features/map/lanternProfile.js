@@ -16,7 +16,9 @@ const parseControlProfileAutoProfile = (value) => {
   const text = String(value).trim();
   const parsed = /^0x/i.test(text)
     ? Number.parseInt(text, 16)
-    : (/^[0-9a-fA-F]{2}$/.test(text) ? Number.parseInt(text, 16) : Number(text));
+    : /^[0-9a-fA-F]{2}$/.test(text)
+      ? Number.parseInt(text, 16)
+      : Number(text);
   if (!Number.isFinite(parsed)) return null;
   return normalizeProfileIndex((parsed >> 4) & 0x0f);
 };
@@ -25,10 +27,14 @@ export const getHeartbeatActiveProfile = (heartbeat = {}) => {
   const autoProfile = normalizeProfileIndex(heartbeat.auto_profile);
   if (autoProfile !== null) return { activeProfile: autoProfile, field: 'auto_profile' };
 
-  const activeProfile = normalizeProfileIndex(heartbeat.heartbeat_active_profile ?? heartbeat.active_profile);
+  const activeProfile = normalizeProfileIndex(
+    heartbeat.heartbeat_active_profile ?? heartbeat.active_profile,
+  );
   if (activeProfile !== null) return { activeProfile, field: 'active_profile' };
 
-  const controlProfile = parseControlProfileAutoProfile(heartbeat.control_profile ?? heartbeat.ctrl_profile);
+  const controlProfile = parseControlProfileAutoProfile(
+    heartbeat.control_profile ?? heartbeat.ctrl_profile,
+  );
   if (controlProfile !== null) return { activeProfile: controlProfile, field: 'control_profile' };
 
   return { activeProfile: null, field: null };
@@ -88,7 +94,7 @@ export const formatProfileStageBrightness = (stage = {}, profile = {}, key = '',
     stage.percent,
     stage.value,
     stage.level,
-    stage.pwm
+    stage.pwm,
   );
   const number = Number(typeof dim === 'string' ? dim.replace('%', '') : dim);
   return Number.isFinite(number) ? `${number}%` : '--';
@@ -98,15 +104,21 @@ export const isProfileStageEnabled = (key, stage = {}) => {
   if (!stage) return false;
   if (key === 't_on' || key === 't_off') return true;
   if (stage.en === undefined || stage.en === null) return true;
-  return stage.en === true || stage.en === 1 || stage.en === '1' || String(stage.en).trim().toLowerCase() === 'true';
+  return (
+    stage.en === true ||
+    stage.en === 1 ||
+    stage.en === '1' ||
+    String(stage.en).trim().toLowerCase() === 'true'
+  );
 };
 
 const hasTimetableStages = (value) => {
   if (!value) return false;
   if (Array.isArray(value)) return value.length > 0;
-  return TIMETABLE_KEYS.some(({ key, aliases = [] }) => (
-    Boolean(value[key]) || aliases.some((alias) => Boolean(value[alias]))
-  ));
+  return TIMETABLE_KEYS.some(
+    ({ key, aliases = [] }) =>
+      Boolean(value[key]) || aliases.some((alias) => Boolean(value[alias])),
+  );
 };
 
 export const getProfilePayload = (summary = {}) => {
@@ -137,7 +149,11 @@ export const getProfilePayload = (summary = {}) => {
   return candidates.find(hasTimetableStages) || null;
 };
 
-const normalizeStageKey = (value = '') => String(value).trim().toLowerCase().replace(/[\s-]+/g, '_');
+const normalizeStageKey = (value = '') =>
+  String(value)
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
 
 export const getProfileStage = (profile, key, aliases = []) => {
   if (!profile) return null;
@@ -147,36 +163,34 @@ export const getProfileStage = (profile, key, aliases = []) => {
   }
 
   const normalizedKeys = new Set(keys.map(normalizeStageKey));
-  return profile.find((stage) => {
-    const stageKey = normalizeStageKey(firstPresent(
-      stage.key,
-      stage.stage,
-      stage.name,
-      stage.label,
-      stage.code,
-      stage.type
-    ));
-    return normalizedKeys.has(stageKey);
-  }) || null;
+  return (
+    profile.find((stage) => {
+      const stageKey = normalizeStageKey(
+        firstPresent(stage.key, stage.stage, stage.name, stage.label, stage.code, stage.type),
+      );
+      return normalizedKeys.has(stageKey);
+    }) || null
+  );
 };
 
-export const getProfileId = (summary = {}, profile = {}, device = {}) => firstPresent(
-  profile?.p_id,
-  profile?.profile_id,
-  summary?.active_profile,
-  summary?.active_profile_id,
-  summary?.profile_id,
-  device?.active_profile,
-  device?.auto_profile,
-  '-'
-);
+export const getProfileId = (summary = {}, profile = {}, device = {}) =>
+  firstPresent(
+    profile?.p_id,
+    profile?.profile_id,
+    summary?.active_profile,
+    summary?.active_profile_id,
+    summary?.profile_id,
+    device?.active_profile,
+    device?.auto_profile,
+    '-',
+  );
 
 export const getExpectedNow = (summary = {}) => {
   const explicitDisplay = firstPresent(
     summary?.expected_now,
     summary?.expected_now_display,
     summary?.current_expected_now,
-    summary?.current_expected_display
+    summary?.current_expected_display,
   );
   if (explicitDisplay) return String(explicitDisplay);
 
@@ -185,14 +199,20 @@ export const getExpectedNow = (summary = {}) => {
     summary?.expected_brightness_now,
     summary?.expected_pwm,
     summary?.expected_pwm_now,
-    summary?.current_expected_brightness
+    summary?.current_expected_brightness,
   );
   const brightnessNumber = Number(expectedBrightness);
   if (Number.isFinite(brightnessNumber)) return `${brightnessNumber}%`;
 
   const expectedOn = summary?.expected_on;
-  if (expectedOn === true || expectedOn === 1 || String(expectedOn).trim().toLowerCase() === 'true') return 'ON';
-  if (expectedOn === false || expectedOn === 0 || String(expectedOn).trim().toLowerCase() === 'false') return 'OFF';
+  if (expectedOn === true || expectedOn === 1 || String(expectedOn).trim().toLowerCase() === 'true')
+    return 'ON';
+  if (
+    expectedOn === false ||
+    expectedOn === 0 ||
+    String(expectedOn).trim().toLowerCase() === 'false'
+  )
+    return 'OFF';
 
   return '--';
 };

@@ -43,9 +43,11 @@ const malaysiaHourFraction = (at = Date.now()) => {
   const ms = at instanceof Date ? at.getTime() : Number(at);
   if (!Number.isFinite(ms)) return null;
   const malaysiaTime = new Date(ms + MALAYSIA_UTC_OFFSET_MS);
-  return malaysiaTime.getUTCHours()
-    + malaysiaTime.getUTCMinutes() / 60
-    + malaysiaTime.getUTCSeconds() / 3600;
+  return (
+    malaysiaTime.getUTCHours() +
+    malaysiaTime.getUTCMinutes() / 60 +
+    malaysiaTime.getUTCSeconds() / 3600
+  );
 };
 
 const isWithinHourWindow = (hour, startHour, endHour) => {
@@ -54,15 +56,17 @@ const isWithinHourWindow = (hour, startHour, endHour) => {
   return hour >= startHour || hour < endHour;
 };
 
-const normalizeStatusToken = (value) => String(value ?? '')
-  .trim()
-  .toUpperCase()
-  .replace(/[\s-]+/g, '_');
+const normalizeStatusToken = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
 
-const normalizeDomainToken = (value) => String(value ?? '')
-  .trim()
-  .toLowerCase()
-  .replace(/[\s-]+/g, '_');
+const normalizeDomainToken = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
 
 const HEALTH_STATUSES = new Set([
   'NORMAL',
@@ -95,7 +99,17 @@ const normalizeHealthStatus = (value) => {
 
 // Tokens that carry no statement about the lamp. A field set to one of these
 // must not shadow a later field in a fallback chain that does say something.
-const MEANINGLESS_STATUS_TOKENS = new Set(['', 'UNKNOWN', 'OFFLINE', 'STALE', 'NO_DATA', 'N_A', 'NULL', 'NONE', '-']);
+const MEANINGLESS_STATUS_TOKENS = new Set([
+  '',
+  'UNKNOWN',
+  'OFFLINE',
+  'STALE',
+  'NO_DATA',
+  'N_A',
+  'NULL',
+  'NONE',
+  '-',
+]);
 
 const firstMeaningfulStatusToken = (values) => {
   for (const value of values) {
@@ -105,12 +119,10 @@ const firstMeaningfulStatusToken = (values) => {
   return '';
 };
 
-const getAckCodeLabel = (heartbeat) => normalizeStatusToken(
-  heartbeat?.ack_code_label
-  || heartbeat?.ack_code
-  || heartbeat?.status_code
-  || ''
-);
+const getAckCodeLabel = (heartbeat) =>
+  normalizeStatusToken(
+    heartbeat?.ack_code_label || heartbeat?.ack_code || heartbeat?.status_code || '',
+  );
 
 const PRIORITY_STYLES = {
   1: 'bg-rose-500/15 text-rose-200 border-rose-400/30',
@@ -122,22 +134,15 @@ const PRIORITY_STYLES = {
   100: 'bg-emerald-500/15 text-emerald-200 border-emerald-400/30',
 };
 
-const getBackendHealthStatus = (heartbeat) => String(
-  normalizeHealthStatus(
-    heartbeat?.health_status
-    || heartbeat?.health
-    || heartbeat?.lantern_health_status
-    || ''
-  )
-);
+const getBackendHealthStatus = (heartbeat) =>
+  String(
+    normalizeHealthStatus(
+      heartbeat?.health_status || heartbeat?.health || heartbeat?.lantern_health_status || '',
+    ),
+  );
 
-const getBackendFaultDomain = (heartbeat) => String(
-  normalizeDomainToken(
-    heartbeat?.fault_domain
-    || heartbeat?.domain
-    || ''
-  )
-);
+const getBackendFaultDomain = (heartbeat) =>
+  String(normalizeDomainToken(heartbeat?.fault_domain || heartbeat?.domain || ''));
 
 const hasActiveSupplyLoss = (heartbeat) => {
   const authoritativeSupply = normalizeStatusToken(heartbeat?.supply_status);
@@ -148,66 +153,67 @@ const hasActiveSupplyLoss = (heartbeat) => {
   const currentState = normalizeStatusToken(heartbeat?.current_state ?? heartbeat?.state);
   const ackCode = getAckCodeLabel(heartbeat);
   const heartbeatStatus = normalizeStatusToken(heartbeat?.heartbeat_status);
-  const rawCode = normalizeStatusToken(heartbeat?.ack_code || heartbeat?.status_code || heartbeat?.status);
+  const rawCode = normalizeStatusToken(
+    heartbeat?.ack_code || heartbeat?.status_code || heartbeat?.status,
+  );
 
-  return powerLossStatus === 'ACTIVE'
-    || ackCode === 'E2'
-    || rawCode === 'E2'
-    || heartbeatStatus === 'E2'
-    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(mainsStatus)
-    || ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'E2'].includes(currentState)
-    || ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'E2'].includes(powerLossReason)
-    || ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(ackCode)
-    || ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(rawCode)
-    || ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(heartbeatStatus);
+  return (
+    powerLossStatus === 'ACTIVE' ||
+    ackCode === 'E2' ||
+    rawCode === 'E2' ||
+    heartbeatStatus === 'E2' ||
+    ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(mainsStatus) ||
+    ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'E2'].includes(currentState) ||
+    ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'E2'].includes(powerLossReason) ||
+    ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(ackCode) ||
+    ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(rawCode) ||
+    ['POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(heartbeatStatus)
+  );
 };
 
 const hasSupplyVoltageFault = (heartbeat) => {
   const authoritativeSupply = normalizeStatusToken(heartbeat?.supply_status);
-  if (authoritativeSupply) return ['UNDER_VOLTAGE', 'OVER_VOLTAGE', 'SUPPLY_FAULT'].includes(authoritativeSupply);
+  if (authoritativeSupply)
+    return ['UNDER_VOLTAGE', 'OVER_VOLTAGE', 'SUPPLY_FAULT'].includes(authoritativeSupply);
   return normalizeStatusToken(heartbeat?.health_status) === 'SUPPLY_FAULT';
 };
 
-const hasBackendHealthAuthority = (heartbeat) => Boolean(
-  heartbeat?.health_status
-  || heartbeat?.health
-  || heartbeat?.fault_domain
-  || heartbeat?.fault_code
-  || heartbeat?.mains_status
-  || heartbeat?.power_loss_status
-  || heartbeat?.lantern_faulty !== undefined
-  || heartbeat?.confirmed !== undefined
-);
+const hasBackendHealthAuthority = (heartbeat) =>
+  Boolean(
+    heartbeat?.health_status ||
+      heartbeat?.health ||
+      heartbeat?.fault_domain ||
+      heartbeat?.fault_code ||
+      heartbeat?.mains_status ||
+      heartbeat?.power_loss_status ||
+      heartbeat?.lantern_faulty !== undefined ||
+      heartbeat?.confirmed !== undefined,
+  );
 
-const getBackendSeverity = (heartbeat) => normalizeStatusToken(
-  heartbeat?.severity
-  || heartbeat?.priority
-  || heartbeat?.level
-  || ''
-);
+const getBackendSeverity = (heartbeat) =>
+  normalizeStatusToken(heartbeat?.severity || heartbeat?.priority || heartbeat?.level || '');
 
-const getBackendFaultCode = (heartbeat, activeAlert) => normalizeStatusToken(
-  heartbeat?.fault_code
-  || heartbeat?.faultCode
-  || heartbeat?.lantern_fault_code
-  || activeAlert?.fault_code
-  || activeAlert?.type
-  || ''
-);
+const getBackendFaultCode = (heartbeat, activeAlert) =>
+  normalizeStatusToken(
+    heartbeat?.fault_code ||
+      heartbeat?.faultCode ||
+      heartbeat?.lantern_fault_code ||
+      activeAlert?.fault_code ||
+      activeAlert?.type ||
+      '',
+  );
 
-const getBackendHealthLabel = (heartbeat) => normalizeHealthStatus(
-  heartbeat?.health_status
-  || heartbeat?.health
-  || heartbeat?.lantern_health_status
-  || heartbeat?.lantern_status
-  || ''
-);
+const getBackendHealthLabel = (heartbeat) =>
+  normalizeHealthStatus(
+    heartbeat?.health_status ||
+      heartbeat?.health ||
+      heartbeat?.lantern_health_status ||
+      heartbeat?.lantern_status ||
+      '',
+  );
 
-const getBackendFaultDomainLabel = (heartbeat) => normalizeDomainToken(
-  heartbeat?.fault_domain
-  || heartbeat?.domain
-  || ''
-);
+const getBackendFaultDomainLabel = (heartbeat) =>
+  normalizeDomainToken(heartbeat?.fault_domain || heartbeat?.domain || '');
 
 export const getLanternClassification = (heartbeat = {}, activeAlert = null) => {
   if (!heartbeat || !isHeartbeatRecent(heartbeat)) {
@@ -228,19 +234,25 @@ export const getLanternClassification = (heartbeat = {}, activeAlert = null) => 
   const healthStatus = getBackendHealthLabel(heartbeat) || 'UNKNOWN';
   const faultCode = getBackendFaultCode(heartbeat, activeAlert);
   const faultDomain = getBackendFaultDomainLabel(heartbeat);
-  const severity = getBackendSeverity(heartbeat) || normalizeStatusToken(activeAlert?.severity) || 'UNKNOWN';
-  const lanternFaulty = heartbeat?.lantern_faulty === true
-    || String(heartbeat?.lantern_faulty ?? '').trim().toLowerCase() === 'true';
+  const severity =
+    getBackendSeverity(heartbeat) || normalizeStatusToken(activeAlert?.severity) || 'UNKNOWN';
+  const lanternFaulty =
+    heartbeat?.lantern_faulty === true ||
+    String(heartbeat?.lantern_faulty ?? '')
+      .trim()
+      .toLowerCase() === 'true';
   const effectiveCommand = normalizeStatusToken(
-    heartbeat?.effective_command
-    || heartbeat?.command
-    || heartbeat?.lantern_expected_state
-    || heartbeat?.current_state
-    || heartbeat?.status
-    || ''
+    heartbeat?.effective_command ||
+      heartbeat?.command ||
+      heartbeat?.lantern_expected_state ||
+      heartbeat?.current_state ||
+      heartbeat?.status ||
+      '',
   );
 
-  const backendPriority = Number(heartbeat?.priority ?? heartbeat?.rule_priority ?? activeAlert?.priority);
+  const backendPriority = Number(
+    heartbeat?.priority ?? heartbeat?.rule_priority ?? activeAlert?.priority,
+  );
   const priorityRank = Number.isFinite(backendPriority) ? backendPriority : null;
 
   const priorityLabel = priorityRank ? `Priority ${priorityRank}` : 'Priority -';
@@ -254,7 +266,8 @@ export const getLanternClassification = (heartbeat = {}, activeAlert = null) => 
     effectiveCommand: effectiveCommand || '-',
     priorityRank,
     priorityLabel,
-    priorityTone: PRIORITY_STYLES[priorityRank] || 'bg-slate-500/15 text-slate-200 border-slate-400/20',
+    priorityTone:
+      PRIORITY_STYLES[priorityRank] || 'bg-slate-500/15 text-slate-200 border-slate-400/20',
     isPriorityFault: Boolean(priorityRank && priorityRank < 100),
   };
 };
@@ -270,7 +283,9 @@ export const compareLanternPriority = (left = {}, right = {}) => {
     return lastSeenB - lastSeenA;
   }
 
-  return String(left.displayName || left.node_id || left.eui64 || '').localeCompare(String(right.displayName || right.node_id || right.eui64 || ''));
+  return String(left.displayName || left.node_id || left.eui64 || '').localeCompare(
+    String(right.displayName || right.node_id || right.eui64 || ''),
+  );
 };
 
 export const isBackendLanternFaulty = (heartbeat) => {
@@ -279,8 +294,11 @@ export const isBackendLanternFaulty = (heartbeat) => {
   // low measured power) turn a backend-normal OFF lantern into a fault.
   // SELMOS dim is a command/reporting value and is not proof of light output.
   if (hasBackendHealthAuthority(heartbeat)) {
-    const explicitFault = heartbeat?.lantern_faulty === true
-      || String(heartbeat?.lantern_faulty ?? '').trim().toLowerCase() === 'true';
+    const explicitFault =
+      heartbeat?.lantern_faulty === true ||
+      String(heartbeat?.lantern_faulty ?? '')
+        .trim()
+        .toLowerCase() === 'true';
     return explicitFault;
   }
   return false;
@@ -288,18 +306,20 @@ export const isBackendLanternFaulty = (heartbeat) => {
 
 const getBackendLampState = (heartbeat) => {
   const authoritativeLampState = normalizeStatusToken(
-    heartbeat?.lantern_actual_state || heartbeat?.lamp_state
+    heartbeat?.lantern_actual_state || heartbeat?.lamp_state,
   );
   if (['ON', 'DIM', 'OFF'].includes(authoritativeLampState)) return authoritativeLampState;
   if (authoritativeLampState === 'UNKNOWN') return 'UNKNOWN';
 
   const raw = String(
-    heartbeat?.lantern_state
-    || heartbeat?.lantern_actual_state
-    || heartbeat?.current_state
-    || heartbeat?.status
-    || ''
-  ).trim().toLowerCase();
+    heartbeat?.lantern_state ||
+      heartbeat?.lantern_actual_state ||
+      heartbeat?.current_state ||
+      heartbeat?.status ||
+      '',
+  )
+    .trim()
+    .toLowerCase();
 
   if (['on', 'active', 'healthy'].includes(raw)) return 'ON';
   if (['dim', 'dimming'].includes(raw)) return 'DIM';
@@ -331,10 +351,16 @@ const stateFromBackendHealth = (heartbeat) => {
 
   if (hasSupplyVoltageFault(heartbeat)) return ['SUPPLY_FAULT', 'SUPPLY FAULT'];
   if (isBackendLanternFaulty(heartbeat)) return ['LANTERN_FAULT', 'LANTERN FAULT'];
-  if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) return ['NODE_FAULT', 'NODE FAULT'];
-  if (health === 'INCOMPLETE_TELEMETRY' || domain === 'telemetry') return ['INCOMPLETE_TELEMETRY', 'INCOMPLETE TELEMETRY'];
+  if (
+    health === 'NODE_FAULT' ||
+    ['node', 'node_controller', 'controller', 'circuit'].includes(domain)
+  )
+    return ['NODE_FAULT', 'NODE FAULT'];
+  if (health === 'INCOMPLETE_TELEMETRY' || domain === 'telemetry')
+    return ['INCOMPLETE_TELEMETRY', 'INCOMPLETE TELEMETRY'];
   if (health === 'SENSOR_FAULT' || domain === 'sensor') return ['SENSOR_FAULT', 'SENSOR FAULT'];
-  if (health === 'UNKNOWN' || ['communication', 'meter', 'measurement'].includes(domain)) return ['UNKNOWN', 'UNKNOWN'];
+  if (health === 'UNKNOWN' || ['communication', 'meter', 'measurement'].includes(domain))
+    return ['UNKNOWN', 'UNKNOWN'];
   if (hasBackendHealthAuthority(heartbeat)) {
     const lampState = getBackendLampState(heartbeat);
     return [lampState, lampState];
@@ -350,19 +376,29 @@ export const isWithinDayBurnerWindow = (at = Date.now()) => {
   const ms = at instanceof Date ? at.getTime() : Number(at);
   if (!Number.isFinite(ms)) return false;
   const malaysiaTime = new Date(ms + MALAYSIA_UTC_OFFSET_MS);
-  const hour = malaysiaTime.getUTCHours()
-    + malaysiaTime.getUTCMinutes() / 60
-    + malaysiaTime.getUTCSeconds() / 3600;
+  const hour =
+    malaysiaTime.getUTCHours() +
+    malaysiaTime.getUTCMinutes() / 60 +
+    malaysiaTime.getUTCSeconds() / 3600;
   return hour >= DAY_BURNER_WINDOW_START_HOUR && hour < DAY_BURNER_WINDOW_END_HOUR;
 };
 
 export const isDayBurnerCondition = (device = {}) => {
   if (!device || typeof device !== 'object') return false;
   const faultCode = getBackendFaultCode(device, null);
-  const ruleId = normalizeStatusToken(device?.active_rule_id || device?.rule_id || device?.worst_rule_id);
-  if (ruleId === 'R04' || faultCode === 'DAY_BURNING_OBSERVED' || faultCode === 'DAY_BURNER') return true;
+  const ruleId = normalizeStatusToken(
+    device?.active_rule_id || device?.rule_id || device?.worst_rule_id,
+  );
+  if (ruleId === 'R04' || faultCode === 'DAY_BURNING_OBSERVED' || faultCode === 'DAY_BURNER')
+    return true;
   if (device?.is_day_burning === true || device?.is_daylight_burner === true) return true;
-  const statusToken = normalizeStatusToken(device?.issue_status || device?.status || device?.health_status || device?.final_status || device?.current_state);
+  const statusToken = normalizeStatusToken(
+    device?.issue_status ||
+      device?.status ||
+      device?.health_status ||
+      device?.final_status ||
+      device?.current_state,
+  );
   // A day burner is the rule engine's R04, stated by the backend above, and
   // nothing else. Until 23 Oct the browser also judged one from the raw reading
   // on a copy of the R04 row (over 10 W and 0.1 A while told OFF in the day),
@@ -475,7 +511,7 @@ const lastMorningResetMs = (at = Date.now()) => {
   const ms = at instanceof Date ? at.getTime() : Number(at);
   const hour = malaysiaHourFraction(ms);
   if (hour === null) return null;
-  const hoursSinceReset = ((hour - POST_WINDOW_RESET_HOUR) + 24) % 24;
+  const hoursSinceReset = (hour - POST_WINDOW_RESET_HOUR + 24) % 24;
   return ms - hoursSinceReset * 60 * 60 * 1000;
 };
 
@@ -529,7 +565,8 @@ const DAY_MS = 24 * HOUR_MS;
 
 // Hours since Malaysia midnight, by arithmetic rather than a Date: this runs
 // for every lantern of every classification pass.
-const malaysiaHourOfDay = (ms) => (((ms + MALAYSIA_UTC_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS / HOUR_MS;
+const malaysiaHourOfDay = (ms) =>
+  ((((ms + MALAYSIA_UTC_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS) / HOUR_MS;
 
 export const isBeforeEveningSwitchOn = (at = Date.now()) => {
   const ms = at instanceof Date ? at.getTime() : Number(at);
@@ -548,8 +585,11 @@ export const nextEveningSwitchBoundaryMs = (at = Date.now()) => {
   if (!Number.isFinite(ms)) return null;
   const malaysiaMidnight = ms - malaysiaHourOfDay(ms) * HOUR_MS;
   return [0, 24]
-    .flatMap((day) => [DAY_BURNER_WINDOW_END_HOUR, OPERATION_WINDOW_START_HOUR]
-      .map((hour) => malaysiaMidnight + (day + hour) * HOUR_MS))
+    .flatMap((day) =>
+      [DAY_BURNER_WINDOW_END_HOUR, OPERATION_WINDOW_START_HOUR].map(
+        (hour) => malaysiaMidnight + (day + hour) * HOUR_MS,
+      ),
+    )
     .filter((boundary) => boundary > ms)
     .reduce((earliest, boundary) => Math.min(earliest, boundary), Infinity);
 };
@@ -580,7 +620,8 @@ const eveningPhase = (ms) => {
   const switchOnHourEnd = switchOn + HOUR_MS;
   if (ms < holdStart) eveningSpan = { from: midnight, until: holdStart, phase: null };
   else if (ms < switchOn) eveningSpan = { from: holdStart, until: switchOn, phase: 'hold' };
-  else if (ms < switchOnHourEnd) eveningSpan = { from: switchOn, until: switchOnHourEnd, phase: 'switch_on' };
+  else if (ms < switchOnHourEnd)
+    eveningSpan = { from: switchOn, until: switchOnHourEnd, phase: 'switch_on' };
   else eveningSpan = { from: switchOnHourEnd, until: midnight + 24 * HOUR_MS, phase: null };
   return eveningSpan.phase;
 };
@@ -592,7 +633,7 @@ export const applyEveningSwitchOnHold = (device = {}, result, at) => {
   const lit = state === 'ON' || state === 'DIM';
   const held = !lit && state === 'OFF' ? SWITCH_ON_HELD_STATES[device?.switch_on_state] : null;
   if ((!lit && !held) || device?.field_report_id) return result;
-  const ms = at === undefined ? Date.now() : (at instanceof Date ? at.getTime() : Number(at));
+  const ms = at === undefined ? Date.now() : at instanceof Date ? at.getTime() : Number(at);
   if (!Number.isFinite(ms)) return result;
   const phase = eveningPhase(ms);
   if (lit) {
@@ -657,7 +698,12 @@ export const applyPostWindowLitStateReset = (device = {}, result, at = Date.now(
   // Once the daytime window opens, no stale/offline node may carry any
   // night-time state into the view. This applies to retained ON, DIM and
   // fault states alike; daytime detection is reserved for current readings.
-  if (daytime && (result.isStale || !isRecordFreshForDisplay(device) || ['OFFLINE', 'UNKNOWN'].includes(normalizeStatusToken(result.state)))) {
+  if (
+    daytime &&
+    (result.isStale ||
+      !isRecordFreshForDisplay(device) ||
+      ['OFFLINE', 'UNKNOWN'].includes(normalizeStatusToken(result.state)))
+  ) {
     return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
   }
   if (!POST_WINDOW_RESET_LIT_STATES.has(normalizeStatusToken(result.state))) return result;
@@ -678,7 +724,12 @@ const applyDaytimeStatusWindow = (device, result, at = Date.now()) => {
   const state = normalizeStatusToken(result.state);
   if (!POST_WINDOW_RESET_LIT_STATES.has(state)) return result;
   if (isDayBurnerCondition(device)) {
-    return { ...result, state: 'DAY_BURNER', displayLabel: 'DAY BURNER', ruleId: result.ruleId || 'R04' };
+    return {
+      ...result,
+      state: 'DAY_BURNER',
+      displayLabel: 'DAY BURNER',
+      ruleId: result.ruleId || 'R04',
+    };
   }
   return { ...result, state: 'OFF', displayLabel: 'OFF', isPostWindowReset: true };
 };
@@ -722,11 +773,14 @@ const outOfServiceDisplayState = (device) => {
  * drawer all agree.
  */
 const withoutHiddenDiagnostic = (device, result) => {
-  if (!result || areMapDiagnosticsVisible() || !MAP_DIAGNOSTIC_STATES.has(result.state)) return result;
+  if (!result || areMapDiagnosticsVisible() || !MAP_DIAGNOSTIC_STATES.has(result.state))
+    return result;
   const reported = getBackendLampState(device);
   const lampState = ['ON', 'DIM', 'OFF'].includes(reported)
     ? reported
-    : (['ON', 'DIM', 'OFF'].includes(getLampState(device)) ? getLampState(device) : 'OFF');
+    : ['ON', 'DIM', 'OFF'].includes(getLampState(device))
+      ? getLampState(device)
+      : 'OFF';
   const plain = { ...result, state: lampState, displayLabel: lampState, ruleId: '' };
   return result.isStale
     ? applyPostWindowLitStateReset(device, plain)
@@ -745,7 +799,13 @@ const namedForController = (device, result) => {
   if (!result || result.state !== 'LANTERN_FAULT') return result;
   const ruleId = controllerRuleOf(device, result.ruleId);
   return ruleId
-    ? { ...result, state: 'NODE_FAULT', displayLabel: 'NODE FAULT', ruleId, isControllerFault: true }
+    ? {
+        ...result,
+        state: 'NODE_FAULT',
+        displayLabel: 'NODE FAULT',
+        ruleId,
+        isControllerFault: true,
+      }
     : result;
 };
 
@@ -788,7 +848,10 @@ const readingPowerW = (device) => {
   return NaN;
 };
 
-export const getFaultLanternOperatingState = (device = {}, { issueState = '', isStale = false } = {}) => {
+export const getFaultLanternOperatingState = (
+  device = {},
+  { issueState = '', isStale = false } = {},
+) => {
   if (!device || NO_MAINS_ISSUE_STATES.has(issueState)) return 'OFF';
   const power = readingPowerW(device);
   let lit;
@@ -800,25 +863,44 @@ export const getFaultLanternOperatingState = (device = {}, { issueState = '', is
   }
   if (!lit) return 'OFF';
   const reading = { state: 'ON', displayLabel: 'ON', isStale };
-  const projected = applyEveningSwitchOnHold(device, isStale
-    ? applyPostWindowLitStateReset(device, reading)
-    : applyDaytimeStatusWindow(device, reading));
+  const projected = applyEveningSwitchOnHold(
+    device,
+    isStale
+      ? applyPostWindowLitStateReset(device, reading)
+      : applyDaytimeStatusWindow(device, reading),
+  );
   return ['ON', 'DIM', 'DAY_BURNER'].includes(projected?.state) ? 'ON' : 'OFF';
 };
 
 export const getLanternDisplayState = (device = {}) => {
   if (!device) {
     return isPastOperatingWindowReset()
-      ? { state: 'OFF', displayLabel: 'OFF', isStale: true, isFresh: false, isPostWindowReset: true }
+      ? {
+          state: 'OFF',
+          displayLabel: 'OFF',
+          isStale: true,
+          isFresh: false,
+          isPostWindowReset: true,
+        }
       : { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true, isFresh: false };
   }
   if (isLanternOutOfService(device)) return outOfServiceDisplayState(device);
 
   if (isRecordFreshForDisplay(device)) {
-    return applyEveningSwitchOnHold(device, namedForController(device, withoutHiddenDiagnostic(device, applyDaytimeStatusWindow(
+    return applyEveningSwitchOnHold(
       device,
-      { ...getStreetlightV2LiveStatus(device), isStale: false, isFresh: true },
-    ))));
+      namedForController(
+        device,
+        withoutHiddenDiagnostic(
+          device,
+          applyDaytimeStatusWindow(device, {
+            ...getStreetlightV2LiveStatus(device),
+            isStale: false,
+            isFresh: true,
+          }),
+        ),
+      ),
+    );
   }
 
   return getLastKnownLanternDisplayState(device);
@@ -838,13 +920,18 @@ export const getLanternDisplayState = (device = {}) => {
  * Every result is tagged `isStale: true`; callers de-emphasise those markers
  * rather than recolouring them.
  */
-export const getLastKnownLanternDisplayState = (device = {}, options = {}) => (
-  applyEveningSwitchOnHold(device, namedForController(device, withoutHiddenDiagnostic(device, lastKnownLanternDisplayState(device, options))))
-);
+export const getLastKnownLanternDisplayState = (device = {}, options = {}) =>
+  applyEveningSwitchOnHold(
+    device,
+    namedForController(
+      device,
+      withoutHiddenDiagnostic(device, lastKnownLanternDisplayState(device, options)),
+    ),
+  );
 
 const lastKnownLanternDisplayState = (
   device = {},
-  { maxAgeMs = LAST_STATUS_RETENTION_MS, preserveDaytimeIssue = false } = {}
+  { maxAgeMs = LAST_STATUS_RETENTION_MS, preserveDaytimeIssue = false } = {},
 ) => {
   // Every retained answer below leaves through here, so the morning reset is
   // applied once, in one place, rather than at each of the dozen returns.
@@ -892,29 +979,43 @@ const lastKnownLanternDisplayState = (
     return stale({
       state: authoritativeState,
       displayLabel: authoritativeState.replaceAll('_', ' '),
-      ruleId: String(device.active_rule_id || device.rule_id || '').trim().toUpperCase() || '',
+      ruleId:
+        String(device.active_rule_id || device.rule_id || '')
+          .trim()
+          .toUpperCase() || '',
     });
   }
 
   const health = getBackendHealthLabel(device);
   const faultCode = getBackendFaultCode(device, null);
   const domain = getBackendFaultDomain(device);
-  const explicitPowerLoss = normalizeStatusToken(device?.supply_status) === 'POWER_LOSS'
-    || normalizeStatusToken(device?.power_loss_status) === 'ACTIVE'
-    || ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(
-      normalizeStatusToken(device?.mains_status)
-    )
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(getAckCodeLabel(device))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeStatusToken(device?.ack_code))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeStatusToken(device?.status))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeStatusToken(device?.final_status))
-    || ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(normalizeStatusToken(device?.secondary_status));
+  const explicitPowerLoss =
+    normalizeStatusToken(device?.supply_status) === 'POWER_LOSS' ||
+    normalizeStatusToken(device?.power_loss_status) === 'ACTIVE' ||
+    ['UNAVAILABLE', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING'].includes(
+      normalizeStatusToken(device?.mains_status),
+    ) ||
+    ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(
+      getAckCodeLabel(device),
+    ) ||
+    ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(
+      normalizeStatusToken(device?.ack_code),
+    ) ||
+    ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(
+      normalizeStatusToken(device?.status),
+    ) ||
+    ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(
+      normalizeStatusToken(device?.final_status),
+    ) ||
+    ['E2', 'POWER_LOSS', 'POWER_CUT', 'AC_LOSS', 'AC_MISSING', 'CUT'].includes(
+      normalizeStatusToken(device?.secondary_status),
+    );
 
   // Same authority rule for the retained last-known state: a V2 decision that
   // is not an ACTIVE fault must not be overridden by legacy power-cut evidence.
   const v2LastKnown = getStreetlightRulePresentation(device);
-  const hasClearedV2Decision = hasStreetlightV2Authority(device)
-    && !(v2LastKnown.isActive && v2LastKnown.state);
+  const hasClearedV2Decision =
+    hasStreetlightV2Authority(device) && !(v2LastKnown.isActive && v2LastKnown.state);
 
   if (!hasClearedV2Decision && (health === 'CRITICAL' || explicitPowerLoss)) {
     return stale({ state: 'CRITICAL', displayLabel: 'CRITICAL' });
@@ -954,7 +1055,10 @@ const lastKnownLanternDisplayState = (
   if (faultCode === 'DAY_BURNING_OBSERVED' || isDayBurnerCondition(device)) {
     return stale({ state: 'DAY_BURNER', displayLabel: 'DAY BURNER' });
   }
-  if (health === 'NODE_FAULT' || ['node', 'node_controller', 'controller', 'circuit'].includes(domain)) {
+  if (
+    health === 'NODE_FAULT' ||
+    ['node', 'node_controller', 'controller', 'circuit'].includes(domain)
+  ) {
     return stale({ state: 'NODE_FAULT', displayLabel: 'NODE FAULT' });
   }
   if (health === 'INCOMPLETE_TELEMETRY' || domain === 'telemetry') {
@@ -1175,9 +1279,10 @@ export const selectNewerHeartbeatSnapshot = (overviewRecord, indexedHeartbeat) =
 
   const overviewTime = getHeartbeatTimeMs(overviewRecord);
   const indexedTime = getHeartbeatTimeMs(indexedHeartbeat);
-  if (Number.isFinite(overviewTime) && (
-    !Number.isFinite(indexedTime) || indexedTime < overviewTime
-  )) {
+  if (
+    Number.isFinite(overviewTime) &&
+    (!Number.isFinite(indexedTime) || indexedTime < overviewTime)
+  ) {
     return null;
   }
 
@@ -1237,13 +1342,11 @@ export const getLampState = (heartbeat) => {
   if (!heartbeat) return 'UNKNOWN';
 
   const authoritativeLampState = normalizeStatusToken(
-    heartbeat?.lantern_actual_state || heartbeat?.lamp_state
+    heartbeat?.lantern_actual_state || heartbeat?.lamp_state,
   );
   if (['ON', 'DIM', 'OFF'].includes(authoritativeLampState)) return authoritativeLampState;
   if (authoritativeLampState === 'UNKNOWN') return 'UNKNOWN';
-  const explicit = normalizeStatusToken(
-    heartbeat?.lantern_state || heartbeat?.current_state
-  );
+  const explicit = normalizeStatusToken(heartbeat?.lantern_state || heartbeat?.current_state);
   if (['ON', 'ACTIVE', 'HEALTHY'].includes(explicit)) return 'ON';
   if (['DIM', 'DIMMING'].includes(explicit)) return 'DIM';
   if (['OFF', 'STANDBY', 'NORMAL_STANDBY'].includes(explicit)) return 'OFF';
@@ -1285,14 +1388,14 @@ export const getDimLevel = (heartbeat) => {
 
 /**
  * CORE STATE PRIORITY LOGIC
- * 
+ *
  * Priority order (highest to lowest):
  * 1. No heartbeat or stale heartbeat (>1 hour) → UNKNOWN
  * 2. Fresh heartbeat + E2 power cut or actionable fault code → FAULT
  * 3. Fresh heartbeat + ON state → ON
  * 4. Fresh heartbeat + DIM state → DIM (with brightness %)
  * 5. Fresh heartbeat + OFF state → OFF
- * 
+ *
  * DO NOT DISPLAY STALE DATA AS ACTIVE
  * A stale lantern_state=ON does NOT mean the lamp is currently ON
  */
@@ -1415,7 +1518,11 @@ export const deriveLanternStatus = (heartbeat, activeAlert) => {
  * Get color tone for status badge UI
  */
 export const getStatusTone = (status) => {
-  switch (String(status || '').trim().toUpperCase()) {
+  switch (
+    String(status || '')
+      .trim()
+      .toUpperCase()
+  ) {
     case 'ON':
       return 'bg-emerald-500/15 text-emerald-700 dark:text-emerald-200 border-emerald-400/30';
     case 'DIM':
@@ -1454,7 +1561,10 @@ export const getStatusTone = (status) => {
 /**
  * Format status label for display
  */
-export const formatStatusLabel = (status = '') => String(status || 'UNKNOWN').toUpperCase().replace(/_/g, ' ');
+export const formatStatusLabel = (status = '') =>
+  String(status || 'UNKNOWN')
+    .toUpperCase()
+    .replace(/_/g, ' ');
 
 /**
  * Get color for map glow (operator-facing)

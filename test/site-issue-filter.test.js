@@ -10,7 +10,6 @@ import {
 import { getLanternDisplayState, getLanternIssueState } from '../src/utils/lanternStatus.js';
 import { readMapViewSource } from './helpers/mapViewSource.js';
 
-
 /*
 | Seputeh, 29 Sept 15:30: the panel counted 13 site issues and pressing the
 | row drew none. The filter picked its axis by asking whether any selected
@@ -21,26 +20,32 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 // Node 8E9C as the overview served it: R12 latched, last heard 05:59 MYT.
 const node8E9C = normalizeLanternOverview({
   summary: { evaluated_at: '2026-09-29T07:30:00.000Z' },
-  lantern_light_points: [{
-    lantern_id: '8E9C',
-    lat: 3.1,
-    lng: 101.68,
-    status: 'power_loss',
-    active_rule_id: 'R12',
-    lifecycle_status: 'ACTIVE',
-    classification_authority: 'streetlight_rule_engine_v2',
-    controller_status: 'stale',
-    last_seen: '2026-09-28T21:59:51.930Z',
-    vrms: 0,
-    effective_command: 'ON',
-  }],
+  lantern_light_points: [
+    {
+      lantern_id: '8E9C',
+      lat: 3.1,
+      lng: 101.68,
+      status: 'power_loss',
+      active_rule_id: 'R12',
+      lifecycle_status: 'ACTIVE',
+      classification_authority: 'streetlight_rule_engine_v2',
+      controller_status: 'stale',
+      last_seen: '2026-09-28T21:59:51.930Z',
+      vrms: 0,
+      effective_command: 'ON',
+    },
+  ],
 }).points[0];
 
 const at1530 = Date.parse('2026-09-29T07:30:00.000Z');
 const atTime = (ms, fn) => {
   const real = Date.now;
   Date.now = () => ms;
-  try { return fn(); } finally { Date.now = real; }
+  try {
+    return fn();
+  } finally {
+    Date.now = real;
+  }
 };
 
 test('a Site issue filter reads the issue axis', () => {

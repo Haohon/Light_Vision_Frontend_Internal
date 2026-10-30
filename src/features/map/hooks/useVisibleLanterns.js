@@ -1,10 +1,26 @@
-import { MAP_LAST_STATUS_RETENTION_MS, getMapLastKnownLanternDisplayState } from '../lanternStateInfo';
+import {
+  MAP_LAST_STATUS_RETENTION_MS,
+  getMapLastKnownLanternDisplayState,
+} from '../lanternStateInfo';
 import { OVERVIEW_RECONCILE_DELAY_MS } from '../mapViewSettings';
 import { STALE_HEARTBEAT_SECONDS, isLanternHeartbeatStale } from '../lanternDetailsFormat';
 import { asArray } from '../../../api/client';
 import { deriveFreshBlackoutGroups } from '../../notifications/notificationHierarchy';
-import { getGroupName, getLanternDisplayId, getLanternIdentityKeys, isDeviceInGroup, isSelmosDevice, normalizeMatchName } from '../lanternIdentity';
-import { getHeartbeatTimeMs, isRecordFreshForDisplay, nextEveningSwitchBoundaryMs, nextMorningResetMs, selectNewerHeartbeatSnapshot } from '../../../utils/lanternStatus';
+import {
+  getGroupName,
+  getLanternDisplayId,
+  getLanternIdentityKeys,
+  isDeviceInGroup,
+  isSelmosDevice,
+  normalizeMatchName,
+} from '../lanternIdentity';
+import {
+  getHeartbeatTimeMs,
+  isRecordFreshForDisplay,
+  nextEveningSwitchBoundaryMs,
+  nextMorningResetMs,
+  selectNewerHeartbeatSnapshot,
+} from '../../../utils/lanternStatus';
 import { getLanternPosition } from '../geometry/index.js';
 import { getLanternResolvedParliamentKey, normalizeName } from '../lanternAreas';
 import { isConnectivityOnlyState } from '../mapConstants';
@@ -52,12 +68,15 @@ export default function useVisibleLanterns({
     });
   }, [parliaments, searchQuery]);
 
-  const panelLanterns = useMemo(() => selectedParliamentData?.nodes || lanterns, [lanterns, selectedParliamentData]);
+  const panelLanterns = useMemo(
+    () => selectedParliamentData?.nodes || lanterns,
+    [lanterns, selectedParliamentData],
+  );
   const selectedGroupLanterns = useMemo(() => {
     if (!selectedGroup) return panelLanterns;
-    const selectedGroupData = selectedParliamentData?.groups?.find((group) => (
-      group.name === selectedGroup
-    ));
+    const selectedGroupData = selectedParliamentData?.groups?.find(
+      (group) => group.name === selectedGroup,
+    );
     if (selectedGroupData?.devices) return selectedGroupData.devices;
     return panelLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
   }, [panelLanterns, selectedGroup, selectedParliamentData]);
@@ -81,8 +100,8 @@ export default function useVisibleLanterns({
     // underneath B's boundary for the length of the flight -- the previous
     // area visibly "sticking" on screen after switching. Only trust it when
     // it is actually describing the area being shown.
-    const isCurrentSelection = !visualSelectedParliament
-      || selectedParliamentData?.key === visualSelectedParliament;
+    const isCurrentSelection =
+      !visualSelectedParliament || selectedParliamentData?.key === visualSelectedParliament;
     if (isCurrentSelection && selectedParliamentData?.nodes?.length) {
       return { devices: selectedParliamentData.nodes, isIssueOnlyFallback: false };
     }
@@ -137,14 +156,14 @@ export default function useVisibleLanterns({
    * under a filter until the full network is in, and the badge says why.
    */
   const isAppliedIssueOnlyNetwork = Boolean(
-    visualSelectedParliament
-    && bootstrapOverview?.points?.length
-    && appliedOverviewPointsRef.current === asArray(bootstrapOverview.points)
+    visualSelectedParliament &&
+      bootstrapOverview?.points?.length &&
+      appliedOverviewPointsRef.current === asArray(bootstrapOverview.points),
   );
   const isAreaNetworkPartial = Boolean(
-    visualSelectedParliament
-    && !usesHistoricalSnapshot
-    && (!hasDetailOverview || isShowingIssueOnlyFallback || isAppliedIssueOnlyNetwork)
+    visualSelectedParliament &&
+      !usesHistoricalSnapshot &&
+      (!hasDetailOverview || isShowingIssueOnlyFallback || isAppliedIssueOnlyNetwork),
   );
 
   /*
@@ -211,7 +230,15 @@ export default function useVisibleLanterns({
     timer = window.setTimeout(reconcile, OVERVIEW_RECONCILE_DELAY_MS);
 
     return () => window.clearTimeout(timer);
-  }, [applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, lanterns, overview, appliedOverviewPointsRef, mapMovingRef]);
+  }, [
+    applyOverviewSnapshot,
+    hasDetailOverview,
+    isShowingIssueOnlyFallback,
+    lanterns,
+    overview,
+    appliedOverviewPointsRef,
+    mapMovingRef,
+  ]);
 
   // Group aggregates come from the server's complete canonical snapshot.
   // The fast bootstrap intentionally contains issue-only points, so deriving
@@ -223,10 +250,12 @@ export default function useVisibleLanterns({
       summary: overviewSummary,
       zones: overviewZones,
     });
-    return new globalThis.Map(confirmedGroups.map((group) => [
-      `${normalizeName(group.parlimen)}:${normalizeMatchName(group.name)}`,
-      group,
-    ]));
+    return new globalThis.Map(
+      confirmedGroups.map((group) => [
+        `${normalizeName(group.parlimen)}:${normalizeMatchName(group.name)}`,
+        group,
+      ]),
+    );
   }, [lanterns, overviewIncidents, overviewSummary, overviewZones]);
 
   const liveGroupSnapshots = useMemo(() => {
@@ -239,10 +268,15 @@ export default function useVisibleLanterns({
       const sensorFault = Number(zone.sensor_fault || 0);
       const assetFault = Number(zone.asset_fault || 0);
       const total = Number(zone.total || zone.total_lanterns || 0);
-      const name = zone.zone_name || zone.blackout_group_id || zone.group_id || zone.jalan || 'Unassigned group';
+      const name =
+        zone.zone_name ||
+        zone.blackout_group_id ||
+        zone.group_id ||
+        zone.jalan ||
+        'Unassigned group';
       const parlimen = zone.parlimen || zone.parliament || 'Unknown';
       const confirmedBlackout = confirmedBlackoutByScope.get(
-        `${normalizeName(parlimen)}:${normalizeMatchName(name)}`
+        `${normalizeName(parlimen)}:${normalizeMatchName(name)}`,
       );
       const blackout = confirmedBlackout ? 1 : 0;
       const blackoutAffected = Number(confirmedBlackout?.affected || 0);
@@ -251,7 +285,7 @@ export default function useVisibleLanterns({
         parlimen,
         jalan: zone.jalan || null,
         center: zone.center || null,
-        severity: confirmedBlackout ? 'critical' : (zone.severity || 'watch'),
+        severity: confirmedBlackout ? 'critical' : zone.severity || 'watch',
         total,
         fresh: Math.max(0, total - Number(zone.offline || 0)),
         on: Number(zone.on || 0) + Number(zone.dim || 0),
@@ -263,7 +297,8 @@ export default function useVisibleLanterns({
         nodeFault,
         sensorFault,
         assetFault,
-        affected: critical + faulty + supplyFault + dayBurner + nodeFault + sensorFault + assetFault,
+        affected:
+          critical + faulty + supplyFault + dayBurner + nodeFault + sensorFault + assetFault,
         blackout,
         blackoutAffected,
         blackoutRequired: total,
@@ -324,9 +359,9 @@ export default function useVisibleLanterns({
       const heartbeat = selectNewerHeartbeatSnapshot(device, indexedHeartbeat);
       const previousEntry = previousCache.entries.get(cacheKey);
       if (
-        previousEntry?.baseDevice === device
-        && previousEntry.heartbeat === heartbeat
-        && now < previousEntry.recheckAt
+        previousEntry?.baseDevice === device &&
+        previousEntry.heartbeat === heartbeat &&
+        now < previousEntry.recheckAt
       ) {
         nextEntries.set(cacheKey, previousEntry);
         return previousEntry.mapDevice;
@@ -350,15 +385,15 @@ export default function useVisibleLanterns({
           __mapStale: mapStale,
           __mapLastKnownState: mapStale
             ? getMapLastKnownLanternDisplayState({
-              ...device,
-              controller_status: undefined,
-              availability_status: undefined,
-            })
+                ...device,
+                controller_status: undefined,
+                availability_status: undefined,
+              })
             : getMapLastKnownLanternDisplayState(device),
         };
       } else {
         const telemetry = Object.fromEntries(
-          Object.entries(heartbeat).filter(([, value]) => value !== null && value !== undefined)
+          Object.entries(heartbeat).filter(([, value]) => value !== null && value !== undefined),
         );
         const mergedDevice = {
           ...device,
@@ -368,10 +403,24 @@ export default function useVisibleLanterns({
           node_id: device.node_id ?? telemetry.node_id,
           eui64: device.eui64 ?? telemetry.eui64,
           lat: device.lat ?? device.latitude ?? telemetry.lat ?? telemetry.latitude,
-          lng: device.lng ?? device.lon ?? device.longitude ?? telemetry.lng ?? telemetry.lon ?? telemetry.longitude,
-          lon: device.lon ?? device.lng ?? device.longitude ?? telemetry.lon ?? telemetry.lng ?? telemetry.longitude,
-          controller_status: telemetry.controller_status
-            || (telemetry.online === true || String(telemetry.availability_status || '').toUpperCase() === 'ONLINE'
+          lng:
+            device.lng ??
+            device.lon ??
+            device.longitude ??
+            telemetry.lng ??
+            telemetry.lon ??
+            telemetry.longitude,
+          lon:
+            device.lon ??
+            device.lng ??
+            device.longitude ??
+            telemetry.lon ??
+            telemetry.lng ??
+            telemetry.longitude,
+          controller_status:
+            telemetry.controller_status ||
+            (telemetry.online === true ||
+            String(telemetry.availability_status || '').toUpperCase() === 'ONLINE'
               ? 'online'
               : device.controller_status),
           // The overview snapshot is the classification authority. Realtime
@@ -384,23 +433,24 @@ export default function useVisibleLanterns({
           status_source: device.status_source,
           status_evaluated_at: device.status_evaluated_at,
         };
-        const mapStale = isLanternHeartbeatStale(mergedDevice) || !isRecordFreshForDisplay(mergedDevice);
+        const mapStale =
+          isLanternHeartbeatStale(mergedDevice) || !isRecordFreshForDisplay(mergedDevice);
         const baseLastKnownState = mapStale
           ? getMapLastKnownLanternDisplayState({
-            ...device,
-            controller_status: undefined,
-            availability_status: undefined,
-          })
+              ...device,
+              controller_status: undefined,
+              availability_status: undefined,
+            })
           : getMapLastKnownLanternDisplayState(device);
         const mergedLastKnownState = getMapLastKnownLanternDisplayState(mergedDevice);
         const mergedStateIsConnectivityOnly = isConnectivityOnlyState(mergedLastKnownState.state);
         nextDevice = {
           ...mergedDevice,
           __mapStale: mapStale,
-          __mapLastKnownState: mergedStateIsConnectivityOnly
-            && !isConnectivityOnlyState(baseLastKnownState.state)
-            ? baseLastKnownState
-            : mergedLastKnownState,
+          __mapLastKnownState:
+            mergedStateIsConnectivityOnly && !isConnectivityOnlyState(baseLastKnownState.state)
+              ? baseLastKnownState
+              : mergedLastKnownState,
         };
       }
 
@@ -420,9 +470,9 @@ export default function useVisibleLanterns({
       const futureStateDeadlines = [
         ...(Number.isFinite(heartbeatTime)
           ? [
-            heartbeatTime + STALE_HEARTBEAT_SECONDS * 1000,
-            heartbeatTime + MAP_LAST_STATUS_RETENTION_MS,
-          ]
+              heartbeatTime + STALE_HEARTBEAT_SECONDS * 1000,
+              heartbeatTime + MAP_LAST_STATUS_RETENTION_MS,
+            ]
           : []),
         nextMorningResetMs(now),
         nextEveningSwitchBoundaryMs(now),
@@ -430,10 +480,10 @@ export default function useVisibleLanterns({
       const recheckAt = futureStateDeadlines.length
         ? Math.min(...futureStateDeadlines) + 50
         : Number.POSITIVE_INFINITY;
-      const mapDevice = (
-        previousEntry?.baseDevice === device
-        && previousEntry.visualSignature === visualSignature
-      ) ? previousEntry.mapDevice : nextDevice;
+      const mapDevice =
+        previousEntry?.baseDevice === device && previousEntry.visualSignature === visualSignature
+          ? previousEntry.mapDevice
+          : nextDevice;
       nextEntries.set(cacheKey, {
         baseDevice: device,
         heartbeat,
@@ -444,8 +494,9 @@ export default function useVisibleLanterns({
       return mapDevice;
     });
 
-    const devicesUnchanged = nextDevices.length === previousCache.devices.length
-      && nextDevices.every((device, index) => device === previousCache.devices[index]);
+    const devicesUnchanged =
+      nextDevices.length === previousCache.devices.length &&
+      nextDevices.every((device, index) => device === previousCache.devices[index]);
     const stableDevices = devicesUnchanged ? previousCache.devices : nextDevices;
     mapVisibleLanternCacheRef.current = { entries: nextEntries, devices: stableDevices };
     return stableDevices;

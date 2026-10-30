@@ -1,5 +1,6 @@
-export const MAPBOX_TOKEN = import.meta.env?.VITE_MAPBOX_TOKEN
-  || 'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
+export const MAPBOX_TOKEN =
+  import.meta.env?.VITE_MAPBOX_TOKEN ||
+  'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 
 export const PARLIAMENT_COLORS = {
   KEPONG: '#e6194B',
@@ -31,9 +32,8 @@ export const canonicalizeParliamentName = (value = '') => {
   return PARLIAMENT_ALIASES[normalized] || normalized;
 };
 
-export const getParliamentColor = (key) => (
-  PARLIAMENT_COLORS[key] || PARLIAMENT_COLORS[VALID_PARLIAMENTS[0]]
-);
+export const getParliamentColor = (key) =>
+  PARLIAMENT_COLORS[key] || PARLIAMENT_COLORS[VALID_PARLIAMENTS[0]];
 
 // ONE Mapbox style for both themes, plus satellite.
 //
@@ -157,16 +157,15 @@ export const BASEMAP_PAINTED_PROPERTIES = Object.freeze({
 // Line layers that are road furniture rather than roads proper. The road
 // rule below matches ids containing "road"; these carry their own ids and
 // would otherwise keep the stylesheet's dark greys.
-export const isElevatedRoadLayer = (layerId) => (
-  layerId.startsWith('bridge-') || layerId.startsWith('tunnel-')
-);
+export const isElevatedRoadLayer = (layerId) =>
+  layerId.startsWith('bridge-') || layerId.startsWith('tunnel-');
 export const isRailLayer = (layerId) => layerId.endsWith('-rail');
 
 export const BASEMAP_ROAD_WIDTH = ['interpolate', ['linear'], ['zoom'], 10, 0.45, 14, 0.9, 18, 1.5];
 
 export const KL_CENTER = {
   longitude: 101.6869,
-  latitude: 3.1390,
+  latitude: 3.139,
   zoom: 12.18,
   pitch: 58,
   bearing: -18,
@@ -203,14 +202,22 @@ export const ISSUE_DENSITY_BANDS = [
   { key: 'under-20', min: 0, maxExclusive: 20, color: '#916b00', label: '< 20%', legendHeight: 24 },
   { key: '20-49', min: 20, maxExclusive: 50, color: '#eab308', label: '20-49%', legendHeight: 34 },
   { key: '50-79', min: 50, maxExclusive: 80, color: '#f97316', label: '50-79%', legendHeight: 44 },
-  { key: '80-plus', min: 80, maxExclusive: Infinity, color: '#ef4444', label: '≥ 80%', legendHeight: 54 },
+  {
+    key: '80-plus',
+    min: 80,
+    maxExclusive: Infinity,
+    color: '#ef4444',
+    label: '≥ 80%',
+    legendHeight: 54,
+  },
 ];
 
 export const getIssueDensityBand = (percentage) => {
   const value = Math.max(0, Number(percentage) || 0);
-  return ISSUE_DENSITY_BANDS.find(({ min, maxExclusive }) => (
-    value >= min && value < maxExclusive
-  )) || ISSUE_DENSITY_BANDS[ISSUE_DENSITY_BANDS.length - 1];
+  return (
+    ISSUE_DENSITY_BANDS.find(({ min, maxExclusive }) => value >= min && value < maxExclusive) ||
+    ISSUE_DENSITY_BANDS[ISSUE_DENSITY_BANDS.length - 1]
+  );
 };
 
 // Live-map fault taxonomy.
@@ -249,17 +256,15 @@ export const ISSUE_STATUS_BUCKETS = Object.freeze([
 
 // One place that knows how a Site issue count is assembled, so the summary
 // panel, the sidebar tile and the hex tooltip can never drift apart.
-export const countSiteIssues = (stats = {}) => (
-  Number(stats.critical || 0)
-  + Number(stats.blackoutLanterns || 0)
-  + Number(stats.assetFault || 0)
-  + Number(stats.supplyFault || 0)
-);
+export const countSiteIssues = (stats = {}) =>
+  Number(stats.critical || 0) +
+  Number(stats.blackoutLanterns || 0) +
+  Number(stats.assetFault || 0) +
+  Number(stats.supplyFault || 0);
 
 // Collapses a lantern state onto the bucket the live map presents it under.
-export const toLiveMapStatusBucket = (state) => (
-  isSiteIssueState(state) ? SITE_ISSUE_STATE : state
-);
+export const toLiveMapStatusBucket = (state) =>
+  isSiteIssueState(state) ? SITE_ISSUE_STATE : state;
 
 // Operational Map status model.
 //
@@ -308,9 +313,8 @@ export const toOperationalStatus = (state) => {
 // so it has to be named here: leaving it out sent the Site issue filter to the
 // display axis, where every stale site issue reads OFF, and the map drew none
 // of the 13 the panel counted in Seputeh.
-export const isIssueStatusSelection = (statuses = []) => statuses.some((status) => (
-  status === SITE_ISSUE_STATE || FAULT_STATE_SET.has(status)
-));
+export const isIssueStatusSelection = (statuses = []) =>
+  statuses.some((status) => status === SITE_ISSUE_STATE || FAULT_STATE_SET.has(status));
 
 // ON and OFF are the operating state of every lantern, a faulty one included
 // (user rule 2026-10-13: operating state is kept apart from health). Fault is
@@ -321,18 +325,14 @@ export const isIssueStatusSelection = (statuses = []) => statuses.some((status) 
 // city breakdown, a scoped snapshot, or a pass over device rows), and why
 // folding OFFLINE into OFF needed no per-source arithmetic. `on` must already
 // include the lit faulty lanterns (`onFault` where it is counted apart).
-export const countOperationalOff = (stats = {}) => Math.max(
-  0,
-  Number(stats.total || 0) - Number(stats.on || 0),
-);
+export const countOperationalOff = (stats = {}) =>
+  Math.max(0, Number(stats.total || 0) - Number(stats.on || 0));
 
 // The connectivity statuses OFFLINE removal folded into OFF. Kept named so the
 // places that still have to know a lantern is silent -- the detail card, the
 // list badge it feeds -- can say so explicitly.
 export const CONNECTIVITY_ONLY_STATES = Object.freeze(['OFFLINE', 'UNKNOWN']);
-export const isConnectivityOnlyState = (state) => (
-  CONNECTIVITY_ONLY_STATES.includes(state)
-);
+export const isConnectivityOnlyState = (state) => CONNECTIVITY_ONLY_STATES.includes(state);
 
 // `states` (when present) is the set this filter counts; `state` stays the
 // single representative used for hex-column selection, so a Site issue filter

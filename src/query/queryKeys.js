@@ -10,11 +10,10 @@ export const queryKeys = {
     overviews: ['analytics', 'overview'],
     overview: (params = {}) => ['analytics', 'overview', params],
     // A picked night adds its operation date; "Last Night" keeps the old key.
-    statistics: (period, parliament, nightDate = null) => (
+    statistics: (period, parliament, nightDate = null) =>
       nightDate
         ? ['analytics', 'statistics', period, parliament, nightDate]
-        : ['analytics', 'statistics', period, parliament]
-    ),
+        : ['analytics', 'statistics', period, parliament],
     nightDates: ['analytics', 'night-operation-dates'],
   },
   settings: {

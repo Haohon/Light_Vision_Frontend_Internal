@@ -43,14 +43,13 @@ const RULE_STATE_OFFLINE_THRESHOLD_MS = 60 * 60 * 1000;
 // A node can own more than one streetlight_health_state row, so preferring
 // node_id here resolves a different — often stale — row than the one the map
 // was classified from.
-export const resolveStreetlightIdentity = (device = {}) => (
-  device?.lantern_id
-  || device?.eui64
-  || device?.node_id
-  || device?.identity_key
-  || device?.id
-  || null
-);
+export const resolveStreetlightIdentity = (device = {}) =>
+  device?.lantern_id ||
+  device?.eui64 ||
+  device?.node_id ||
+  device?.identity_key ||
+  device?.id ||
+  null;
 
 export const projectStreetlightRuleState = (device, stateResponse) => {
   if (!device) return device;
@@ -59,8 +58,8 @@ export const projectStreetlightRuleState = (device, stateResponse) => {
   const decision = state?.latest_decision;
 
   if (!state || !decision) {
-    const alreadyAuthoritative = String(device.classification_authority || '').toLowerCase()
-      === 'streetlight_rule_engine_v2';
+    const alreadyAuthoritative =
+      String(device.classification_authority || '').toLowerCase() === 'streetlight_rule_engine_v2';
     if (alreadyAuthoritative) return device;
     const pendingPower = device.pwr ?? device.power ?? device.active_power ?? null;
     return {
@@ -84,20 +83,22 @@ export const projectStreetlightRuleState = (device, stateResponse) => {
   const activeRuleCatalog = activeRuleId ? STREETLIGHT_RULES[activeRuleId] : null;
   const activeRule = decision.active_rule || null;
   const lastSourceMs = Date.parse(state.last_source_timestamp || '');
-  const isRecentEnough = Number.isFinite(lastSourceMs)
-    && (Date.now() - lastSourceMs) <= RULE_STATE_OFFLINE_THRESHOLD_MS;
+  const isRecentEnough =
+    Number.isFinite(lastSourceMs) && Date.now() - lastSourceMs <= RULE_STATE_OFFLINE_THRESHOLD_MS;
   const isActiveFault = state.status === 'ACTIVE' && Boolean(activeRuleId);
   // A decision the engine could not classify -- no new heartbeat, or one it
   // could not parse -- is not a state change. The latch above is retained and
   // the record is marked stale instead, so a lantern that is merely silent
   // does not fall through to UNKNOWN and lose the fault it is carrying.
-  const hasUnverifiedEvidence = !isRecentEnough
-    || decision.quality?.classifiable !== true
-    || String(decision.quality?.status || '').toUpperCase() !== 'VALID';
-  const isUnclassified = !isActiveFault
-    && !hasUnverifiedEvidence
-    && decision.status === 'HELD'
-    && !decision.primary_rule_id;
+  const hasUnverifiedEvidence =
+    !isRecentEnough ||
+    decision.quality?.classifiable !== true ||
+    String(decision.quality?.status || '').toUpperCase() !== 'VALID';
+  const isUnclassified =
+    !isActiveFault &&
+    !hasUnverifiedEvidence &&
+    decision.status === 'HELD' &&
+    !decision.primary_rule_id;
   const lifecycleStatus = isActiveFault
     ? 'ACTIVE'
     : state.status === 'CANDIDATE'
@@ -122,19 +123,22 @@ export const projectStreetlightRuleState = (device, stateResponse) => {
     classification_freshness: hasUnverifiedEvidence ? 'STALE' : 'FRESH',
     rule_version: state.rule_version || decision.engine_version || null,
     config_version: state.config_version || decision.config_version || null,
-    rule_category: (isActiveFault
-      ? activeRule?.category || activeRuleCatalog?.category
-      : null) || decision.rule_category || null,
+    rule_category:
+      (isActiveFault ? activeRule?.category || activeRuleCatalog?.category : null) ||
+      decision.rule_category ||
+      null,
     health_status: isActiveFault
       ? activeRule?.health || decision.health_status || activeRuleCatalog?.state || null
-      : isUnclassified ? 'UNKNOWN' : 'NORMAL',
+      : isUnclassified
+        ? 'UNKNOWN'
+        : 'NORMAL',
     fault_code: isActiveFault
       ? activeRule?.label || decision.fault_code || activeRuleCatalog?.label || null
       : null,
     fault_domain: isActiveFault ? activeRule?.domain || decision.fault_domain || null : null,
     severity: isActiveFault ? activeRule?.severity || decision.severity || null : 'normal',
     priority: isActiveFault
-      ? activeRule?.priority ?? decision.priority ?? activeRuleCatalog?.priority ?? null
+      ? (activeRule?.priority ?? decision.priority ?? activeRuleCatalog?.priority ?? null)
       : null,
     lantern_faulty: isActiveFault && ['R08', 'R09'].includes(activeRuleId),
     // The backend already tracks and returns this; it was just never

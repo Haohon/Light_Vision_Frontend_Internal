@@ -10,12 +10,13 @@
  * area's own overview replaces this when it lands; it adds what the breakdown
  * lacks (rule counts, freshness window), which no Today figure waits on.
  */
-const areaKey = (value = '') => String(value || '')
-  .trim()
-  .toUpperCase()
-  .replace(/^P\.?\s*\d+\s*/i, '')
-  .replace(/^PARLIMEN\s+/i, '')
-  .trim();
+const areaKey = (value = '') =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/^P\.?\s*\d+\s*/i, '')
+    .replace(/^PARLIMEN\s+/i, '')
+    .trim();
 
 export const isSameArea = (a, b) => Boolean(areaKey(a)) && areaKey(a) === areaKey(b);
 

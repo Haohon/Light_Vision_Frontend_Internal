@@ -51,10 +51,14 @@ export const setControlProfiles = (value) => {
 };
 export const getControlProfiles = () => activeProfiles;
 
-const upper = (value) => String(value ?? '').trim().toUpperCase();
+const upper = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
 const stageMinute = (stage) => Number(stage?.h || 0) * 60 + Number(stage?.m || 0);
 const isStageEnabled = (key, stage) => !OPTIONAL_STAGE_KEYS.has(key) || stage?.en === true;
-const mytMinuteOfDay = (atMs) => Math.floor(((((atMs + MYT_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS) / MINUTE_MS);
+const mytMinuteOfDay = (atMs) =>
+  Math.floor(((((atMs + MYT_OFFSET_MS) % DAY_MS) + DAY_MS) % DAY_MS) / MINUTE_MS);
 
 // Brightness to target: 0 is OFF, 100 or more ON, anything between DIM.
 export const targetForLevel = (level) => {
@@ -67,9 +71,9 @@ export const targetForLevel = (level) => {
 // with the target it sets from then on.
 const changePointsOf = (profile = {}) => {
   const onMinute = stageMinute(profile.t_on);
-  const points = STAGE_KEYS
-    .filter((key) => key !== 't_off' && profile[key] && isStageEnabled(key, profile[key]))
-    .map((key) => ({ key, minute: stageMinute(profile[key]), level: Number(profile[key]?.d || 0) }));
+  const points = STAGE_KEYS.filter(
+    (key) => key !== 't_off' && profile[key] && isStageEnabled(key, profile[key]),
+  ).map((key) => ({ key, minute: stageMinute(profile[key]), level: Number(profile[key]?.d || 0) }));
   points.push({ key: 't_off', minute: stageMinute(profile.t_off), level: 0 });
   // The stages that fall before t_on in the day belong to the night that
   // started the evening before; they stay where they are on the clock.
@@ -86,11 +90,14 @@ export function controlTargetAt(profile = {}, atMs = Date.now()) {
   const onMinute = stageMinute(profile.t_on);
   const offMinute = stageMinute(profile.t_off);
   const wraps = onMinute > offMinute;
-  const inWindow = wraps ? (minute >= onMinute || minute < offMinute) : (minute >= onMinute && minute < offMinute);
+  const inWindow = wraps
+    ? minute >= onMinute || minute < offMinute
+    : minute >= onMinute && minute < offMinute;
   if (!inWindow) return { target: 'OFF', level: 0, stage: 't_off' };
   const activeMinute = wraps && minute < offMinute ? minute + 1440 : minute;
-  const stages = STAGE_KEYS
-    .filter((key) => key !== 't_off' && profile[key] && isStageEnabled(key, profile[key]))
+  const stages = STAGE_KEYS.filter(
+    (key) => key !== 't_off' && profile[key] && isStageEnabled(key, profile[key]),
+  )
     .map((key) => {
       let at = stageMinute(profile[key]);
       if (wraps && at < onMinute) at += 1440;
@@ -144,12 +151,14 @@ export function controlOf(device = {}, atMs = Date.now(), profiles = activeProfi
   const { profile } = profileFor(device, profiles);
   const timetable = profile ? controlTargetAt(profile, atMs).target : null;
   const manual = upper(device.manual_command);
-  if (MANUAL_COMMANDS.has(manual) && manual !== timetable) return { target: manual, source: 'MANUAL' };
+  if (MANUAL_COMMANDS.has(manual) && manual !== timetable)
+    return { target: manual, source: 'MANUAL' };
   return timetable ? { target: timetable, source: 'TIMETABLE' } : null;
 }
 
 // The default profile now, in words: "P0 · ON 100% since 19:05 · next: OFF at 07:00".
-const clock = (minute) => `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
+const clock = (minute) =>
+  `${String(Math.floor(minute / 60) % 24).padStart(2, '0')}:${String(minute % 60).padStart(2, '0')}`;
 const describeTarget = ({ target, level }) => (target === 'OFF' ? 'OFF' : `${target} ${level}%`);
 
 export function describeDefaultProfile(atMs = Date.now(), profiles = activeProfiles) {
@@ -162,11 +171,15 @@ export function describeDefaultProfile(atMs = Date.now(), profiles = activeProfi
     // Since: the change point this target began at.
     const { points } = changePointsOf(profile);
     const minute = mytMinuteOfDay(atMs);
-    const began = [...points].reverse().find((point) => point.minute <= minute
-      && targetForLevel(point.level) === now.target)
-      || [...points].reverse().find((point) => targetForLevel(point.level) === now.target);
+    const began =
+      [...points]
+        .reverse()
+        .find((point) => point.minute <= minute && targetForLevel(point.level) === now.target) ||
+      [...points].reverse().find((point) => targetForLevel(point.level) === now.target);
     if (began) parts[1] = `${describeTarget(now)} since ${clock(began.minute)}`;
-    parts.push(`next: ${describeTarget(controlTargetAt(profile, nextMs))} at ${clock(mytMinuteOfDay(nextMs))}`);
+    parts.push(
+      `next: ${describeTarget(controlTargetAt(profile, nextMs))} at ${clock(mytMinuteOfDay(nextMs))}`,
+    );
   }
   return parts.join(' · ');
 }
@@ -178,6 +191,8 @@ export function nextControlChangeForAll(atMs = Date.now(), profiles = activeProf
     ...Object.values(profiles.lantern_overrides || {}).map((entry) => entry.profile),
     ...Object.values(profiles.group_overrides || {}).map((entry) => entry.profile),
   ].filter(Boolean);
-  const times = all.map((profile) => nextControlChangeMs(profile, atMs)).filter((value) => value !== null);
+  const times = all
+    .map((profile) => nextControlChangeMs(profile, atMs))
+    .filter((value) => value !== null);
   return times.length ? Math.min(...times) : null;
 }

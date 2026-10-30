@@ -29,7 +29,10 @@ export const listSelmosParliamentStatuses = (parliamentId, { signal } = {}) =>
 
 export const getSelmosOverviewPoints = (params = {}, options = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGet(`/selmos/overview-points${query ? `?${query}` : ''}`, { timeout: 60000, ...options });
+  return apiGet(`/selmos/overview-points${query ? `?${query}` : ''}`, {
+    timeout: 60000,
+    ...options,
+  });
 };
 
 export const getStoredSelmosOverviewPoints = (params = {}) => {
@@ -42,7 +45,10 @@ export const getStoredSelmosOverviewPoints = (params = {}) => {
 // polled map-wide in the background without fanning requests out per node.
 export const getStoredSelmosRawTelemetryBulk = (params = {}, options = {}) => {
   const query = new URLSearchParams(params).toString();
-  return apiGet(`/selmos/stored-raw-telemetry${query ? `?${query}` : ''}`, { timeout: 30000, ...options });
+  return apiGet(`/selmos/stored-raw-telemetry${query ? `?${query}` : ''}`, {
+    timeout: 30000,
+    ...options,
+  });
 };
 
 export default {

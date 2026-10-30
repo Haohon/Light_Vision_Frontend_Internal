@@ -1,14 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { useMutation, useQueryClient } from '@tanstack/react-query';
-import {
-  ArrowRight,
-  Eye,
-  EyeOff,
-  LockKeyhole,
-  ShieldCheck,
-  UserRound,
-} from 'lucide-react';
+import { ArrowRight, Eye, EyeOff, LockKeyhole, ShieldCheck, UserRound } from 'lucide-react';
 import { registerAccount, signIn } from '../api/account';
 import { useUiStore } from '../store';
 import BrandLogo from './common/BrandLogo';
@@ -43,7 +36,7 @@ export default function LoginPage() {
   const [formError, setFormError] = useState('');
 
   const mutation = useMutation({
-    mutationFn: (payload) => mode === 'login' ? signIn(payload) : registerAccount(payload),
+    mutationFn: (payload) => (mode === 'login' ? signIn(payload) : registerAccount(payload)),
     onSuccess: (session) => {
       setFormError('');
       queryClient.setQueryData(['account', 'session'], session);
@@ -51,7 +44,9 @@ export default function LoginPage() {
       setPage('map', { replace: true });
     },
     onError: (error) => {
-      setFormError(errorMessage(error, mode === 'login' ? 'Unable to sign in.' : 'Unable to register.'));
+      setFormError(
+        errorMessage(error, mode === 'login' ? 'Unable to sign in.' : 'Unable to register.'),
+      );
     },
   });
 
@@ -73,7 +68,9 @@ export default function LoginPage() {
   };
 
   return (
-    <div className={`${theme === 'dark' ? 'dark theme-dark' : 'theme-light'} min-h-screen bg-slate-100 text-slate-950 dark:bg-[#050a12] dark:text-white`}>
+    <div
+      className={`${theme === 'dark' ? 'dark theme-dark' : 'theme-light'} min-h-screen bg-slate-100 text-slate-950 dark:bg-[#050a12] dark:text-white`}
+    >
       <div className="relative grid min-h-screen overflow-hidden lg:grid-cols-[minmax(360px,0.9fr)_minmax(520px,1.1fr)]">
         <div className="relative hidden overflow-hidden bg-[#071321] p-10 text-white lg:flex lg:flex-col lg:justify-between xl:p-14">
           <div className="absolute inset-0 opacity-40 [background-image:radial-gradient(circle_at_20%_20%,rgba(251,191,36,.28),transparent_32%),radial-gradient(circle_at_80%_80%,rgba(14,165,233,.18),transparent_35%)]" />
@@ -92,7 +89,8 @@ export default function LoginPage() {
               One secure workspace for the city&apos;s lighting network.
             </h1>
             <p className="mt-5 max-w-lg text-base leading-7 text-slate-300">
-              Monitor lantern health, coordinate maintenance, and respond to incidents across Kuala Lumpur.
+              Monitor lantern health, coordinate maintenance, and respond to incidents across Kuala
+              Lumpur.
             </p>
           </div>
 
@@ -128,7 +126,9 @@ export default function LoginPage() {
                   label="Username"
                   name="username"
                   value={form.username}
-                  onChange={(event) => setForm((current) => ({ ...current, username: event.target.value }))}
+                  onChange={(event) =>
+                    setForm((current) => ({ ...current, username: event.target.value }))
+                  }
                   autoComplete="username"
                   autoCapitalize="none"
                   spellCheck="false"
@@ -140,14 +140,18 @@ export default function LoginPage() {
                 />
 
                 <label className="block">
-                  <span className="mb-1.5 block text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">Password</span>
+                  <span className="mb-1.5 block text-[11px] font-black uppercase tracking-[0.12em] text-slate-500">
+                    Password
+                  </span>
                   <div className="flex h-12 items-center gap-3 rounded-xl border border-slate-200 bg-slate-50 px-3 transition focus-within:border-amber-400 focus-within:ring-2 focus-within:ring-amber-400/20 dark:border-white/10 dark:bg-slate-950/60">
                     <LockKeyhole className="h-[18px] w-[18px] shrink-0 text-slate-400" />
                     <input
                       type={showPassword ? 'text' : 'password'}
                       name="password"
                       value={form.password}
-                      onChange={(event) => setForm((current) => ({ ...current, password: event.target.value }))}
+                      onChange={(event) =>
+                        setForm((current) => ({ ...current, password: event.target.value }))
+                      }
                       autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
                       minLength="8"
                       maxLength="128"
@@ -155,8 +159,17 @@ export default function LoginPage() {
                       required
                       className="min-w-0 flex-1 bg-transparent text-sm font-bold text-slate-950 outline-none placeholder:font-medium placeholder:text-slate-400 dark:text-white"
                     />
-                    <button type="button" onClick={() => setShowPassword((visible) => !visible)} className="text-slate-400 transition hover:text-slate-700 dark:hover:text-white" aria-label={showPassword ? 'Hide password' : 'Show password'}>
-                      {showPassword ? <EyeOff className="h-[18px] w-[18px]" /> : <Eye className="h-[18px] w-[18px]" />}
+                    <button
+                      type="button"
+                      onClick={() => setShowPassword((visible) => !visible)}
+                      className="text-slate-400 transition hover:text-slate-700 dark:hover:text-white"
+                      aria-label={showPassword ? 'Hide password' : 'Show password'}
+                    >
+                      {showPassword ? (
+                        <EyeOff className="h-[18px] w-[18px]" />
+                      ) : (
+                        <Eye className="h-[18px] w-[18px]" />
+                      )}
                     </button>
                   </div>
                 </label>
@@ -168,7 +181,9 @@ export default function LoginPage() {
                     type="password"
                     name="confirmPassword"
                     value={form.confirmPassword}
-                    onChange={(event) => setForm((current) => ({ ...current, confirmPassword: event.target.value }))}
+                    onChange={(event) =>
+                      setForm((current) => ({ ...current, confirmPassword: event.target.value }))
+                    }
                     autoComplete="new-password"
                     minLength="8"
                     maxLength="128"
@@ -178,22 +193,37 @@ export default function LoginPage() {
                 )}
 
                 {formError && (
-                  <div role="alert" className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-bold text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300">
+                  <div
+                    role="alert"
+                    className="rounded-xl border border-rose-200 bg-rose-50 px-3 py-2.5 text-sm font-bold text-rose-700 dark:border-rose-500/20 dark:bg-rose-500/10 dark:text-rose-300"
+                  >
                     {formError}
                   </div>
                 )}
 
-                <button type="submit" disabled={mutation.isPending} className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60 dark:bg-amber-400 dark:text-slate-950">
+                <button
+                  type="submit"
+                  disabled={mutation.isPending}
+                  className="flex h-12 w-full items-center justify-center gap-2 rounded-xl bg-slate-950 text-sm font-black text-white shadow-lg transition hover:-translate-y-0.5 disabled:cursor-wait disabled:opacity-60 dark:bg-amber-400 dark:text-slate-950"
+                >
                   {mutation.isPending
-                    ? (mode === 'login' ? 'Signing in…' : 'Creating account…')
-                    : (mode === 'login' ? 'Sign in' : 'Create account')}
+                    ? mode === 'login'
+                      ? 'Signing in…'
+                      : 'Creating account…'
+                    : mode === 'login'
+                      ? 'Sign in'
+                      : 'Create account'}
                   {!mutation.isPending && <ArrowRight className="h-4 w-4" />}
                 </button>
               </form>
 
               <div className="mt-6 border-t border-slate-100 pt-5 text-center text-sm text-slate-500 dark:border-white/10">
                 {mode === 'login' ? 'Need an account?' : 'Already registered?'}
-                <button type="button" onClick={() => switchMode(mode === 'login' ? 'register' : 'login')} className="ml-1.5 font-black text-amber-600 hover:text-amber-700 dark:text-amber-400">
+                <button
+                  type="button"
+                  onClick={() => switchMode(mode === 'login' ? 'register' : 'login')}
+                  className="ml-1.5 font-black text-amber-600 hover:text-amber-700 dark:text-amber-400"
+                >
                   {mode === 'login' ? 'Register' : 'Sign in'}
                 </button>
               </div>

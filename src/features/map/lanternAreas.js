@@ -6,15 +6,33 @@
 import { canonicalizeParliamentName, KL_CENTER, VALID_PARLIAMENTS } from './mapConstants.js';
 import { getLanternPosition } from './geometry/index.js';
 
-export const getParliamentName = (feature) => feature?.properties?.Parliament || feature?.properties?.PARLIMEN || feature?.properties?.parlimen || 'Unknown Zone';
+export const getParliamentName = (feature) =>
+  feature?.properties?.Parliament ||
+  feature?.properties?.PARLIMEN ||
+  feature?.properties?.parlimen ||
+  'Unknown Zone';
 
 export const normalizeName = canonicalizeParliamentName;
 
 export const getDeviceBounds = (devices) => {
   const positions = devices.map(getLanternPosition).filter(Boolean);
   if (!positions.length) return null;
-  const bounds = positions.reduce((acc, [lon, lat]) => [[Math.min(acc[0][0], lon), Math.min(acc[0][1], lat)], [Math.max(acc[1][0], lon), Math.max(acc[1][1], lat)]], [[180, 90], [-180, -90]]);
-  return bounds[0][0] === bounds[1][0] && bounds[0][1] === bounds[1][1] ? [[bounds[0][0] - 0.001, bounds[0][1] - 0.001], [bounds[1][0] + 0.001, bounds[1][1] + 0.001]] : bounds;
+  const bounds = positions.reduce(
+    (acc, [lon, lat]) => [
+      [Math.min(acc[0][0], lon), Math.min(acc[0][1], lat)],
+      [Math.max(acc[1][0], lon), Math.max(acc[1][1], lat)],
+    ],
+    [
+      [180, 90],
+      [-180, -90],
+    ],
+  );
+  return bounds[0][0] === bounds[1][0] && bounds[0][1] === bounds[1][1]
+    ? [
+        [bounds[0][0] - 0.001, bounds[0][1] - 0.001],
+        [bounds[1][0] + 0.001, bounds[1][1] + 0.001],
+      ]
+    : bounds;
 };
 
 export const withDisplayPositions = (devices) => {
@@ -24,7 +42,10 @@ export const withDisplayPositions = (devices) => {
   // to discover there is nothing to patch.
   let missingIndex = -1;
   for (let index = 0; index < devices.length; index += 1) {
-    if (!getLanternPosition(devices[index])) { missingIndex = index; break; }
+    if (!getLanternPosition(devices[index])) {
+      missingIndex = index;
+      break;
+    }
   }
   if (missingIndex === -1) return devices;
   const positions = devices.map(getLanternPosition);
@@ -33,7 +54,10 @@ export const withDisplayPositions = (devices) => {
       [Math.min(bounds[0][0], lon), Math.min(bounds[0][1], lat)],
       [Math.max(bounds[1][0], lon), Math.max(bounds[1][1], lat)],
     ],
-    [[180, 90], [-180, -90]]
+    [
+      [180, 90],
+      [-180, -90],
+    ],
   );
   const hasFallbackBounds = fallbackBounds[0][0] <= fallbackBounds[1][0];
   const fallbackLon = hasFallbackBounds
@@ -44,21 +68,43 @@ export const withDisplayPositions = (devices) => {
     : KL_CENTER.latitude;
   return devices.map((device, index) => {
     if (positions[index]) return device;
-    return { ...device, display_lat: fallbackLat + (index + 1) * 0.000015, display_lon: fallbackLon + (index + 1) * 0.000015, location_estimated: true };
+    return {
+      ...device,
+      display_lat: fallbackLat + (index + 1) * 0.000015,
+      display_lon: fallbackLon + (index + 1) * 0.000015,
+      location_estimated: true,
+    };
   });
 };
 
 export const calculateBBox = (feature) => {
-  let minLng = 180, maxLng = -180, minLat = 90, maxLat = -90;
-  const coords = feature.geometry.type === 'Polygon' ? [feature.geometry.coordinates] : feature.geometry.coordinates;
-  coords.forEach(polygon => { polygon[0].forEach(coord => { if (coord[0] < minLng) minLng = coord[0]; if (coord[0] > maxLng) maxLng = coord[0]; if (coord[1] < minLat) minLat = coord[1]; if (coord[1] > maxLat) maxLat = coord[1]; }); });
-  return [[minLng, minLat], [maxLng, maxLat]];
+  let minLng = 180,
+    maxLng = -180,
+    minLat = 90,
+    maxLat = -90;
+  const coords =
+    feature.geometry.type === 'Polygon'
+      ? [feature.geometry.coordinates]
+      : feature.geometry.coordinates;
+  coords.forEach((polygon) => {
+    polygon[0].forEach((coord) => {
+      if (coord[0] < minLng) minLng = coord[0];
+      if (coord[0] > maxLng) maxLng = coord[0];
+      if (coord[1] < minLat) minLat = coord[1];
+      if (coord[1] > maxLat) maxLat = coord[1];
+    });
+  });
+  return [
+    [minLng, minLat],
+    [maxLng, maxLat],
+  ];
 };
 
 const pointInRing = ([lon, lat], ring) => {
   let inside = false;
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i++) {
-    const [xi, yi] = ring[i]; const [xj, yj] = ring[j];
+    const [xi, yi] = ring[i];
+    const [xj, yj] = ring[j];
     const intersects = yi > lat !== yj > lat && lon < ((xj - xi) * (lat - yi)) / (yj - yi) + xi;
     if (intersects) inside = !inside;
   }
@@ -98,7 +144,8 @@ const isLanternInsideFeature = (lantern, feature, precalculatedBBox = null) => {
 
   const { type, coordinates } = feature.geometry;
   if (type === 'Polygon') return pointInPolygon(position, coordinates);
-  if (type === 'MultiPolygon') return coordinates.some((polygon) => pointInPolygon(position, polygon));
+  if (type === 'MultiPolygon')
+    return coordinates.some((polygon) => pointInPolygon(position, polygon));
   return false;
 };
 

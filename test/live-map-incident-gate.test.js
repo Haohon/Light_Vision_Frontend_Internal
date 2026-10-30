@@ -17,13 +17,36 @@ import { isAlertOnLiveMap, liveMapIncidentIndex } from '../src/api/incidents.js'
 
 const LIVE_OVERVIEW = {
   incidents: [
-    { id: 'INC-3', zone: 'SG_JBK1', jalan: 'SG_JBK1', parlimen: 'Parlimen Segambut', type: 'supply_fault', count: 2 },
-    { id: 'INC-1', zone: 'BTR_SP2', jalan: 'BTR_SP2', parlimen: 'Parlimen Bandar Tun Razak', type: 'supply_fault', count: 1 },
+    {
+      id: 'INC-3',
+      zone: 'SG_JBK1',
+      jalan: 'SG_JBK1',
+      parlimen: 'Parlimen Segambut',
+      type: 'supply_fault',
+      count: 2,
+    },
+    {
+      id: 'INC-1',
+      zone: 'BTR_SP2',
+      jalan: 'BTR_SP2',
+      parlimen: 'Parlimen Bandar Tun Razak',
+      type: 'supply_fault',
+      count: 1,
+    },
   ],
-  lantern_point_fields: ['lantern_id', 'eui64', 'node_id', 'node_class', 'group_id', 'lat', 'lon', 'status'],
+  lantern_point_fields: [
+    'lantern_id',
+    'eui64',
+    'node_id',
+    'node_class',
+    'group_id',
+    'lat',
+    'lon',
+    'status',
+  ],
   lantern_light_points: [
-    ['B71E', '', 'B71E', 'selmos', 'BTR_SP2', 3.102198, 101.710670, 'supply_fault'],
-    ['C988', '', 'C988', 'selmos', 'CH_YLTIF', 3.100000, 101.700000, 'supply_fault'],
+    ['B71E', '', 'B71E', 'selmos', 'BTR_SP2', 3.102198, 101.71067, 'supply_fault'],
+    ['C988', '', 'C988', 'selmos', 'CH_YLTIF', 3.1, 101.7, 'supply_fault'],
     ['7208', '', '7208', 'selmos', 'SG_JBK1', 3.140247, 101.645548, 'supply_fault'],
   ],
 };

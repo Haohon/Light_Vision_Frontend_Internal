@@ -30,9 +30,8 @@ export const ANALYTICS_PERIODS = [
 
 export const DEFAULT_PERIOD = '30d';
 
-export const getPeriod = (id) => (
-  ANALYTICS_PERIODS.find((period) => period.id === id) || ANALYTICS_PERIODS[1]
-);
+export const getPeriod = (id) =>
+  ANALYTICS_PERIODS.find((period) => period.id === id) || ANALYTICS_PERIODS[1];
 
 /**
  * The episode count at which a lantern stops being a one-off.
@@ -54,7 +53,13 @@ export const UNATTRIBUTED_LABEL = 'Unattributed';
 export const TESTBED_LABEL = 'Test & lab equipment';
 
 const UNATTRIBUTED_TAGS = new Set([
-  '', 'UNKNOWN', 'UNKNOWN PARLIAMENT', 'PARLIMEN UNKNOWN', 'NULL', 'N/A', '-',
+  '',
+  'UNKNOWN',
+  'UNKNOWN PARLIAMENT',
+  'PARLIMEN UNKNOWN',
+  'NULL',
+  'N/A',
+  '-',
 ]);
 
 const TESTBED_PATTERN = /(^|[^A-Z])(RND|R&D|TEST|LAB|BENCH|DEMO|STAGING)([^A-Z]|$)/;
@@ -81,9 +86,7 @@ export const cleanParliamentLabel = (value) => {
 };
 
 /** True for the two buckets that are not real constituencies. */
-export const isUnattributed = (label) => (
-  label === UNATTRIBUTED_LABEL || label === TESTBED_LABEL
-);
+export const isUnattributed = (label) => label === UNATTRIBUTED_LABEL || label === TESTBED_LABEL;
 
 export const isTestbedLabel = (label) => label === TESTBED_LABEL;
 
@@ -100,7 +103,8 @@ export const RELIABILITY_BANDS = [
     id: 'CHRONIC',
     label: 'Chronic',
     minEpisodes: 4,
-    meaning: 'Failed 4 or more separate times in this period. Repairs are not holding — this asset needs replacement or a root-cause investigation rather than another callout.',
+    meaning:
+      'Failed 4 or more separate times in this period. Repairs are not holding — this asset needs replacement or a root-cause investigation rather than another callout.',
     badge: 'bg-rose-500 text-white',
     text: 'text-rose-500',
   },
@@ -108,7 +112,8 @@ export const RELIABILITY_BANDS = [
     id: 'REPEAT',
     label: 'Repeat',
     minEpisodes: 2,
-    meaning: 'Failed 2 or 3 separate times in this period. Worth watching — it may be an intermittent fault rather than a one-off.',
+    meaning:
+      'Failed 2 or 3 separate times in this period. Worth watching — it may be an intermittent fault rather than a one-off.',
     badge: 'bg-amber-400 text-slate-950',
     text: 'text-amber-500',
   },
@@ -127,29 +132,40 @@ export const classifyReliability = (episodes) => {
   return RELIABILITY_BANDS.find((band) => count >= band.minEpisodes) || RELIABILITY_BANDS[2];
 };
 
-export const getBand = (id) => RELIABILITY_BANDS.find((band) => band.id === id) || RELIABILITY_BANDS[2];
+export const getBand = (id) =>
+  RELIABILITY_BANDS.find((band) => band.id === id) || RELIABILITY_BANDS[2];
 
 /**
  * An "episode" is one fault from the moment the engine confirmed it to the
  * moment telemetry showed it recovered. This wording is reused wherever the
  * word appears so the page never assumes the reader already knows it.
  */
-export const EPISODE_DEFINITION = 'One episode is one fault from the moment the engine confirmed it until telemetry showed the lantern healthy again. A lantern that breaks, gets fixed, then breaks again has two episodes.';
+export const EPISODE_DEFINITION =
+  'One episode is one fault from the moment the engine confirmed it until telemetry showed the lantern healthy again. A lantern that breaks, gets fixed, then breaks again has two episodes.';
 
 /** Plain-language help for every column and card the Analytics tab renders. */
 export const METRIC_HELP = {
-  lanterns_with_faults: 'How many individual lanterns recorded at least one fault in this period. Each lantern is counted once no matter how often it failed.',
-  faulty_now: 'How many of those lanterns are still faulty right now, according to the latest telemetry.',
+  lanterns_with_faults:
+    'How many individual lanterns recorded at least one fault in this period. Each lantern is counted once no matter how often it failed.',
+  faulty_now:
+    'How many of those lanterns are still faulty right now, according to the latest telemetry.',
   episodes: `Total fault episodes recorded in this period. ${EPISODE_DEFINITION}`,
-  faults_per_lantern: 'Episodes divided by the number of lanterns that faulted. Above 2 means the average lantern in this area failed more than once in the period — the area is re-breaking, not just breaking.',
-  still_faulty_share: 'The share of this period\'s faulted lanterns that have not recovered. High means faults are accumulating faster than they are being cleared.',
-  mean_fault_duration: 'Average time a fault stayed unresolved in this period. Faults that are still open are counted up to now, so this rises while a fault is left unattended.',
+  faults_per_lantern:
+    'Episodes divided by the number of lanterns that faulted. Above 2 means the average lantern in this area failed more than once in the period — the area is re-breaking, not just breaking.',
+  still_faulty_share:
+    "The share of this period's faulted lanterns that have not recovered. High means faults are accumulating faster than they are being cleared.",
+  mean_fault_duration:
+    'Average time a fault stayed unresolved in this period. Faults that are still open are counted up to now, so this rises while a fault is left unattended.',
   repeat_lanterns: 'Lanterns that failed 2 or more separate times in this period.',
   chronic_lanterns: 'Lanterns that failed 4 or more separate times in this period.',
-  active_incidents: 'Open, Acknowledged or Monitoring incidents in this area right now. An incident can cover many lanterns.',
-  hotspot_occurrences: 'How many fault readings this street or feeder produced in the period. A high count on few lanterns usually points at the supply rather than the lanterns.',
-  unattributed: 'Faults the platform could not place in a constituency, because the record carries no parliament tag and its group code is not recognised. Shown separately rather than being folded into a real seat.',
-  testbed: 'Faults on R&D and bench hardware. Excluded from constituency reporting so lab test cycles do not distort a real seat\'s figures.',
+  active_incidents:
+    'Open, Acknowledged or Monitoring incidents in this area right now. An incident can cover many lanterns.',
+  hotspot_occurrences:
+    'How many fault readings this street or feeder produced in the period. A high count on few lanterns usually points at the supply rather than the lanterns.',
+  unattributed:
+    'Faults the platform could not place in a constituency, because the record carries no parliament tag and its group code is not recognised. Shown separately rather than being folded into a real seat.',
+  testbed:
+    "Faults on R&D and bench hardware. Excluded from constituency reporting so lab test cycles do not distort a real seat's figures.",
 };
 
 /**

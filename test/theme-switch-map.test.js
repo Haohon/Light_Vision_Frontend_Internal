@@ -46,19 +46,21 @@ const mapElement = () => {
 const sliceHelper = (name, endMarker) => {
   const start = basemapTheme.indexOf(`const ${name} = useCallback`);
   assert.notEqual(start, -1, `could not find ${name}`);
-  const end = basemapTheme.indexOf(endMarker, start);
-  assert.notEqual(end, -1, `could not find the end of ${name}`);
-  return basemapTheme.slice(start, end);
+  const offset = basemapTheme.slice(start).search(endMarker);
+  assert.notEqual(offset, -1, `could not find the end of ${name}`);
+  return basemapTheme.slice(start, start + offset);
 };
 
-const structurePass = () => sliceHelper('applyBasemapStructure', '  }, []);');
-const palettePass = () => sliceHelper('applyBasemapPalette', '  }, [isBasemapDark]);');
+// Each pass ends at its useCallback deps list, however it is wrapped.
+const structurePass = () => sliceHelper('applyBasemapStructure', /\n\s*\},\s*\[\],?\s*\);/);
+const palettePass = () =>
+  sliceHelper('applyBasemapPalette', /\n\s*\},\s*\[isBasemapDark\],?\s*\);/);
 
 test('the map is not keyed on the basemap style', () => {
   const element = mapElement();
   assert.ok(
     !/key=\{/.test(element),
-    'a key on <Map> remounts the whole Mapbox instance on every theme change'
+    'a key on <Map> remounts the whole Mapbox instance on every theme change',
   );
   assert.match(element, /mapStyle=\{currentMapStyle\}/);
   assert.ok(!mapView.includes('currentMapStyleKey'));
@@ -67,7 +69,7 @@ test('the map is not keyed on the basemap style', () => {
 test('both themes share one Mapbox style', () => {
   assert.match(
     mapView,
-    /const currentMapStyle = isSatelliteBasemap \? MAP_STYLES\.satellite : MAP_STYLES\.base;/
+    /const currentMapStyle = isSatelliteBasemap \? MAP_STYLES\.satellite : MAP_STYLES\.base;/,
   );
   assert.match(constants, /base: 'mapbox:\/\/styles\/mapbox\/dark-v11'/);
 });
@@ -85,7 +87,7 @@ test('a theme change repaints in place rather than loading a style', () => {
   assert.match(basemapTheme, /const apply = \(\) => \{\s+applyBasemapStyleOverrides\(map\);/);
   assert.match(
     basemapTheme,
-    /\}, \[applyBasemapStyleOverrides, isBasemapDark, isMapReady, replaceSymbolBuckets(, mapRef)?\]\);/
+    /\}, \[applyBasemapStyleOverrides, isBasemapDark, isMapReady, replaceSymbolBuckets(, mapRef)?\]\);/,
   );
 });
 
@@ -97,10 +99,16 @@ test('a theme change re-places the visible symbol layers', () => {
   assert.match(basemapTheme, /const replaceSymbolBuckets = useCallback\(\(map\) => \{/);
   assert.match(basemapTheme, /replaceSymbolBuckets\(map\);/);
   // Bounced across a frame, or Mapbox diffs the no-op away.
-  assert.match(basemapTheme, /window\.requestAnimationFrame\(\(\) => setVisibility\('visible'\)\);/);
+  assert.match(
+    basemapTheme,
+    /window\.requestAnimationFrame\(\(\) => setVisibility\('visible'\)\);/,
+  );
   // Only layers that are ALREADY visible: bouncing every symbol layer
   // un-hides the place/POI/settlement labels applyBasemapStructure hides.
-  assert.match(basemapTheme, /\(map\.getLayoutProperty\(layer\.id, 'visibility'\) \|\| 'visible'\) !== 'none'/);
+  assert.match(
+    basemapTheme,
+    /\(map\.getLayoutProperty\(layer\.id, 'visibility'\) \|\| 'visible'\) !== 'none'/,
+  );
   // Never on the first application -- those labels are already correct.
   assert.match(basemapTheme, /lastAppliedBasemapThemeRef\.current !== null/);
 });
@@ -122,14 +130,23 @@ test('the published paint baseline is snapshotted once per style load', () => {
   assert.match(basemapTheme, /if \(!basemapSnapshotTakenRef\.current\) \{/);
   assert.match(basemapTheme, /basemapSnapshotTakenRef\.current = true;/);
   // Only a fresh style gives a pristine baseline, so only style.load clears it.
-  assert.match(basemapTheme, /basemapSnapshotTakenRef\.current = false;\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/);
+  assert.match(
+    basemapTheme,
+    /basemapSnapshotTakenRef\.current = false;\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/,
+  );
 });
 
 test('the style.load listener is attached once, not rebound per theme', () => {
   // Bound to the callback itself, this listener was removed and re-added on
   // every theme change; a style.load arriving in that gap was never handled.
-  assert.match(basemapTheme, /applyBasemapStyleOverridesRef\.current = applyBasemapStyleOverrides;/);
-  assert.match(basemapTheme, /map\.on\('style\.load', handleStyleLoad\);\s+return \(\) => map\.off\('style\.load', handleStyleLoad\);\s+\}, \[isMapReady(, mapRef)?\]\);/);
+  assert.match(
+    basemapTheme,
+    /applyBasemapStyleOverridesRef\.current = applyBasemapStyleOverrides;/,
+  );
+  assert.match(
+    basemapTheme,
+    /map\.on\('style\.load', handleStyleLoad\);\s+return \(\) => map\.off\('style\.load', handleStyleLoad\);\s+\}, \[isMapReady(, mapRef)?\]\);/,
+  );
 });
 
 test('the structural pass survives a real style swap', () => {
@@ -159,8 +176,13 @@ test('the light theme repaints the whole ground, not part of it', () => {
   // parks happened to be repainted.
   const groundIds = BASEMAP_GROUND_LAYERS.map(([id]) => id);
   for (const id of [
-    'land', 'land-structure-polygon', 'aeroway-polygon',
-    'landuse', 'national-park', 'water', 'waterway',
+    'land',
+    'land-structure-polygon',
+    'aeroway-polygon',
+    'landuse',
+    'national-park',
+    'water',
+    'waterway',
   ]) {
     assert.ok(groundIds.includes(id), `ground layer ${id} is never repainted`);
   }
@@ -168,7 +190,7 @@ test('the light theme repaints the whole ground, not part of it', () => {
     assert.notEqual(
       BASEMAP_PALETTES.light[paletteKey],
       undefined,
-      `light palette has no ${paletteKey}`
+      `light palette has no ${paletteKey}`,
     );
   }
   assert.equal(BASEMAP_PALETTES.light.ground, '#ffffff');
@@ -195,17 +217,21 @@ test('a theme cannot leak its colours into the other', () => {
   // Every property a theme may set is snapshotted, or a restore would miss it.
   const paintedProps = Object.values(BASEMAP_PAINTED_PROPERTIES).flat();
   for (const property of [
-    'background-color', 'fill-color', 'fill-opacity',
-    'line-color', 'line-opacity',
-    'text-color', 'text-halo-color', 'text-halo-width', 'text-opacity',
+    'background-color',
+    'fill-color',
+    'fill-opacity',
+    'line-color',
+    'line-opacity',
+    'text-color',
+    'text-halo-color',
+    'text-halo-width',
+    'text-opacity',
   ]) {
     assert.ok(paintedProps.includes(property), `${property} is set but never snapshotted`);
   }
 
   // Dark names less than light on purpose; the restore is what makes it safe.
-  assert.ok(
-    Object.keys(BASEMAP_PALETTES.light).length > Object.keys(BASEMAP_PALETTES.dark).length
-  );
+  assert.ok(Object.keys(BASEMAP_PALETTES.light).length > Object.keys(BASEMAP_PALETTES.dark).length);
 });
 
 test('the one-time map setup stays one-time', () => {
@@ -229,7 +255,7 @@ test('no source is mounted conditionally on the theme', () => {
   const mapCode = readMapViewSource();
   assert.ok(
     !/isBasemapDark && \(\s*\n\s*<Source/.test(mapCode),
-    'a theme-gated <Source> re-uploads its data on every toggle; gate the Layer instead'
+    'a theme-gated <Source> re-uploads its data on every toggle; gate the Layer instead',
   );
   assert.match(mapCode, /layout=\{\{ visibility: isBasemapDark \? 'visible' : 'none' \}\}/);
 });
@@ -238,7 +264,7 @@ test('the theme toggle itself does no work beyond the store write', () => {
   const store = read('src/store/index.js');
   const toggle = store.slice(
     store.indexOf('toggleTheme: () => {'),
-    store.indexOf('syncAutoTheme:')
+    store.indexOf('syncAutoTheme:'),
   );
   assert.match(toggle, /localStorage\.setItem/);
   assert.match(toggle, /return \{ themePreference: nextTheme, theme: nextTheme \};/);

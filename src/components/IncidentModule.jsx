@@ -1,6 +1,13 @@
 import { useEffect, useMemo, useState } from 'react';
 import {
-  BarChart3, CheckCircle2, Globe, History, RefreshCw, Search, ShieldAlert, Siren,
+  BarChart3,
+  CheckCircle2,
+  Globe,
+  History,
+  RefreshCw,
+  Search,
+  ShieldAlert,
+  Siren,
 } from 'lucide-react';
 import useIncidentsData from '../features/incidents/hooks/useIncidentsData';
 import { INCIDENT_STATUS } from '../features/incidents/incidentConstants';
@@ -65,11 +72,10 @@ const ANALYTICS_VIEWS = [
 ];
 
 /** Incidents where the next move belongs to an operator, not to the platform. */
-const needsDecision = (incident) => (
-  incident.incident_status === INCIDENT_STATUS.OPEN
-  || incident.sla_status === 'BREACHED'
-  || (incident.maintenance_required && !incident.maintenance?.ticket_ids?.length)
-);
+const needsDecision = (incident) =>
+  incident.incident_status === INCIDENT_STATUS.OPEN ||
+  incident.sla_status === 'BREACHED' ||
+  (incident.maintenance_required && !incident.maintenance?.ticket_ids?.length);
 
 export default function IncidentModule() {
   const { addToast } = useUiStore();
@@ -105,10 +111,15 @@ export default function IncidentModule() {
     period,
   );
 
-  const activeIncidents = useMemo(() => incidents.filter((incident) => (
-    [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING]
-      .includes(incident.incident_status)
-  )), [incidents]);
+  const activeIncidents = useMemo(
+    () =>
+      incidents.filter((incident) =>
+        [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING].includes(
+          incident.incident_status,
+        ),
+      ),
+    [incidents],
+  );
 
   const decisionCount = useMemo(
     () => activeIncidents.filter(needsDecision).length,
@@ -121,9 +132,10 @@ export default function IncidentModule() {
   );
 
   useEffect(() => {
-    const title = activeIncidents.length > 0
-      ? `(${activeIncidents.length}) Incidents - KL Light Vision`
-      : 'Incidents - KL Light Vision';
+    const title =
+      activeIncidents.length > 0
+        ? `(${activeIncidents.length}) Incidents - KL Light Vision`
+        : 'Incidents - KL Light Vision';
     if (document.title !== title) document.title = title;
   }, [activeIncidents.length]);
 
@@ -189,7 +201,9 @@ export default function IncidentModule() {
                   >
                     <Icon className="h-3.5 w-3.5" />
                     {label}
-                    {id === 'active' && activeIncidents.length > 0 && ` (${activeIncidents.length})`}
+                    {id === 'active' &&
+                      activeIncidents.length > 0 &&
+                      ` (${activeIncidents.length})`}
                     <InfoHint label={label}>{help}</InfoHint>
                   </button>
                 </span>
@@ -347,9 +361,9 @@ export default function IncidentModule() {
           onClose={() => setSelectedIncident(null)}
           onAcknowledge={async () => {
             await acknowledgeMutation.mutateAsync({ id: selectedIncident.incident_id, data: {} });
-            setSelectedIncident((current) => (
-              current ? { ...current, incident_status: INCIDENT_STATUS.ACKNOWLEDGED } : current
-            ));
+            setSelectedIncident((current) =>
+              current ? { ...current, incident_status: INCIDENT_STATUS.ACKNOWLEDGED } : current,
+            );
             addToast('Incident acknowledged.', 'success');
           }}
           onRequestMaintenance={async (formData) => {
@@ -360,25 +374,34 @@ export default function IncidentModule() {
             setSelectedIncident(res.incident || null);
           }}
           onStartMonitoring={async () => {
-            const res = await startMonitoringMutation.mutateAsync({ id: selectedIncident.incident_id, data: {} });
+            const res = await startMonitoringMutation.mutateAsync({
+              id: selectedIncident.incident_id,
+              data: {},
+            });
             setSelectedIncident(res);
             addToast('Incident is now monitoring for verified recovery.', 'success');
           }}
           onResolve={async (data) => {
-            setSelectedIncident(await resolveMutation.mutateAsync({ id: selectedIncident.incident_id, data }));
+            setSelectedIncident(
+              await resolveMutation.mutateAsync({ id: selectedIncident.incident_id, data }),
+            );
           }}
           onForceResolve={async (data) => {
-            setSelectedIncident(await forceResolveMutation.mutateAsync({ id: selectedIncident.incident_id, data }));
+            setSelectedIncident(
+              await forceResolveMutation.mutateAsync({ id: selectedIncident.incident_id, data }),
+            );
           }}
           onCloseIncident={async () => {
-            setSelectedIncident(await closeMutation.mutateAsync({ id: selectedIncident.incident_id, data: {} }));
+            setSelectedIncident(
+              await closeMutation.mutateAsync({ id: selectedIncident.incident_id, data: {} }),
+            );
           }}
           isWorking={
-            acknowledgeMutation.isPending
-            || requestMaintenanceMutation.isPending
-            || startMonitoringMutation.isPending
-            || resolveMutation.isPending
-            || forceResolveMutation.isPending
+            acknowledgeMutation.isPending ||
+            requestMaintenanceMutation.isPending ||
+            startMonitoringMutation.isPending ||
+            resolveMutation.isPending ||
+            forceResolveMutation.isPending
           }
         />
       )}

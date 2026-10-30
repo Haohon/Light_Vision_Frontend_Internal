@@ -15,12 +15,18 @@ const page = read('src/components/StatisticsPage.jsx');
 
 test('the nights are their own query, not part of the period batch', () => {
   assert.match(hook, /export const nightTrendQueryOptions = \(area = '', days = 7\) => \(\{/);
-  assert.match(hook, /\.\.\.nightTrendQueryOptions\(area, historicalNightDays \|\| 7\),\s*enabled: isHistoricalNightPeriod,/);
+  assert.match(
+    hook,
+    /\.\.\.nightTrendQueryOptions\(area, historicalNightDays \|\| 7\),\s*enabled: isHistoricalNightPeriod,/,
+  );
   assert.doesNotMatch(hook, /isHistoricalNightPeriod\s*\?\s*getNightOperationTrend/);
 });
 
 test('both periods are fetched ahead of the click', () => {
-  assert.match(hook, /if \(forPeriod !== period\) queryClient\.prefetchQuery\(nightTrendQueryOptions\(settledArea, days\)\);/);
+  assert.match(
+    hook,
+    /if \(forPeriod !== period\)\s*queryClient\.prefetchQuery\(nightTrendQueryOptions\(settledArea, days\)\);/,
+  );
 });
 
 test('a refresh or a new tab draws from the stored copy, then checks behind it', () => {
@@ -36,7 +42,10 @@ test('the city overview for the area list is never waited for', () => {
 test('the charts say loading only until their own nights arrive, and a failure offers a retry', () => {
   assert.match(page, /const nightHistoryLoading = statisticsQuery\.nightTrendLoading;/);
   assert.match(page, /\) : nightHistoryError \? \(/);
-  assert.match(hook, /const nightTrendLoading = isHistoricalNightPeriod && !nightTrendQuery\.data && !nightTrendQuery\.isError;/);
+  assert.match(
+    hook,
+    /const nightTrendLoading =\s*isHistoricalNightPeriod && !nightTrendQuery\.data && !nightTrendQuery\.isError;/,
+  );
 });
 
 test('the 7/30-day views no longer fetch the night warnings they never show', () => {

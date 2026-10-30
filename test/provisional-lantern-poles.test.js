@@ -49,9 +49,11 @@ test('a pole record carries a position and nothing that could resolve it to a de
   const [lantern] = buildProvisionalPoleLanterns(placeholders);
   assert.equal(lantern.latitude, 3.1622);
   assert.equal(lantern.longitude, 101.6505);
-  ['identity', 'lantern_id', 'node_id', 'eui64', 'pole_id', 'group_id', 'arm_slot'].forEach((field) => {
-    assert.equal(lantern[field], undefined, `${field} must not be set on a placeholder`);
-  });
+  ['identity', 'lantern_id', 'node_id', 'eui64', 'pole_id', 'group_id', 'arm_slot'].forEach(
+    (field) => {
+      assert.equal(lantern[field], undefined, `${field} must not be set on a placeholder`);
+    },
+  );
 });
 
 test('only placeholders inside the pole box are built', () => {
@@ -75,7 +77,7 @@ const mapView = readMapViewSource();
 test('MapView builds placeholder poles from the same collection the discs are drawn from', () => {
   const memo = mapView.slice(
     mapView.indexOf('const provisionalLanternPoles = useMemo'),
-    mapView.indexOf('// While a parliament\'s scoped snapshot is in flight the map is NOT showing'),
+    mapView.indexOf("// While a parliament's scoped snapshot is in flight the map is NOT showing"),
   );
   assert.ok(memo.length > 0, 'provisionalLanternPoles should be present');
   // liveLanternsGeoJson, not the raw index: the hex scope and the filters have
@@ -87,8 +89,8 @@ test('MapView builds placeholder poles from the same collection the discs are dr
   // Declared before the parts builder reads it: a const read before its
   // declaration in a component body is a render-time crash, not a lint error.
   assert.ok(
-    mapView.indexOf('const provisionalLanternPoles = useMemo')
-      < mapView.indexOf('const builtLantern3dPartsGeoJson = useMemo'),
+    mapView.indexOf('const provisionalLanternPoles = useMemo') <
+      mapView.indexOf('const builtLantern3dPartsGeoJson = useMemo'),
   );
 });
 
@@ -99,7 +101,10 @@ test('the 3D parts builder draws placeholder poles, unselectable, even with no r
   );
   // The early return used to be `!lanternStructures.length`, which dropped the
   // placeholder poles whenever no fault stood in the box -- the common case.
-  assert.match(builder, /!lanternStructures\.length && !provisionalLanternPoles\.structures\.length/);
+  assert.match(
+    builder,
+    /!lanternStructures\.length && !provisionalLanternPoles\.structures\.length/,
+  );
   assert.match(builder, /provisionalLanternPoles\.structures\.forEach/);
   assert.match(builder, /array_index:\s*-1/);
   assert.match(builder, /provisional:\s*true/);

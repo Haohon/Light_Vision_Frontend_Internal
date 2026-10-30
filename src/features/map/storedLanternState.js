@@ -40,6 +40,8 @@ export const withoutStoredLanternState = (record) => {
   if (!record || typeof record !== 'object') return record;
   if (!STORED_LANTERN_STATE_FIELDS.some((field) => field in record)) return record;
   const copy = { ...record };
-  STORED_LANTERN_STATE_FIELDS.forEach((field) => { delete copy[field]; });
+  STORED_LANTERN_STATE_FIELDS.forEach((field) => {
+    delete copy[field];
+  });
   return copy;
 };

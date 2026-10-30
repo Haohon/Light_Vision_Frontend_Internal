@@ -19,7 +19,7 @@ export default function LazyChartMount({ children }) {
         setShouldRender(true);
         observer.disconnect();
       },
-      { rootMargin: '320px 0px' }
+      { rootMargin: '320px 0px' },
     );
     observer.observe(element);
     return () => observer.disconnect();
@@ -27,10 +27,11 @@ export default function LazyChartMount({ children }) {
 
   return (
     <div ref={containerRef} className="h-full min-h-0 w-full">
-      {shouldRender ? children : (
+      {shouldRender ? (
+        children
+      ) : (
         <div className="h-full min-h-[120px] w-full animate-pulse rounded-xl bg-slate-100 dark:bg-slate-900/25" />
       )}
     </div>
   );
 }
-

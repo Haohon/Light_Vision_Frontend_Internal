@@ -1,22 +1,21 @@
-const normalizedPart = (value) => String(value ?? '')
-  .trim()
-  .toLowerCase()
-  .replace(/\s+/g, ' ');
+const normalizedPart = (value) =>
+  String(value ?? '')
+    .trim()
+    .toLowerCase()
+    .replace(/\s+/g, ' ');
 
-const zoneGroupName = (zone = {}) => zone.zone_name
-  || zone.blackout_group_id
-  || zone.group_id
-  || zone.jalan
-  || zone.road_name
-  || zone.group_name
-  || '';
+const zoneGroupName = (zone = {}) =>
+  zone.zone_name ||
+  zone.blackout_group_id ||
+  zone.group_id ||
+  zone.jalan ||
+  zone.road_name ||
+  zone.group_name ||
+  '';
 
 const zoneTimestamp = (zone = {}) => {
-  const value = zone.latest_update
-    || zone.evaluated_at
-    || zone.updated_at
-    || zone.updatedAt
-    || null;
+  const value =
+    zone.latest_update || zone.evaluated_at || zone.updated_at || zone.updatedAt || null;
   const timestamp = new Date(value || 0).getTime();
   return Number.isNaN(timestamp) ? 0 : timestamp;
 };

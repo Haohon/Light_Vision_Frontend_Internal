@@ -44,21 +44,22 @@ function HistoricalTimeControls({
       className="border-t border-slate-200 pt-3 dark:border-white/10"
     >
       <PanelHeading
-        action={(
+        action={
           <span
             aria-live="polite"
             className="rounded-lg border border-sky-400/30 bg-sky-500/10 px-2 py-0.5 text-[11px] font-black tabular-nums text-sky-700 dark:text-sky-200"
           >
             {stamp}
           </span>
-        )}
+        }
       >
         Reviewing
       </PanelHeading>
 
       <div className={`mt-2 px-2.5 py-2 ${WELL}`}>
         <div className="text-[10px] font-black uppercase tracking-[0.14em] text-sky-700 dark:text-sky-300">
-          Rule Engine V2 · {selectedFaultType ? selectedFaultType.replace(/_/g, ' ') : (mode || 'History')}
+          Rule Engine V2 ·{' '}
+          {selectedFaultType ? selectedFaultType.replace(/_/g, ' ') : mode || 'History'}
           {isFetching && !isPending ? ' · Updating' : ''}
         </div>
         <div className={`mt-0.5 text-[10px] font-medium leading-tight ${TEXT_MUTED}`}>
@@ -85,9 +86,9 @@ function HistoricalTimeControls({
             {isPending ? '—' : Number(affectedLanterns || 0).toLocaleString()}
           </dd>
           <dd className={`mt-0.5 text-[9px] font-medium leading-tight ${TEXT_MUTED}`}>
-            {detectedOnTrend !== null
-              && detectedOnTrend !== undefined
-              && Number(detectedOnTrend) !== Number(affectedLanterns || 0)
+            {detectedOnTrend !== null &&
+            detectedOnTrend !== undefined &&
+            Number(detectedOnTrend) !== Number(affectedLanterns || 0)
               ? `On the map · trend says ${Number(detectedOnTrend).toLocaleString()}`
               : 'V2 heartbeat-classified issues in this hour'}
           </dd>
@@ -95,9 +96,8 @@ function HistoricalTimeControls({
       </dl>
 
       <p className={`mt-1.5 text-[9px] font-medium leading-snug ${TEXT_MUTED}`}>
-        This number comes from the persisted Streetlight Rule Engine V2
-        classification. Raw heartbeat voltage or status fields are evidence,
-        not a fault category by themselves.
+        This number comes from the persisted Streetlight Rule Engine V2 classification. Raw
+        heartbeat voltage or status fields are evidence, not a fault category by themselves.
       </p>
     </section>
   );

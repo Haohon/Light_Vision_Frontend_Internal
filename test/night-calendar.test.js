@@ -23,14 +23,25 @@ test('a stored night is keyed by the morning it ended; the calendar shows the ev
 test('only evenings with a stored report are offered', () => {
   const evenings = eveningsWithReports(['2026-07-27', '2026-07-29']);
   assert.ok(evenings.has('2026-07-26'));
-  assert.ok(!evenings.has('2026-07-27'), 'the night of 27 Jul (operation date 28 Jul) was never stored');
+  assert.ok(
+    !evenings.has('2026-07-27'),
+    'the night of 27 Jul (operation date 28 Jul) was never stored',
+  );
   assert.ok(evenings.has('2026-07-28'));
 });
 
 test('month grid starts on Monday and pads to whole weeks', () => {
   const october = monthGrid('2026-10');
   // 1 Oct 2026 is a Thursday.
-  assert.deepEqual(october[0], [null, null, null, '2026-10-01', '2026-10-02', '2026-10-03', '2026-10-04']);
+  assert.deepEqual(october[0], [
+    null,
+    null,
+    null,
+    '2026-10-01',
+    '2026-10-02',
+    '2026-10-03',
+    '2026-10-04',
+  ]);
   assert.equal(october.flat().filter(Boolean).length, 31);
   assert.ok(october.every((week) => week.length === 7));
   assert.equal(monthGrid('2028-02').flat().filter(Boolean).length, 29, 'leap year');

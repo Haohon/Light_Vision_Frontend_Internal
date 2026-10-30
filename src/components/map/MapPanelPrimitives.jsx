@@ -42,7 +42,9 @@ const TONE_DOT = Object.freeze({
 /** Tiny wide-tracked label above a group. `action` sits on the right. */
 export const PanelHeading = memo(function PanelHeading({ children, action, className = '' }) {
   return (
-    <div className={`flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 dark:border-white/[0.07] ${className}`}>
+    <div
+      className={`flex items-center justify-between gap-2 border-b border-slate-200 pb-1.5 dark:border-white/[0.07] ${className}`}
+    >
       <h3 className={PANEL_HEADING}>{children}</h3>
       {action}
     </div>
@@ -60,7 +62,9 @@ export const SummaryTile = memo(function SummaryTile({
 }) {
   const body = (
     <>
-      <strong className={`block text-lg font-black leading-none tabular-nums ${TONE[tone] || TONE.neutral}`}>
+      <strong
+        className={`block text-lg font-black leading-none tabular-nums ${TONE[tone] || TONE.neutral}`}
+      >
         {value}
       </strong>
       <span className={`mt-1 block text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>
@@ -99,11 +103,17 @@ function FilterRowContent({ swatch, label, hint, count, countTone }) {
       {swatch}
       <span className="min-w-0 flex-1">
         {/* Wrapped, never cut short: the hint is the row's explanation. */}
-        <span className={`block break-words text-[12px] font-bold leading-snug ${TEXT_STRONG}`}>{label}</span>
-        {hint && <span className={`block break-words text-[10px] leading-snug ${TEXT_MUTED}`}>{hint}</span>}
+        <span className={`block break-words text-[12px] font-bold leading-snug ${TEXT_STRONG}`}>
+          {label}
+        </span>
+        {hint && (
+          <span className={`block break-words text-[10px] leading-snug ${TEXT_MUTED}`}>{hint}</span>
+        )}
       </span>
       {count !== null && count !== undefined && (
-        <span className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
+        <span
+          className={`shrink-0 text-[13px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}
+        >
           {formatCount(count)}
         </span>
       )}
@@ -129,7 +139,13 @@ export const FilterRow = memo(function FilterRow({
       title={title}
       className={`flex w-full items-center gap-2.5 px-2.5 py-2 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
-      <FilterRowContent swatch={swatch} label={label} hint={hint} count={count} countTone={countTone} />
+      <FilterRowContent
+        swatch={swatch}
+        label={label}
+        hint={hint}
+        count={count}
+        countTone={countTone}
+      />
     </button>
   );
 });
@@ -157,9 +173,9 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
   return (
     <div>
       <div
-        className={`flex items-stretch overflow-hidden transition-colors ${isActive
-          ? CARD_SELECTED
-          : `${CARD} hover:border-slate-300 dark:hover:border-white/25`}`}
+        className={`flex items-stretch overflow-hidden transition-colors ${
+          isActive ? CARD_SELECTED : `${CARD} hover:border-slate-300 dark:hover:border-white/25`
+        }`}
       >
         <button
           type="button"
@@ -168,7 +184,13 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
           title={title}
           className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.06]"
         >
-          <FilterRowContent swatch={swatch} label={label} hint={hint} count={count} countTone={countTone} />
+          <FilterRowContent
+            swatch={swatch}
+            label={label}
+            hint={hint}
+            count={count}
+            countTone={countTone}
+          />
         </button>
         <button
           type="button"
@@ -178,10 +200,14 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
           title={expandTitle}
           className="flex w-9 shrink-0 items-center justify-center border-l border-slate-200 transition-colors hover:bg-black/[0.03] dark:border-white/10 dark:hover:bg-white/[0.06]"
         >
-          <ChevronDown className={`h-4 w-4 text-slate-500 transition-transform duration-300 dark:text-slate-300 ${isExpanded ? 'rotate-180' : ''}`} />
+          <ChevronDown
+            className={`h-4 w-4 text-slate-500 transition-transform duration-300 dark:text-slate-300 ${isExpanded ? 'rotate-180' : ''}`}
+          />
         </button>
       </div>
-      <div className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+      <div
+        className={`grid transition-all duration-300 ease-in-out ${isExpanded ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+      >
         <div className="overflow-hidden">
           <div className="ml-[14px] mt-1.5 space-y-0.5 border-l border-slate-200 pl-2 dark:border-white/10">
             {children}
@@ -221,7 +247,11 @@ export const FilterSubRow = memo(function FilterSubRow({
       </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
-          <span className={`min-w-0 break-words text-[11.5px] font-bold leading-snug ${onSelect ? TEXT_STRONG : TEXT_MUTED}`}>{label}</span>
+          <span
+            className={`min-w-0 break-words text-[11.5px] font-bold leading-snug ${onSelect ? TEXT_STRONG : TEXT_MUTED}`}
+          >
+            {label}
+          </span>
           {badge && (
             <span className="shrink-0 rounded-full border border-slate-300 px-1.5 text-[9px] font-black uppercase leading-[14px] tracking-wide text-slate-500 dark:border-white/15 dark:text-slate-400">
               {badge}
@@ -231,7 +261,9 @@ export const FilterSubRow = memo(function FilterSubRow({
         {hint && <span className={`block text-[10px] leading-snug ${TEXT_MUTED}`}>{hint}</span>}
       </span>
       {count !== null && count !== undefined && (
-        <span className={`shrink-0 text-[12px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}>
+        <span
+          className={`shrink-0 text-[12px] font-black tabular-nums ${TONE[countTone] || TONE.muted}`}
+        >
           {formatCount(count)}
         </span>
       )}
@@ -239,7 +271,12 @@ export const FilterSubRow = memo(function FilterSubRow({
   );
   const layout = 'flex w-full items-center gap-2 rounded-lg px-2 py-1.5 text-left';
 
-  if (!onSelect) return <div className={layout} title={title}>{content}</div>;
+  if (!onSelect)
+    return (
+      <div className={layout} title={title}>
+        {content}
+      </div>
+    );
 
   return (
     <button
@@ -247,9 +284,11 @@ export const FilterSubRow = memo(function FilterSubRow({
       onClick={onSelect}
       aria-pressed={isActive}
       title={title}
-      className={`${layout} transition-colors ${isActive
-        ? 'bg-sky-50 ring-1 ring-sky-400/60 dark:bg-sky-400/10'
-        : 'hover:bg-slate-100 dark:hover:bg-white/[0.05]'}`}
+      className={`${layout} transition-colors ${
+        isActive
+          ? 'bg-sky-50 ring-1 ring-sky-400/60 dark:bg-sky-400/10'
+          : 'hover:bg-slate-100 dark:hover:bg-white/[0.05]'
+      }`}
     >
       {content}
     </button>
@@ -322,20 +361,42 @@ export const PanelListRow = memo(function PanelListRow({
       className={`mb-2 grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 px-3 py-2.5 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
       <span className="col-start-1 row-span-2 row-start-1 flex items-center">{lead}</span>
-      <span className={`col-start-2 row-start-1 min-w-0 break-words text-[13px] font-black leading-snug ${TEXT_STRONG}`}>{title}</span>
+      <span
+        className={`col-start-2 row-start-1 min-w-0 break-words text-[13px] font-black leading-snug ${TEXT_STRONG}`}
+      >
+        {title}
+      </span>
       <span className="col-start-3 row-start-1 flex items-center">{trailing}</span>
-      <ChevronRight className={`col-start-4 row-span-2 row-start-1 h-4 w-4 shrink-0 ${isActive ? 'text-sky-500 dark:text-sky-300' : 'text-slate-400 dark:text-slate-600'}`} />
-      {subtitle && <span className={`col-start-2 col-end-4 row-start-2 min-w-0 break-words text-[11px] leading-snug ${TEXT_MUTED}`}>{subtitle}</span>}
+      <ChevronRight
+        className={`col-start-4 row-span-2 row-start-1 h-4 w-4 shrink-0 ${isActive ? 'text-sky-500 dark:text-sky-300' : 'text-slate-400 dark:text-slate-600'}`}
+      />
+      {subtitle && (
+        <span
+          className={`col-start-2 col-end-4 row-start-2 min-w-0 break-words text-[11px] leading-snug ${TEXT_MUTED}`}
+        >
+          {subtitle}
+        </span>
+      )}
     </button>
   );
 });
 
 /** The affected / recovered / repeated triplet, colour-coded not labelled. */
-export const CountTriplet = memo(function CountTriplet({ values, tones = ['affected', 'recovered', 'repeated'], title }) {
+export const CountTriplet = memo(function CountTriplet({
+  values,
+  tones = ['affected', 'recovered', 'repeated'],
+  title,
+}) {
   return (
-    <span className="flex shrink-0 items-center gap-1.5 text-[12px] leading-none tabular-nums" title={title}>
+    <span
+      className="flex shrink-0 items-center gap-1.5 text-[12px] leading-none tabular-nums"
+      title={title}
+    >
       {values.map((value, index) => (
-        <span key={index} className={`w-[4ch] shrink-0 text-right font-black ${TONE[tones[index]] || TONE.muted}`}>
+        <span
+          key={index}
+          className={`w-[4ch] shrink-0 text-right font-black ${TONE[tones[index]] || TONE.muted}`}
+        >
           {value}
         </span>
       ))}
@@ -354,7 +415,9 @@ export const CountLegend = memo(function CountLegend({ items }) {
       {items.map(([label, tone]) => (
         <span key={label} className="flex items-center gap-1">
           <StatusDot className={TONE_DOT[tone] || TONE_DOT.muted} />
-          <span className={`text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}>{label}</span>
+          <span className={`text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}>
+            {label}
+          </span>
         </span>
       ))}
     </div>
@@ -383,24 +446,33 @@ export const PanelSection = memo(function PanelSection({
         className={`group flex w-full items-center justify-between gap-2 border-b border-slate-200 px-3 py-3 text-left transition-colors hover:brightness-110 dark:border-white/[0.07] ${PANEL_HEADING_BAND}`}
       >
         <span className="flex min-w-0 items-center gap-2.5">
-          {Icon
-            ? <Icon className={`h-4 w-4 shrink-0 ${iconClassName}`} aria-hidden="true" />
-            : <StatusDot className={`${accentClass} h-2.5 w-2.5`} />}
+          {Icon ? (
+            <Icon className={`h-4 w-4 shrink-0 ${iconClassName}`} aria-hidden="true" />
+          ) : (
+            <StatusDot className={`${accentClass} h-2.5 w-2.5`} />
+          )}
           <span className={PANEL_HEADING}>{label}</span>
         </span>
         <span className="flex shrink-0 items-center gap-2">
           {count !== null && (
-            <span className={`rounded-full border px-2 py-0.5 text-[11px] font-black leading-none tabular-nums ${count > 0
-              ? 'border-rose-400/40 bg-rose-500/10 text-rose-600 dark:text-rose-300'
-              : 'border-slate-300/40 bg-slate-500/10 text-slate-600 dark:border-white/15 dark:text-slate-300'
-              }`}>
+            <span
+              className={`rounded-full border px-2 py-0.5 text-[11px] font-black leading-none tabular-nums ${
+                count > 0
+                  ? 'border-rose-400/40 bg-rose-500/10 text-rose-600 dark:text-rose-300'
+                  : 'border-slate-300/40 bg-slate-500/10 text-slate-600 dark:border-white/15 dark:text-slate-300'
+              }`}
+            >
               {count}
             </span>
           )}
-          <ChevronDown className={`h-4 w-4 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''} text-slate-500 dark:text-slate-300`} />
+          <ChevronDown
+            className={`h-4 w-4 transition-transform duration-300 ${isOpen ? 'rotate-180' : ''} text-slate-500 dark:text-slate-300`}
+          />
         </span>
       </button>
-      <div className={`grid transition-all duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}>
+      <div
+        className={`grid transition-all duration-300 ease-in-out ${isOpen ? 'grid-rows-[1fr] opacity-100' : 'grid-rows-[0fr] opacity-0'}`}
+      >
         <div className="overflow-hidden">
           <div className="space-y-2 px-3 pb-3">{children}</div>
         </div>
@@ -441,7 +513,9 @@ export const SegmentedControl = memo(function SegmentedControl({
 /** Dashed placeholder for "nothing here", used instead of bare text. */
 export const PanelEmptyState = memo(function PanelEmptyState({ children }) {
   return (
-    <p className={`rounded-xl border border-dashed border-slate-300 p-4 text-center text-[12px] ${TEXT_MUTED} dark:border-white/10`}>
+    <p
+      className={`rounded-xl border border-dashed border-slate-300 p-4 text-center text-[12px] ${TEXT_MUTED} dark:border-white/10`}
+    >
       {children}
     </p>
   );
@@ -487,7 +561,9 @@ export const MapPanelSkeleton = memo(function MapPanelSkeleton({
 /** Footer nudge, e.g. "click a marker for details". */
 export const PanelFooterHint = memo(function PanelFooterHint({ icon: Icon, children }) {
   return (
-    <footer className={`flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED} dark:border-white/10`}>
+    <footer
+      className={`flex shrink-0 items-center gap-2 border-t border-slate-200 bg-white px-3 py-2.5 text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED} dark:border-white/10`}
+    >
       {Icon && <Icon className="h-3 w-3 shrink-0" />}
       {children}
     </footer>

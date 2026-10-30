@@ -28,9 +28,8 @@ export const isFaultIssueState = (state) => FAULT_ISSUE_STATE_SET.has(state);
 
 export const MAP_LAST_STATUS_RETENTION_MS = 48 * 60 * 60 * 1000;
 
-export const getMapLastKnownLanternDisplayState = (device) => (
-  getLastKnownLanternDisplayState(device, { maxAgeMs: MAP_LAST_STATUS_RETENTION_MS })
-);
+export const getMapLastKnownLanternDisplayState = (device) =>
+  getLastKnownLanternDisplayState(device, { maxAgeMs: MAP_LAST_STATUS_RETENTION_MS });
 
 const getMapLanternStateInfo = (device) => {
   if (!device) return { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale: true };
@@ -60,9 +59,8 @@ const OFFLINE_STATE_INFO = { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale:
 // cached per device object until the earlier of those thresholds is crossed.
 const lanternStateInfoCache = new WeakMap();
 
-const computeLanternStateInfo = (device) => (
-  device ? getMapLanternStateInfo(device) : OFFLINE_STATE_INFO
-);
+const computeLanternStateInfo = (device) =>
+  device ? getMapLanternStateInfo(device) : OFFLINE_STATE_INFO;
 
 export const getLanternStateInfo = (device) => {
   if (!device || typeof device !== 'object') return computeLanternStateInfo(device);
@@ -152,7 +150,8 @@ export const getLanternCountedState = (device) => {
 // Accident). This raw value is kept for details and transition context.
 const STORED_OPERATING_STATES = new Set(['ON', 'OFF', 'UNKNOWN', 'LIFECYCLE']);
 export const getStoredOperatingState = (device) => {
-  const value = typeof device?.operating_state === 'string' ? device.operating_state.toUpperCase() : '';
+  const value =
+    typeof device?.operating_state === 'string' ? device.operating_state.toUpperCase() : '';
   return STORED_OPERATING_STATES.has(value) ? value : null;
 };
 
@@ -167,7 +166,10 @@ export const getLanternOperatingState = (device, at = Date.now()) => {
     const info = getLanternStateInfo(device);
     const counted = getLanternCountedState(device);
     return isFaultIssueState(counted)
-      ? getFaultLanternOperatingState(device, { issueState: counted, isStale: info.isStale === true })
+      ? getFaultLanternOperatingState(device, {
+          issueState: counted,
+          isStale: info.isStale === true,
+        })
       : 'OFF';
   }
   if (stored && isBeforeEveningSwitchOn(at)) {
@@ -180,11 +182,14 @@ export const getLanternOperatingState = (device, at = Date.now()) => {
     return toOperationalStatus(info.state) === 'ON' ? 'ON' : 'OFF';
   }
   const entry = lanternStateInfoCache.get(device);
-  if (entry && entry.info === info && entry.operatingState !== undefined) return entry.operatingState;
+  if (entry && entry.info === info && entry.operatingState !== undefined)
+    return entry.operatingState;
   const counted = getLanternCountedState(device);
   const operating = isFaultIssueState(counted)
     ? getFaultLanternOperatingState(device, { issueState: counted, isStale: info.isStale === true })
-    : (toOperationalStatus(toVisibleMapLanternState(info.state)) === 'ON' ? 'ON' : 'OFF');
+    : toOperationalStatus(toVisibleMapLanternState(info.state)) === 'ON'
+      ? 'ON'
+      : 'OFF';
   if (entry && entry.info === info) entry.operatingState = operating;
   return operating;
 };
@@ -208,9 +213,7 @@ export const countFaultsByOperatingState = (devices = []) => {
 // wherever the map and its panels show state, for every role. The real
 // connectivity answer is not lost: it is on the lantern's own detail card,
 // next to last_seen, which is the one place the question is actually asked.
-export const toVisibleMapLanternState = (state) => (
-  isConnectivityOnlyState(state) ? 'OFF' : state
-);
+export const toVisibleMapLanternState = (state) => (isConnectivityOnlyState(state) ? 'OFF' : state);
 
 // The state info the map's own panels render: same collapse as the markers, so
 // a row's badge can never say OFFLINE next to a lantern the map drew as OFF.
@@ -253,10 +256,12 @@ export const getStateDotClass = (state) => {
   // DIM is not shown separately: a dimmed lantern is ON, and the pair uses
   // DIM's amber (LANTERN_ON_COLORS.ui) so the sidebar matches the 3D model.
   if (['ON', 'DIM'].includes(state)) return 'bg-[#eab308] shadow-[0_0_8px_rgba(234,179,8,0.8)]';
-  if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-300 shadow-[0_0_8px_rgba(209,213,219,0.8)]';
+  if (state === 'OFFLINE' || state === 'UNKNOWN')
+    return 'bg-gray-300 shadow-[0_0_8px_rgba(209,213,219,0.8)]';
   // Every dispatch category is one FAULT red on this map. The category itself
   // is still named on the row and on the lantern's card.
-  if (toOperationalStatus(state) === 'FAULT') return 'bg-[#ff334e] shadow-[0_0_10px_rgba(255,51,78,0.95)]';
+  if (toOperationalStatus(state) === 'FAULT')
+    return 'bg-[#ff334e] shadow-[0_0_10px_rgba(255,51,78,0.95)]';
   if (state === 'PENDING_CONFIRMATION') return 'bg-amber-300 shadow-[0_0_8px_rgba(252,211,77,0.9)]';
 
   // OFF, and everything the map presents as OFF.
@@ -273,7 +278,8 @@ export const getStateTextClass = (state) => {
 
 export const getStateBadgeClass = (state) => {
   if (['ON', 'DIM'].includes(state)) return 'bg-[#eab308] text-slate-950';
-  if (state === 'OFFLINE' || state === 'UNKNOWN') return 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
+  if (state === 'OFFLINE' || state === 'UNKNOWN')
+    return 'bg-gray-200 text-gray-800 dark:bg-gray-700 dark:text-gray-200';
   if (toOperationalStatus(state) === 'FAULT') return 'bg-rose-600 text-white dark:bg-rose-500';
   if (state === 'PENDING_CONFIRMATION') return 'bg-amber-400 text-slate-950';
   return 'bg-blue-600 text-white dark:bg-blue-500';

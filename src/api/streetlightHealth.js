@@ -9,17 +9,18 @@ const queryString = (params = {}) => {
   return suffix ? `?${suffix}` : '';
 };
 
-export const listStreetlightHealth = (params = {}, options) => (
-  apiGet(`/streetlight-health${queryString(params)}`, options)
-);
+export const listStreetlightHealth = (params = {}, options) =>
+  apiGet(`/streetlight-health${queryString(params)}`, options);
 
-export const getStreetlightHealth = (identityKey, options) => (
-  apiGet(`/streetlight-health/${encodeURIComponent(identityKey)}`, options)
-);
+export const getStreetlightHealth = (identityKey, options) =>
+  apiGet(`/streetlight-health/${encodeURIComponent(identityKey)}`, options);
 
 export const getStreetlightHealthState = async (identityKey, options) => {
   try {
-    const result = await apiGet(`/streetlight-health/${encodeURIComponent(identityKey)}?state_only=true`, options);
+    const result = await apiGet(
+      `/streetlight-health/${encodeURIComponent(identityKey)}?state_only=true`,
+      options,
+    );
     return result || { state: null };
   } catch (error) {
     if (error?.status === 404 || error?.response?.status === 404) {
@@ -29,21 +30,17 @@ export const getStreetlightHealthState = async (identityKey, options) => {
   }
 };
 
-export const getStreetlightHealthSummary = (options) => (
-  apiGet('/streetlight-health/summary', options)
-);
+export const getStreetlightHealthSummary = (options) =>
+  apiGet('/streetlight-health/summary', options);
 
-export const listStreetlightRuleEvents = (params = {}, options) => (
-  apiGet(`/streetlight-health/events${queryString(params)}`, options)
-);
+export const listStreetlightRuleEvents = (params = {}, options) =>
+  apiGet(`/streetlight-health/events${queryString(params)}`, options);
 
-export const listStreetlightAreaEpisodes = (groupId, params = {}, options) => (
+export const listStreetlightAreaEpisodes = (groupId, params = {}, options) =>
   apiGet(
     `/streetlight-health/areas/${encodeURIComponent(groupId)}/episodes${queryString(params)}`,
-    options
-  )
-);
+    options,
+  );
 
-export const replayStreetlightDecision = (payload, options) => (
-  apiPost('/streetlight-health/replay', payload, options)
-);
+export const replayStreetlightDecision = (payload, options) =>
+  apiPost('/streetlight-health/replay', payload, options);

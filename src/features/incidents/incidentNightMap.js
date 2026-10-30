@@ -96,9 +96,7 @@ export const INCIDENT_NIGHT_TYPE_ORDER = Object.freeze([
   'other',
 ]);
 
-export const incidentNightType = (key) => (
-  INCIDENT_NIGHT_TYPES[key] || INCIDENT_NIGHT_TYPES.other
-);
+export const incidentNightType = (key) => INCIDENT_NIGHT_TYPES[key] || INCIDENT_NIGHT_TYPES.other;
 
 export const incidentNightStatusMeta = (record) => {
   if (!record) return INCIDENT_NIGHT_STATUS.affected;
@@ -118,12 +116,11 @@ const text = (value) => String(value ?? '').trim();
  * position for a Kuala Lumpur lantern, which is the same rule getLanternPosition
  * and lanternPositionCache already apply.
  */
-export const hasUsableIncidentCoordinates = (record) => (
-  Number.isFinite(record?.lon)
-  && Number.isFinite(record?.lat)
-  && record.lon !== 0
-  && record.lat !== 0
-);
+export const hasUsableIncidentCoordinates = (record) =>
+  Number.isFinite(record?.lon) &&
+  Number.isFinite(record?.lat) &&
+  record.lon !== 0 &&
+  record.lat !== 0;
 const lower = (value) => text(value).toLowerCase();
 
 export const normalizeIncidentNightResponse = (response) => {
@@ -137,7 +134,9 @@ export const normalizeIncidentNightResponse = (response) => {
       lon: Number(properties.lon ?? coordinates[0]),
       lat: Number(properties.lat ?? coordinates[1]),
       status: properties.status === 'recovered' ? 'recovered' : 'affected',
-      incident_type: INCIDENT_NIGHT_TYPES[properties.incident_type] ? properties.incident_type : 'other',
+      incident_type: INCIDENT_NIGHT_TYPES[properties.incident_type]
+        ? properties.incident_type
+        : 'other',
       repeated: Boolean(properties.repeated),
       occurrences_window: Number(properties.occurrences_window || 0),
     };
@@ -165,13 +164,10 @@ export const normalizeIncidentNightResponse = (response) => {
  * Sidebar/legend filters applied client-side so switching a filter never waits
  * on the network. Selection (parliament/group) narrows the same list.
  */
-export const filterIncidentNightRecords = (records, {
-  parliament = null,
-  groupId = null,
-  type = 'all',
-  state = 'all',
-  query = '',
-} = {}) => {
+export const filterIncidentNightRecords = (
+  records,
+  { parliament = null, groupId = null, type = 'all', state = 'all', query = '' } = {},
+) => {
   const search = lower(query);
   const parliamentKey = lower(parliament);
   const groupKey = lower(groupId);
@@ -196,16 +192,24 @@ export const filterIncidentNightRecords = (records, {
   });
 };
 
-export const summarizeIncidentNightRecords = (records) => records.reduce((summary, record) => {
-  summary.total += 1;
-  if (record.status === 'affected') summary.still_affected += 1;
-  else summary.recovered += 1;
-  if (record.repeated) summary.repeated += 1;
-  summary.groups.add(`${record.parliament}::${record.group_id}`);
-  return summary;
-}, {
-  total: 0, still_affected: 0, recovered: 0, repeated: 0, groups: new Set(),
-});
+export const summarizeIncidentNightRecords = (records) =>
+  records.reduce(
+    (summary, record) => {
+      summary.total += 1;
+      if (record.status === 'affected') summary.still_affected += 1;
+      else summary.recovered += 1;
+      if (record.repeated) summary.repeated += 1;
+      summary.groups.add(`${record.parliament}::${record.group_id}`);
+      return summary;
+    },
+    {
+      total: 0,
+      still_affected: 0,
+      recovered: 0,
+      repeated: 0,
+      groups: new Set(),
+    },
+  );
 
 /**
  * Rebuild the parliament -> group -> type hierarchy from the currently visible
@@ -274,13 +278,11 @@ export const buildIncidentNightHierarchy = (records) => {
           ...group,
           types: [...group.types.values()].sort((left, right) => right.total - left.total),
         }))
-        .sort((left, right) => (
-          right.still_affected - left.still_affected || right.total - left.total
-        )),
+        .sort(
+          (left, right) => right.still_affected - left.still_affected || right.total - left.total,
+        ),
     }))
-    .sort((left, right) => (
-      right.still_affected - left.still_affected || right.total - left.total
-    ));
+    .sort((left, right) => right.still_affected - left.still_affected || right.total - left.total);
 };
 
 /**
@@ -289,51 +291,55 @@ export const buildIncidentNightHierarchy = (records) => {
  */
 export const incidentNightGeoJson = (records, selectedId = null) => ({
   type: 'FeatureCollection',
-  features: records
-    .filter(hasUsableIncidentCoordinates)
-    .map((record) => ({
-      type: 'Feature',
-      id: undefined,
-      geometry: { type: 'Point', coordinates: [record.lon, record.lat] },
-      properties: {
-        // `incident_lantern` keeps the shared map tooltip working.
-        marker_kind: 'incident_lantern',
-        incident_id: record.id,
-        asset_id: record.lantern_id,
-        lantern_id: record.lantern_id,
-        group_id: record.group_id,
-        parliament: record.parliament,
-        status: record.status,
-        state: record.status === 'recovered' ? 'Recovered' : 'Still affected',
-        incident_type: record.incident_type,
-        type_label: record.type_label,
-        warning_type: record.rule_label,
-        rule_id: record.rule_id,
-        voltage: record.evidence?.vrms ?? null,
-        sampled_at: record.detected_at,
-        repeated: Boolean(record.repeated),
-        occurrences: record.occurrences_window || 0,
-        selected: record.id === selectedId,
-        pin: record.repeated
-          ? 'incident-night-repeated'
-          : (record.status === 'recovered'
-            ? 'incident-night-recovered'
-            : `incident-night-affected-${record.incident_type}`),
-      },
-    })),
+  features: records.filter(hasUsableIncidentCoordinates).map((record) => ({
+    type: 'Feature',
+    id: undefined,
+    geometry: { type: 'Point', coordinates: [record.lon, record.lat] },
+    properties: {
+      // `incident_lantern` keeps the shared map tooltip working.
+      marker_kind: 'incident_lantern',
+      incident_id: record.id,
+      asset_id: record.lantern_id,
+      lantern_id: record.lantern_id,
+      group_id: record.group_id,
+      parliament: record.parliament,
+      status: record.status,
+      state: record.status === 'recovered' ? 'Recovered' : 'Still affected',
+      incident_type: record.incident_type,
+      type_label: record.type_label,
+      warning_type: record.rule_label,
+      rule_id: record.rule_id,
+      voltage: record.evidence?.vrms ?? null,
+      sampled_at: record.detected_at,
+      repeated: Boolean(record.repeated),
+      occurrences: record.occurrences_window || 0,
+      selected: record.id === selectedId,
+      pin: record.repeated
+        ? 'incident-night-repeated'
+        : record.status === 'recovered'
+          ? 'incident-night-recovered'
+          : `incident-night-affected-${record.incident_type}`,
+    },
+  })),
 });
 
 export const incidentNightBounds = (records) => {
   const points = records.filter(hasUsableIncidentCoordinates);
   if (!points.length) return null;
-  return points.reduce((bounds, record) => ({
-    west: Math.min(bounds.west, record.lon),
-    east: Math.max(bounds.east, record.lon),
-    south: Math.min(bounds.south, record.lat),
-    north: Math.max(bounds.north, record.lat),
-  }), {
-    west: points[0].lon, east: points[0].lon, south: points[0].lat, north: points[0].lat,
-  });
+  return points.reduce(
+    (bounds, record) => ({
+      west: Math.min(bounds.west, record.lon),
+      east: Math.max(bounds.east, record.lon),
+      south: Math.min(bounds.south, record.lat),
+      north: Math.max(bounds.north, record.lat),
+    }),
+    {
+      west: points[0].lon,
+      east: points[0].lon,
+      south: points[0].lat,
+      north: points[0].lat,
+    },
+  );
 };
 
 export const formatIncidentNightTime = (value) => {

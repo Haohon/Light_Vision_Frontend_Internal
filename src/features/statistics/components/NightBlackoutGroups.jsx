@@ -14,30 +14,45 @@
 const clock = (value) => {
   const date = new Date(value || '');
   if (!Number.isFinite(date.getTime())) return null;
-  return date.toLocaleTimeString('en-GB', { timeZone: 'Asia/Kuala_Lumpur', hour: '2-digit', minute: '2-digit', hour12: false });
+  return date.toLocaleTimeString('en-GB', {
+    timeZone: 'Asia/Kuala_Lumpur',
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+  });
 };
 
 const darkMinutes = (group) => {
-  if (group.dark_minutes !== null && group.dark_minutes !== undefined) return Number(group.dark_minutes);
+  if (group.dark_minutes !== null && group.dark_minutes !== undefined)
+    return Number(group.dark_minutes);
   const started = Date.parse(group.started_at || '');
   const ended = Date.parse(group.ended_at || '');
-  return Number.isFinite(started) && Number.isFinite(ended) ? Math.max(0, Math.round((ended - started) / 60000)) : null;
+  return Number.isFinite(started) && Number.isFinite(ended)
+    ? Math.max(0, Math.round((ended - started) / 60000))
+    : null;
 };
 
 const howItEnded = (group) => {
   if (group.status === 'active' || !group.ended_at) return 'Still out';
-  if (group.ended_reason === 'scheduled_switch_off') return `Ended at the ${clock(group.ended_at)} switch-off`;
+  if (group.ended_reason === 'scheduled_switch_off')
+    return `Ended at the ${clock(group.ended_at)} switch-off`;
   if (group.ended_reason === 'power_restored') return `Power came back at ${clock(group.ended_at)}`;
   return `Ended at ${clock(group.ended_at)}`;
 };
 
 const gatewayLabel = (group) => {
-  const gateways = Array.isArray(group.gateways) && group.gateways.length ? group.gateways : [group.gateway].filter(Boolean);
+  const gateways =
+    Array.isArray(group.gateways) && group.gateways.length
+      ? group.gateways
+      : [group.gateway].filter(Boolean);
   return gateways.join(', ');
 };
 
 export default function NightBlackoutGroups({ groups = [], color = '#dc2626', loading = false }) {
-  const lanterns = groups.reduce((sum, group) => sum + Number(group.critical_count ?? group.member_count ?? 0), 0);
+  const lanterns = groups.reduce(
+    (sum, group) => sum + Number(group.critical_count ?? group.member_count ?? 0),
+    0,
+  );
   return (
     <div className="mt-3 rounded-lg border border-slate-200 bg-white p-4 dark:border-slate-800 dark:bg-slate-900/50">
       <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -51,7 +66,8 @@ export default function NightBlackoutGroups({ groups = [], color = '#dc2626', lo
         </div>
       </div>
       <div className="mt-1 text-xs font-semibold text-slate-500">
-        Lanterns that lost power together while they should have been on. The Live Map showed each group while it lasted. Each lantern is still one Critical Fault in the counts above.
+        Lanterns that lost power together while they should have been on. The Live Map showed each
+        group while it lasted. Each lantern is still one Critical Fault in the counts above.
       </div>
       {groups.length > 0 && (
         <div className="mt-3 grid gap-2 lg:grid-cols-2">
@@ -66,16 +82,24 @@ export default function NightBlackoutGroups({ groups = [], color = '#dc2626', lo
               >
                 <div className="flex items-start justify-between gap-3">
                   <span className="flex min-w-0 items-start gap-2">
-                    <span className="mt-1 h-2 w-2 shrink-0 rounded-full" style={{ backgroundColor: color }} />
+                    <span
+                      className="mt-1 h-2 w-2 shrink-0 rounded-full"
+                      style={{ backgroundColor: color }}
+                    />
                     <span className="min-w-0">
-                      <span className="block break-words text-[13px] font-black leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">{group.name}</span>
+                      <span className="block break-words text-[13px] font-black leading-4 text-slate-900 [overflow-wrap:anywhere] dark:text-white">
+                        {group.name}
+                      </span>
                       <span className="mt-0.5 block break-words text-[11px] font-semibold leading-4 text-slate-500 [overflow-wrap:anywhere]">
-                        {group.parlimen || 'Unknown area'}{gateways ? ` · ${gateways}` : ''}
+                        {group.parlimen || 'Unknown area'}
+                        {gateways ? ` · ${gateways}` : ''}
                       </span>
                     </span>
                   </span>
                   <span className="shrink-0 text-right">
-                    <span className="block text-sm font-black text-slate-900 dark:text-white">{critical.length}</span>
+                    <span className="block text-sm font-black text-slate-900 dark:text-white">
+                      {critical.length}
+                    </span>
                     <span className="block text-[10px] font-semibold text-slate-500">critical</span>
                   </span>
                 </div>

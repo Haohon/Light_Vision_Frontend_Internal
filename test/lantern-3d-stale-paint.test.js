@@ -33,7 +33,11 @@ const COLOR_SPEC = {
 
 const compile = (expr) => {
   const compiled = expression.createExpression(expr, COLOR_SPEC);
-  assert.equal(compiled.result, 'success', `expression should compile: ${JSON.stringify(compiled.value)}`);
+  assert.equal(
+    compiled.result,
+    'success',
+    `expression should compile: ${JSON.stringify(compiled.value)}`,
+  );
   return compiled.value;
 };
 
@@ -123,6 +127,14 @@ test('the 3D structure-parts builder sets `stale` on pole and arm properties', (
   );
   // Staleness changes the rendered colour, so a memo keyed only on state would
   // pin a lantern to its fresh colours for as long as it stays silent.
-  assert.match(builder, /cached\.primaryStale === primaryStale/, '`stale` must be part of the cache key');
-  assert.match(builder, /__mapStale === true \? 1 : 0/, 'arm cache key must include per-device staleness');
+  assert.match(
+    builder,
+    /cached\.primaryStale === primaryStale/,
+    '`stale` must be part of the cache key',
+  );
+  assert.match(
+    builder,
+    /__mapStale === true \? 1 : 0/,
+    'arm cache key must include per-device staleness',
+  );
 });

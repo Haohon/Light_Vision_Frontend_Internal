@@ -17,7 +17,10 @@ const HEARTBEAT_ROWS = 300;
 const HISTORICAL_HOURS = 2;
 
 const decode = (entry) => JSON.parse(Buffer.from(entry.body, 'base64').toString('utf8'));
-const encode = (entry, json) => ({ ...entry, body: Buffer.from(JSON.stringify(json)).toString('base64') });
+const encode = (entry, json) => ({
+  ...entry,
+  body: Buffer.from(JSON.stringify(json)).toString('base64'),
+});
 
 export function slimFixtureEntries(entries = {}) {
   const slim = {};
@@ -25,7 +28,8 @@ export function slimFixtureEntries(entries = {}) {
   for (const [key, entry] of Object.entries(entries).sort(([a], [b]) => a.localeCompare(b))) {
     const url = new URL(key, 'http://fixture.local');
     const area = url.searchParams.get('parlimen');
-    if (url.pathname === '/api/analytics/lantern-overview' && area && area !== E2E_PARLIAMENT) continue;
+    if (url.pathname === '/api/analytics/lantern-overview' && area && area !== E2E_PARLIAMENT)
+      continue;
     if (url.pathname === '/api/analytics/historical-issue-map') {
       if (historicalKept >= HISTORICAL_HOURS) continue;
       historicalKept += 1;

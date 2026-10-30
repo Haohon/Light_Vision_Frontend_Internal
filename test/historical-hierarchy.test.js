@@ -16,34 +16,52 @@ const feature = (props, lon = 101.7, lat = 3.08) => ({
 });
 
 test('only groups with a fault in the hour are listed, worst first', () => {
-  const { groups, totalIssues } = buildHistoricalGroupHierarchy([
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
-    feature({ group_id: 'BT_A', status: 'SUPPLY_FAULT' }),
-    feature({ group_id: 'BT_B', status: 'SENSOR_FAULT' }),
-    // healthy lanterns must not create a group
-    feature({ group_id: 'BT_C', status: 'ON' }),
-    feature({ group_id: 'BT_D', status: 'OFF' }),
-    feature({ group_id: 'BT_E', status: 'OFFLINE' }),
-  ], { parliamentName: 'Parlimen Batu' });
+  const { groups, totalIssues } = buildHistoricalGroupHierarchy(
+    [
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
+      feature({ group_id: 'BT_A', status: 'SUPPLY_FAULT' }),
+      feature({ group_id: 'BT_B', status: 'SENSOR_FAULT' }),
+      // healthy lanterns must not create a group
+      feature({ group_id: 'BT_C', status: 'ON' }),
+      feature({ group_id: 'BT_D', status: 'OFF' }),
+      feature({ group_id: 'BT_E', status: 'OFFLINE' }),
+    ],
+    { parliamentName: 'Parlimen Batu' },
+  );
 
-  assert.deepEqual(groups.map((g) => g.groupId), ['BT_A', 'BT_B']);
+  assert.deepEqual(
+    groups.map((g) => g.groupId),
+    ['BT_A', 'BT_B'],
+  );
   assert.equal(groups[0].issues, 3);
   assert.equal(totalIssues, 4);
   assert.deepEqual(
     groups[0].states.map((s) => [s.state, s.count]),
-    [['LANTERN_FAULT', 2], ['SUPPLY_FAULT', 1]],
-    'fault types are ordered worst-first within a group'
+    [
+      ['LANTERN_FAULT', 2],
+      ['SUPPLY_FAULT', 1],
+    ],
+    'fault types are ordered worst-first within a group',
   );
 });
 
 test('groups from other areas are excluded', () => {
-  const { groups } = buildHistoricalGroupHierarchy([
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
-    { ...feature({ group_id: 'CH_A', status: 'LANTERN_FAULT' }), properties: { parlimen: 'Parlimen Cheras', group_id: 'CH_A', status: 'LANTERN_FAULT' } },
-  ], { parliamentName: 'Parlimen Batu' });
+  const { groups } = buildHistoricalGroupHierarchy(
+    [
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }),
+      {
+        ...feature({ group_id: 'CH_A', status: 'LANTERN_FAULT' }),
+        properties: { parlimen: 'Parlimen Cheras', group_id: 'CH_A', status: 'LANTERN_FAULT' },
+      },
+    ],
+    { parliamentName: 'Parlimen Batu' },
+  );
 
-  assert.deepEqual(groups.map((g) => g.groupId), ['BT_A']);
+  assert.deepEqual(
+    groups.map((g) => g.groupId),
+    ['BT_A'],
+  );
 });
 
 test('the fault-type filter narrows both the groups and their counts', () => {
@@ -53,43 +71,75 @@ test('the fault-type filter narrows both the groups and their counts', () => {
     feature({ group_id: 'BT_B', status: 'SUPPLY_FAULT' }),
   ];
 
-  const all = buildHistoricalGroupHierarchy(rows, { parliamentName: 'Parlimen Batu', faultType: 'ALL_FAULTS' });
+  const all = buildHistoricalGroupHierarchy(rows, {
+    parliamentName: 'Parlimen Batu',
+    faultType: 'ALL_FAULTS',
+  });
   assert.equal(all.groups.length, 2);
   assert.equal(all.totalIssues, 3);
 
-  const lanternOnly = buildHistoricalGroupHierarchy(rows, { parliamentName: 'Parlimen Batu', faultType: 'LANTERN_FAULT' });
-  assert.deepEqual(lanternOnly.groups.map((g) => g.groupId), ['BT_A']);
+  const lanternOnly = buildHistoricalGroupHierarchy(rows, {
+    parliamentName: 'Parlimen Batu',
+    faultType: 'LANTERN_FAULT',
+  });
+  assert.deepEqual(
+    lanternOnly.groups.map((g) => g.groupId),
+    ['BT_A'],
+  );
   assert.equal(lanternOnly.groups[0].issues, 1);
 });
 
 test('a group carries bounds that cover its faulty lanterns', () => {
-  const { groups, bounds } = buildHistoricalGroupHierarchy([
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.70, 3.08),
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.72, 3.10),
-  ], { parliamentName: 'Parlimen Batu' });
+  const { groups, bounds } = buildHistoricalGroupHierarchy(
+    [
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.7, 3.08),
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.72, 3.1),
+    ],
+    { parliamentName: 'Parlimen Batu' },
+  );
 
-  assert.deepEqual(groups[0].bounds, [[101.70, 3.08], [101.72, 3.10]]);
-  assert.deepEqual(bounds, [[101.70, 3.08], [101.72, 3.10]]);
+  assert.deepEqual(groups[0].bounds, [
+    [101.7, 3.08],
+    [101.72, 3.1],
+  ]);
+  assert.deepEqual(bounds, [
+    [101.7, 3.08],
+    [101.72, 3.1],
+  ]);
 });
 
 test('aggregate bins and unlocatable rows do not break the tree', () => {
-  const { groups, totalIssues } = buildHistoricalGroupHierarchy([
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT', kind: 'aggregate' }),
-    { type: 'Feature', geometry: null, properties: { parlimen: 'Parlimen Batu', group_id: 'BT_B', status: 'LANTERN_FAULT' } },
-  ], { parliamentName: 'Parlimen Batu' });
+  const { groups, totalIssues } = buildHistoricalGroupHierarchy(
+    [
+      feature({ group_id: 'BT_A', status: 'LANTERN_FAULT', kind: 'aggregate' }),
+      {
+        type: 'Feature',
+        geometry: null,
+        properties: { parlimen: 'Parlimen Batu', group_id: 'BT_B', status: 'LANTERN_FAULT' },
+      },
+    ],
+    { parliamentName: 'Parlimen Batu' },
+  );
 
-  assert.deepEqual(groups.map((g) => g.groupId), ['BT_B'], 'aggregate bins are skipped');
+  assert.deepEqual(
+    groups.map((g) => g.groupId),
+    ['BT_B'],
+    'aggregate bins are skipped',
+  );
   assert.equal(groups[0].bounds, null, 'a row with no coordinates still counts');
   assert.equal(totalIssues, 1);
 });
 
 test('lanterns with no group land in one labelled bucket', () => {
-  const { groups } = buildHistoricalGroupHierarchy([
-    feature({ status: 'LANTERN_FAULT' }),
-    feature({ group_id: '   ', status: 'SUPPLY_FAULT' }),
-  ], { parliamentName: 'Parlimen Batu' });
+  const { groups } = buildHistoricalGroupHierarchy(
+    [feature({ status: 'LANTERN_FAULT' }), feature({ group_id: '   ', status: 'SUPPLY_FAULT' })],
+    { parliamentName: 'Parlimen Batu' },
+  );
 
-  assert.deepEqual(groups.map((g) => g.groupId), ['Unassigned group']);
+  assert.deepEqual(
+    groups.map((g) => g.groupId),
+    ['Unassigned group'],
+  );
   assert.equal(groups[0].issues, 2);
 });
 
@@ -121,7 +171,7 @@ test('state and group helpers agree with the map layers', () => {
  * camera, because a city-wide dataset must not mean city-wide 3D models.
  */
 
-const viewport = { north: 3.20, south: 3.10, east: 101.75, west: 101.65 };
+const viewport = { north: 3.2, south: 3.1, east: 101.75, west: 101.65 };
 
 test('geometry bounds pad the viewport so poles are built before they pan in', () => {
   const bounds = padHistoricalGeometryBounds(viewport);
@@ -148,10 +198,10 @@ test('an unusable viewport disables the filter rather than hiding everything', (
 
 test('lanterns inside the padded box are modelled and those outside are not', () => {
   const bounds = padHistoricalGeometryBounds(viewport);
-  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.70, 3.15), true, 'centre');
+  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.7, 3.15), true, 'centre');
   assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.77, 3.22), true, 'inside the pad');
-  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.90, 3.15), false, 'far east');
-  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.70, 3.40), false, 'far north');
+  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.9, 3.15), false, 'far east');
+  assert.equal(isWithinHistoricalGeometryBounds(bounds, 101.7, 3.4), false, 'far north');
   assert.equal(isWithinHistoricalGeometryBounds(bounds, null, 3.15), false, 'unlocatable');
 });
 
@@ -159,11 +209,14 @@ test('the same hour yields the same tree whatever the camera is doing', () => {
   // The tree is built from the response, and the response no longer varies with
   // the camera; this pins that the builder itself adds no camera dependency.
   const rows = [
-    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.70, 3.15),
-    feature({ group_id: 'BT_B', status: 'SUPPLY_FAULT' }, 101.90, 3.40),
+    feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.7, 3.15),
+    feature({ group_id: 'BT_B', status: 'SUPPLY_FAULT' }, 101.9, 3.4),
   ];
   const wide = buildHistoricalGroupHierarchy(rows, { parliamentName: 'Parlimen Batu' });
   const narrow = buildHistoricalGroupHierarchy(rows, { parliamentName: 'Parlimen Batu' });
   assert.equal(wide.totalIssues, 2);
-  assert.deepEqual(wide.groups.map((g) => g.issues), narrow.groups.map((g) => g.issues));
+  assert.deepEqual(
+    wide.groups.map((g) => g.issues),
+    narrow.groups.map((g) => g.issues),
+  );
 });

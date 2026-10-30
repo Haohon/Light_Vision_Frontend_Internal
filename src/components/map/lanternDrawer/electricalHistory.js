@@ -17,8 +17,9 @@ import { getHistoryMetric, getRowTimestamp } from './drawerTelemetry';
 // 18:00-to-18:00 window, so 07:00 lands on the far side of midnight.
 const minuteOfDayToWindowMs = (windowStart, minutes) => {
   if (!Number.isFinite(windowStart) || !Number.isFinite(minutes)) return NaN;
-  const offset = (((minutes - NIGHT_WINDOW_START_HOUR * 60) % MINUTES_PER_DAY) + MINUTES_PER_DAY)
-    % MINUTES_PER_DAY;
+  const offset =
+    (((minutes - NIGHT_WINDOW_START_HOUR * 60) % MINUTES_PER_DAY) + MINUTES_PER_DAY) %
+    MINUTES_PER_DAY;
   return windowStart + offset * 60 * 1000;
 };
 
@@ -36,7 +37,7 @@ const buildScheduleBands = (windowStart, onMinutes, offMinutes) => {
   const onEnd = Number.isFinite(offAt) && offAt > onAt ? offAt : windowEnd;
   const leading = { x1: windowStart, x2: onAt };
   const trailing = { x1: onEnd, x2: windowEnd };
-  const widestOff = (trailing.x2 - trailing.x1) >= (leading.x2 - leading.x1) ? trailing : leading;
+  const widestOff = trailing.x2 - trailing.x1 >= leading.x2 - leading.x1 ? trailing : leading;
 
   return {
     on: { x1: onAt, x2: onEnd },
@@ -64,38 +65,82 @@ const axisTickDecimals = ([low, high] = []) => {
   return span >= 2 ? 1 : 2;
 };
 
-const normalizeElectricalHistoryRows = (rows = []) => rows
-  .map((row, index) => {
-    const timestamp = getRowTimestamp(row);
-    const timestampMs = parseHistoryTimestamp(timestamp);
-    const dateParts = getMalaysiaDateParts(timestampMs);
-    if (!dateParts) return null;
+const normalizeElectricalHistoryRows = (rows = []) =>
+  rows
+    .map((row, index) => {
+      const timestamp = getRowTimestamp(row);
+      const timestampMs = parseHistoryTimestamp(timestamp);
+      const dateParts = getMalaysiaDateParts(timestampMs);
+      if (!dateParts) return null;
 
-    return {
-      key: `${timestampMs}-${index}`,
-      timestampMs,
-      timestamp: dateParts.timeLabel,
-      // nightKey groups the reading into an 18:00-to-18:00 window; dateKey /
-      // dateLabel stay the reading's real calendar date for the tooltip.
-      nightKey: getNightKey(dateParts),
-      dateKey: dateParts.dateKey,
-      dateLabel: dateParts.dateLabel,
-      voltage: getHistoryMetric(row, ['vrms', 'voltage_v', 'voltage', 'voltage_rms', 'v_rms', 'line_voltage', 'mains_voltage', 'raw_vrms', 'raw_voltage', 'voltage_value']),
-      current: getHistoryMetric(row, ['irms', 'current_a', 'current', 'current_amp', 'current_amps', 'current_rms', 'i_rms', 'load_current', 'raw_irms', 'raw_current', 'current_value', 'amperage']),
-      power: getHistoryMetric(row, ['power_w', 'pwr', 'active_power_w', 'powerW', 'power', 'active_power', 'raw_pwr', 'raw_power', 'power_value']),
-      powerFactor: getHistoryMetric(row, ['pf', 'power_factor', 'powerFactor', 'power_factor_value', 'powerfactor', 'pf_value', 'raw_pf', 'raw_power_factor', 'pf_raw', 'power_factor_raw', 'power_factor_ratio', 'cos_phi', 'cosphi']),
-      // SELMOS's bulk feed carries no power factor, so most readings have one
-      // computed from P/(V*I) rather than reported by the controller. Keep the
-      // distinction so the tooltip can say which it is showing.
-      powerFactorSource: row.pf_source || row.power_factor_source || null,
-    };
-  })
-  .filter(Boolean)
-  .sort((a, b) => a.timestampMs - b.timestampMs);
+      return {
+        key: `${timestampMs}-${index}`,
+        timestampMs,
+        timestamp: dateParts.timeLabel,
+        // nightKey groups the reading into an 18:00-to-18:00 window; dateKey /
+        // dateLabel stay the reading's real calendar date for the tooltip.
+        nightKey: getNightKey(dateParts),
+        dateKey: dateParts.dateKey,
+        dateLabel: dateParts.dateLabel,
+        voltage: getHistoryMetric(row, [
+          'vrms',
+          'voltage_v',
+          'voltage',
+          'voltage_rms',
+          'v_rms',
+          'line_voltage',
+          'mains_voltage',
+          'raw_vrms',
+          'raw_voltage',
+          'voltage_value',
+        ]),
+        current: getHistoryMetric(row, [
+          'irms',
+          'current_a',
+          'current',
+          'current_amp',
+          'current_amps',
+          'current_rms',
+          'i_rms',
+          'load_current',
+          'raw_irms',
+          'raw_current',
+          'current_value',
+          'amperage',
+        ]),
+        power: getHistoryMetric(row, [
+          'power_w',
+          'pwr',
+          'active_power_w',
+          'powerW',
+          'power',
+          'active_power',
+          'raw_pwr',
+          'raw_power',
+          'power_value',
+        ]),
+        powerFactor: getHistoryMetric(row, [
+          'pf',
+          'power_factor',
+          'powerFactor',
+          'power_factor_value',
+          'powerfactor',
+          'pf_value',
+          'raw_pf',
+          'raw_power_factor',
+          'pf_raw',
+          'power_factor_raw',
+          'power_factor_ratio',
+          'cos_phi',
+          'cosphi',
+        ]),
+        // SELMOS's bulk feed carries no power factor, so most readings have one
+        // computed from P/(V*I) rather than reported by the controller. Keep the
+        // distinction so the tooltip can say which it is showing.
+        powerFactorSource: row.pf_source || row.power_factor_source || null,
+      };
+    })
+    .filter(Boolean)
+    .sort((a, b) => a.timestampMs - b.timestampMs);
 
-export {
-  axisTickDecimals,
-  buildScheduleBands,
-  getChartDomain,
-  normalizeElectricalHistoryRows,
-};
+export { axisTickDecimals, buildScheduleBands, getChartDomain, normalizeElectricalHistoryRows };

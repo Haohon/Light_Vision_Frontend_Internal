@@ -29,11 +29,12 @@ export const MAP_BOTTOM_GUTTER = 12;
  * drawer: sit between whichever side panels are currently open, falling back to
  * clearing just their collapsed reopen buttons.
  */
-export const mapPanelInsetClass = (leftPanelOpen, rightPanelOpen) => [
-  'left-3 right-3 sm:left-4 sm:right-4',
-  leftPanelOpen ? 'lg:left-[348px] xl:left-[360px]' : 'lg:left-[68px] xl:left-[72px]',
-  rightPanelOpen ? 'lg:right-[348px] xl:right-[360px]' : 'lg:right-[68px] xl:right-[72px]',
-].join(' ');
+export const mapPanelInsetClass = (leftPanelOpen, rightPanelOpen) =>
+  [
+    'left-3 right-3 sm:left-4 sm:right-4',
+    leftPanelOpen ? 'lg:left-[348px] xl:left-[360px]' : 'lg:left-[68px] xl:left-[72px]',
+    rightPanelOpen ? 'lg:right-[348px] xl:right-[360px]' : 'lg:right-[68px] xl:right-[72px]',
+  ].join(' ');
 
 export default {
   MAP_PANEL_WIDTH,

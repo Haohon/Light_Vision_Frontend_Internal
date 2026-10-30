@@ -92,14 +92,11 @@ test('an OFF lantern that has gone quiet is still legible at parliament zoom', (
   // The regression, stated as the arithmetic that produced it: had the core
   // kept the fade, this is the number the operator was looking at.
   const staleFactor = readNumberConstant('STALE_OPACITY_FACTOR');
-  assert.ok(
-    coreOpacity * staleFactor < coreOpacity,
-    'sanity: the fade would reduce it',
-  );
+  assert.ok(coreOpacity * staleFactor < coreOpacity, 'sanity: the fade would reduce it');
   assert.ok(
     coreOpacity * staleFactor >= 0.5,
-    `even if the core were re-faded it would paint at ${(coreOpacity * staleFactor).toFixed(3)}`
-    + ' -- the 0.42 factor that produced 0.365 must not come back',
+    `even if the core were re-faded it would paint at ${(coreOpacity * staleFactor).toFixed(3)}` +
+      ' -- the 0.42 factor that produced 0.365 must not come back',
   );
 });
 

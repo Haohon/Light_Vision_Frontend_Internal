@@ -63,7 +63,15 @@ test('an entirely silent name fragment cannot drag its parliament toward zero', 
 
 test('a parliament with no evidence at all reports null, never zero', () => {
   const combined = combineParliamentUptimeRows(
-    [{ name: 'Seputeh', total_lanterns: 44, observed_lanterns: 0, lit_uptime_pct: null, observation_coverage_pct: 0 }],
+    [
+      {
+        name: 'Seputeh',
+        total_lanterns: 44,
+        observed_lanterns: 0,
+        lit_uptime_pct: null,
+        observation_coverage_pct: 0,
+      },
+    ],
     LIVE_WINDOW,
   );
   // 0 would render as "every lantern dark" -- the exact misreading this replaces.
@@ -111,8 +119,20 @@ test('evidence fields are detected, not assumed', () => {
 
 test('rows from the old backend still merge exactly as before', () => {
   const legacy = [
-    { name: 'Seputeh', total_lanterns: 44, operational_uptime_pct: 0, reporting_availability_pct: 0, issue_minutes: 31680 },
-    { name: 'Parlimen Seputeh', total_lanterns: 4617, operational_uptime_pct: 19.1, reporting_availability_pct: 19.1, issue_minutes: 2690253 },
+    {
+      name: 'Seputeh',
+      total_lanterns: 44,
+      operational_uptime_pct: 0,
+      reporting_availability_pct: 0,
+      issue_minutes: 31680,
+    },
+    {
+      name: 'Parlimen Seputeh',
+      total_lanterns: 4617,
+      operational_uptime_pct: 19.1,
+      reporting_availability_pct: 19.1,
+      issue_minutes: 2690253,
+    },
   ];
   const combined = combineParliamentUptimeRows(legacy, LIVE_WINDOW);
   assert.equal(combined.length, 1);

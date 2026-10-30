@@ -42,11 +42,7 @@ const rowKey = (row, normalizeKey) => {
  * @param {Function} options.normalizeKey  Parliament-name canonicaliser.
  * @returns {Map<string, object>} one row per parliament.
  */
-export const buildParliamentSummaryIndex = ({
-  cityRows,
-  scopedRows,
-  normalizeKey,
-} = {}) => {
+export const buildParliamentSummaryIndex = ({ cityRows, scopedRows, normalizeKey } = {}) => {
   const byKey = new Map();
 
   // The city snapshot wins outright: it is the one source that covers every

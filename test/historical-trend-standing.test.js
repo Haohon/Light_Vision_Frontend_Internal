@@ -16,7 +16,10 @@ const readApiController = (path) => {
   const dir = path.replace(/[^/]*$/, 'analytics/');
   let modules = [];
   try {
-    modules = readdirSync(dir).filter((name) => name.endsWith('.js')).sort().map((name) => `${dir}${name}`);
+    modules = readdirSync(dir)
+      .filter((name) => name.endsWith('.js'))
+      .sort()
+      .map((name) => `${dir}${name}`);
   } catch {
     modules = [];
   }
@@ -111,13 +114,17 @@ test('the panel names the V2 series for what it plots', () => {
 test('the map and the trend series declare the same semantics', (t) => {
   // The two endpoints agree in words as well as in numbers; the map's
   // contract is the one the trend series adopted.
-  assert.equal(HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED, 'hourly_v2_standing_or_activated_faults');
+  assert.equal(
+    HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED,
+    'hourly_v2_standing_or_activated_faults',
+  );
 
   // The API lives in a sibling checkout, which a frontend-only clone may not
   // have. Skip rather than fail there -- the assertion is a cross-repo guard,
   // not a property of this package.
-  const apiController = process.env.S5_API_CONTROLLER
-    || '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
+  const apiController =
+    process.env.S5_API_CONTROLLER ||
+    '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
   let controller;
   try {
     controller = readApiController(apiController);
@@ -126,7 +133,7 @@ test('the map and the trend series declare the same semantics', (t) => {
   }
   const trend = controller.slice(
     controller.indexOf('async function sendHistoricalV2IssueTrend'),
-    controller.indexOf('export async function historicalIssueMap')
+    controller.indexOf('export async function historicalIssueMap'),
   );
   assert.match(trend, /series_semantics: HISTORICAL_V2_MAP_COUNT_SEMANTICS/);
   assert.doesNotMatch(controller, /const useTelemetrySnapshot = String\(query\.snapshot/);
@@ -150,8 +157,9 @@ test('the map and the trend series declare the same semantics', (t) => {
 | numbers simply go back to being the hour's new alarms.
 */
 test('an hour counts faults still standing in it, not only the ones that started in it', (t) => {
-  const apiController = process.env.S5_API_CONTROLLER
-    || '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
+  const apiController =
+    process.env.S5_API_CONTROLLER ||
+    '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
   let controller;
   try {
     controller = readApiController(apiController);
@@ -168,11 +176,17 @@ test('an hour counts faults still standing in it, not only the ones that started
   // hour, probed on the reading's own clock -- the same axis the hour itself
   // is measured on, so "was it reporting during this hour" and "was it faulted
   // during this hour" cannot answer for different hours.
-  assert.match(controller, /FROM canonical_node_observations o\s+WHERE o\.identity_key = e\.identity_key\s+AND o\.source_timestamp >= :from/);
+  assert.match(
+    controller,
+    /FROM canonical_node_observations o\s+WHERE o\.identity_key = e\.identity_key\s+AND o\.source_timestamp >= :from/,
+  );
   assert.match(controller, /ON o\.source_timestamp >= h\.h_start/);
 
   // And the hour buckets themselves run on that clock rather than on ingest.
-  assert.match(controller, /const HISTORICAL_V2_OBSERVED_AT = "coalesce\(e\.source_timestamp, e\.occurred_at\)"/);
+  assert.match(
+    controller,
+    /const HISTORICAL_V2_OBSERVED_AT = (["'])coalesce\(e\.source_timestamp, e\.occurred_at\)\1/,
+  );
 
   // The day total is the union of the hours, so one lantern carrying one
   // fault through six hours is one lantern, not six.

@@ -2,18 +2,29 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { buildParliamentSummaryIndex } from '../src/features/map/parliamentSummary.js';
 
-const normalizeKey = (value) => String(value || '')
-  .replace(/^PARLIMEN\s+/i, '')
-  .trim()
-  .toUpperCase();
+const normalizeKey = (value) =>
+  String(value || '')
+    .replace(/^PARLIMEN\s+/i, '')
+    .trim()
+    .toUpperCase();
 
 const row = (parlimen, counts, extra = {}) => ({
   parlimen,
   total_lanterns: 3074,
   status_counts: {
-    on: 0, dim: 0, off: 0, critical: 0, lantern_fault: 0, supply_fault: 0,
-    day_burner: 0, node_fault: 0, sensor_fault: 0, asset_fault: 0,
-    incomplete_telemetry: 0, offline: 0, ...counts,
+    on: 0,
+    dim: 0,
+    off: 0,
+    critical: 0,
+    lantern_fault: 0,
+    supply_fault: 0,
+    day_burner: 0,
+    node_fault: 0,
+    sensor_fault: 0,
+    asset_fault: 0,
+    incomplete_telemetry: 0,
+    offline: 0,
+    ...counts,
   },
   issues: 0,
   ...extra,
@@ -72,7 +83,11 @@ test('every area in the city snapshot is indexed, and rows without a name are dr
   });
 
   assert.deepEqual([...index.keys()].sort(), ['BATU', 'CHERAS', 'KEPONG']);
-  assert.equal(index.get('KEPONG').status_counts.on, 3, 'the `parliament` spelling is accepted too');
+  assert.equal(
+    index.get('KEPONG').status_counts.on,
+    3,
+    'the `parliament` spelling is accepted too',
+  );
 });
 
 test('missing or malformed breakdowns produce an empty index rather than throwing', () => {

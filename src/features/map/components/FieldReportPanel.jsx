@@ -1,7 +1,17 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import { Ban, CalendarClock, CircleCheck, CircleX, Eye, EyeOff, ImagePlus, Undo2, X } from 'lucide-react';
+import {
+  Ban,
+  CalendarClock,
+  CircleCheck,
+  CircleX,
+  Eye,
+  EyeOff,
+  ImagePlus,
+  Undo2,
+  X,
+} from 'lucide-react';
 import {
   FIELD_REPORT_CLOSED_LABELS,
   FIELD_REPORT_LIFECYCLE_ROW,
@@ -93,14 +103,20 @@ function useLifecyclePeriods(enabled = true) {
   return query.data || null;
 }
 
-const LABEL_CLASS = 'block text-[9px] font-black uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400';
-const INPUT_CLASS = 'mt-1 w-full rounded-lg border border-slate-200 bg-white/80 px-2 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100';
-const PRIMARY_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.06em] text-white shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60';
-const SECONDARY_BUTTON_CLASS = 'inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white/80 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.06em] text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800';
+const LABEL_CLASS =
+  'block text-[9px] font-black uppercase tracking-[0.1em] text-slate-500 dark:text-slate-400';
+const INPUT_CLASS =
+  'mt-1 w-full rounded-lg border border-slate-200 bg-white/80 px-2 py-1.5 text-xs font-semibold text-slate-900 outline-none focus:ring-2 focus:ring-cyan-400/50 disabled:opacity-60 dark:border-slate-700 dark:bg-slate-950/70 dark:text-slate-100';
+const PRIMARY_BUTTON_CLASS =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.06em] text-white shadow-sm transition active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60';
+const SECONDARY_BUTTON_CLASS =
+  'inline-flex items-center justify-center gap-1.5 rounded-lg border border-slate-300 bg-white/80 px-3 py-1.5 text-[11px] font-black uppercase tracking-[0.06em] text-slate-700 transition hover:bg-slate-100 active:scale-[0.98] disabled:cursor-not-allowed disabled:opacity-60 dark:border-slate-600 dark:bg-slate-900/70 dark:text-slate-200 dark:hover:bg-slate-800';
 
 function PhotoPicker({ files, onChange, disabled, label = 'Photos (optional)' }) {
   const addFiles = (event) => {
-    const picked = Array.from(event.target.files || []).filter((file) => file.type.startsWith('image/'));
+    const picked = Array.from(event.target.files || []).filter((file) =>
+      file.type.startsWith('image/'),
+    );
     event.target.value = '';
     onChange([...files, ...picked].slice(0, MAX_PHOTOS));
   };
@@ -126,10 +142,19 @@ function PhotoPicker({ files, onChange, disabled, label = 'Photos (optional)' })
           </span>
         ))}
         {files.length < MAX_PHOTOS && (
-          <label className={`${SECONDARY_BUTTON_CLASS} relative cursor-pointer ${disabled ? 'pointer-events-none opacity-60' : ''}`}>
+          <label
+            className={`${SECONDARY_BUTTON_CLASS} relative cursor-pointer ${disabled ? 'pointer-events-none opacity-60' : ''}`}
+          >
             <ImagePlus className="h-3.5 w-3.5" />
             Add photo
-            <input type="file" accept="image/*" multiple className="sr-only" disabled={disabled} onChange={addFiles} />
+            <input
+              type="file"
+              accept="image/*"
+              multiple
+              className="sr-only"
+              disabled={disabled}
+              onChange={addFiles}
+            />
           </label>
         )}
       </div>
@@ -153,7 +178,12 @@ function PhotoStrip({ report, kind }) {
             className="block h-16 w-16 overflow-hidden rounded-lg border border-slate-200 bg-slate-100 dark:border-slate-700 dark:bg-slate-900"
             title="Open the full photo"
           >
-            <img src={url} alt="Field report photo" loading="lazy" className="h-full w-full object-cover" />
+            <img
+              src={url}
+              alt="Field report photo"
+              loading="lazy"
+              className="h-full w-full object-cover"
+            />
           </a>
         );
       })}
@@ -178,17 +208,20 @@ async function uploadPhotos(reportId, files, kind) {
 function DetailLine({ label, children }) {
   return (
     <div className="flex min-w-0 gap-2 text-[11px]">
-      <span className="w-24 shrink-0 font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">{label}</span>
-      <span className="min-w-0 font-semibold text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">{children}</span>
+      <span className="w-24 shrink-0 font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
+        {label}
+      </span>
+      <span className="min-w-0 font-semibold text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">
+        {children}
+      </span>
     </div>
   );
 }
 
-const placeLine = (report) => [
-  report.pole_id ? `Pole ${report.pole_id}` : null,
-  report.jalan,
-  report.parlimen,
-].filter(Boolean).join(' · ');
+const placeLine = (report) =>
+  [report.pole_id ? `Pole ${report.pole_id}` : null, report.jalan, report.parlimen]
+    .filter(Boolean)
+    .join(' · ');
 
 // "Asset Lifecycle Review" (the user's operator input card, 2026-10-15): the
 // four answers at the end of a project / construction or accident pole
@@ -205,14 +238,28 @@ const PLACEHOLDER_IDS = new Set(['', '-', '1', '2', 'DEFAULT', 'NULL']);
 // The lantern's own id where it has a real one, else its node.
 const assetIdOf = (report) => {
   const lanternId = String(report.lantern_id || '').trim();
-  return PLACEHOLDER_IDS.has(lanternId.toUpperCase()) ? (report.node_id || report.eui64 || '—') : lanternId;
+  return PLACEHOLDER_IDS.has(lanternId.toUpperCase())
+    ? report.node_id || report.eui64 || '—'
+    : lanternId;
 };
 
 function RadioOption({ name, value, checked, onChange, disabled, children }) {
   return (
-    <label className={`relative flex cursor-pointer items-center gap-2.5 py-1 text-[12px] font-semibold text-slate-800 dark:text-slate-100 ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}>
-      <input type="radio" name={name} value={value} checked={checked} onChange={() => onChange(value)} disabled={disabled} className="peer sr-only" />
-      <span className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-400/60 ${checked ? 'border-slate-900 dark:border-white' : 'border-slate-400 dark:border-slate-500'}`}>
+    <label
+      className={`relative flex cursor-pointer items-center gap-2.5 py-1 text-[12px] font-semibold text-slate-800 dark:text-slate-100 ${disabled ? 'cursor-not-allowed opacity-60' : ''}`}
+    >
+      <input
+        type="radio"
+        name={name}
+        value={value}
+        checked={checked}
+        onChange={() => onChange(value)}
+        disabled={disabled}
+        className="peer sr-only"
+      />
+      <span
+        className={`grid h-4 w-4 shrink-0 place-items-center rounded-full border-2 transition peer-focus-visible:ring-2 peer-focus-visible:ring-cyan-400/60 ${checked ? 'border-slate-900 dark:border-white' : 'border-slate-400 dark:border-slate-500'}`}
+      >
         {checked && <span className="h-2 w-2 rounded-full bg-slate-900 dark:bg-white" />}
       </span>
       {children}
@@ -244,9 +291,12 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
   // An extension runs on from the end of the period, or from today once it
   // has passed (the API's extendedLifecycleEnd).
   const endsMs = Date.parse(report.lifecycle_ends_at || '');
-  const extendedEnd = new Date(Math.max(Number.isFinite(endsMs) ? endsMs : 0, Date.now()) + extensionDays * DAY_MS);
-  const otherConditions = Object.entries(FIELD_REPORT_PROBLEM_LABELS)
-    .filter(([type]) => type !== report.problem_type && type !== 'decommissioned');
+  const extendedEnd = new Date(
+    Math.max(Number.isFinite(endsMs) ? endsMs : 0, Date.now()) + extensionDays * DAY_MS,
+  );
+  const otherConditions = Object.entries(FIELD_REPORT_PROBLEM_LABELS).filter(
+    ([type]) => type !== report.problem_type && type !== 'decommissioned',
+  );
   const newStatusPeriod = isReviewedReportType(newStatus) ? periods?.[newStatus]?.days : null;
 
   const submit = async (event) => {
@@ -262,7 +312,11 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
       restore: { action: 'restore', status: newStatus, note },
       extend: { action: 'extend', days: extensionDays, note },
       decommission: { action: 'decommission', note },
-      replace: { action: 'replace', replacement_node_id: replacementNodeId.trim() || undefined, note },
+      replace: {
+        action: 'replace',
+        replacement_node_id: replacementNodeId.trim() || undefined,
+        note,
+      },
     }[action];
     try {
       await updateFieldReportLifecycle(report.id, payload);
@@ -274,18 +328,27 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
     // The review stands even if a photo fails, as a report does.
     const failed = files.length ? await uploadPhotos(report.id, files, 'review') : 0;
     if (failed) {
-      window.alert(`The review is saved, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`);
+      window.alert(
+        `The review is saved, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`,
+      );
     }
     onDone();
   };
 
   const hint = 'mt-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400';
   return (
-    <form onSubmit={submit} className="space-y-3 rounded-xl border border-slate-200 bg-white/80 p-3 dark:border-white/10 dark:bg-black/40">
+    <form
+      onSubmit={submit}
+      className="space-y-3 rounded-xl border border-slate-200 bg-white/80 p-3 dark:border-white/10 dark:bg-black/40"
+    >
       <div className="flex items-center justify-between gap-2">
-        <h4 className="text-[13px] font-black text-slate-900 dark:text-white">Asset Lifecycle Review</h4>
+        <h4 className="text-[13px] font-black text-slate-900 dark:text-white">
+          Asset Lifecycle Review
+        </h4>
         {report.review_due ? (
-          <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-black text-orange-600 dark:text-orange-400">Expired</span>
+          <span className="rounded-full bg-orange-500/15 px-2 py-0.5 text-[10px] font-black text-orange-600 dark:text-orange-400">
+            Expired
+          </span>
         ) : (
           <span className="rounded-full bg-slate-500/15 px-2 py-0.5 text-[10px] font-black text-slate-600 dark:text-slate-300">
             Active · ends {relativeDays(report.lifecycle_ends_at)}
@@ -294,14 +357,25 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
       </div>
       <div className="space-y-1.5 px-1">
         <ReviewRow label="Asset ID">{assetIdOf(report)}</ReviewRow>
-        <ReviewRow label="Category">{FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || report.problem_type}</ReviewRow>
+        <ReviewRow label="Category">
+          {FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || report.problem_type}
+        </ReviewRow>
         <ReviewRow label="Lifecycle end">{formatReportDate(report.lifecycle_ends_at)}</ReviewRow>
       </div>
 
       <div>
-        <div className="mb-1 text-[12px] font-black text-slate-800 dark:text-slate-100">Operator action</div>
+        <div className="mb-1 text-[12px] font-black text-slate-800 dark:text-slate-100">
+          Operator action
+        </div>
         {REVIEW_ACTIONS.map((option) => (
-          <RadioOption key={option.id} name={`review-action-${report.id}`} value={option.id} checked={action === option.id} onChange={setAction} disabled={busy}>
+          <RadioOption
+            key={option.id}
+            name={`review-action-${report.id}`}
+            value={option.id}
+            checked={action === option.id}
+            onChange={setAction}
+            disabled={busy}
+          >
             {option.label}
           </RadioOption>
         ))}
@@ -310,10 +384,21 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
       <div className="px-1">
         {action === 'restore' && (
           <label className="block">
-            <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">New status</span>
-            <select value={newStatus} onChange={(event) => setNewStatus(event.target.value)} disabled={busy} className={`${INPUT_CLASS} max-w-xs`}>
+            <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">
+              New status
+            </span>
+            <select
+              value={newStatus}
+              onChange={(event) => setNewStatus(event.target.value)}
+              disabled={busy}
+              className={`${INPUT_CLASS} max-w-xs`}
+            >
               <option value="in_service">Back in service (restore)</option>
-              {otherConditions.map(([type, label]) => <option key={type} value={type}>{label}</option>)}
+              {otherConditions.map(([type, label]) => (
+                <option key={type} value={type}>
+                  {label}
+                </option>
+              ))}
             </select>
             <span className={`block ${hint}`}>
               {newStatus === 'in_service'
@@ -324,27 +409,40 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
         )}
         {action === 'extend' && (
           <div>
-            <div className="text-[12px] font-black text-slate-800 dark:text-slate-100">Extension period</div>
+            <div className="text-[12px] font-black text-slate-800 dark:text-slate-100">
+              Extension period
+            </div>
             <div className="flex flex-wrap gap-x-5">
               {EXTENSION_DAYS.map((days) => (
-                <RadioOption key={days} name={`extension-${report.id}`} value={days} checked={extensionDays === days} onChange={setExtensionDays} disabled={busy}>
+                <RadioOption
+                  key={days}
+                  name={`extension-${report.id}`}
+                  value={days}
+                  checked={extensionDays === days}
+                  onChange={setExtensionDays}
+                  disabled={busy}
+                >
                   {days} days
                 </RadioOption>
               ))}
             </div>
             <p className={hint}>
-              Existing asset category and map marker remain unchanged. Next review on {formatReportDate(extendedEnd)}.
+              Existing asset category and map marker remain unchanged. Next review on{' '}
+              {formatReportDate(extendedEnd)}.
             </p>
           </div>
         )}
         {action === 'decommission' && (
           <p className={hint}>
-            Permanent, with no expiry: the lantern moves to Asset conditions › Decommissioned and is not reviewed again.
+            Permanent, with no expiry: the lantern moves to Asset conditions › Decommissioned and is
+            not reviewed again.
           </p>
         )}
         {action === 'replace' && (
           <label className="block">
-            <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">New node ID (if the node was changed)</span>
+            <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">
+              New node ID (if the node was changed)
+            </span>
             <input
               type="text"
               value={replacementNodeId}
@@ -355,14 +453,17 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
               className={`${INPUT_CLASS} max-w-xs`}
             />
             <span className={`block ${hint}`}>
-              The lantern returns to service and is shown as Newly Installed (green ring) for {highlightDays} days from today.
+              The lantern returns to service and is shown as Newly Installed (green ring) for{' '}
+              {highlightDays} days from today.
             </span>
           </label>
         )}
       </div>
 
       <label className="block">
-        <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">Operator remarks</span>
+        <span className="text-[12px] font-black text-slate-800 dark:text-slate-100">
+          Operator remarks
+        </span>
         <textarea
           value={remarks}
           onChange={(event) => setRemarks(event.target.value)}
@@ -374,15 +475,29 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
           className={INPUT_CLASS}
         />
       </label>
-      <PhotoPicker files={files} onChange={setFiles} disabled={busy} label="Latest photos (optional)" />
+      <PhotoPicker
+        files={files}
+        onChange={setFiles}
+        disabled={busy}
+        label="Latest photos (optional)"
+      />
       {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">{error}</p>}
       <div className="flex flex-wrap gap-1.5">
-        <button type="submit" disabled={busy} className={`${PRIMARY_BUTTON_CLASS} bg-amber-600 hover:bg-amber-500`}>
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${PRIMARY_BUTTON_CLASS} bg-amber-600 hover:bg-amber-500`}
+        >
           <CalendarClock className="h-3.5 w-3.5" />
           {busy ? 'Saving…' : 'Submit review'}
         </button>
         {onCancel && (
-          <button type="button" disabled={busy} onClick={onCancel} className={SECONDARY_BUTTON_CLASS}>
+          <button
+            type="button"
+            disabled={busy}
+            onClick={onCancel}
+            className={SECONDARY_BUTTON_CLASS}
+          >
             <Undo2 className="h-3.5 w-3.5" />
             Back
           </button>
@@ -408,8 +523,11 @@ function LifecycleLines({ report }) {
       {report.lifecycle_ends_at && (
         <DetailLine label="Period">
           {report.lifecycle_days ? `${report.lifecycle_days} days · ` : ''}
-          {report.review_due ? 'ended' : 'ends'} {formatReportDate(report.lifecycle_ends_at)} ({relativeDays(report.lifecycle_ends_at)})
-          {Number(report.extended_count) > 0 ? ` · extended ${report.extended_count} time${Number(report.extended_count) === 1 ? '' : 's'}` : ''}
+          {report.review_due ? 'ended' : 'ends'} {formatReportDate(report.lifecycle_ends_at)} (
+          {relativeDays(report.lifecycle_ends_at)})
+          {Number(report.extended_count) > 0
+            ? ` · extended ${report.extended_count} time${Number(report.extended_count) === 1 ? '' : 's'}`
+            : ''}
         </DetailLine>
       )}
       {actionLabel && (
@@ -477,9 +595,10 @@ function OpenReport({ node, report, canManage, onChanged }) {
   // The node has sent a reading since the report: maybe fixed or replaced.
   // Only a prompt -- a broken node can still report.
   const lastHeardMs = getHeartbeatTimeMs(node);
-  const reportedSince = isRecordFreshForDisplay(node)
-    && Number.isFinite(lastHeardMs)
-    && lastHeardMs > Date.parse(report.reported_at || report.found_at || '');
+  const reportedSince =
+    isRecordFreshForDisplay(node) &&
+    Number.isFinite(lastHeardMs) &&
+    lastHeardMs > Date.parse(report.reported_at || report.found_at || '');
 
   const submitClose = async (event) => {
     event.preventDefault();
@@ -502,7 +621,10 @@ function OpenReport({ node, report, canManage, onChanged }) {
   return (
     <div className="space-y-2">
       <div className="flex flex-wrap items-center gap-2">
-        <span className="grid h-6 w-6 place-items-center rounded-full text-white" style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}>
+        <span
+          className="grid h-6 w-6 place-items-center rounded-full text-white"
+          style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
+        >
           <X className="h-3.5 w-3.5" strokeWidth={3} />
         </span>
         <span className="text-sm font-black text-slate-900 dark:text-white">Out of service</span>
@@ -519,8 +641,10 @@ function OpenReport({ node, report, canManage, onChanged }) {
         <div className="flex gap-2 rounded-lg border border-amber-400/50 bg-amber-500/10 px-2 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-200">
           <CalendarClock className="mt-0.5 h-3.5 w-3.5 shrink-0" />
           <span>
-            Pending review: the {(FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || 'report').toLowerCase()} period ended on {formatReportDate(report.lifecycle_ends_at)}.
-            {' '}{canManage
+            Pending review: the{' '}
+            {(FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || 'report').toLowerCase()} period
+            ended on {formatReportDate(report.lifecycle_ends_at)}.{' '}
+            {canManage
               ? 'Choose an action in the review below.'
               : 'An operator or manager needs to review it.'}
           </span>
@@ -566,18 +690,30 @@ function OpenReport({ node, report, canManage, onChanged }) {
         <div className="flex flex-wrap gap-1.5 pt-0.5">
           {reviewed ? (
             !report.review_due && (
-              <button type="button" onClick={() => setClosing('review')} className={`${PRIMARY_BUTTON_CLASS} bg-amber-600 hover:bg-amber-500`}>
+              <button
+                type="button"
+                onClick={() => setClosing('review')}
+                className={`${PRIMARY_BUTTON_CLASS} bg-amber-600 hover:bg-amber-500`}
+              >
                 <CalendarClock className="h-3.5 w-3.5" />
                 Review lifecycle
               </button>
             )
           ) : (
-            <button type="button" onClick={() => setClosing('repaired')} className={`${PRIMARY_BUTTON_CLASS} bg-emerald-600 hover:bg-emerald-500`}>
+            <button
+              type="button"
+              onClick={() => setClosing('repaired')}
+              className={`${PRIMARY_BUTTON_CLASS} bg-emerald-600 hover:bg-emerald-500`}
+            >
               <CircleCheck className="h-3.5 w-3.5" />
               Mark as repaired
             </button>
           )}
-          <button type="button" onClick={() => setClosing('cancelled')} className={SECONDARY_BUTTON_CLASS}>
+          <button
+            type="button"
+            onClick={() => setClosing('cancelled')}
+            className={SECONDARY_BUTTON_CLASS}
+          >
             <CircleX className="h-3.5 w-3.5" />
             Wrong lantern
           </button>
@@ -585,7 +721,10 @@ function OpenReport({ node, report, canManage, onChanged }) {
       )}
 
       {canManage && (closing === 'repaired' || closing === 'cancelled') && (
-        <form onSubmit={submitClose} className="space-y-2 rounded-lg border border-slate-200/80 bg-white/60 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
+        <form
+          onSubmit={submitClose}
+          className="space-y-2 rounded-lg border border-slate-200/80 bg-white/60 p-2 dark:border-slate-700/70 dark:bg-slate-900/50"
+        >
           <label className="block">
             <span className={LABEL_CLASS}>
               {closing === 'repaired' ? 'What was done' : 'Why this is the wrong lantern'}
@@ -597,26 +736,44 @@ function OpenReport({ node, report, canManage, onChanged }) {
               maxLength={2000}
               required
               disabled={busy}
-              placeholder={closing === 'repaired' ? 'e.g. Node replaced, lamp tested ON' : 'e.g. The broken node is on the next pole'}
+              placeholder={
+                closing === 'repaired'
+                  ? 'e.g. Node replaced, lamp tested ON'
+                  : 'e.g. The broken node is on the next pole'
+              }
               className={INPUT_CLASS}
             />
           </label>
           {closing === 'repaired' && (
-            <PhotoPicker files={files} onChange={setFiles} disabled={busy} label="Photos after repair (optional)" />
+            <PhotoPicker
+              files={files}
+              onChange={setFiles}
+              disabled={busy}
+              label="Photos after repair (optional)"
+            />
           )}
-          {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">{error}</p>}
+          {error && (
+            <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">{error}</p>
+          )}
           <div className="flex flex-wrap gap-1.5">
             <button
               type="submit"
               disabled={busy}
               className={`${PRIMARY_BUTTON_CLASS} ${closing === 'repaired' ? 'bg-emerald-600 hover:bg-emerald-500' : 'bg-slate-600 hover:bg-slate-500'}`}
             >
-              {busy ? 'Saving…' : closing === 'repaired' ? 'Confirm repaired' : 'Confirm wrong lantern'}
+              {busy
+                ? 'Saving…'
+                : closing === 'repaired'
+                  ? 'Confirm repaired'
+                  : 'Confirm wrong lantern'}
             </button>
             <button
               type="button"
               disabled={busy}
-              onClick={() => { setClosing(null); setError(''); }}
+              onClick={() => {
+                setClosing(null);
+                setError('');
+              }}
               className={SECONDARY_BUTTON_CLASS}
             >
               <Undo2 className="h-3.5 w-3.5" />
@@ -659,9 +816,10 @@ function NewReportForm({ node, onChanged }) {
     setDurationText(String(next));
   };
   const startMs = Date.parse(foundAt);
-  const expiryValue = Number.isFinite(startMs) && Number.isInteger(durationDays)
-    ? toLocalInputValue(new Date(startMs + durationDays * DAY_MS)).slice(0, 10)
-    : '';
+  const expiryValue =
+    Number.isFinite(startMs) && Number.isInteger(durationDays)
+      ? toLocalInputValue(new Date(startMs + durationDays * DAY_MS)).slice(0, 10)
+      : '';
   const changeExpiry = (value) => {
     // The expiry date at the start's clock time: a whole number of days.
     const endMs = Date.parse(`${value}T${foundAt.slice(11, 16) || '00:00'}`);
@@ -680,7 +838,10 @@ function NewReportForm({ node, onChanged }) {
       setError(reviewed ? 'Enter the start date.' : 'Enter when the problem was found.');
       return;
     }
-    if (reviewed && (!Number.isInteger(durationDays) || durationDays < minDays || durationDays > maxDays)) {
+    if (
+      reviewed &&
+      (!Number.isInteger(durationDays) || durationDays < minDays || durationDays > maxDays)
+    ) {
       setError(`The duration must be between ${minDays} and ${maxDays} days.`);
       return;
     }
@@ -703,13 +864,17 @@ function NewReportForm({ node, onChanged }) {
       });
       const failed = files.length ? await uploadPhotos(report.id, files, 'report') : 0;
       if (failed) {
-        window.alert(`The lantern is marked out of service, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`);
+        window.alert(
+          `The lantern is marked out of service, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`,
+        );
       }
       onChanged();
     } catch (createError) {
-      setError(createError?.status === 409
-        ? 'This lantern already has an open report.'
-        : errorText(createError, 'Could not save the report. Try again.'));
+      setError(
+        createError?.status === 409
+          ? 'This lantern already has an open report.'
+          : errorText(createError, 'Could not save the report. Try again.'),
+      );
       if (createError?.status === 409) onChanged();
       setBusy(false);
     }
@@ -718,11 +883,13 @@ function NewReportForm({ node, onChanged }) {
   return (
     <form onSubmit={submit} className="space-y-2">
       <div>
-        <h4 className="text-sm font-black text-slate-900 dark:text-white">Report a problem found on site</h4>
+        <h4 className="text-sm font-black text-slate-900 dark:text-white">
+          Report a problem found on site
+        </h4>
         <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-          For a lantern that is not expected to work: a problem the field team found, or one taken down, retired or
-          replaced without a node. It shows with an X on the map, raises no fault, and is listed under Asset conditions
-          until the report is closed.
+          For a lantern that is not expected to work: a problem the field team found, or one taken
+          down, retired or replaced without a node. It shows with an X on the map, raises no fault,
+          and is listed under Asset conditions until the report is closed.
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
@@ -735,16 +902,21 @@ function NewReportForm({ node, onChanged }) {
             className={INPUT_CLASS}
           >
             {Object.entries(FIELD_REPORT_PROBLEM_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>{label}</option>
+              <option key={value} value={value}>
+                {label}
+              </option>
             ))}
           </select>
           {reviewed && (
             <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-              Reviewed by an operator when its period ends (standard {defaultDays} days, set in Settings › Asset conditions).
+              Reviewed by an operator when its period ends (standard {defaultDays} days, set in
+              Settings › Asset conditions).
             </span>
           )}
           {problemType === 'decommissioned' && (
-            <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">Permanent, with no expiry.</span>
+            <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              Permanent, with no expiry.
+            </span>
           )}
         </label>
         <label className="block">
@@ -773,19 +945,27 @@ function NewReportForm({ node, onChanged }) {
               value={durationShown}
               onChange={(event) => typeDuration(event.target.value)}
               onKeyDown={stepDuration}
-              onBlur={() => { if (durationText === '') setDurationText(null); }}
+              onBlur={() => {
+                if (durationText === '') setDurationText(null);
+              }}
               placeholder={String(defaultDays)}
               disabled={busy}
               className={INPUT_CLASS}
             />
-            <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">{minDays}–{maxDays} days</span>
+            <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
+              {minDays}–{maxDays} days
+            </span>
           </label>
           <label className="block">
             <span className={LABEL_CLASS}>Or expiry date</span>
             <input
               type="date"
               value={expiryValue}
-              min={Number.isFinite(startMs) ? toLocalInputValue(new Date(startMs + DAY_MS)).slice(0, 10) : undefined}
+              min={
+                Number.isFinite(startMs)
+                  ? toLocalInputValue(new Date(startMs + DAY_MS)).slice(0, 10)
+                  : undefined
+              }
               onChange={(event) => changeExpiry(event.target.value)}
               disabled={busy}
               className={INPUT_CLASS}
@@ -801,15 +981,24 @@ function NewReportForm({ node, onChanged }) {
           rows={2}
           maxLength={2000}
           disabled={busy}
-          placeholder={problemType === 'accident'
-            ? 'e.g. Pole hit by a lorry, cordoned off'
-            : problemType === 'project' ? 'e.g. Road widening works, contractor on site' : 'e.g. Node broken, found during maintenance check'}
+          placeholder={
+            problemType === 'accident'
+              ? 'e.g. Pole hit by a lorry, cordoned off'
+              : problemType === 'project'
+                ? 'e.g. Road widening works, contractor on site'
+                : 'e.g. Node broken, found during maintenance check'
+          }
           className={INPUT_CLASS}
         />
       </label>
       <PhotoPicker files={files} onChange={setFiles} disabled={busy} />
       {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">{error}</p>}
-      <button type="submit" disabled={busy} className={PRIMARY_BUTTON_CLASS} style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}>
+      <button
+        type="submit"
+        disabled={busy}
+        className={PRIMARY_BUTTON_CLASS}
+        style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
+      >
         <Ban className="h-3.5 w-3.5" />
         {busy ? 'Saving…' : 'Mark out of service'}
       </button>
@@ -823,16 +1012,23 @@ function PastReports({ reports }) {
     <div className="space-y-1">
       <h4 className={LABEL_CLASS}>Earlier reports</h4>
       {reports.map((report) => (
-        <div key={report.id} className="rounded-lg border border-slate-200/80 bg-white/50 px-2 py-1.5 text-[11px] dark:border-slate-700/70 dark:bg-slate-900/40">
+        <div
+          key={report.id}
+          className="rounded-lg border border-slate-200/80 bg-white/50 px-2 py-1.5 text-[11px] dark:border-slate-700/70 dark:bg-slate-900/40"
+        >
           <div className="font-black text-slate-800 dark:text-slate-100">
             {FIELD_REPORT_CLOSED_LABELS[report.status] || 'Closed'}
             <span className="font-semibold text-slate-500 dark:text-slate-400">
-              {' '}· {formatReportTime(report.closed_at)}{report.closed_by_name ? ` by ${report.closed_by_name}` : ''}
+              {' '}
+              · {formatReportTime(report.closed_at)}
+              {report.closed_by_name ? ` by ${report.closed_by_name}` : ''}
             </span>
           </div>
           <div className="font-semibold text-slate-600 dark:text-slate-300">
             Found {formatReportTime(report.found_at)}
-            {report.status === 'replaced' && report.replacement_node_id ? ` · new node ${report.replacement_node_id}` : ''}
+            {report.status === 'replaced' && report.replacement_node_id
+              ? ` · new node ${report.replacement_node_id}`
+              : ''}
             {report.close_note ? ` · ${report.close_note}` : ''}
           </div>
           <div className="mt-1 flex flex-wrap gap-1.5">
@@ -882,7 +1078,13 @@ export default function FieldReportPanel({
         </div>
       )}
       {openReport && (
-        <OpenReport key={`open-${openReport.id}`} node={node} report={openReport} canManage={canManage} onChanged={onChanged} />
+        <OpenReport
+          key={`open-${openReport.id}`}
+          node={node}
+          report={openReport}
+          canManage={canManage}
+          onChanged={onChanged}
+        />
       )}
       {!openReport && !loadError && canManage && (
         // Keyed on the lantern: a form half-filled for one must not carry over to the next.

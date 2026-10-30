@@ -2,19 +2,11 @@
 import { Layer, Source } from 'react-map-gl/mapbox';
 
 // Moved verbatim out of MapView.jsx; every prop is a MapView value of the same name.
-export default function IncidentMapLayers({
-  incidentNight,
-  isIncidentMode,
-}) {
+export default function IncidentMapLayers({ incidentNight, isIncidentMode }) {
   return (
     <>
       {isIncidentMode && (
-        <Source
-          id="incident-night-source"
-          type="geojson"
-          data={incidentNight.geoJson}
-          buffer={32}
-        >
+        <Source id="incident-night-source" type="geojson" data={incidentNight.geoJson} buffer={32}>
           {/* Invisible hit area keeps small pins easy to click. */}
           <Layer
             id="incident-night-hit-area"
@@ -35,20 +27,29 @@ export default function IncidentMapLayers({
               // zoom curve has to stay top-level, so the selection branch
               // lives in each interpolate output rather than wrapping it.
               'icon-size': [
-                'interpolate', ['linear'], ['zoom'],
-                10, ['case', ['boolean', ['get', 'selected'], false], 0.57, 0.42],
-                13, ['case', ['boolean', ['get', 'selected'], false], 0.78, 0.58],
-                15.5, ['case', ['boolean', ['get', 'selected'], false], 1.08, 0.8],
-                18, ['case', ['boolean', ['get', 'selected'], false], 1.35, 1],
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                10,
+                ['case', ['boolean', ['get', 'selected'], false], 0.57, 0.42],
+                13,
+                ['case', ['boolean', ['get', 'selected'], false], 0.78, 0.58],
+                15.5,
+                ['case', ['boolean', ['get', 'selected'], false], 1.08, 0.8],
+                18,
+                ['case', ['boolean', ['get', 'selected'], false], 1.35, 1],
               ],
               'icon-anchor': 'bottom',
               'icon-allow-overlap': true,
               'icon-ignore-placement': true,
               'symbol-sort-key': [
                 'case',
-                ['boolean', ['get', 'selected'], false], 0,
-                ['boolean', ['get', 'repeated'], false], 1,
-                ['==', ['get', 'status'], 'affected'], 2,
+                ['boolean', ['get', 'selected'], false],
+                0,
+                ['boolean', ['get', 'repeated'], false],
+                1,
+                ['==', ['get', 'status'], 'affected'],
+                2,
                 3,
               ],
             }}

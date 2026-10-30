@@ -14,10 +14,13 @@ test('frontend connectivity threshold is inclusive through one hour', () => {
     assert.equal(LIGHT_VISION_OFFLINE_THRESHOLD_MS, 60 * 60 * 1000);
     assert.equal(isHeartbeatRecent({ last_seen: '2026-08-19T23:00:00.000Z' }), true);
     assert.equal(isHeartbeatRecent({ last_seen: '2026-08-19T22:59:59.000Z' }), false);
-    assert.equal(isHeartbeatRecent({
-      controller_status: 'online',
-      last_seen: '2026-08-19T22:59:59.000Z',
-    }), false);
+    assert.equal(
+      isHeartbeatRecent({
+        controller_status: 'online',
+        last_seen: '2026-08-19T22:59:59.000Z',
+      }),
+      false,
+    );
   } finally {
     Date.now = originalNow;
   }
@@ -40,5 +43,8 @@ test('an older indexed heartbeat cannot replace a fresher critical overview row'
   };
 
   assert.equal(selectNewerHeartbeatSnapshot(overview, staleIndexedHeartbeat), null);
-  assert.equal(selectNewerHeartbeatSnapshot(overview, newerIndexedHeartbeat), newerIndexedHeartbeat);
+  assert.equal(
+    selectNewerHeartbeatSnapshot(overview, newerIndexedHeartbeat),
+    newerIndexedHeartbeat,
+  );
 });

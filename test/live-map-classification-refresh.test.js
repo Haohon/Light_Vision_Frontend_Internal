@@ -23,14 +23,14 @@ test('a classification update invalidates only detail snapshots containing its p
 });
 
 test('an update without scope safely invalidates all detail snapshots, not the issue feed', () => {
-  assert.equal(matchesMapDetailClassificationScope(
-    buildMapDetailOverviewQueryKey('Parlimen Batu'),
-    {}
-  ), true);
-  assert.equal(matchesMapDetailClassificationScope(
-    queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS),
-    {}
-  ), false);
+  assert.equal(
+    matchesMapDetailClassificationScope(buildMapDetailOverviewQueryKey('Parlimen Batu'), {}),
+    true,
+  );
+  assert.equal(
+    matchesMapDetailClassificationScope(queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS), {}),
+    false,
+  );
 });
 
 test('both detail views poll, the scoped one never slower than the city-wide safety net', () => {
@@ -42,7 +42,7 @@ test('both detail views poll, the scoped one never slower than the city-wide saf
   // cadence: polling the scoped view faster only re-downloads the same revision.
   assert.equal(
     getMapDetailOverviewRefreshInterval('Parlimen Bandar Tun Razak'),
-    MAP_SCOPED_DETAIL_REFRESH_MS
+    MAP_SCOPED_DETAIL_REFRESH_MS,
   );
   assert.equal(getMapDetailOverviewRefreshInterval(), MAP_UNSCOPED_DETAIL_REFRESH_MS);
   assert.equal(getMapDetailOverviewRefreshInterval('  '), MAP_UNSCOPED_DETAIL_REFRESH_MS);
@@ -78,31 +78,39 @@ test('every fault state is either reachable from a filter or a declared diagnost
   // `states` is what it counts and `state` is only its representative. This
   // used to assert one filter per fault state, which the grouping broke.
   const filtered = new Set(
-    ISSUE_AREA_TYPE_FILTERS.flatMap((filter) => filter.states || (filter.state ? [filter.state] : []))
+    ISSUE_AREA_TYPE_FILTERS.flatMap(
+      (filter) => filter.states || (filter.state ? [filter.state] : []),
+    ),
   );
   const diagnostics = new Set(LIVE_MAP_DIAGNOSTIC_STATES);
 
   // What still has to hold: nothing a lantern can be classified as quietly
   // falls out of the live map. Every fault state is either reachable from a
   // filter or explicitly declared a diagnostic the map does not dispatch on.
-  const unreachable = FAULT_ISSUE_STATES
-    .filter((state) => !filtered.has(state) && !diagnostics.has(state));
+  const unreachable = FAULT_ISSUE_STATES.filter(
+    (state) => !filtered.has(state) && !diagnostics.has(state),
+  );
   assert.deepEqual(unreachable, []);
 
   // And the reverse: no filter counts a state that is not a fault at all.
-  assert.deepEqual([...filtered].filter((state) => !FAULT_ISSUE_STATES.includes(state)), []);
+  assert.deepEqual(
+    [...filtered].filter((state) => !FAULT_ISSUE_STATES.includes(state)),
+    [],
+  );
   // Diagnostics stay out of the filters rather than being silently counted.
-  assert.deepEqual([...diagnostics].filter((state) => filtered.has(state)), []);
+  assert.deepEqual(
+    [...diagnostics].filter((state) => filtered.has(state)),
+    [],
+  );
 
   // A grouped filter's representative must be one its own set contains, or the
   // hex column it selects would not be the column it counts.
-  ISSUE_AREA_TYPE_FILTERS
-    .filter((filter) => filter.states)
-    .forEach((filter) => assert.ok(
+  ISSUE_AREA_TYPE_FILTERS.filter((filter) => filter.states).forEach((filter) =>
+    assert.ok(
       filter.states.includes(filter.state),
-      `${filter.key} represents ${filter.state}, which it does not count`
-    ));
+      `${filter.key} represents ${filter.state}, which it does not count`,
+    ),
+  );
   const siteIssue = ISSUE_AREA_TYPE_FILTERS.find((filter) => filter.key === 'siteIssue');
   assert.ok(LIVE_HEX_COLUMN_STATES.includes(siteIssue.state));
 });
-

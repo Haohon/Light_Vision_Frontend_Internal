@@ -13,13 +13,14 @@
  */
 import { canonicalizeParliamentName } from './mapConstants.js';
 
-const sameParliament = (a, b) => canonicalizeParliamentName(a || '') === canonicalizeParliamentName(b || '');
+const sameParliament = (a, b) =>
+  canonicalizeParliamentName(a || '') === canonicalizeParliamentName(b || '');
 
-export const getBlackoutClusters = (summary = {}) => (
-  Array.isArray(summary?.blackout_groups) ? summary.blackout_groups : []
-);
+export const getBlackoutClusters = (summary = {}) =>
+  Array.isArray(summary?.blackout_groups) ? summary.blackout_groups : [];
 
-const inArea = (cluster, parliamentName) => !parliamentName || sameParliament(cluster.parlimen, parliamentName);
+const inArea = (cluster, parliamentName) =>
+  !parliamentName || sameParliament(cluster.parlimen, parliamentName);
 
 const centerOf = (cluster) => {
   const lat = Number(cluster?.center?.lat);
@@ -29,38 +30,44 @@ const centerOf = (cluster) => {
 
 // Rows for the Blackout Groups list, in the shape the street rows use.
 export function clusterBlackoutRows(clusters = [], parliamentName = null) {
-  return clusters.filter((cluster) => inArea(cluster, parliamentName)).map((cluster) => ({
-    kind: 'cluster',
-    name: cluster.id,
-    label: cluster.name || 'Blackout',
-    parlimen: cluster.parlimen || 'Unknown',
-    gateway: cluster.gateway || null,
-    // A phase can span gateways, so a group can too.
-    gateways: Array.isArray(cluster.gateways) && cluster.gateways.length
-      ? cluster.gateways
-      : [cluster.gateway].filter(Boolean),
-    // Confirmed: sent a power-cut message (or reported no mains). Silent:
-    // went quiet at the same moment -- lost power without sending one.
-    confirmedCount: Number(cluster.confirmed_count ?? cluster.member_count ?? 0),
-    silentCount: Number(cluster.silent_count || 0),
-    center: centerOf(cluster),
-    total: Number(cluster.member_count || 0),
-    blackout: 1,
-    blackoutAffected: Number(cluster.member_count || 0),
-    blackoutRequired: Number(cluster.member_count || 0),
-    powerLoss: Number(cluster.member_count || 0),
-    memberCount: Number(cluster.member_count || 0),
-    streets: Array.isArray(cluster.streets) ? cluster.streets : [],
-    startedAt: cluster.started_at || null,
-    switchOffAt: cluster.switch_off_at || null,
-    recurringDays: Number(cluster.recurring_days || 0),
-    recurringSince: cluster.recurring_since || null,
-    recurringLookbackDays: Number(cluster.recurring_lookback_days || 0),
-  }));
+  return clusters
+    .filter((cluster) => inArea(cluster, parliamentName))
+    .map((cluster) => ({
+      kind: 'cluster',
+      name: cluster.id,
+      label: cluster.name || 'Blackout',
+      parlimen: cluster.parlimen || 'Unknown',
+      gateway: cluster.gateway || null,
+      // A phase can span gateways, so a group can too.
+      gateways:
+        Array.isArray(cluster.gateways) && cluster.gateways.length
+          ? cluster.gateways
+          : [cluster.gateway].filter(Boolean),
+      // Confirmed: sent a power-cut message (or reported no mains). Silent:
+      // went quiet at the same moment -- lost power without sending one.
+      confirmedCount: Number(cluster.confirmed_count ?? cluster.member_count ?? 0),
+      silentCount: Number(cluster.silent_count || 0),
+      center: centerOf(cluster),
+      total: Number(cluster.member_count || 0),
+      blackout: 1,
+      blackoutAffected: Number(cluster.member_count || 0),
+      blackoutRequired: Number(cluster.member_count || 0),
+      powerLoss: Number(cluster.member_count || 0),
+      memberCount: Number(cluster.member_count || 0),
+      streets: Array.isArray(cluster.streets) ? cluster.streets : [],
+      startedAt: cluster.started_at || null,
+      switchOffAt: cluster.switch_off_at || null,
+      recurringDays: Number(cluster.recurring_days || 0),
+      recurringSince: cluster.recurring_since || null,
+      recurringLookbackDays: Number(cluster.recurring_lookback_days || 0),
+    }));
 }
 
 const CLOCK = new Intl.DateTimeFormat('en-GB', {
-  hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
+  timeZone: 'Asia/Kuala_Lumpur',
 });
 
 export const clusterStartClock = (row) => {
@@ -74,9 +81,8 @@ export const clusterDarkMinutes = (row, nowMs = Date.now()) => {
   return Number.isFinite(at) ? Math.max(0, Math.round((nowMs - at) / 60000)) : null;
 };
 
-export const clusterStreetSummary = (row) => (row?.streets || [])
-  .map((street) => `${street.count} on ${street.group_id}`)
-  .join(' · ');
+export const clusterStreetSummary = (row) =>
+  (row?.streets || []).map((street) => `${street.count} on ${street.group_id}`).join(' · ');
 
 // "repeats daily at 05:59 (15+ days)": today plus the days before; "+" when
 // the API's look-back ran out before the streak did.

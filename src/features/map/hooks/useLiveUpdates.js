@@ -31,9 +31,12 @@ export default function useLiveUpdates({
         .find((candidate) => candidate?.patch);
       if (!overlay?.patch) return lantern;
       const baseReadingAt = getHeartbeatTimeMs(lantern);
-      if (Number.isFinite(baseReadingAt)
-        && Number.isFinite(overlay.readingAt)
-        && baseReadingAt > overlay.readingAt) return lantern;
+      if (
+        Number.isFinite(baseReadingAt) &&
+        Number.isFinite(overlay.readingAt) &&
+        baseReadingAt > overlay.readingAt
+      )
+        return lantern;
       changed = true;
       return { ...lantern, ...overlay.patch };
     });
@@ -53,27 +56,36 @@ export default function useLiveUpdates({
     }, 220);
   }, [mapMovingRef]);
 
-  const queueHeartbeatSnapshot = useCallback((snapshot) => {
-    latestHeartbeatSnapshotRef.current = snapshot;
-    if (mapMovingRef.current) {
-      pendingHeartbeatsRef.current = snapshot;
-      return;
-    }
-    if (heartbeatCommitTimerRef.current) return;
-
-    heartbeatCommitTimerRef.current = window.setTimeout(() => {
-      heartbeatCommitTimerRef.current = null;
-      const nextSnapshot = latestHeartbeatSnapshotRef.current;
-      if (!nextSnapshot) return;
+  const queueHeartbeatSnapshot = useCallback(
+    (snapshot) => {
+      latestHeartbeatSnapshotRef.current = snapshot;
       if (mapMovingRef.current) {
-        pendingHeartbeatsRef.current = nextSnapshot;
+        pendingHeartbeatsRef.current = snapshot;
         return;
       }
-      startTransition(() => {
-        setMapHeartbeats((current) => current === nextSnapshot ? current : nextSnapshot);
-      });
-    }, heartbeatCommitDelayRef.current);
-  }, [heartbeatCommitDelayRef, heartbeatCommitTimerRef, latestHeartbeatSnapshotRef, mapMovingRef, pendingHeartbeatsRef]);
+      if (heartbeatCommitTimerRef.current) return;
+
+      heartbeatCommitTimerRef.current = window.setTimeout(() => {
+        heartbeatCommitTimerRef.current = null;
+        const nextSnapshot = latestHeartbeatSnapshotRef.current;
+        if (!nextSnapshot) return;
+        if (mapMovingRef.current) {
+          pendingHeartbeatsRef.current = nextSnapshot;
+          return;
+        }
+        startTransition(() => {
+          setMapHeartbeats((current) => (current === nextSnapshot ? current : nextSnapshot));
+        });
+      }, heartbeatCommitDelayRef.current);
+    },
+    [
+      heartbeatCommitDelayRef,
+      heartbeatCommitTimerRef,
+      latestHeartbeatSnapshotRef,
+      mapMovingRef,
+      pendingHeartbeatsRef,
+    ],
+  );
 
   return {
     handleWheel,

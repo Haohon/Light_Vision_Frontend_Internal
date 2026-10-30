@@ -95,12 +95,17 @@ export const LANTERN_LIFECYCLE_COLORS = Object.freeze({
 // `state`. The raw state stays on the feature for the fault-sprite and
 // hex-column filters that still need the category; colour is three-way only.
 const statusColor = (on, off, fault, unknown = off, lifecycle = off) => [
-  'match', ['get', 'status'],
-  'ON', on,
-  'FAULT', fault,
+  'match',
+  ['get', 'status'],
+  'ON',
+  on,
+  'FAULT',
+  fault,
   // The stored operating state's other two values (lanternStateService).
-  'UNKNOWN', unknown,
-  'LIFECYCLE', lifecycle,
+  'UNKNOWN',
+  unknown,
+  'LIFECYCLE',
+  lifecycle,
   // OFF is also the fallback: toOperationalStatus resolves every lantern to
   // one of the three, so a feature reaching the default is a stale snapshot
   // rather than a fourth status, and OFF is the right thing to show for it.
@@ -203,4 +208,3 @@ export const LANTERN_CORE_COLOR = statusColor(
   LANTERN_UNKNOWN_COLORS.ui,
   LANTERN_LIFECYCLE_COLORS.ui,
 );
-

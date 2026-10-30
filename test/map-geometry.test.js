@@ -19,17 +19,18 @@ import {
 } from '../src/features/map/geometry/index.js';
 
 // Central Kuala Lumpur, where the fleet actually is.
-const KL = [101.6869, 3.1390];
-const close = (actual, expected, tolerance, label) => assert.ok(
-  Math.abs(actual - expected) <= tolerance,
-  `${label}: ${actual} not within ${tolerance} of ${expected}`,
-);
+const KL = [101.6869, 3.139];
+const close = (actual, expected, tolerance, label) =>
+  assert.ok(
+    Math.abs(actual - expected) <= tolerance,
+    `${label}: ${actual} not within ${tolerance} of ${expected}`,
+  );
 
 /* ---------------------------------------------------------------- distance */
 
 test('distanceMeters is symmetric and zero for a point against itself', () => {
   assert.equal(distanceMeters(KL, KL), 0);
-  const other = [101.6900, 3.1420];
+  const other = [101.69, 3.142];
   close(distanceMeters(KL, other), distanceMeters(other, KL), 1e-9, 'symmetry');
 });
 
@@ -44,7 +45,13 @@ test('distanceMeters matches the degree scale it is built on', () => {
 /* ------------------------------------------------------- metre conversions */
 
 test('metersToLngLat round-trips through getLocalMetersFrom', () => {
-  for (const [dx, dy] of [[0, 0], [10, 0], [0, 10], [-25, 40], [1.75, -0.85]]) {
+  for (const [dx, dy] of [
+    [0, 0],
+    [10, 0],
+    [0, 10],
+    [-25, 40],
+    [1.75, -0.85],
+  ]) {
     const moved = metersToLngLat(KL, dx, dy);
     const [backX, backY] = getLocalMetersFrom(KL, moved);
     close(backX, dx, 0.01, `dx ${dx}`);
@@ -148,13 +155,24 @@ const roadGeoJson = () => ({
   features: [
     {
       type: 'Feature',
-      geometry: { type: 'LineString', coordinates: [[101.6860, 3.1390], [101.6880, 3.1390]] },
+      geometry: {
+        type: 'LineString',
+        coordinates: [
+          [101.686, 3.139],
+          [101.688, 3.139],
+        ],
+      },
     },
     {
       type: 'Feature',
       geometry: {
         type: 'MultiLineString',
-        coordinates: [[[101.6860, 3.1400], [101.6880, 3.1400]]],
+        coordinates: [
+          [
+            [101.686, 3.14],
+            [101.688, 3.14],
+          ],
+        ],
       },
     },
   ],
@@ -187,14 +205,20 @@ test('buildRoadSegments returns bbox-carrying segments and tolerates junk input'
 test('buildRoadSegments memoises per document and per bounds', () => {
   const doc = roadGeoJson();
   assert.strictEqual(buildRoadSegments(doc), buildRoadSegments(doc));
-  const bounds = [[101.6850, 3.1380], [101.6890, 3.1395]];
+  const bounds = [
+    [101.685, 3.138],
+    [101.689, 3.1395],
+  ];
   assert.strictEqual(buildRoadSegments(doc, bounds), buildRoadSegments(doc, bounds));
 });
 
 test('buildRoadSegments restricts results to the requested bounds', () => {
   const doc = roadGeoJson();
   // Bounds around the 3.1390 road only; the 3.1400 road sits outside.
-  const scoped = buildRoadSegments(doc, [[101.6855, 3.1385], [101.6885, 3.1392]]);
+  const scoped = buildRoadSegments(doc, [
+    [101.6855, 3.1385],
+    [101.6885, 3.1392],
+  ]);
   assert.ok(scoped.length >= 1);
   assert.ok(scoped.length <= 2, 'bounds must not invent segments');
 });
@@ -203,7 +227,7 @@ test('getRoadFacingBearing turns a lantern across the carriageway', () => {
   const doc = roadGeoJson();
   const segments = buildRoadSegments(doc);
   // An east-west road: a lantern beside it should face north or south, not along it.
-  const bearing = getRoadFacingBearing([101.6870, 3.13895], segments, 42);
+  const bearing = getRoadFacingBearing([101.687, 3.13895], segments, 42);
   assert.notEqual(bearing, 42, 'a nearby road must override the fallback');
   const offAxis = Math.min(
     Math.abs(normalizeBearing(bearing) - 0),

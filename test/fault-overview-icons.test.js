@@ -32,7 +32,10 @@ const redStates = FAULT_ISSUE_STATES.filter((state) => toOperationalStatus(state
 test('every state painted red draws a fault icon', () => {
   assert.ok(redStates.includes('SENSOR_FAULT') && redStates.includes('NODE_FAULT'));
   redStates.forEach((state) => {
-    assert.ok(FAULT_OVERVIEW_STATES.includes(state), `${state} is red but the icon layer filters it out`);
+    assert.ok(
+      FAULT_OVERVIEW_STATES.includes(state),
+      `${state} is red but the icon layer filters it out`,
+    );
   });
 });
 
@@ -48,7 +51,10 @@ test('every red state names its sprite instead of falling through to Site issue'
 });
 
 test('every icon id is drawn into a sprite', () => {
-  const source = readFileSync(new URL('../src/features/map/faultOverviewIcons.js', import.meta.url), 'utf8');
+  const source = readFileSync(
+    new URL('../src/features/map/faultOverviewIcons.js', import.meta.url),
+    'utf8',
+  );
   Object.keys(FAULT_OVERVIEW_ICON_IDS).forEach((key) => {
     assert.match(
       source,
@@ -59,7 +65,9 @@ test('every icon id is drawn into a sprite', () => {
 });
 
 test('a sensor-fault lantern is a red feature the icon layer picks up', () => {
-  const { features: [feature] } = buildLanternPointsGeoJson({
+  const {
+    features: [feature],
+  } = buildLanternPointsGeoJson({
     devices: [{ eui64: '61E7', latitude: 3.065, longitude: 101.6507 }],
     getLanternPosition: (device) => [device.longitude, device.latitude],
     getLanternState: () => 'SENSOR_FAULT',

@@ -34,9 +34,13 @@ const withTicket = (response = {}) => ({
 const afterStatusChange = (response) => {
   const result = withTicket(response);
   if (result.ticket?.ticket_no) {
-    onMaintenanceTicketStatusChanged(result.ticket.ticket_no, String(result.ticket.status || '').toUpperCase(), {
-      resolution: result.ticket.resolution,
-    });
+    onMaintenanceTicketStatusChanged(
+      result.ticket.ticket_no,
+      String(result.ticket.status || '').toUpperCase(),
+      {
+        resolution: result.ticket.resolution,
+      },
+    );
   }
   notifyMaintenanceChanged();
   return result;
@@ -50,7 +54,9 @@ const afterChange = (response) => {
 /* ---------- Tickets ---------- */
 
 export const listMaintenanceTickets = async ({ resolvedDays = 7 } = {}) => {
-  const response = await apiGet(`/maintenance/tickets?resolved_days=${encodeURIComponent(resolvedDays)}`);
+  const response = await apiGet(
+    `/maintenance/tickets?resolved_days=${encodeURIComponent(resolvedDays)}`,
+  );
   return {
     tickets: (response?.tickets || []).map(normalizeTicket),
     counts: response?.counts || { todo: 0, in_progress: 0, on_hold: 0, resolved: 0 },
@@ -59,14 +65,20 @@ export const listMaintenanceTickets = async ({ resolvedDays = 7 } = {}) => {
   };
 };
 
-export const getMaintenanceTicket = async (id) => withTicket(await apiGet(`/maintenance/tickets/${encodeURIComponent(id)}`));
+export const getMaintenanceTicket = async (id) =>
+  withTicket(await apiGet(`/maintenance/tickets/${encodeURIComponent(id)}`));
 
 /*
  * Raise a ticket by hand. Also accepts the older field names the Incidents
  * screens send (asset_id, asset_ids, incident_id, notes).
  */
 export const createMaintenanceTicket = async (data = {}) => {
-  const lantern = data.lantern || data.node_id || data.asset_id || (Array.isArray(data.asset_ids) ? data.asset_ids[0] : null) || null;
+  const lantern =
+    data.lantern ||
+    data.node_id ||
+    data.asset_id ||
+    (Array.isArray(data.asset_ids) ? data.asset_ids[0] : null) ||
+    null;
   const response = await apiPost('/maintenance/tickets', {
     title: data.title,
     description: data.description ?? data.notes ?? null,
@@ -74,7 +86,10 @@ export const createMaintenanceTicket = async (data = {}) => {
     lantern,
     group_id: data.group_id || null,
     parlimen: data.parlimen || null,
-    crew_id: Number.isInteger(Number(data.crew_id)) && data.crew_id !== null && data.crew_id !== '' ? Number(data.crew_id) : null,
+    crew_id:
+      Number.isInteger(Number(data.crew_id)) && data.crew_id !== null && data.crew_id !== ''
+        ? Number(data.crew_id)
+        : null,
     member_ids: Array.isArray(data.member_ids) ? data.member_ids : [],
     incident_ref: data.incident_ref || data.incident_id || null,
   });
@@ -83,60 +98,77 @@ export const createMaintenanceTicket = async (data = {}) => {
   return result.ticket;
 };
 
-export const updateMaintenanceTicket = async (id, data = {}) => (
-  afterChange(withTicket(await apiPatch(`/maintenance/tickets/${encodeURIComponent(id)}`, data)))
-);
+export const updateMaintenanceTicket = async (id, data = {}) =>
+  afterChange(withTicket(await apiPatch(`/maintenance/tickets/${encodeURIComponent(id)}`, data)));
 
-export const assignMaintenanceTicket = async (id, { crew_id = null, member_ids = [] } = {}) => (
-  afterChange(withTicket(await apiPatch(`/maintenance/tickets/${encodeURIComponent(id)}/assign`, { crew_id, member_ids })))
-);
+export const assignMaintenanceTicket = async (id, { crew_id = null, member_ids = [] } = {}) =>
+  afterChange(
+    withTicket(
+      await apiPatch(`/maintenance/tickets/${encodeURIComponent(id)}/assign`, {
+        crew_id,
+        member_ids,
+      }),
+    ),
+  );
 
-export const startMaintenanceTicket = async (id, { note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/start`, { note }))
-);
+export const startMaintenanceTicket = async (id, { note } = {}) =>
+  afterStatusChange(
+    await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/start`, { note }),
+  );
 
-export const returnMaintenanceTicketToTodo = async (id, { note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/todo`, { note }))
-);
+export const returnMaintenanceTicketToTodo = async (id, { note } = {}) =>
+  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/todo`, { note }));
 
-export const holdMaintenanceTicket = async (id, { reason, note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/hold`, { reason, note }))
-);
+export const holdMaintenanceTicket = async (id, { reason, note } = {}) =>
+  afterStatusChange(
+    await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/hold`, { reason, note }),
+  );
 
-export const resumeMaintenanceTicket = async (id, { note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/resume`, { note }))
-);
+export const resumeMaintenanceTicket = async (id, { note } = {}) =>
+  afterStatusChange(
+    await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/resume`, { note }),
+  );
 
-export const resolveMaintenanceTicket = async (id, { outcome, note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/resolve`, { outcome, note }))
-);
+export const resolveMaintenanceTicket = async (id, { outcome, note } = {}) =>
+  afterStatusChange(
+    await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/resolve`, { outcome, note }),
+  );
 
-export const reopenMaintenanceTicket = async (id, { note } = {}) => (
-  afterStatusChange(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/reopen`, { note }))
-);
+export const reopenMaintenanceTicket = async (id, { note } = {}) =>
+  afterStatusChange(
+    await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/reopen`, { note }),
+  );
 
-export const addTicketNote = async (id, { note } = {}) => (
-  afterChange(withTicket(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/notes`, { note })))
-);
+export const addTicketNote = async (id, { note } = {}) =>
+  afterChange(
+    withTicket(await apiPost(`/maintenance/tickets/${encodeURIComponent(id)}/notes`, { note })),
+  );
 
 /* ---------- Crews ---------- */
 
 export const listCrews = async () => (await apiGet('/maintenance/crews'))?.crews || [];
 
 export const createCrew = async (data) => afterChange(await apiPost('/maintenance/crews', data));
-export const updateCrew = async (id, data) => afterChange(await apiPatch(`/maintenance/crews/${encodeURIComponent(id)}`, data));
-export const removeCrew = async (id) => afterChange(await apiDelete(`/maintenance/crews/${encodeURIComponent(id)}`));
-export const addCrewMember = async (crewId, data) => (
-  afterChange(await apiPost(`/maintenance/crews/${encodeURIComponent(crewId)}/members`, data))
-);
-export const updateCrewMember = async (crewId, memberId, data) => (
-  afterChange(await apiPatch(`/maintenance/crews/${encodeURIComponent(crewId)}/members/${encodeURIComponent(memberId)}`, data))
-);
-export const removeCrewMember = async (crewId, memberId) => (
-  afterChange(await apiDelete(`/maintenance/crews/${encodeURIComponent(crewId)}/members/${encodeURIComponent(memberId)}`))
-);
+export const updateCrew = async (id, data) =>
+  afterChange(await apiPatch(`/maintenance/crews/${encodeURIComponent(id)}`, data));
+export const removeCrew = async (id) =>
+  afterChange(await apiDelete(`/maintenance/crews/${encodeURIComponent(id)}`));
+export const addCrewMember = async (crewId, data) =>
+  afterChange(await apiPost(`/maintenance/crews/${encodeURIComponent(crewId)}/members`, data));
+export const updateCrewMember = async (crewId, memberId, data) =>
+  afterChange(
+    await apiPatch(
+      `/maintenance/crews/${encodeURIComponent(crewId)}/members/${encodeURIComponent(memberId)}`,
+      data,
+    ),
+  );
+export const removeCrewMember = async (crewId, memberId) =>
+  afterChange(
+    await apiDelete(
+      `/maintenance/crews/${encodeURIComponent(crewId)}/members/${encodeURIComponent(memberId)}`,
+    ),
+  );
 
 // The server's own message for a refused change ("That crew does not exist…").
-export const maintenanceErrorMessage = (error, fallback) => (
-  error?.body?.error || fallback || 'Something went wrong. Please try again.'
-);
+export const maintenanceErrorMessage = (error, fallback) =>
+  error?.body?.error || fallback || 'Something went wrong. Please try again.';

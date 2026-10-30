@@ -71,8 +71,14 @@ const LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS = 5 * 60_000;
  * view turned the whole area OFF).
  */
 const FIRST_PAINT_DROPPED_FIELDS = new Set([
-  'classification_evidence', 'rule_version', 'config_version', 'classification_authority',
-  'power_factor_source', 'power_factor_confidence', 'secondary_faults', 'unverified_fault_evidence',
+  'classification_evidence',
+  'rule_version',
+  'config_version',
+  'classification_authority',
+  'power_factor_source',
+  'power_factor_confidence',
+  'secondary_faults',
+  'unverified_fault_evidence',
 ]);
 // About 2.6 MB: an area this big is not kept, and paints from the network.
 const FIRST_PAINT_MAX_CHARS = 2_600_000;
@@ -106,13 +112,15 @@ const firstPaintJson = (record) => {
 export const readCachedLiveMapOverview = () => {
   if (typeof window === 'undefined') return null;
   try {
-    const cached = JSON.parse(window.sessionStorage.getItem(LIVE_MAP_OVERVIEW_SESSION_KEY) || 'null');
+    const cached = JSON.parse(
+      window.sessionStorage.getItem(LIVE_MAP_OVERVIEW_SESSION_KEY) || 'null',
+    );
     const cachedAt = Number(cached?.cached_at);
     if (
-      !cached?.payload
-      || cached.audience !== firstPaintAudience()
-      || !Number.isFinite(cachedAt)
-      || Date.now() - cachedAt > LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS
+      !cached?.payload ||
+      cached.audience !== firstPaintAudience() ||
+      !Number.isFinite(cachedAt) ||
+      Date.now() - cachedAt > LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS
     ) {
       window.sessionStorage.removeItem(LIVE_MAP_OVERVIEW_SESSION_KEY);
       return null;
@@ -207,11 +215,11 @@ export const readCachedMapDetailOverview = (parliament) => {
     const cached = JSON.parse(window.sessionStorage.getItem(MAP_DETAIL_SESSION_KEY) || 'null');
     const cachedAt = Number(cached?.cached_at);
     if (
-      !cached?.payload
-      || cached.audience !== firstPaintAudience()
-      || normalizeParliament(cached.parliament) !== normalizeParliament(parliament)
-      || !Number.isFinite(cachedAt)
-      || Date.now() - cachedAt > MAP_DETAIL_SESSION_MAX_AGE_MS
+      !cached?.payload ||
+      cached.audience !== firstPaintAudience() ||
+      normalizeParliament(cached.parliament) !== normalizeParliament(parliament) ||
+      !Number.isFinite(cachedAt) ||
+      Date.now() - cachedAt > MAP_DETAIL_SESSION_MAX_AGE_MS
     ) {
       return null;
     }
@@ -272,7 +280,10 @@ onFirstPaintCacheCleared(() => {
   lastPersistedOverview = null;
 });
 
-const normalizeParliament = (value) => String(value || '').trim().toUpperCase();
+const normalizeParliament = (value) =>
+  String(value || '')
+    .trim()
+    .toUpperCase();
 
 let liveMapOverviewRequest = null;
 
@@ -292,9 +303,8 @@ export const MAP_SCOPED_DETAIL_STALE_MS = MAP_SCOPED_DETAIL_REFRESH_MS - 5_000;
 // socket push still delivers updates faster when it works.
 export const MAP_UNSCOPED_DETAIL_REFRESH_MS = 60_000;
 
-export const getMapDetailOverviewRefreshInterval = (parliament = null) => (
-  normalizeParliament(parliament) ? MAP_SCOPED_DETAIL_REFRESH_MS : MAP_UNSCOPED_DETAIL_REFRESH_MS
-);
+export const getMapDetailOverviewRefreshInterval = (parliament = null) =>
+  normalizeParliament(parliament) ? MAP_SCOPED_DETAIL_REFRESH_MS : MAP_UNSCOPED_DETAIL_REFRESH_MS;
 
 export const matchesMapDetailClassificationScope = (queryKey = [], update = {}) => {
   const params = queryKey?.[2];
@@ -314,12 +324,11 @@ export const buildMapDetailOverviewParams = (parliament = null) => ({
   ...(parliament ? { parlimen: parliament } : {}),
 });
 
-export const buildMapDetailOverviewQueryKey = (parliament = null) => (
+export const buildMapDetailOverviewQueryKey = (parliament = null) =>
   queryKeys.analytics.overview({
     scope: 'map-detail',
     ...buildMapDetailOverviewParams(parliament),
-  })
-);
+  });
 
 export const fetchMapDetailOverview = async (parliament = null, { signal } = {}) => {
   const payload = await getLanternOverview({
@@ -341,17 +350,19 @@ export const fetchMapDetailOverview = async (parliament = null, { signal } = {})
 export const prefetchMapDetailOverview = (queryClient, parliament) => {
   if (!queryClient || !parliament) return Promise.resolve();
   const queryKey = buildMapDetailOverviewQueryKey(parliament);
-  return queryClient.prefetchQuery({
-    queryKey,
-    queryFn: ({ signal }) => fetchMapDetailOverview(parliament, { signal }),
-    staleTime: MAP_DETAIL_OVERVIEW_STALE_MS,
-    gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
-  }).then(() => {
-    runWhenIdle(() => {
-      const payload = queryClient.getQueryData(queryKey);
-      if (payload) normalizeLanternOverview(payload);
+  return queryClient
+    .prefetchQuery({
+      queryKey,
+      queryFn: ({ signal }) => fetchMapDetailOverview(parliament, { signal }),
+      staleTime: MAP_DETAIL_OVERVIEW_STALE_MS,
+      gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
+    })
+    .then(() => {
+      runWhenIdle(() => {
+        const payload = queryClient.getQueryData(queryKey);
+        if (payload) normalizeLanternOverview(payload);
+      });
     });
-  });
 };
 
 export const fetchLiveMapOverview = () => {

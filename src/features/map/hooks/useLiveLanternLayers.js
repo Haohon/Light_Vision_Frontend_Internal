@@ -1,8 +1,22 @@
 import { ISSUE_AREA_TYPE_FILTERS, LIVE_HEX_COLUMN_STATES } from '../mapConstants';
 import { POSITION_INDEX_REWRITE_MS, emptyFeatureCollection } from '../mapViewSettings';
-import { buildIssueAreaBaselineBins, buildIssueAreaGeoJson, buildIssueFocusGeoJson, buildLanternPointsGeoJson, getHexBin, selectLiveLanternCollection, unpackIssueAreaBaselineBins } from '../mapGeoJson';
+import {
+  buildIssueAreaBaselineBins,
+  buildIssueAreaGeoJson,
+  buildIssueFocusGeoJson,
+  buildLanternPointsGeoJson,
+  getHexBin,
+  selectLiveLanternCollection,
+  unpackIssueAreaBaselineBins,
+} from '../mapGeoJson';
 import { buildLanternStructureParts, buildLanternStructures } from '../lanternStructures';
-import { buildProvisionalLanternGeoJson, buildProvisionalPoleLanterns, lanternPositionKey, readLanternPositions, rememberLanternPositions } from '../lanternPositionCache';
+import {
+  buildProvisionalLanternGeoJson,
+  buildProvisionalPoleLanterns,
+  lanternPositionKey,
+  readLanternPositions,
+  rememberLanternPositions,
+} from '../lanternPositionCache';
 import { buildRoadSegments, getLanternPosition } from '../geometry/index.js';
 import { getArmSlot } from '../lanternIdentity';
 import { getDeviceBounds, normalizeName } from '../lanternAreas';
@@ -111,19 +125,19 @@ export default function useLiveLanternLayers({
     // point GeoJSON over every visible lantern on each parliament commit was
     // pure waste -- and it landed right on the camera animation.
     if (
-      !isHistoricalMode
-      && !showLiveIssueColumns
-      && !showFullMapIssueBars
-      && lanternsGeoJson.features.length
+      !isHistoricalMode &&
+      !showLiveIssueColumns &&
+      !showFullMapIssueBars &&
+      lanternsGeoJson.features.length
     ) {
       return emptyFeatureCollection;
     }
     if (!isHistoricalMode) {
       // Reads the cached classification instead of re-deriving it for every
       // one of the ~38k city-wide lanterns on each commit.
-      const liveIssueLanterns = mapVisibleLanterns.filter((device) => (
-        isFaultIssueState(getMapLanternIssueState(device))
-      ));
+      const liveIssueLanterns = mapVisibleLanterns.filter((device) =>
+        isFaultIssueState(getMapLanternIssueState(device)),
+      );
       // Inside an area this only stands in while the area's own points are
       // missing, and is drawn as that area's first layer would be.
       return buildLanternPointsGeoJson({
@@ -143,7 +157,22 @@ export default function useLiveLanternLayers({
       getLanternPosition,
       getLanternState: getVisibleMapLanternState,
     });
-  }, [getMapLanternIssueState, getMapLanternOperatingState, getRawMapLanternState, getVisibleMapLanternState, highlightFallbackIssueState, isHighlightedLantern, isHistoricalMode, isResetSourceHold, lanternPresentation, lanternsGeoJson, mapVisibleLanterns, selectedMapStatuses.length, showFullMapIssueBars, showLiveIssueColumns]);
+  }, [
+    getMapLanternIssueState,
+    getMapLanternOperatingState,
+    getRawMapLanternState,
+    getVisibleMapLanternState,
+    highlightFallbackIssueState,
+    isHighlightedLantern,
+    isHistoricalMode,
+    isResetSourceHold,
+    lanternPresentation,
+    lanternsGeoJson,
+    mapVisibleLanterns,
+    selectedMapStatuses.length,
+    showFullMapIssueBars,
+    showLiveIssueColumns,
+  ]);
 
   // Once a parliament's real snapshot has been classified, keep its
   // coordinates for next time. Written from the real device rows only --
@@ -167,12 +196,8 @@ export default function useLiveLanternLayers({
     // on A painted a provisional network of B's poles -- points standing
     // outside A's own boundary.
     const parliamentKey = parliamentVisualTarget || selectedParliament;
-    if (
-      !parliamentKey
-      || isHistoricalMode
-      || !hasDetailOverview
-      || !displayedMapLanterns.length
-    ) return;
+    if (!parliamentKey || isHistoricalMode || !hasDetailOverview || !displayedMapLanterns.length)
+      return;
 
     /*
      * Throttled to once per area per POSITION_INDEX_REWRITE_MS, not once per
@@ -265,9 +290,9 @@ export default function useLiveLanternLayers({
   // What the area is known to hold, from the city breakdown -- available
   // before its own points are, which is the whole point of showing it here.
   const selectedParliamentExpectedTotal = Number(
-    parliamentSummaryByKey.get(normalizeName(visualSelectedParliament || ''))?.total_lanterns
-    || selectedParliamentData?.nodeCount
-    || 0
+    parliamentSummaryByKey.get(normalizeName(visualSelectedParliament || ''))?.total_lanterns ||
+      selectedParliamentData?.nodeCount ||
+      0,
   );
 
   /*
@@ -296,16 +321,17 @@ export default function useLiveLanternLayers({
    */
   const drawnScopedLanternCount = Math.max(
     lanternsGeoJson.features.length,
-    issueAreaLanternsGeoJson.features.length
+    issueAreaLanternsGeoJson.features.length,
   );
-  const hasScopedNetworkCoverage = selectedParliamentExpectedTotal <= 0
-    || drawnScopedLanternCount >= selectedParliamentExpectedTotal * 0.9;
-  const isScopedNetworkDrawn = hasDetailOverview
-    && !isShowingIssueOnlyFallback
-    && hasScopedNetworkCoverage;
-  const provisionalParliament = (shouldLoadDetailPoints && !isScopedNetworkDrawn && !isHistoricalMode)
-    ? (visualSelectedParliament || selectedParliament)
-    : null;
+  const hasScopedNetworkCoverage =
+    selectedParliamentExpectedTotal <= 0 ||
+    drawnScopedLanternCount >= selectedParliamentExpectedTotal * 0.9;
+  const isScopedNetworkDrawn =
+    hasDetailOverview && !isShowingIssueOnlyFallback && hasScopedNetworkCoverage;
+  const provisionalParliament =
+    shouldLoadDetailPoints && !isScopedNetworkDrawn && !isHistoricalMode
+      ? visualSelectedParliament || selectedParliament
+      : null;
   const provisionalLanternsGeoJson = useMemo(() => {
     if (!provisionalParliament) return emptyFeatureCollection;
     const entries = readLanternPositions(provisionalParliament);
@@ -358,9 +384,7 @@ export default function useLiveLanternLayers({
       const longitude = Number(coordinates[0]);
       const latitude = Number(coordinates[1]);
       if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return false;
-      return lanternHexScope.keys.has(
-        getHexBin(longitude, latitude, lanternHexScope.radius).key
-      );
+      return lanternHexScope.keys.has(getHexBin(longitude, latitude, lanternHexScope.radius).key);
     });
     if (features.length === collection.features.length) return collection;
     return { type: 'FeatureCollection', features };
@@ -406,9 +430,7 @@ export default function useLiveLanternLayers({
       skipPositions: recordPositions,
     });
     if (!devices.length) return { devices: [], structures: [] };
-    const segments = roadsGeoJson
-      ? buildRoadSegments(roadsGeoJson, getDeviceBounds(devices))
-      : [];
+    const segments = roadsGeoJson ? buildRoadSegments(roadsGeoJson, getDeviceBounds(devices)) : [];
     return { devices, structures: buildLanternStructures(devices, segments) };
   }, [
     detailedMapLanterns,
@@ -444,16 +466,16 @@ export default function useLiveLanternLayers({
   // filter working, and the badge said "held but not drawn" over it. The
   // !hasDetailOverview test below still catches a snapshot that has not come.
   const isParliamentNetworkUnderRendered = Boolean(
-    !hasMapFilters
-    && selectedParliamentExpectedTotal > 0
-    && renderedLanternCount < selectedParliamentExpectedTotal * 0.9
+    !hasMapFilters &&
+      selectedParliamentExpectedTotal > 0 &&
+      renderedLanternCount < selectedParliamentExpectedTotal * 0.9,
   );
 
   const isParliamentNetworkPartial = Boolean(
-    visualSelectedParliament
-    && !usesHistoricalSnapshot
-    && !isIncidentMode
-    && (isAreaNetworkPartial || isParliamentNetworkUnderRendered)
+    visualSelectedParliament &&
+      !usesHistoricalSnapshot &&
+      !isIncidentMode &&
+      (isAreaNetworkPartial || isParliamentNetworkUnderRendered),
   );
 
   /*
@@ -499,24 +521,35 @@ export default function useLiveLanternLayers({
       detail: 'positions shown are from this area’s last snapshot',
       reason: null,
     };
-  }, [hasMapFilters, isAreaNetworkPartial, parliamentNetworkPartialReason, renderedLanternCount, selectedParliamentExpectedTotal]);
+  }, [
+    hasMapFilters,
+    isAreaNetworkPartial,
+    parliamentNetworkPartialReason,
+    renderedLanternCount,
+    selectedParliamentExpectedTotal,
+  ]);
 
   const hasLanternSelection = Boolean(
-    lanternSelectionFeatureIds.selected.size || lanternSelectionFeatureIds.affected.size
+    lanternSelectionFeatureIds.selected.size || lanternSelectionFeatureIds.affected.size,
   );
 
   // Indexing every rendered point is only worth it while something is actually
   // highlighted; with no selection the rings are empty anyway.
-  const liveLanternFeatureById = useMemo(() => (
-    hasLanternSelection
-      ? new globalThis.Map(liveLanternsGeoJson.features.map((feature) => [feature.id, feature]))
-      : null
-  ), [hasLanternSelection, liveLanternsGeoJson]);
+  const liveLanternFeatureById = useMemo(
+    () =>
+      hasLanternSelection
+        ? new globalThis.Map(liveLanternsGeoJson.features.map((feature) => [feature.id, feature]))
+        : null,
+    [hasLanternSelection, liveLanternsGeoJson],
+  );
 
   const lanternSelectionGeoJson = useMemo(() => {
-    const getFeatures = (featureIds) => (liveLanternFeatureById
-      ? Array.from(featureIds, (featureId) => liveLanternFeatureById.get(featureId)).filter(Boolean)
-      : []);
+    const getFeatures = (featureIds) =>
+      liveLanternFeatureById
+        ? Array.from(featureIds, (featureId) => liveLanternFeatureById.get(featureId)).filter(
+            Boolean,
+          )
+        : [];
     return {
       selected: {
         type: 'FeatureCollection',
@@ -561,24 +594,20 @@ export default function useLiveLanternLayers({
   }, [isMapReady, lanternSelectionGeoJson, usesHistoricalSnapshot, mapRef]);
 
   const activeIssueFilterMeta = useMemo(
-    () => ISSUE_AREA_TYPE_FILTERS.find(({ key }) => key === activeIssueFilter) || ISSUE_AREA_TYPE_FILTERS[0],
-    [activeIssueFilter]
+    () =>
+      ISSUE_AREA_TYPE_FILTERS.find(({ key }) => key === activeIssueFilter) ||
+      ISSUE_AREA_TYPE_FILTERS[0],
+    [activeIssueFilter],
   );
 
   const registeredLiveLanternTotal = Number(overviewSummary.total_lanterns || 0);
   const liveIssueAreaBaselineBins = useMemo(() => {
     const packedBins = unpackIssueAreaBaselineBins(overview?.density);
     if (packedBins) return packedBins;
-    if (
-      !registeredLiveLanternTotal
-      || lanterns.length < registeredLiveLanternTotal * 0.9
-    ) return null;
+    if (!registeredLiveLanternTotal || lanterns.length < registeredLiveLanternTotal * 0.9)
+      return null;
     return buildIssueAreaBaselineBins(lanterns, getLanternPosition, 45);
-  }, [
-    lanterns,
-    overview?.density,
-    registeredLiveLanternTotal,
-  ]);
+  }, [lanterns, overview?.density, registeredLiveLanternTotal]);
 
   const issueAreaGeoJson = useMemo(() => {
     if (!showLiveIssueColumns || !liveIssueAreaBaselineBins) {
@@ -586,7 +615,9 @@ export default function useLiveLanternLayers({
     }
     const selectedColumnState = activeIssueFilterMeta.state;
     const allowedColumnStates = selectedColumnState
-      ? (LIVE_HEX_COLUMN_STATES.includes(selectedColumnState) ? [selectedColumnState] : [])
+      ? LIVE_HEX_COLUMN_STATES.includes(selectedColumnState)
+        ? [selectedColumnState]
+        : []
       : LIVE_HEX_COLUMN_STATES;
     if (!allowedColumnStates.length) return emptyFeatureCollection;
     return buildIssueAreaGeoJson(
@@ -594,7 +625,7 @@ export default function useLiveLanternLayers({
       45,
       allowedColumnStates,
       liveIssueAreaBaselineBins,
-      activeIssueColorFilter
+      activeIssueColorFilter,
     );
   }, [
     activeIssueColorFilter,
@@ -606,7 +637,7 @@ export default function useLiveLanternLayers({
 
   const focusedIssueAreaGeoJson = useMemo(
     () => buildIssueFocusGeoJson(focusedIssueArea),
-    [focusedIssueArea]
+    [focusedIssueArea],
   );
 
   const shouldRenderDetailedLanterns = shouldBuildDetailedLanterns;
@@ -615,8 +646,8 @@ export default function useLiveLanternLayers({
 
   const builtLantern3dPartsGeoJson = useMemo(() => {
     if (
-      !shouldRenderDetailedLanterns
-      || (!lanternStructures.length && !provisionalLanternPoles.structures.length)
+      !shouldRenderDetailedLanterns ||
+      (!lanternStructures.length && !provisionalLanternPoles.structures.length)
     ) {
       return emptyFeatureCollection;
     }
@@ -634,15 +665,18 @@ export default function useLiveLanternLayers({
       // colours until its *state* happens to change, which for a silent lantern
       // is precisely never.
       const armStatesKey = structure.devices
-        .map(({ device }) => `${getVisibleMapLanternState(device)}:${getPresentedLanternStatus(device)}:${device?.__mapStale === true ? 1 : 0}`)
+        .map(
+          ({ device }) =>
+            `${getVisibleMapLanternState(device)}:${getPresentedLanternStatus(device)}:${device?.__mapStale === true ? 1 : 0}`,
+        )
         .join('|');
       const cached = cache.get(structure);
       if (
-        cached
-        && cached.primaryState === primaryState
-        && cached.primaryStatus === primaryStatus
-        && cached.primaryStale === primaryStale
-        && cached.armStatesKey === armStatesKey
+        cached &&
+        cached.primaryState === primaryState &&
+        cached.primaryStatus === primaryStatus &&
+        cached.primaryStale === primaryStale &&
+        cached.armStatesKey === armStatesKey
       ) {
         return cached.parts;
       }
@@ -670,7 +704,7 @@ export default function useLiveLanternLayers({
             arm_slot: getArmSlot(device),
             structure_type: structure.type,
           };
-        }
+        },
       );
       cache.set(structure, { primaryState, primaryStatus, primaryStale, armStatesKey, parts });
       return parts;
@@ -680,28 +714,30 @@ export default function useLiveLanternLayers({
     // array_index -1 resolves to no record, so nothing can open one as a lantern.
     provisionalLanternPoles.structures.forEach((structure) => {
       const primary = provisionalLanternPoles.devices[structure.primaryIndex];
-      features.push(...buildLanternStructureParts(
-        structure,
-        {
-          array_index: -1,
-          state: primary?.state || 'OFF',
-          status: primary?.status || 'OFF',
-          stale: true,
-          provisional: true,
-          pole_id: '',
-          structure_type: structure.type,
-        },
-        ({ device }) => ({
-          array_index: -1,
-          state: device?.state || 'OFF',
-          status: device?.status || 'OFF',
-          stale: true,
-          provisional: true,
-          pole_id: '',
-          arm_slot: null,
-          structure_type: structure.type,
-        })
-      ));
+      features.push(
+        ...buildLanternStructureParts(
+          structure,
+          {
+            array_index: -1,
+            state: primary?.state || 'OFF',
+            status: primary?.status || 'OFF',
+            stale: true,
+            provisional: true,
+            pole_id: '',
+            structure_type: structure.type,
+          },
+          ({ device }) => ({
+            array_index: -1,
+            state: device?.state || 'OFF',
+            status: device?.status || 'OFF',
+            stale: true,
+            provisional: true,
+            pole_id: '',
+            arm_slot: null,
+            structure_type: structure.type,
+          }),
+        ),
+      );
     });
 
     return {
@@ -722,9 +758,9 @@ export default function useLiveLanternLayers({
   }
   const lantern3dPartsGeoJson = shouldRenderDetailedLanterns
     ? builtLantern3dPartsGeoJson
-    : (isResetSourceHold
+    : isResetSourceHold
       ? retainedLantern3dPartsGeoJsonRef.current
-      : emptyFeatureCollection);
+      : emptyFeatureCollection;
 
   return {
     focusedIssueAreaGeoJson,

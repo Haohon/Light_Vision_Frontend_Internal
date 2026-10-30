@@ -45,9 +45,11 @@ export default function HistoricalTimeControls({
           </div>
 
           <div
-            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 ${showContextPanel
-              ? 'lg:right-[348px] xl:right-[360px] right-3 sm:right-4'
-              : 'lg:right-[68px] xl:right-[72px] right-3 sm:right-4'}`}
+            className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 ${
+              showContextPanel
+                ? 'lg:right-[348px] xl:right-[360px] right-3 sm:right-4'
+                : 'lg:right-[68px] xl:right-[72px] right-3 sm:right-4'
+            }`}
           >
             <div className="pointer-events-auto">
               <HistoricalStepNav

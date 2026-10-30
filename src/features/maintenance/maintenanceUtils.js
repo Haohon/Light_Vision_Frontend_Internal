@@ -7,7 +7,10 @@ const DAY = 24 * HOUR;
 export const isOpenTicket = (ticket) => OPEN_TICKET_STATUSES.includes(ticket?.status);
 
 // "Parlimen Seputeh" -> "Seputeh"
-export const parliamentName = (value) => String(value || '').replace(/^parlimen\s+/i, '').trim() || null;
+export const parliamentName = (value) =>
+  String(value || '')
+    .replace(/^parlimen\s+/i, '')
+    .trim() || null;
 
 const toMs = (value) => {
   const parsed = Date.parse(value || '');
@@ -25,7 +28,12 @@ export function formatAge(value, nowMs = Date.now()) {
 }
 
 const DATE_TIME = new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur', day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit', hour12: false,
+  timeZone: 'Asia/Kuala_Lumpur',
+  day: 'numeric',
+  month: 'short',
+  hour: '2-digit',
+  minute: '2-digit',
+  hour12: false,
 });
 export function formatDateTime(value) {
   const at = toMs(value);
@@ -33,17 +41,26 @@ export function formatDateTime(value) {
 }
 
 export const streetLanterns = (ticket) => (Array.isArray(ticket?.lanterns) ? ticket.lanterns : []);
-export const stillAffectedCount = (ticket) => streetLanterns(ticket).filter((lantern) => lantern.active !== false).length;
+export const stillAffectedCount = (ticket) =>
+  streetLanterns(ticket).filter((lantern) => lantern.active !== false).length;
 
 // One line saying where the work is.
 export function ticketPlace(ticket = {}) {
   if (ticket.scope === 'street') {
     const lanterns = streetLanterns(ticket);
-    const count = lanterns.length ? `${lanterns.length} lantern${lanterns.length === 1 ? '' : 's'}` : null;
+    const count = lanterns.length
+      ? `${lanterns.length} lantern${lanterns.length === 1 ? '' : 's'}`
+      : null;
     return [count, ticket.group_id].filter(Boolean).join(' on ') || 'Street not recorded';
   }
-  const lantern = ticket.lantern_id && ticket.lantern_id !== ticket.node_id ? `${ticket.node_id} (${ticket.lantern_id})` : ticket.node_id;
-  return [lantern ? `Lantern ${lantern}` : null, ticket.group_id].filter(Boolean).join(' · ') || 'Location not recorded';
+  const lantern =
+    ticket.lantern_id && ticket.lantern_id !== ticket.node_id
+      ? `${ticket.node_id} (${ticket.lantern_id})`
+      : ticket.node_id;
+  return (
+    [lantern ? `Lantern ${lantern}` : null, ticket.group_id].filter(Boolean).join(' · ') ||
+    'Location not recorded'
+  );
 }
 
 export function ticketSearchText(ticket = {}) {
@@ -57,7 +74,10 @@ export function ticketSearchText(ticket = {}) {
     ticket.crew?.name,
     ...(ticket.members || []).map((member) => member.name),
     ...streetLanterns(ticket).map((lantern) => lantern.node_id),
-  ].filter(Boolean).join(' ').toLowerCase();
+  ]
+    .filter(Boolean)
+    .join(' ')
+    .toLowerCase();
 }
 
 // Newest work first inside a column; resolved by when they closed.
@@ -75,9 +95,10 @@ export function sortForColumn(tickets, status) {
 }
 
 // Initials for a member avatar: "Siti Aminah" -> "SA".
-export const initials = (name) => String(name || '')
-  .split(/\s+/)
-  .filter(Boolean)
-  .slice(0, 2)
-  .map((part) => part[0].toUpperCase())
-  .join('') || '?';
+export const initials = (name) =>
+  String(name || '')
+    .split(/\s+/)
+    .filter(Boolean)
+    .slice(0, 2)
+    .map((part) => part[0].toUpperCase())
+    .join('') || '?';

@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readMapViewSource } from './helpers/mapViewSource.js';
 
-
 /*
 | Switching from one parliament to another must not leave the previous one's
 | lanterns on screen.
@@ -29,7 +28,7 @@ test('the map lantern set is scoped to the area being shown, not the last commit
   const visibleLanterns = sliceBetween(
     mapView,
     'const visibleLanternScope = useMemo(',
-    'const confirmedBlackoutByScope'
+    'const confirmedBlackoutByScope',
   );
 
   // The early return that hands back a whole parliament's nodes must be
@@ -41,7 +40,7 @@ test('the map lantern set is scoped to the area being shown, not the last commit
   assert.match(
     guard,
     /selectedParliamentData\?\.key === visualSelectedParliament/,
-    'the parliament-nodes fast path must verify it describes the visual target'
+    'the parliament-nodes fast path must verify it describes the visual target',
   );
 
   // And the memo has to recompute when the visual target changes.
@@ -57,11 +56,11 @@ test('the visual target leads the committed selection', () => {
   // anything, so pin the relationship down here.
   assert.match(
     mapView,
-    /const visualSelectedParliament = parliamentVisualTarget \|\| selectedParliament;/
+    /const visualSelectedParliament = parliamentVisualTarget \|\| selectedParliament;/,
   );
   assert.match(mapView, /setParliamentVisualTarget\(parliament\.key\)/);
   assert.match(
     mapView,
-    /const selectedParliamentData = useMemo\(\(\) => parliaments\.find\(\(p\) => p\.key === selectedParliament\)/
+    /const selectedParliamentData = useMemo\(\s*\(\) => parliaments\.find\(\(p\) => p\.key === selectedParliament\)/,
   );
 });

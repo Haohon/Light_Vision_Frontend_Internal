@@ -45,11 +45,21 @@ test('the historical rail is one operational day, 18:00 to 18:00', () => {
 
 test('the lit window is 18:00-07:00 and the daytime tail is not', () => {
   assert.equal(HISTORICAL_OPERATIONAL_WINDOW_MINUTES, 13 * 60);
-  [[18, 0], [23, 59], [0, 0], [3, 30], [6, 59]].forEach(([hour, minute]) => {
+  [
+    [18, 0],
+    [23, 59],
+    [0, 0],
+    [3, 30],
+    [6, 59],
+  ].forEach(([hour, minute]) => {
     assert.ok(isWithinOperationalWindow(hour, minute), `${hour}:${minute} should be lit window`);
   });
   // 07:00 is the boundary itself, and everything after it is daytime.
-  [[7, 0], [12, 0], [17, 45]].forEach(([hour, minute]) => {
+  [
+    [7, 0],
+    [12, 0],
+    [17, 45],
+  ].forEach(([hour, minute]) => {
     assert.ok(!isWithinOperationalWindow(hour, minute), `${hour}:${minute} should be daytime`);
   });
 });
@@ -97,7 +107,7 @@ test('steps walk the whole rail at the selected gap and end on the closing 18:00
   const quarterly = buildHistoricalTimeSteps(D, 15);
   assert.deepEqual(
     quarterly.slice(0, 5).map((step) => step.label),
-    ['18:00', '18:15', '18:30', '18:45', '19:00']
+    ['18:00', '18:15', '18:30', '18:45', '19:00'],
   );
   // Midnight lands on the next calendar day.
   const midnight = quarterly.find((step) => step.label === '00:00');
@@ -111,7 +121,7 @@ test('30-minute stepping walks 21:30 to 22:00 to 22:30, as specified', () => {
   assert.ok(start > 0);
   assert.deepEqual(
     steps.slice(start, start + 3).map((step) => step.label),
-    ['21:30', '22:00', '22:30']
+    ['21:30', '22:00', '22:30'],
   );
 });
 
@@ -175,13 +185,18 @@ test('the trend rail splices two backend operation days onto the right hours', (
   // spans two of them. Asking only for D returns D's OWN daytime for hours
   // 7-17 -- 24 hours before where those hours sit on the rail.
   const dayD = [
-    { hour: 7, all_faults: 40 }, { hour: 12, all_faults: 0 },
-    { hour: 18, all_faults: 8 }, { hour: 19, all_faults: 864 },
-    { hour: 23, all_faults: 283 }, { hour: 2, all_faults: 184 },
+    { hour: 7, all_faults: 40 },
+    { hour: 12, all_faults: 0 },
+    { hour: 18, all_faults: 8 },
+    { hour: 19, all_faults: 864 },
+    { hour: 23, all_faults: 283 },
+    { hour: 2, all_faults: 184 },
   ];
   const dayNext = [
-    { hour: 7, all_faults: 2832 }, { hour: 12, all_faults: 2 },
-    { hour: 18, all_faults: 9999 }, { hour: 2, all_faults: 9999 },
+    { hour: 7, all_faults: 2832 },
+    { hour: 12, all_faults: 2 },
+    { hour: 18, all_faults: 9999 },
+    { hour: 2, all_faults: 9999 },
   ];
   const spliced = spliceOperationalDayTrend(dayD, dayNext);
   const at = (hour) => spliced.find((row) => row.hour === hour)?.all_faults;
@@ -207,12 +222,12 @@ test('a sub-hour cursor asks about the state as of the end of its own block', ()
   // Half-hour resolution snaps to the containing half.
   assert.equal(
     new Date(getHistoricalCursorWindowEnd(D, 22, 15, 30)).toISOString(),
-    '2026-09-07T14:29:59.999Z'
+    '2026-09-07T14:29:59.999Z',
   );
   // Hourly resolution is the whole hour.
   assert.equal(
     new Date(getHistoricalCursorWindowEnd(D, 22, 0, 60)).toISOString(),
-    '2026-09-07T14:59:59.999Z'
+    '2026-09-07T14:59:59.999Z',
   );
 });
 
@@ -232,10 +247,12 @@ test('sub-hour filtering keeps standing faults, not just ones confirmed in the b
   // Not yet confirmed at 22:29, so correctly absent.
   assert.ok(!isStandingAtHistoricalCursor(laterInTheHour, cursorEnd));
   // Present once the cursor reaches its block.
-  assert.ok(isStandingAtHistoricalCursor(
-    laterInTheHour,
-    getHistoricalCursorWindowEnd('2026-09-07', 22, 45, 15)
-  ));
+  assert.ok(
+    isStandingAtHistoricalCursor(
+      laterInTheHour,
+      getHistoricalCursorWindowEnd('2026-09-07', 22, 45, 15),
+    ),
+  );
 
   // The hour's payload is the authority on what was standing in it, so a
   // record with no usable timestamp is kept rather than silently dropped.
@@ -249,7 +266,10 @@ test('the two hourly counts are named after the semantics the API declares', () 
   // Both endpoints return a count_semantics field, and these are the exact
   // values observed. If either ever changes, the labels below are describing
   // something the API is no longer doing.
-  assert.equal(HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED, 'hourly_v2_standing_or_activated_faults');
+  assert.equal(
+    HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED,
+    'hourly_v2_standing_or_activated_faults',
+  );
   // The old name is kept as an alias so a consumer that has not migrated
   // still points at the measure the API actually serves.
   assert.equal(

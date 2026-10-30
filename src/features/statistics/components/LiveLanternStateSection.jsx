@@ -64,7 +64,11 @@ export default function LiveLanternStateSection({
   const avail = Number(liveMetrics.availability) || 0;
   const isHealthyAvail = avail >= 90;
   const isWarningAvail = avail >= 70 && avail < 90;
-  const availabilityLabel = isHealthyAvail ? 'Healthy' : isWarningAvail ? 'Needs attention' : 'Degraded';
+  const availabilityLabel = isHealthyAvail
+    ? 'Healthy'
+    : isWarningAvail
+      ? 'Needs attention'
+      : 'Degraded';
   const availabilityColor = isHealthyAvail
     ? 'text-emerald-600 dark:text-emerald-400'
     : isWarningAvail
@@ -110,7 +114,9 @@ export default function LiveLanternStateSection({
         {/* A single reading order: network health first, then issues requiring action. */}
         <div className="grid gap-4 xl:grid-cols-[minmax(0,1.45fr)_minmax(340px,0.75fr)]">
           <GlowingCard
-            glowColor={isHealthyAvail ? '52 211 153' : isWarningAvail ? '251 191 36' : '251 113 133'}
+            glowColor={
+              isHealthyAvail ? '52 211 153' : isWarningAvail ? '251 191 36' : '251 113 133'
+            }
             className="overflow-hidden rounded-2xl border border-slate-200 bg-white/90 p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/70"
           >
             <div className="flex flex-col gap-5">
@@ -132,13 +138,15 @@ export default function LiveLanternStateSection({
                     {selectedParliament ? 'Selected parliament zone' : 'All 11 parliament zones'}
                   </p>
                 </div>
-                <div className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
-                  isHealthyAvail
-                    ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
-                    : isWarningAvail
-                      ? 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400'
-                      : 'border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400'
-                }`}>
+                <div
+                  className={`flex items-center gap-1.5 rounded-full border px-3 py-1 text-xs font-extrabold ${
+                    isHealthyAvail
+                      ? 'border-emerald-500/25 bg-emerald-500/10 text-emerald-600 dark:text-emerald-400'
+                      : isWarningAvail
+                        ? 'border-amber-500/25 bg-amber-500/10 text-amber-600 dark:text-amber-400'
+                        : 'border-rose-500/25 bg-rose-500/10 text-rose-600 dark:text-rose-400'
+                  }`}
+                >
                   <ShieldCheck className="h-3.5 w-3.5" />
                   {availabilityLabel}
                 </div>
@@ -147,7 +155,9 @@ export default function LiveLanternStateSection({
               <div>
                 <div className="flex flex-wrap items-end justify-between gap-3">
                   <div className="flex items-end gap-3">
-                    <span className={`text-5xl font-black leading-none tracking-tight ${availabilityColor}`}>
+                    <span
+                      className={`text-5xl font-black leading-none tracking-tight ${availabilityColor}`}
+                    >
                       {avail}%
                     </span>
                     <span className="pb-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -173,19 +183,37 @@ export default function LiveLanternStateSection({
 
               <div className="grid grid-cols-3 divide-x divide-slate-200 rounded-xl border border-slate-200 bg-slate-50/80 dark:divide-slate-800 dark:border-slate-800 dark:bg-slate-950/35">
                 <div className="min-w-0 p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">Total</div>
-                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">{formatNumber(total)}</div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-500">Monitored lanterns</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-400">
+                    Total
+                  </div>
+                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">
+                    {formatNumber(total)}
+                  </div>
+                  <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                    Monitored lanterns
+                  </div>
                 </div>
                 <div className="min-w-0 p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">Active</div>
-                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">{formatNumber(liveMetrics.active)}</div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-500">{formatNumber(liveMetrics.on)} on · {formatNumber(liveMetrics.dim)} dim</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-emerald-600 dark:text-emerald-400">
+                    Active
+                  </div>
+                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">
+                    {formatNumber(liveMetrics.active)}
+                  </div>
+                  <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                    {formatNumber(liveMetrics.on)} on · {formatNumber(liveMetrics.dim)} dim
+                  </div>
                 </div>
                 <div className="min-w-0 p-3.5">
-                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">Off</div>
-                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">{formatNumber(liveMetrics.off)}</div>
-                  <div className="mt-0.5 truncate text-[10px] text-slate-500">{formatPercent(liveMetrics.off, total)} of network</div>
+                  <div className="text-[10px] font-bold uppercase tracking-wider text-slate-500 dark:text-slate-400">
+                    Off
+                  </div>
+                  <div className="mt-1 text-xl font-black text-slate-900 dark:text-white">
+                    {formatNumber(liveMetrics.off)}
+                  </div>
+                  <div className="mt-0.5 truncate text-[10px] text-slate-500">
+                    {formatPercent(liveMetrics.off, total)} of network
+                  </div>
                 </div>
               </div>
             </div>
@@ -196,10 +224,16 @@ export default function LiveLanternStateSection({
               <div>
                 <div className="flex items-center gap-2 text-rose-600 dark:text-rose-400">
                   <ShieldAlert className="h-4 w-4" />
-                  <span className="text-[11px] font-black uppercase tracking-[0.16em]">Attention required</span>
+                  <span className="text-[11px] font-black uppercase tracking-[0.16em]">
+                    Attention required
+                  </span>
                 </div>
-                <h4 className="mt-2 text-lg font-black text-slate-900 dark:text-white">Current issues</h4>
-                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">Highest priority first</p>
+                <h4 className="mt-2 text-lg font-black text-slate-900 dark:text-white">
+                  Current issues
+                </h4>
+                <p className="mt-0.5 text-xs text-slate-500 dark:text-slate-400">
+                  Highest priority first
+                </p>
               </div>
               <span className="rounded-lg bg-amber-500/10 px-2.5 py-1 text-xs font-black text-amber-600 dark:text-amber-400">
                 {formatNumber(hardwareFaults)} hardware
@@ -208,21 +242,58 @@ export default function LiveLanternStateSection({
 
             <div className="mt-4 divide-y divide-slate-200 dark:divide-slate-800">
               {[
-                { label: 'Critical lanterns', detail: 'Severe condition', value: liveMetrics.critical, dot: 'bg-rose-500', valueClass: 'text-rose-600 dark:text-rose-400' },
-                { label: 'Blackout groups', detail: 'Confirmed Jalan / group', value: liveMetrics.blackout, dot: 'bg-rose-500', valueClass: 'text-rose-600 dark:text-rose-400' },
-                { label: 'Lantern faults', detail: 'Hardware fault', value: liveMetrics.faulty, dot: 'bg-amber-500', valueClass: 'text-amber-600 dark:text-amber-400' },
-                { label: 'Supply faults', detail: 'Power interruption', value: liveMetrics.power_loss, dot: 'bg-blue-500', valueClass: 'text-blue-600 dark:text-blue-400' },
-                { label: 'Control & sensor', detail: `${formatNumber(liveMetrics.node_fault)} node · ${formatNumber(liveMetrics.sensor_fault)} sensor`, value: controlAndSensorFaults, dot: 'bg-violet-500', valueClass: 'text-violet-600 dark:text-violet-400' },
+                {
+                  label: 'Critical lanterns',
+                  detail: 'Severe condition',
+                  value: liveMetrics.critical,
+                  dot: 'bg-rose-500',
+                  valueClass: 'text-rose-600 dark:text-rose-400',
+                },
+                {
+                  label: 'Blackout groups',
+                  detail: 'Confirmed Jalan / group',
+                  value: liveMetrics.blackout,
+                  dot: 'bg-rose-500',
+                  valueClass: 'text-rose-600 dark:text-rose-400',
+                },
+                {
+                  label: 'Lantern faults',
+                  detail: 'Hardware fault',
+                  value: liveMetrics.faulty,
+                  dot: 'bg-amber-500',
+                  valueClass: 'text-amber-600 dark:text-amber-400',
+                },
+                {
+                  label: 'Supply faults',
+                  detail: 'Power interruption',
+                  value: liveMetrics.power_loss,
+                  dot: 'bg-blue-500',
+                  valueClass: 'text-blue-600 dark:text-blue-400',
+                },
+                {
+                  label: 'Control & sensor',
+                  detail: `${formatNumber(liveMetrics.node_fault)} node · ${formatNumber(liveMetrics.sensor_fault)} sensor`,
+                  value: controlAndSensorFaults,
+                  dot: 'bg-violet-500',
+                  valueClass: 'text-violet-600 dark:text-violet-400',
+                },
               ].map((item) => (
-                <div key={item.label} className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0">
+                <div
+                  key={item.label}
+                  className="flex items-center justify-between gap-3 py-3 first:pt-1 last:pb-0"
+                >
                   <div className="flex min-w-0 items-center gap-3">
                     <span className={`h-2.5 w-2.5 shrink-0 rounded-full ${item.dot}`} />
                     <div className="min-w-0">
-                      <div className="truncate text-xs font-bold text-slate-800 dark:text-slate-200">{item.label}</div>
+                      <div className="truncate text-xs font-bold text-slate-800 dark:text-slate-200">
+                        {item.label}
+                      </div>
                       <div className="truncate text-[10px] text-slate-400">{item.detail}</div>
                     </div>
                   </div>
-                  <span className={`text-lg font-black tabular-nums ${Number(item.value) === 0 ? 'text-slate-400' : item.valueClass}`}>
+                  <span
+                    className={`text-lg font-black tabular-nums ${Number(item.value) === 0 ? 'text-slate-400' : item.valueClass}`}
+                  >
                     {formatNumber(item.value)}
                   </span>
                 </div>
@@ -231,10 +302,14 @@ export default function LiveLanternStateSection({
 
             <div className="mt-4 flex items-center justify-between rounded-xl border border-amber-500/20 bg-amber-500/[0.06] px-3.5 py-2.5">
               <div>
-                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">Schedule anomaly</div>
+                <div className="text-[10px] font-bold uppercase tracking-wider text-amber-600 dark:text-amber-400">
+                  Schedule anomaly
+                </div>
                 <div className="mt-0.5 text-[10px] text-slate-500">Day burners detected</div>
               </div>
-              <span className="text-lg font-black text-amber-600 dark:text-amber-400">{formatNumber(liveMetrics.day_burner)}</span>
+              <span className="text-lg font-black text-amber-600 dark:text-amber-400">
+                {formatNumber(liveMetrics.day_burner)}
+              </span>
             </div>
           </div>
         </div>
@@ -245,7 +320,9 @@ export default function LiveLanternStateSection({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 p-4 flex flex-col justify-between shadow-xs">
             <div className="flex items-center justify-between mb-2">
               <div>
-                <h4 className="text-sm font-black text-slate-900 dark:text-white">Live State Distribution</h4>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  Live State Distribution
+                </h4>
                 <p className="text-[11px] text-slate-500">Network ratio across status categories</p>
               </div>
               <span className="px-2 py-0.5 text-[10px] font-bold rounded-md bg-slate-100 dark:bg-slate-800 text-slate-600 dark:text-slate-400">
@@ -288,14 +365,26 @@ export default function LiveLanternStateSection({
               {sortedPieData.map((item) => {
                 const pct = total > 0 ? ((item.value / total) * 100).toFixed(1) : '0.0';
                 return (
-                  <div key={item.name} className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60">
+                  <div
+                    key={item.name}
+                    className="flex items-center justify-between text-xs py-1 px-2 rounded-lg bg-slate-50 dark:bg-slate-800/40 border border-slate-100 dark:border-slate-800/60"
+                  >
                     <div className="flex items-center gap-2">
-                      <span className="w-2.5 h-2.5 rounded-full shrink-0" style={{ backgroundColor: item.fill }} />
-                      <span className="font-semibold text-slate-700 dark:text-slate-300">{item.name}</span>
+                      <span
+                        className="w-2.5 h-2.5 rounded-full shrink-0"
+                        style={{ backgroundColor: item.fill }}
+                      />
+                      <span className="font-semibold text-slate-700 dark:text-slate-300">
+                        {item.name}
+                      </span>
                     </div>
                     <div className="flex items-center gap-2">
-                      <span className="font-black text-slate-900 dark:text-white">{formatNumber(item.value)}</span>
-                      <span className="text-[10px] font-medium text-slate-400 w-10 text-right">{pct}%</span>
+                      <span className="font-black text-slate-900 dark:text-white">
+                        {formatNumber(item.value)}
+                      </span>
+                      <span className="text-[10px] font-medium text-slate-400 w-10 text-right">
+                        {pct}%
+                      </span>
                     </div>
                   </div>
                 );
@@ -307,14 +396,20 @@ export default function LiveLanternStateSection({
           <div className="rounded-xl border border-slate-200 dark:border-slate-800 bg-white/80 dark:bg-slate-900/60 p-4 flex flex-col justify-between shadow-xs">
             <div className="flex items-center justify-between mb-3">
               <div>
-                <h4 className="text-sm font-black text-slate-900 dark:text-white">Active Incidents in Scope</h4>
-                <p className="text-[11px] text-slate-500">Live operational clusters and fault alerts requiring response</p>
+                <h4 className="text-sm font-black text-slate-900 dark:text-white">
+                  Active Incidents in Scope
+                </h4>
+                <p className="text-[11px] text-slate-500">
+                  Live operational clusters and fault alerts requiring response
+                </p>
               </div>
-              <span className={`px-2.5 py-0.5 text-xs font-black rounded-full ${
-                incidents.length > 0
-                  ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
-                  : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
-              }`}>
+              <span
+                className={`px-2.5 py-0.5 text-xs font-black rounded-full ${
+                  incidents.length > 0
+                    ? 'bg-rose-500/15 text-rose-600 dark:text-rose-400 border border-rose-500/30'
+                    : 'bg-emerald-500/15 text-emerald-600 dark:text-emerald-400 border border-emerald-500/30'
+                }`}
+              >
                 {incidents.length} ACTIVE
               </span>
             </div>
@@ -322,7 +417,9 @@ export default function LiveLanternStateSection({
             <div className="grid gap-2.5 md:grid-cols-2 min-h-[300px]">
               {incidents.length > 0 ? (
                 incidents.slice(0, 6).map((incident) => {
-                  const isPowerLoss = String(incident.type || '').toLowerCase().includes('power');
+                  const isPowerLoss = String(incident.type || '')
+                    .toLowerCase()
+                    .includes('power');
                   const glowColor = isPowerLoss ? '59 130 246' : '239 68 68';
 
                   return (
@@ -345,7 +442,10 @@ export default function LiveLanternStateSection({
                       <div className="flex items-center justify-between text-xs pt-2 border-t border-rose-500/10 text-slate-500 dark:text-slate-400">
                         <div className="flex items-center gap-1 text-[11px] font-semibold text-rose-700 dark:text-rose-300">
                           <AlertTriangle className="w-3.5 h-3.5" />
-                          <span>{formatNumber(incident.count)} affected ({formatPercent(incident.count, total)})</span>
+                          <span>
+                            {formatNumber(incident.count)} affected (
+                            {formatPercent(incident.count, total)})
+                          </span>
                         </div>
                         <div className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
                           <MapPin className="w-3 h-3 text-slate-400" />
@@ -360,9 +460,12 @@ export default function LiveLanternStateSection({
                   <div className="w-10 h-10 rounded-full bg-emerald-500/15 flex items-center justify-center text-emerald-500 border border-emerald-500/30">
                     <CheckCircle2 className="w-6 h-6" />
                   </div>
-                  <div className="text-sm font-black text-emerald-700 dark:text-emerald-300">No Active Incidents</div>
+                  <div className="text-sm font-black text-emerald-700 dark:text-emerald-300">
+                    No Active Incidents
+                  </div>
                   <div className="text-xs text-slate-500 dark:text-slate-400 max-w-sm">
-                    All monitored lantern clusters in the selected scope are operating normally with no active fault clusters reported.
+                    All monitored lantern clusters in the selected scope are operating normally with
+                    no active fault clusters reported.
                   </div>
                 </div>
               )}

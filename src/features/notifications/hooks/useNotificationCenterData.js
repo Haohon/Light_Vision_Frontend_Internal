@@ -28,7 +28,9 @@ const actionRequest = async ({ action, alert }) => {
   }
   if (action === 'issue') {
     if (!canCreateIncidentTicket(alert)) {
-      throw new Error('Maintenance incidents can only be created for a blackout group or an active structural pole alert.');
+      throw new Error(
+        'Maintenance incidents can only be created for a blackout group or an active structural pole alert.',
+      );
     }
     if (!alert.id) {
       return createIssueFromDerivedBlackout({
@@ -78,13 +80,14 @@ export default function useNotificationCenterData({
     // family. Heartbeat invalidations refresh the lightweight notification
     // summary, but must not re-download tens of megabytes every few seconds.
     queryKey: INCIDENT_OPERATIONAL_OVERVIEW_KEY,
-    queryFn: ({ signal }) => getLanternOverview({
-      include_points: true,
-      include_heatmap: false,
-      compact_points: 'packed',
-      points_scope: 'issues',
-      signal,
-    }),
+    queryFn: ({ signal }) =>
+      getLanternOverview({
+        include_points: true,
+        include_heatmap: false,
+        compact_points: 'packed',
+        points_scope: 'issues',
+        signal,
+      }),
     select: normalizeLanternOverview,
     enabled: loadOperationalOverview,
     staleTime: 5 * 60_000,
@@ -116,14 +119,16 @@ export default function useNotificationCenterData({
   return {
     actionMutation,
     alerts: alertsQuery.data || [],
-    error: alertsQuery.error
-      || eventsQuery.error
-      || (loadOperationalOverview ? overviewQuery.error : null)
-      || actionMutation.error,
+    error:
+      alertsQuery.error ||
+      eventsQuery.error ||
+      (loadOperationalOverview ? overviewQuery.error : null) ||
+      actionMutation.error,
     events: eventsQuery.data || [],
-    loading: alertsQuery.isFetching
-      || eventsQuery.isFetching
-      || (loadOperationalOverview && overviewQuery.isFetching),
+    loading:
+      alertsQuery.isFetching ||
+      eventsQuery.isFetching ||
+      (loadOperationalOverview && overviewQuery.isFetching),
     operationalOverview: loadOperationalOverview ? overviewQuery.data : null,
     refresh,
   };

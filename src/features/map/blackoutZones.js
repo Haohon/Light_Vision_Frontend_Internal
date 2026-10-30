@@ -45,13 +45,15 @@ export const convexHull = (points) => {
   if (sorted.length < 3) return sorted;
   const lower = [];
   for (const point of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0) lower.pop();
+    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0)
+      lower.pop();
     lower.push(point);
   }
   const upper = [];
   for (let index = sorted.length - 1; index >= 0; index -= 1) {
     const point = sorted[index];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0) upper.pop();
+    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0)
+      upper.pop();
     upper.push(point);
   }
   return [...lower.slice(0, -1), ...upper.slice(0, -1)];
@@ -109,7 +111,12 @@ export const paddedHull = (points, paddingM = ZONE_PADDING_M) => {
 export const hexesInside = (ring, sizeM = ZONE_HEX_SIZE_M) => {
   const xs = ring.map((point) => point[0]);
   const ys = ring.map((point) => point[1]);
-  const [minX, maxX, minY, maxY] = [Math.min(...xs), Math.max(...xs), Math.min(...ys), Math.max(...ys)];
+  const [minX, maxX, minY, maxY] = [
+    Math.min(...xs),
+    Math.max(...xs),
+    Math.min(...ys),
+    Math.max(...ys),
+  ];
   const width = Math.sqrt(3) * sizeM;
   const rowStep = 1.5 * sizeM;
   const corners = Array.from({ length: 6 }, (_, step) => {
@@ -118,7 +125,7 @@ export const hexesInside = (ring, sizeM = ZONE_HEX_SIZE_M) => {
   });
   const hexes = [];
   for (let row = Math.floor(minY / rowStep); row * rowStep <= maxY; row += 1) {
-    const offset = (row & 1) ? width / 2 : 0;
+    const offset = row & 1 ? width / 2 : 0;
     for (let col = Math.floor((minX - offset) / width); col * width + offset <= maxX; col += 1) {
       const cx = col * width + offset;
       const cy = row * rowStep;
@@ -131,11 +138,10 @@ export const hexesInside = (ring, sizeM = ZONE_HEX_SIZE_M) => {
 
 const closed = (ring) => [...ring, ring[0]];
 
-const finitePosition = (position) => (
-  Array.isArray(position)
-  && Number.isFinite(Number(position[0]))
-  && Number.isFinite(Number(position[1]))
-);
+const finitePosition = (position) =>
+  Array.isArray(position) &&
+  Number.isFinite(Number(position[0])) &&
+  Number.isFinite(Number(position[1]));
 
 /**
  * @param groups  [{ id, name, count, clock, parlimen, center: {lat, lng} }]
@@ -146,7 +152,11 @@ const finitePosition = (position) => (
  *   `top` (north-most point, where the card stands), `centre`, and `bounds`
  *   ([[west, south], [east, north]]) for framing the camera on it.
  */
-export function buildBlackoutZones(groups = [], positionsByGroup = new Map(), { selectedId = null } = {}) {
+export function buildBlackoutZones(
+  groups = [],
+  positionsByGroup = new Map(),
+  { selectedId = null } = {},
+) {
   const zones = [];
   const hexes = [];
   const members = [];
@@ -154,17 +164,20 @@ export function buildBlackoutZones(groups = [], positionsByGroup = new Map(), { 
 
   for (const group of groups) {
     if (!group?.id) continue;
-    const positions = (positionsByGroup.get(group.id) || []).filter(finitePosition).slice(0, MAX_MEMBERS);
-    const centre = Number.isFinite(Number(group.center?.lat)) && Number.isFinite(Number(group.center?.lng))
-      ? [Number(group.center.lng), Number(group.center.lat)]
-      : null;
+    const positions = (positionsByGroup.get(group.id) || [])
+      .filter(finitePosition)
+      .slice(0, MAX_MEMBERS);
+    const centre =
+      Number.isFinite(Number(group.center?.lat)) && Number.isFinite(Number(group.center?.lng))
+        ? [Number(group.center.lng), Number(group.center.lat)]
+        : null;
     if (!positions.length && !centre) continue;
 
     const origin = positions.length
       ? [
-        positions.reduce((sum, [lng]) => sum + lng, 0) / positions.length,
-        positions.reduce((sum, [, lat]) => sum + lat, 0) / positions.length,
-      ]
+          positions.reduce((sum, [lng]) => sum + lng, 0) / positions.length,
+          positions.reduce((sum, [, lat]) => sum + lat, 0) / positions.length,
+        ]
       : centre;
     const plane = localPlane(origin);
     const selected = selectedId !== null && group.id === selectedId;
@@ -206,7 +219,10 @@ export function buildBlackoutZones(groups = [], positionsByGroup = new Map(), { 
       ...group,
       selected,
       top: plane.toLngLat(top),
-      centre: plane.toLngLat([(Math.min(...xs) + Math.max(...xs)) / 2, (Math.min(...ys) + Math.max(...ys)) / 2]),
+      centre: plane.toLngLat([
+        (Math.min(...xs) + Math.max(...xs)) / 2,
+        (Math.min(...ys) + Math.max(...ys)) / 2,
+      ]),
       bounds: [
         plane.toLngLat([Math.min(...xs), Math.min(...ys)]),
         plane.toLngLat([Math.max(...xs), Math.max(...ys)]),
@@ -252,10 +268,18 @@ export function collectMemberPositions(groupIds, recordLists = [], { groupOf, po
 
 // A stable text key for the drawn geometry, so a heartbeat that changes
 // nothing about a group does not rebuild or re-upload its outline.
-export const blackoutZoneSignature = (groups, positionsByGroup, selectedId) => JSON.stringify([
-  selectedId,
-  groups.map((group) => [
-    group.id, group.name, group.count, group.clock, group.center?.lat, group.center?.lng,
-    (positionsByGroup.get(group.id) || []).map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`).sort(),
-  ]),
-]);
+export const blackoutZoneSignature = (groups, positionsByGroup, selectedId) =>
+  JSON.stringify([
+    selectedId,
+    groups.map((group) => [
+      group.id,
+      group.name,
+      group.count,
+      group.clock,
+      group.center?.lat,
+      group.center?.lng,
+      (positionsByGroup.get(group.id) || [])
+        .map(([lng, lat]) => `${lng.toFixed(6)},${lat.toFixed(6)}`)
+        .sort(),
+    ]),
+  ]);

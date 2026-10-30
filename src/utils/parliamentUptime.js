@@ -23,12 +23,13 @@ const asNumber = (value) => {
   return Number.isFinite(parsed) ? parsed : 0;
 };
 
-const canonicalizeParliamentName = (value = '') => String(value || '')
-  .replace(/^P\.?\s*\d+\s*/i, '')
-  .replace(/^PARLIMEN\s+/i, '')
-  .replace(/\s+/g, ' ')
-  .trim()
-  .toUpperCase();
+const canonicalizeParliamentName = (value = '') =>
+  String(value || '')
+    .replace(/^P\.?\s*\d+\s*/i, '')
+    .replace(/^PARLIMEN\s+/i, '')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .toUpperCase();
 
 const displayParliamentName = (canonicalName) => {
   if (!canonicalName || canonicalName === 'UNKNOWN') return 'Unknown';
@@ -69,9 +70,8 @@ export const getPossibleMinutesPerLantern = (window = null) => {
 | all, so presence is tested with `in`, not truthiness -- otherwise a fleet
 | where the first row happens to be silent would look like an old backend.
 */
-export const hasEvidenceBasedUptime = (rows = []) => rows.some((row) => (
-  row && typeof row === 'object' && 'lit_uptime_pct' in row
-));
+export const hasEvidenceBasedUptime = (rows = []) =>
+  rows.some((row) => row && typeof row === 'object' && 'lit_uptime_pct' in row);
 
 /*
 | Whether the backend is reporting one figure under two names.
@@ -89,14 +89,15 @@ export const hasEvidenceBasedUptime = (rows = []) => rows.some((row) => (
 | needing to be found and changed.
 */
 export const isUptimeAliasedToReporting = (rows = []) => {
-  const comparable = rows.filter((row) => (
-    Number.isFinite(Number(row?.operational_uptime_pct))
-    && Number.isFinite(Number(row?.reporting_availability_pct))
-  ));
+  const comparable = rows.filter(
+    (row) =>
+      Number.isFinite(Number(row?.operational_uptime_pct)) &&
+      Number.isFinite(Number(row?.reporting_availability_pct)),
+  );
   if (comparable.length < 2) return false;
-  return comparable.every((row) => (
-    Number(row.operational_uptime_pct) === Number(row.reporting_availability_pct)
-  ));
+  return comparable.every(
+    (row) => Number(row.operational_uptime_pct) === Number(row.reporting_availability_pct),
+  );
 };
 
 export function combineParliamentUptimeRows(rows = [], window = null) {
@@ -113,7 +114,7 @@ export function combineParliamentUptimeRows(rows = [], window = null) {
     const reporting = asNumber(row.reporting_availability_pct);
     const issueMinutes = Number.isFinite(issueMinutesValue)
       ? Math.max(0, issueMinutesValue)
-      : Math.max(0, possibleMinutes * (1 - (uptime / 100)));
+      : Math.max(0, possibleMinutes * (1 - uptime / 100));
     // Evidence-based fields. The API sends percentages, so the underlying
     // minutes are reconstructed before merging -- two name fragments of one
     // parliament must combine by weight, not by averaging two percentages.
@@ -160,23 +161,30 @@ export function combineParliamentUptimeRows(rows = [], window = null) {
     const operationalMinutes = Math.max(0, possibleMinutes - row.issue_minutes);
     const result = {
       ...row,
-      operational_uptime_pct: possibleMinutes > 0
-        ? Number(((operationalMinutes / possibleMinutes) * 100).toFixed(1))
-        : 0,
-      reporting_availability_pct: possibleMinutes > 0
-        ? Number(((row._reporting_minutes / possibleMinutes) * 100).toFixed(1))
-        : 0,
+      operational_uptime_pct:
+        possibleMinutes > 0 ? Number(((operationalMinutes / possibleMinutes) * 100).toFixed(1)) : 0,
+      reporting_availability_pct:
+        possibleMinutes > 0
+          ? Number(((row._reporting_minutes / possibleMinutes) * 100).toFixed(1))
+          : 0,
       // null, never 0, with no evidence: 0 renders as "every lantern dark",
       // which is the misreading this whole metric exists to prevent.
-      lit_uptime_pct: row._evidence_minutes > 0
-        ? Number(((row._lit_minutes / row._evidence_minutes) * 100).toFixed(1))
-        : null,
-      observation_coverage_pct: possibleMinutes > 0
-        ? Number(((row._observed_minutes / possibleMinutes) * 100).toFixed(1))
-        : 0,
-      silent_lantern_pct: row.total_lanterns > 0
-        ? Number((((row.total_lanterns - row.observed_lanterns) / row.total_lanterns) * 100).toFixed(1))
-        : 0,
+      lit_uptime_pct:
+        row._evidence_minutes > 0
+          ? Number(((row._lit_minutes / row._evidence_minutes) * 100).toFixed(1))
+          : null,
+      observation_coverage_pct:
+        possibleMinutes > 0
+          ? Number(((row._observed_minutes / possibleMinutes) * 100).toFixed(1))
+          : 0,
+      silent_lantern_pct:
+        row.total_lanterns > 0
+          ? Number(
+              (((row.total_lanterns - row.observed_lanterns) / row.total_lanterns) * 100).toFixed(
+                1,
+              ),
+            )
+          : 0,
     };
     delete result._possible_minutes;
     delete result._reporting_minutes;
@@ -238,7 +246,13 @@ export const NIGHT_OUTCOME_BUCKETS = Object.freeze([
 
 // Faults the engine files that the map above did not name: the controller's
 // own faults and the area power cuts are faults too.
-const MORE_FAULTED_STATES = new Set(['node_fault', 'day_burner', 'asset_fault', 'blackout', 'power_cut']);
+const MORE_FAULTED_STATES = new Set([
+  'node_fault',
+  'day_burner',
+  'asset_fault',
+  'blackout',
+  'power_cut',
+]);
 const INCIDENT_SITE_CONDITIONS = new Set(['GROUP_POWER_LOSS', 'POWER_LOSS', 'OVER_VOLTAGE']);
 const CHECK_SITE_CONDITIONS = new Set(['UNDER_VOLTAGE', 'LATE_POWER_ON']);
 
@@ -253,7 +267,9 @@ const CHECK_SITE_CONDITIONS = new Set(['UNDER_VOLTAGE', 'LATE_POWER_ON']);
  */
 export const getNightOutcomeBucket = (lanternOrState) => {
   const row = lanternOrState && typeof lanternOrState === 'object' ? lanternOrState : null;
-  const worstState = String(row ? row.worst_state : lanternOrState || '').trim().toLowerCase();
+  const worstState = String(row ? row.worst_state : lanternOrState || '')
+    .trim()
+    .toLowerCase();
   if (row?.operating_state) {
     if (row.lifecycle) return 'other';
     if (row.device_fault || INCIDENT_SITE_CONDITIONS.has(row.site_condition)) return 'faulted';
@@ -265,8 +281,8 @@ export const getNightOutcomeBucket = (lanternOrState) => {
   return NIGHT_OUTCOME_BY_WORST_STATE[worstState] || 'other';
 };
 
-const emptyOutcomeCounts = () => NIGHT_OUTCOME_BUCKETS
-  .reduce((counts, bucket) => ({ ...counts, [bucket]: 0 }), {});
+const emptyOutcomeCounts = () =>
+  NIGHT_OUTCOME_BUCKETS.reduce((counts, bucket) => ({ ...counts, [bucket]: 0 }), {});
 
 const withOutcomeShares = (row) => {
   const total = row.total;
@@ -295,13 +311,17 @@ export function buildParliamentNightOutcomes(lanterns = []) {
     // one parliament across two spellings ("Seputeh" 44 / "Parlimen Seputeh"
     // 4,623), and counting them apart would report a 44-lantern fragment as
     // its own area.
-    const key = canonicalizeParliamentName(
-      lantern.parlimen || lantern.parliament || lantern.name
-    ) || 'UNKNOWN';
+    const key =
+      canonicalizeParliamentName(lantern.parlimen || lantern.parliament || lantern.name) ||
+      'UNKNOWN';
     const bucket = getNightOutcomeBucket(lantern);
 
-    const current = byParliament.get(key)
-      || { key, name: displayParliamentName(key), total: 0, ...emptyOutcomeCounts() };
+    const current = byParliament.get(key) || {
+      key,
+      name: displayParliamentName(key),
+      total: 0,
+      ...emptyOutcomeCounts(),
+    };
     current.total += 1;
     current[bucket] += 1;
     byParliament.set(key, current);
@@ -379,9 +399,9 @@ export function buildRoadNightOutcomes(lanterns = [], { limit = 10 } = {}) {
       .filter((group) => group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total)
       .sort((a, b) => b.total - a.total)
       .slice(0, limit),
-    silentGroupCount: all.filter((group) => (
-      group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total
-    )).length,
+    silentGroupCount: all.filter(
+      (group) => group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total,
+    ).length,
     silentLanternCount: all
       .filter((group) => group.total >= MIN_GROUP_FOR_SHARED_CAUSE && group.silent === group.total)
       .reduce((sum, group) => sum + group.total, 0),

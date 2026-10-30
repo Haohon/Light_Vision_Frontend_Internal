@@ -9,11 +9,21 @@
 // own content is up (not the navigation, which every page shares).
 export const APP_PAGES = [
   { id: 'map', path: '/v2/map', title: 'Live Map', landmark: 'Status & Issues' },
-  { id: 'dashboard', path: '/v2/statistic', title: 'Statistic', landmark: 'Lighting Network Statistics' },
+  {
+    id: 'dashboard',
+    path: '/v2/statistic',
+    title: 'Statistic',
+    landmark: 'Lighting Network Statistics',
+  },
   { id: 'lanterns', path: '/v2/assets', title: 'Assets', landmark: 'Inventory Dashboard' },
   { id: 'groups', path: '/v2/maintenance', title: 'Maintenance', landmark: 'How tickets work' },
   { id: 'schedules', path: '/v2/schedules', title: 'Schedules', landmark: 'Lighting Schedules' },
-  { id: 'alerts', path: '/v2/incidents', title: 'Incidents', landmark: 'Recurrence, maintenance load, SLA and MTTR' },
+  {
+    id: 'alerts',
+    path: '/v2/incidents',
+    title: 'Incidents',
+    landmark: 'Recurrence, maintenance load, SLA and MTTR',
+  },
   { id: 'reports', path: '/v2/reports', title: 'Reports', landmark: 'Reports & Analytics' },
   { id: 'account', path: '/v2/settings', title: 'Settings', landmark: 'Personal information' },
 ];
@@ -50,15 +60,12 @@ export const FAKE_USERS = {
 
 // Account routes hold people's names and emails, so they are faked in the
 // tests and never recorded. The role list is configuration, not people.
-export const isRecordedApi = (pathname) => (
-  pathname.startsWith('/api/')
-  && (!pathname.startsWith('/api/account/') || pathname === '/api/account/roles')
-);
+export const isRecordedApi = (pathname) =>
+  pathname.startsWith('/api/') &&
+  (!pathname.startsWith('/api/account/') || pathname === '/api/account/roles');
 
 // The map's style, sprite and label fonts are replayed, so the map starts
 // without the network. Map tiles and Mapbox's usage events are not: tests
 // run on a blank basemap.
-export const isMapboxAsset = (url) => (
-  url.hostname === 'api.mapbox.com'
-  && /^\/(styles\/v1|fonts\/v1)\//.test(url.pathname)
-);
+export const isMapboxAsset = (url) =>
+  url.hostname === 'api.mapbox.com' && /^\/(styles\/v1|fonts\/v1)\//.test(url.pathname);

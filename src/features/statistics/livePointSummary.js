@@ -10,13 +10,15 @@ import { countActiveBlackoutGroups } from '../../utils/overviewZones';
 import { KL_PARLIAMENTS } from './statisticsConstants';
 import { normalizeName, stateKeyFromDisplayState } from './statisticsNormalize';
 
-const getPointParliament = (point) => point?.parlimen || point?.parliament || point?.region || 'Unknown';
+const getPointParliament = (point) =>
+  point?.parlimen || point?.parliament || point?.region || 'Unknown';
 const getPointState = (point) => {
   const displayState = getLanternDisplayState(point);
   if (displayState) return stateKeyFromDisplayState(displayState.state);
   return 'offline';
 };
-const getRowParliament = (row) => row?.parlimen || row?.parliament || row?.zone || row?.name || 'Unknown';
+const getRowParliament = (row) =>
+  row?.parlimen || row?.parliament || row?.zone || row?.name || 'Unknown';
 
 const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
   const counts = {
@@ -80,7 +82,9 @@ const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
       counts.dim += number(zone.dim);
       counts.off += number(zone.off);
       counts.critical += number(zone.critical) + number(zone.power_loss) + number(zone.power_cut);
-      counts.faulty += number(zone.lantern_faults ?? zone.lantern_faulty ?? zone.lantern_fault ?? zone.faulty);
+      counts.faulty += number(
+        zone.lantern_faults ?? zone.lantern_faulty ?? zone.lantern_fault ?? zone.faulty,
+      );
       counts.day_burner += number(zone.day_burner ?? zone.day_burners);
       counts.node_fault += number(zone.node_fault);
       counts.sensor_fault += number(zone.sensor_fault);
@@ -93,7 +97,10 @@ const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
 
   if (zones.length) {
     counts.blackout = countActiveBlackoutGroups(zones);
-  } else if (fallbackSummary.blackout_zone_count != null || fallbackSummary.blackout_areas != null) {
+  } else if (
+    fallbackSummary.blackout_zone_count != null ||
+    fallbackSummary.blackout_areas != null
+  ) {
     counts.blackout = number(fallbackSummary.blackout_zone_count ?? fallbackSummary.blackout_areas);
   }
 
@@ -106,21 +113,35 @@ const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
     counts.sensor_fault = number(fallbackSummary.sensor_fault);
     counts.asset_fault = number(fallbackSummary.asset_fault);
     counts.blackout = number(fallbackSummary.blackout || fallbackSummary.lantern_blackout);
-    counts.faulty = number(fallbackSummary.lantern_faults ?? fallbackSummary.lantern_faulty ?? fallbackSummary.lantern_fault);
+    counts.faulty = number(
+      fallbackSummary.lantern_faults ??
+        fallbackSummary.lantern_faulty ??
+        fallbackSummary.lantern_fault,
+    );
     counts.on = number(fallbackSummary.active_tonight);
   }
 
   counts.active = counts.on + counts.dim;
-  counts.issues = counts.critical + counts.faulty + counts.day_burner + counts.node_fault + counts.sensor_fault + counts.asset_fault + counts.blackout + counts.power_loss;
-  counts.ruleCounts = fallbackSummary.rule_counts && typeof fallbackSummary.rule_counts === 'object'
-    ? fallbackSummary.rule_counts
-    : {};
-  counts.candidateRuleCounts = fallbackSummary.candidate_rule_counts && typeof fallbackSummary.candidate_rule_counts === 'object'
-    ? fallbackSummary.candidate_rule_counts
-    : {};
-  counts.availability = counts.total > 0
-    ? Math.round(((counts.total - counts.offline) / counts.total) * 100)
-    : 0;
+  counts.issues =
+    counts.critical +
+    counts.faulty +
+    counts.day_burner +
+    counts.node_fault +
+    counts.sensor_fault +
+    counts.asset_fault +
+    counts.blackout +
+    counts.power_loss;
+  counts.ruleCounts =
+    fallbackSummary.rule_counts && typeof fallbackSummary.rule_counts === 'object'
+      ? fallbackSummary.rule_counts
+      : {};
+  counts.candidateRuleCounts =
+    fallbackSummary.candidate_rule_counts &&
+    typeof fallbackSummary.candidate_rule_counts === 'object'
+      ? fallbackSummary.candidate_rule_counts
+      : {};
+  counts.availability =
+    counts.total > 0 ? Math.round(((counts.total - counts.offline) / counts.total) * 100) : 0;
   return counts;
 };
 
@@ -149,7 +170,10 @@ const buildParliamentOptions = (overview, dashboard = {}) => {
 
   const ensureBucket = (rawName) => {
     const normalized = normalizeName(rawName);
-    const canonical = KL_PARLIAMENTS.find((name) => normalizeName(name) === normalized) || String(rawName || 'Unknown').trim() || 'Unknown';
+    const canonical =
+      KL_PARLIAMENTS.find((name) => normalizeName(name) === normalized) ||
+      String(rawName || 'Unknown').trim() ||
+      'Unknown';
     if (!byParliament.has(canonical)) byParliament.set(canonical, makeEmptyParliament(canonical));
     return byParliament.get(canonical);
   };
@@ -165,7 +189,9 @@ const buildParliamentOptions = (overview, dashboard = {}) => {
     bucket.off += number(zone.off);
     bucket.offline += number(zone.offline);
     const critical = number(zone.critical) + number(zone.power_loss) + number(zone.power_cut);
-    const lanternFault = number(zone.lantern_faults ?? zone.lantern_faulty ?? zone.lantern_fault ?? zone.faulty);
+    const lanternFault = number(
+      zone.lantern_faults ?? zone.lantern_faulty ?? zone.lantern_fault ?? zone.faulty,
+    );
     const nodeFault = number(zone.node_fault);
     const sensorFault = number(zone.sensor_fault);
     const blackout = number(zone.blackout);
@@ -187,7 +213,13 @@ const buildParliamentOptions = (overview, dashboard = {}) => {
     if (bucket[state] !== undefined) bucket[state] += 1;
     else bucket.offline += 1;
     bucket.active = bucket.on + bucket.dim;
-    bucket.issues = bucket.critical + bucket.faulty + bucket.node_fault + bucket.sensor_fault + bucket.blackout + bucket.power_loss;
+    bucket.issues =
+      bucket.critical +
+      bucket.faulty +
+      bucket.node_fault +
+      bucket.sensor_fault +
+      bucket.blackout +
+      bucket.power_loss;
   });
 
   asArray(dashboard.energy_by_parlimen || dashboard.parliament_stats).forEach((row) => {
@@ -196,12 +228,13 @@ const buildParliamentOptions = (overview, dashboard = {}) => {
     bucket.kwh = number(row.period_kwh ?? row.kwh);
     bucket.missing = number(row.missing_reports);
     if (bucket.issues === 0) {
-      bucket.issues = number(row.critical)
-        + number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.faulty)
-        + number(row.node_fault)
-        + number(row.sensor_fault)
-        + number(row.power_cut_events)
-        + number(row.lantern_blackout);
+      bucket.issues =
+        number(row.critical) +
+        number(row.lantern_faults ?? row.lantern_faulty ?? row.lantern_fault ?? row.faulty) +
+        number(row.node_fault) +
+        number(row.sensor_fault) +
+        number(row.power_cut_events) +
+        number(row.lantern_blackout);
     }
   });
 
@@ -218,9 +251,4 @@ const buildParliamentOptions = (overview, dashboard = {}) => {
     });
 };
 
-export {
-  buildParliamentOptions,
-  getPointParliament,
-  getPointState,
-  summarizeLivePoints,
-};
+export { buildParliamentOptions, getPointParliament, getPointState, summarizeLivePoints };

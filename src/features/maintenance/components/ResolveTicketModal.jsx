@@ -11,14 +11,18 @@ export default function ResolveTicketModal({ ticket, onClose, onSubmit, isSubmit
       title="Close ticket"
       description={`${ticket.ticket_no} · ${ticket.title}`}
       onClose={onClose}
-      footer={(
+      footer={
         <>
           <Button onClick={onClose}>Cancel</Button>
-          <Button tone="success" disabled={isSubmitting} onClick={() => onSubmit({ outcome, note })}>
+          <Button
+            tone="success"
+            disabled={isSubmitting}
+            onClick={() => onSubmit({ outcome, note })}
+          >
             {isSubmitting ? 'Saving…' : 'Close ticket'}
           </Button>
         </>
-      )}
+      }
     >
       <fieldset className="grid gap-2">
         <legend className={`mb-2 text-sm font-medium ${textPrimary}`}>How did the work end?</legend>
@@ -31,7 +35,14 @@ export default function ResolveTicketModal({ ticket, onClose, onSubmit, isSubmit
                 : 'border-slate-200 hover:bg-slate-50 dark:border-[#2a3756] dark:hover:bg-[#1a2540]'
             }`}
           >
-            <input type="radio" name="resolve-outcome" value={option.id} checked={outcome === option.id} onChange={() => setOutcome(option.id)} className="mt-0.5 h-4 w-4 accent-emerald-600" />
+            <input
+              type="radio"
+              name="resolve-outcome"
+              value={option.id}
+              checked={outcome === option.id}
+              onChange={() => setOutcome(option.id)}
+              className="mt-0.5 h-4 w-4 accent-emerald-600"
+            />
             <span>
               <span className={`block text-sm font-medium ${textPrimary}`}>{option.label}</span>
               <span className={`block text-[13px] ${textMuted}`}>{option.hint}</span>
@@ -41,7 +52,14 @@ export default function ResolveTicketModal({ ticket, onClose, onSubmit, isSubmit
       </fieldset>
       <div className="mt-4">
         <Field label="What was done (optional)" htmlFor="resolve-note">
-          <textarea id="resolve-note" rows={3} value={note} onChange={(e) => setNote(e.target.value)} className={textareaClass} placeholder="For example: replaced the LED driver and tested at night" />
+          <textarea
+            id="resolve-note"
+            rows={3}
+            value={note}
+            onChange={(e) => setNote(e.target.value)}
+            className={textareaClass}
+            placeholder="For example: replaced the LED driver and tested at night"
+          />
         </Field>
       </div>
     </Dialog>

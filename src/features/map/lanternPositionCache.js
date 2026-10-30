@@ -120,7 +120,7 @@ const STATE_TO_CODE = {
   LIFECYCLE: 'P',
 };
 const CODE_TO_STATE = Object.fromEntries(
-  Object.entries(STATE_TO_CODE).map(([state, code]) => [code, state])
+  Object.entries(STATE_TO_CODE).map(([state, code]) => [code, state]),
 );
 
 // Exported for the test that pins this table against FAULT_ISSUE_STATES.
@@ -137,7 +137,10 @@ const storage = () => {
   }
 };
 
-const storageKey = (parliament) => `${KEY_PREFIX}${String(parliament || '').trim().toUpperCase()}`;
+const storageKey = (parliament) =>
+  `${KEY_PREFIX}${String(parliament || '')
+    .trim()
+    .toUpperCase()}`;
 
 const purgeRetiredKeys = (store) => {
   if (hasPurgedRetiredKeys) return;
@@ -191,7 +194,7 @@ export const rememberLanternPositions = (parliament, entries) => {
     const displayCode = STATE_TO_CODE[state] || 'O';
     const issueCode = STATE_TO_CODE[issueState] || displayCode;
     rows.push(
-      `${latitude.toFixed(COORD_PRECISION)},${longitude.toFixed(COORD_PRECISION)},${displayCode}${issueCode}`
+      `${latitude.toFixed(COORD_PRECISION)},${longitude.toFixed(COORD_PRECISION)},${displayCode}${issueCode}`,
     );
   });
   if (!rows.length) return;
@@ -243,33 +246,37 @@ export const readLanternPositions = (parliament) => {
   }
 
   const entries = [];
-  raw.slice(separator + 1).split(';').forEach((row) => {
-    const [lat, lon, code] = row.split(',');
-    const latitude = Number(lat);
-    const longitude = Number(lon);
-    // Also re-checked on read, so an entry written before this rule existed
-    // cannot resurrect a null-island lantern.
-    if (!isUsableCoordinate(latitude) || !isUsableCoordinate(longitude)) return;
-    // One character is an entry written before the issue axis was stored; it
-    // stands for both, which is what it meant.
-    const displayState = CODE_TO_STATE[code?.[0]];
-    const storedIssue = CODE_TO_STATE[code?.[1]] || displayState;
-    // The index is per browser, so it can hold a diagnostic written while
-    // another account was signed in. The DBKL role sees the lantern's plain
-    // state instead (utils/mapAudience.js).
-    const issueState = !areMapDiagnosticsVisible() && MAP_DIAGNOSTIC_STATES.has(storedIssue)
-      ? displayState
-      : storedIssue;
-    entries.push({
-      lat: latitude,
-      lon: longitude,
-      // hintState only touches the LIT states, so a fault on the issue axis
-      // passes through untouched while a lit reading from before the morning
-      // reset is retired on both.
-      state: hintState(displayState, storedAt),
-      issueState: hintState(issueState, storedAt),
+  raw
+    .slice(separator + 1)
+    .split(';')
+    .forEach((row) => {
+      const [lat, lon, code] = row.split(',');
+      const latitude = Number(lat);
+      const longitude = Number(lon);
+      // Also re-checked on read, so an entry written before this rule existed
+      // cannot resurrect a null-island lantern.
+      if (!isUsableCoordinate(latitude) || !isUsableCoordinate(longitude)) return;
+      // One character is an entry written before the issue axis was stored; it
+      // stands for both, which is what it meant.
+      const displayState = CODE_TO_STATE[code?.[0]];
+      const storedIssue = CODE_TO_STATE[code?.[1]] || displayState;
+      // The index is per browser, so it can hold a diagnostic written while
+      // another account was signed in. The DBKL role sees the lantern's plain
+      // state instead (utils/mapAudience.js).
+      const issueState =
+        !areMapDiagnosticsVisible() && MAP_DIAGNOSTIC_STATES.has(storedIssue)
+          ? displayState
+          : storedIssue;
+      entries.push({
+        lat: latitude,
+        lon: longitude,
+        // hintState only touches the LIT states, so a fault on the issue axis
+        // passes through untouched while a lit reading from before the morning
+        // reset is retired on both.
+        state: hintState(displayState, storedAt),
+        issueState: hintState(issueState, storedAt),
+      });
     });
-  });
   return entries.length ? entries : null;
 };
 
@@ -361,9 +368,12 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
     // The index stores the operating state; an entry written before it did
     // can still hold a fault, and a lantern last seen faulty is almost always
     // dark, so it is drawn OFF until the snapshot says otherwise.
-    const status = state === 'UNKNOWN' || state === 'LIFECYCLE'
-      ? state
-      : (toOperationalStatus(state) === 'ON' ? 'ON' : 'OFF');
+    const status =
+      state === 'UNKNOWN' || state === 'LIFECYCLE'
+        ? state
+        : toOperationalStatus(state) === 'ON'
+          ? 'ON'
+          : 'OFF';
     features.push({
       id: `provisional-${index}`,
       type: 'Feature',
@@ -410,7 +420,10 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
  * @param {Set}   skipPositions  lanternPositionKey()s a real record already
  *                               stands on -- that pole is built from the record.
  */
-export const buildProvisionalPoleLanterns = (features, { bounds = null, skipPositions = null } = {}) => {
+export const buildProvisionalPoleLanterns = (
+  features,
+  { bounds = null, skipPositions = null } = {},
+) => {
   const lanterns = [];
   (features || []).forEach((feature) => {
     if (feature?.properties?.provisional !== true) return;

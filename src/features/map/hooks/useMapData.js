@@ -61,8 +61,9 @@ export default function useMapData({
   // Still the session slot (its initialData) until the live response lands:
   // never written back, since re-writing the slot renewed its own age and
   // kept a stale copy standing across reloads (21 Oct).
-  const bootstrapIsSlot = Boolean(cachedBootstrapOverview)
-    && fastOverviewQuery.dataUpdatedAt === cachedBootstrapOverview.updatedAt;
+  const bootstrapIsSlot =
+    Boolean(cachedBootstrapOverview) &&
+    fastOverviewQuery.dataUpdatedAt === cachedBootstrapOverview.updatedAt;
   useEffect(() => {
     if (bootstrapIsSlot) return;
     if (fastOverviewQuery.data?.points?.length) {
@@ -82,7 +83,7 @@ export default function useMapData({
   // response revalidates behind it.
   const cachedDetailOverview = useMemo(
     () => readCachedMapDetailOverview(detailParliament),
-    [detailParliament]
+    [detailParliament],
   );
 
   const detailOverviewQuery = useQuery({
@@ -97,9 +98,7 @@ export default function useMapData({
     refetchOnMount: 'always',
     refetchInterval: getMapDetailOverviewRefreshInterval(detailParliament),
     refetchIntervalInBackground: false,
-    staleTime: detailParliament
-      ? MAP_SCOPED_DETAIL_STALE_MS
-      : MAP_DETAIL_OVERVIEW_STALE_MS,
+    staleTime: detailParliament ? MAP_SCOPED_DETAIL_STALE_MS : MAP_DETAIL_OVERVIEW_STALE_MS,
     gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
     // Focus refetches only once the snapshot is stale; 'always' re-sent the
     // (up to 4.5MB) area snapshot on every alt-tab.
@@ -107,8 +106,10 @@ export default function useMapData({
   });
   const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
   // The area's data is still its session slot, not the live response.
-  const detailIsSlot = Boolean(detailOverview) && Boolean(cachedDetailOverview)
-    && detailOverviewQuery.dataUpdatedAt === cachedDetailOverview.updatedAt;
+  const detailIsSlot =
+    Boolean(detailOverview) &&
+    Boolean(cachedDetailOverview) &&
+    detailOverviewQuery.dataUpdatedAt === cachedDetailOverview.updatedAt;
 
   // Keep the slot on the area currently being viewed, so a refresh resumes
   // where the operator left off rather than on whichever area they saw first.
@@ -138,10 +139,11 @@ export default function useMapData({
 
   const boundariesQuery = useQuery({
     queryKey: queryKeys.staticAssets.parliamentBoundaries,
-    queryFn: () => fetchOptionalJsonAsset([
-      '/data/kuala-lumpur-parlimen.geojson',
-      '/data/Kuala_Lumpur_parlimen.geojson',
-    ]),
+    queryFn: () =>
+      fetchOptionalJsonAsset([
+        '/data/kuala-lumpur-parlimen.geojson',
+        '/data/Kuala_Lumpur_parlimen.geojson',
+      ]),
     staleTime: Infinity,
   });
 
@@ -152,9 +154,10 @@ export default function useMapData({
     staleTime: Infinity,
   });
 
-  const error = (!overview && (fastOverviewQuery.error || detailOverviewQuery.error))
-    || boundariesQuery.error
-    || roadsQuery.error;
+  const error =
+    (!overview && (fastOverviewQuery.error || detailOverviewQuery.error)) ||
+    boundariesQuery.error ||
+    roadsQuery.error;
 
   /*
    * Whether the live numbers can be trusted, for the map's own notice (user,
@@ -163,16 +166,22 @@ export default function useMapData({
    * `refreshFailed`: an earlier answer is still shown, but the latest refresh
    * failed, so it is as old as `shownAt`. Both clear on the next good poll.
    */
-  const overviewError = fastOverviewQuery.error
-    || (loadOverview && loadDetailPoints ? detailOverviewQuery.error : null);
+  const overviewError =
+    fastOverviewQuery.error ||
+    (loadOverview && loadDetailPoints ? detailOverviewQuery.error : null);
   const liveDataStatus = {
     unavailable: Boolean(loadOverview && !overview && fastOverviewQuery.isError),
-    refreshFailed: Boolean(overview && overviewError && !fastOverviewQuery.isFetching
-      && !(loadDetailPoints && detailOverviewQuery.isFetching)),
-    shownAt: Math.max(
-      Number(fastOverviewQuery.dataUpdatedAt || 0),
-      loadDetailPoints ? Number(detailOverviewQuery.dataUpdatedAt || 0) : 0,
-    ) || null,
+    refreshFailed: Boolean(
+      overview &&
+        overviewError &&
+        !fastOverviewQuery.isFetching &&
+        !(loadDetailPoints && detailOverviewQuery.isFetching),
+    ),
+    shownAt:
+      Math.max(
+        Number(fastOverviewQuery.dataUpdatedAt || 0),
+        loadDetailPoints ? Number(detailOverviewQuery.dataUpdatedAt || 0) : 0,
+      ) || null,
     detail: overviewError?.message || null,
   };
 
@@ -204,10 +213,10 @@ export default function useMapData({
     // The area's lanterns on screen are its session slot, not yet live: the
     // map must not spend the area's first reveal on them (MapView).
     isDetailFromSessionSlot: detailIsSlot,
-    isFetching: fastOverviewQuery.isFetching
-      || (loadDetailPoints && detailOverviewQuery.isFetching),
-    isPending: (!overview && loadOverview && fastOverviewQuery.isPending)
-      || boundariesQuery.isPending,
+    isFetching:
+      fastOverviewQuery.isFetching || (loadDetailPoints && detailOverviewQuery.isFetching),
+    isPending:
+      (!overview && loadOverview && fastOverviewQuery.isPending) || boundariesQuery.isPending,
     overview,
     refetchOverview: async () => {
       await fastOverviewQuery.refetch();

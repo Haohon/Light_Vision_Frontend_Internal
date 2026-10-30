@@ -119,7 +119,8 @@ export default function useIncidentsData(filters = {}, period = DEFAULT_PERIOD) 
   });
 
   return {
-    incidents: incidentsQuery.data?.items || (Array.isArray(incidentsQuery.data) ? incidentsQuery.data : []),
+    incidents:
+      incidentsQuery.data?.items || (Array.isArray(incidentsQuery.data) ? incidentsQuery.data : []),
     total: incidentsQuery.data?.total || 0,
     loading: incidentsQuery.isPending,
     refreshing: incidentsQuery.isFetching,

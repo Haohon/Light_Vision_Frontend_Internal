@@ -7,11 +7,10 @@ const EMPTY_HOVER_DATA = { type: 'FeatureCollection', features: [] };
 function IssueAreaLayers({ data, isDarkMode, maxZoom }) {
   const hoverData = EMPTY_HOVER_DATA;
   const baseColumnOpacity = isDarkMode ? 0.78 : 0.68;
-  const fadeOutOpacity = (opacity) => (
+  const fadeOutOpacity = (opacity) =>
     Number.isFinite(maxZoom)
       ? ['interpolate', ['linear'], ['zoom'], maxZoom - 0.3, opacity, maxZoom, 0]
-      : opacity
-  );
+      : opacity;
   // Spread, never `maxzoom={undefined}`. Mapbox validates the layer it is
   // handed, and an explicit undefined zoom bound makes addLayer reject it --
   // so the layer is not added at all and the columns silently disappear

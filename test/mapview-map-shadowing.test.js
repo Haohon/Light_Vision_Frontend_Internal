@@ -10,8 +10,12 @@ import { readFileSync } from 'node:fs';
  */
 test('MapView never constructs the shadowed Map', () => {
   const source = readFileSync(new URL('../src/components/MapView.jsx', import.meta.url), 'utf8');
-  const offenders = source.split('\n')
+  const offenders = source
+    .split('\n')
     .map((line, index) => [index + 1, line])
     .filter(([, line]) => /\bnew Map\s*\(/.test(line) && !/^\s*(\/\/|\*)/.test(line));
-  assert.deepEqual(offenders.map(([n, line]) => `line ${n}: ${line.trim()}`), []);
+  assert.deepEqual(
+    offenders.map(([n, line]) => `line ${n}: ${line.trim()}`),
+    [],
+  );
 });

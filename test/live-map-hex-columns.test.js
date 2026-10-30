@@ -2,7 +2,10 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { ISSUE_DENSITY_BANDS, LIVE_HEX_COLUMN_STATES } from '../src/features/map/mapConstants.js';
-import { buildIssueAreaBaselineBins, buildIssueAreaGeoJson } from '../src/features/map/mapGeoJson.js';
+import {
+  buildIssueAreaBaselineBins,
+  buildIssueAreaGeoJson,
+} from '../src/features/map/mapGeoJson.js';
 
 const point = (id, state, coordinates) => ({
   id,
@@ -14,14 +17,18 @@ const point = (id, state, coordinates) => ({
 test('live 3D hex columns are restricted to critical faults', () => {
   assert.deepEqual(LIVE_HEX_COLUMN_STATES, ['CRITICAL']);
 
-  const result = buildIssueAreaGeoJson({
-    type: 'FeatureCollection',
-    features: [
-      point('critical', 'CRITICAL', [101.6869, 3.1390]),
-      point('lantern', 'LANTERN_FAULT', [101.6880, 3.1400]),
-      point('supply', 'SUPPLY_FAULT', [101.6890, 3.1410]),
-    ],
-  }, 45, LIVE_HEX_COLUMN_STATES);
+  const result = buildIssueAreaGeoJson(
+    {
+      type: 'FeatureCollection',
+      features: [
+        point('critical', 'CRITICAL', [101.6869, 3.139]),
+        point('lantern', 'LANTERN_FAULT', [101.688, 3.14]),
+        point('supply', 'SUPPLY_FAULT', [101.689, 3.141]),
+      ],
+    },
+    45,
+    LIVE_HEX_COLUMN_STATES,
+  );
 
   assert.equal(result.features.length, 1);
   assert.equal(result.features[0].properties.dominantState, 'CRITICAL');
@@ -48,7 +55,9 @@ const bin = (state, faulted, total) => {
   // step) already straddled two bins, which split the baseline total and
   // inflated the density.
   const at = (index) => [101.7 + index * 0.000002, 3.08 + index * 0.000002];
-  const registered = Array.from({ length: total }, (_, index) => point(`n${index}`, state, at(index)));
+  const registered = Array.from({ length: total }, (_, index) =>
+    point(`n${index}`, state, at(index)),
+  );
   const issues = registered.slice(0, faulted);
   return {
     baseline: buildIssueAreaBaselineBins(registered, (feature) => feature.geometry.coordinates, 45),
@@ -63,18 +72,31 @@ const colorFor = (state, faulted, total) => {
 };
 
 test('every fault type at the same density gets the same colour', () => {
-  const states = ['CRITICAL', 'LANTERN_FAULT', 'SUPPLY_FAULT', 'DAY_BURNER', 'SENSOR_FAULT', 'NODE_FAULT', 'ASSET_FAULT', 'BLACKOUT'];
+  const states = [
+    'CRITICAL',
+    'LANTERN_FAULT',
+    'SUPPLY_FAULT',
+    'DAY_BURNER',
+    'SENSOR_FAULT',
+    'NODE_FAULT',
+    'ASSET_FAULT',
+    'BLACKOUT',
+  ];
   const colors = new Set(states.map((state) => colorFor(state, 9, 10).color));
-  assert.equal(colors.size, 1, `expected one colour for one density, got ${[...colors].join(', ')}`);
+  assert.equal(
+    colors.size,
+    1,
+    `expected one colour for one density, got ${[...colors].join(', ')}`,
+  );
   assert.ok(BAND_COLORS.has([...colors][0]), 'and it must be a density band colour');
 });
 
 test('colour follows the density band, not the fault type', () => {
   const bands = [
-    [1, 10, 'under-20'],   // 10%
-    [3, 10, '20-49'],      // 30%
-    [6, 10, '50-79'],      // 60%
-    [9, 10, '80-plus'],    // 90%
+    [1, 10, 'under-20'], // 10%
+    [3, 10, '20-49'], // 30%
+    [6, 10, '50-79'], // 60%
+    [9, 10, '80-plus'], // 90%
   ];
   const seen = [];
   for (const [faulted, total, expectedBand] of bands) {
@@ -84,7 +106,7 @@ test('colour follows the density band, not the fault type', () => {
     assert.equal(
       props.color,
       ISSUE_DENSITY_BANDS.find((band) => band.key === expectedBand).color,
-      `${faulted}/${total} must use its band's colour`
+      `${faulted}/${total} must use its band's colour`,
     );
     seen.push(props.color);
   }
@@ -107,7 +129,13 @@ test('the density legend filter now matches the bars it describes', () => {
   const { baseline, issues } = bin('LANTERN_FAULT', 9, 10);
   const band = ISSUE_DENSITY_BANDS.find((entry) => entry.key === '80-plus');
   const matching = buildIssueAreaGeoJson(issues, 45, ['LANTERN_FAULT'], baseline, band.color);
-  const other = buildIssueAreaGeoJson(issues, 45, ['LANTERN_FAULT'], baseline, ISSUE_DENSITY_BANDS[0].color);
+  const other = buildIssueAreaGeoJson(
+    issues,
+    45,
+    ['LANTERN_FAULT'],
+    baseline,
+    ISSUE_DENSITY_BANDS[0].color,
+  );
   assert.equal(matching.features.length, 1, 'filtering by its own band keeps the bar');
   assert.equal(other.features.length, 0, 'filtering by another band drops it');
 });

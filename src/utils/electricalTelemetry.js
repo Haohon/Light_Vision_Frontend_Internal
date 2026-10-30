@@ -6,15 +6,16 @@ const finiteOrNull = (value) => {
   return Number.isFinite(parsed) ? parsed : null;
 };
 
-const telemetrySources = (record = {}) => [
-  record,
-  record.raw,
-  record.raw_telemetry,
-  record.selmos_latest_status,
-  record.latest_status,
-  record.latest_heartbeat,
-  record.telemetry,
-].filter(isObject);
+const telemetrySources = (record = {}) =>
+  [
+    record,
+    record.raw,
+    record.raw_telemetry,
+    record.selmos_latest_status,
+    record.latest_status,
+    record.latest_heartbeat,
+    record.telemetry,
+  ].filter(isObject);
 
 const readFinite = (sources, keys) => {
   for (const source of sources) {
@@ -43,7 +44,15 @@ export function getElectricalTelemetry(record = {}) {
   return {
     voltage: readFinite(sources, ['vrms', 'voltage', 'line_voltage', 'mains_voltage', 'raw_vrms']),
     current: readFinite(sources, ['irms', 'current', 'current_a', 'load_current', 'raw_irms']),
-    power: readFinite(sources, ['pwr', 'power', 'powerW', 'power_w', 'active_power', 'power_consumption', 'raw_pwr']),
+    power: readFinite(sources, [
+      'pwr',
+      'power',
+      'powerW',
+      'power_w',
+      'active_power',
+      'power_consumption',
+      'raw_pwr',
+    ]),
     powerFactor: readFinite(sources, ['pf', 'power_factor', 'powerFactor', 'raw_pf']),
     powerFactorSource: readText(sources, ['power_factor_source']),
   };

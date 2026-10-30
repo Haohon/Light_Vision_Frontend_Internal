@@ -51,23 +51,26 @@ test('a latched ACTIVE rule whose newest decision is unclassifiable keeps the fa
     pwr: 0,
     vrms: 0.27,
   };
-  const projected = projectStreetlightRuleState(device, stateResponse({
-    status: 'ACTIVE',
-    activeRuleId: 'R12',
-    decision: {
-      status: 'HELD',
-      quality: { reason: 'parse_error', status: 'INVALID', classifiable: false },
-      active_rule: POWER_LOSS_RULE,
-      active_rule_id: 'R12',
-      primary_rule_id: null,
-      lifecycle_status: 'ACTIVE',
-      lifecycle_action: 'out_of_order_held',
-      health_status: 'UNKNOWN',
-      fault_code: 'PARSE_ERROR',
-      severity: 'warning',
-      effective_command: 'OFF',
-    },
-  }));
+  const projected = projectStreetlightRuleState(
+    device,
+    stateResponse({
+      status: 'ACTIVE',
+      activeRuleId: 'R12',
+      decision: {
+        status: 'HELD',
+        quality: { reason: 'parse_error', status: 'INVALID', classifiable: false },
+        active_rule: POWER_LOSS_RULE,
+        active_rule_id: 'R12',
+        primary_rule_id: null,
+        lifecycle_status: 'ACTIVE',
+        lifecycle_action: 'out_of_order_held',
+        health_status: 'UNKNOWN',
+        fault_code: 'PARSE_ERROR',
+        severity: 'warning',
+        effective_command: 'OFF',
+      },
+    }),
+  );
 
   assert.equal(projected.lifecycle_status, 'ACTIVE');
   assert.equal(projected.active_rule_id, 'R12');
@@ -80,7 +83,12 @@ test('a latched ACTIVE rule whose newest decision is unclassifiable keeps the fa
 
 test('a stale-heartbeat hold keeps the fault and is marked stale', () => {
   const projected = projectStreetlightRuleState(
-    { lantern_id: 'RND TESTING 02', classification_authority: 'streetlight_rule_engine_v2', last_seen: fresh(), pwr: 0 },
+    {
+      lantern_id: 'RND TESTING 02',
+      classification_authority: 'streetlight_rule_engine_v2',
+      last_seen: fresh(),
+      pwr: 0,
+    },
     stateResponse({
       status: 'ACTIVE',
       activeRuleId: 'R12',
@@ -99,7 +107,7 @@ test('a stale-heartbeat hold keeps the fault and is marked stale', () => {
         health_status: 'UNKNOWN',
         effective_command: 'OFF',
       },
-    })
+    }),
   );
   assert.equal(projected.lifecycle_status, 'ACTIVE');
   assert.equal(projected.active_rule_id, 'R12');
@@ -137,7 +145,12 @@ test('a lantern silent past the offline window keeps its last state, marked stal
 
 test('an ACTIVE rule confirmed by a VALID decision stays CRITICAL', () => {
   const projected = projectStreetlightRuleState(
-    { lantern_id: 'RND TESTING 03', classification_authority: 'streetlight_rule_engine_v2', last_seen: fresh(), pwr: 0.6 },
+    {
+      lantern_id: 'RND TESTING 03',
+      classification_authority: 'streetlight_rule_engine_v2',
+      last_seen: fresh(),
+      pwr: 0.6,
+    },
     stateResponse({
       status: 'ACTIVE',
       activeRuleId: 'R12',
@@ -154,7 +167,7 @@ test('an ACTIVE rule confirmed by a VALID decision stays CRITICAL', () => {
         effective_command: 'OFF',
         evidence: { power_w: 0.6, vrms: 13.01, effective_command: 'OFF' },
       },
-    })
+    }),
   );
   assert.equal(projected.lifecycle_status, 'ACTIVE');
   assert.equal(projected.active_rule_id, 'R12');
@@ -165,7 +178,12 @@ test('an ACTIVE rule confirmed by a VALID decision stays CRITICAL', () => {
 
 test('a NORMAL R01 decision projects to OFF', () => {
   const projected = projectStreetlightRuleState(
-    { lantern_id: 'RND TESTING 04', classification_authority: 'streetlight_rule_engine_v2', last_seen: fresh(), pwr: 0 },
+    {
+      lantern_id: 'RND TESTING 04',
+      classification_authority: 'streetlight_rule_engine_v2',
+      last_seen: fresh(),
+      pwr: 0,
+    },
     stateResponse({
       status: 'NORMAL',
       activeRuleId: null,
@@ -180,7 +198,7 @@ test('a NORMAL R01 decision projects to OFF', () => {
         effective_command: 'OFF',
         evidence: { power_w: 0, vrms: 256.48, effective_command: 'OFF' },
       },
-    })
+    }),
   );
   assert.equal(projected.lifecycle_status, 'NORMAL');
   assert.equal(projected.rule_id, 'R01');
@@ -192,12 +210,15 @@ test('rule-state identity resolves in the overview builder order, lantern_id fir
   // builder matches [lantern_id, eui64, node_id, identity_key] and takes the
   // first hit, so preferring node_id here fetched a different, stale row and
   // the drawer contradicted the marker beside it.
-  assert.equal(resolveStreetlightIdentity({
-    lantern_id: 'RND TESTING 01',
-    eui64: 'E4B323FFFE876164',
-    node_id: 'E4B323FFFE876164',
-    identity_key: 'E4B323FFFE876164',
-  }), 'RND TESTING 01');
+  assert.equal(
+    resolveStreetlightIdentity({
+      lantern_id: 'RND TESTING 01',
+      eui64: 'E4B323FFFE876164',
+      node_id: 'E4B323FFFE876164',
+      identity_key: 'E4B323FFFE876164',
+    }),
+    'RND TESTING 01',
+  );
 
   assert.equal(resolveStreetlightIdentity({ node_id: 'N-1', identity_key: 'IK-1' }), 'N-1');
   assert.equal(resolveStreetlightIdentity({}), null);
@@ -212,5 +233,8 @@ test('a missing rule-state response leaves an already-authoritative record untou
     last_seen: fresh(),
   };
   assert.equal(projectStreetlightRuleState(device, { state: null }), device);
-  assert.equal(getLanternDisplayState(projectStreetlightRuleState(device, undefined)).state, 'CRITICAL');
+  assert.equal(
+    getLanternDisplayState(projectStreetlightRuleState(device, undefined)).state,
+    'CRITICAL',
+  );
 });

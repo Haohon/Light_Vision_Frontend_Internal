@@ -24,7 +24,13 @@ import EmptyState from './common/EmptyState';
 import ErrorState from './common/ErrorState';
 import StatusCard from './common/StatusCard';
 import GlowingBadge from './common/GlowingBadge';
-import { formatCurrent, formatPower, formatVoltage, shortenEui64, timeAgo } from '../utils/formatters';
+import {
+  formatCurrent,
+  formatPower,
+  formatVoltage,
+  shortenEui64,
+  timeAgo,
+} from '../utils/formatters';
 import {
   deriveLanternStatus,
   formatStatusLabel,
@@ -52,49 +58,50 @@ import {
   rectanglePolygonMeters,
 } from '../features/map/geometry/index.js';
 
-const MAPBOX_TOKEN = import.meta.env.VITE_MAPBOX_TOKEN || 'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
+const MAPBOX_TOKEN =
+  import.meta.env.VITE_MAPBOX_TOKEN ||
+  'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 const LANTERN_STATUS_PAGE_SIZE = 100;
 const SELMOS_ASSET_PAGE_SIZE = 100;
 
-const optionValue = (item) => (
+const optionValue = (item) =>
   typeof item === 'string' || typeof item === 'number'
     ? String(item).trim()
-    : String(item?.name ?? item?.value ?? item?.label ?? item?.parlimen ?? item?.status ?? '').trim()
-);
+    : String(
+        item?.name ?? item?.value ?? item?.label ?? item?.parlimen ?? item?.status ?? '',
+      ).trim();
 
-const optionCount = (item) => (
-  typeof item === 'object' && item !== null && item.count !== undefined ? Number(item.count) : null
-);
+const optionCount = (item) =>
+  typeof item === 'object' && item !== null && item.count !== undefined ? Number(item.count) : null;
 
+const getNodeKey = (row) =>
+  row?.node_id || row?.eui64 || row?.device_eui64 || row?.lantern_id || row?.id;
+const getGroupLabel = (row) =>
+  row?.group_id || row?.group_name || row?.jalan_id || row?.jalan || row?.zone_name || '-';
+const getParliamentLabel = (row) =>
+  row?.parlimen ||
+  row?.parliament ||
+  row?.parliament_name ||
+  row?.parliamentName ||
+  row?.region ||
+  row?.zone ||
+  '-';
+const normalizeFilterValue = (value) =>
+  String(value || '')
+    .trim()
+    .toLowerCase();
 
+const getIdentityKeys = (row = {}) =>
+  [row.node_id, row.eui64, row.device_eui64, row.lantern_id, row.id]
+    .filter(Boolean)
+    .map((value) => String(value).trim().toLowerCase())
+    .filter(Boolean);
 
-
-
-const getNodeKey = (row) => row?.node_id || row?.eui64 || row?.device_eui64 || row?.lantern_id || row?.id;
-const getGroupLabel = (row) => row?.group_id || row?.group_name || row?.jalan_id || row?.jalan || row?.zone_name || '-';
-const getParliamentLabel = (row) => (
-  row?.parlimen
-  || row?.parliament
-  || row?.parliament_name
-  || row?.parliamentName
-  || row?.region
-  || row?.zone
-  || '-'
-);
-const normalizeFilterValue = (value) => String(value || '').trim().toLowerCase();
-
-const getIdentityKeys = (row = {}) => [
-  row.node_id,
-  row.eui64,
-  row.device_eui64,
-  row.lantern_id,
-  row.id,
-].filter(Boolean).map((value) => String(value).trim().toLowerCase()).filter(Boolean);
-
-const formatSelectLabel = (value) => String(value || '')
-  .trim()
-  .replace(/_/g, ' ')
-  .replace(/\b\w/g, (char) => char.toUpperCase());
+const formatSelectLabel = (value) =>
+  String(value || '')
+    .trim()
+    .replace(/_/g, ' ')
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 
 const setIdentity = (map, row, value) => {
   getIdentityKeys(row).forEach((key) => map.set(key, value));
@@ -153,10 +160,12 @@ const getMorningCutoffStatus = (row) => {
   const timestamp = getHeartbeatTimeMs(row.heartbeat);
   const hour = getMalaysiaHour(timestamp);
   const evidence = { ...(row.heartbeat || {}), ...row };
-  const ruleId = String(evidence.active_rule_id || evidence.rule_id || '').trim().toUpperCase();
-  const faultCode = String(
-    evidence.fault_code || evidence.lantern_fault_code || ''
-  ).trim().toUpperCase();
+  const ruleId = String(evidence.active_rule_id || evidence.rule_id || '')
+    .trim()
+    .toUpperCase();
+  const faultCode = String(evidence.fault_code || evidence.lantern_fault_code || '')
+    .trim()
+    .toUpperCase();
 
   if (!Number.isFinite(timestamp)) return 'No heartbeat evidence';
   if (hour == null) return 'Heartbeat time unreadable';
@@ -173,8 +182,10 @@ const getMorningCutoffStatus = (row) => {
 
 const getRecommendedAction = (row) => {
   const cutoffStatus = getMorningCutoffStatus(row);
-  if (cutoffStatus === 'Backend-confirmed failed-to-turn-off') return 'Inspect schedule/control; backend confirmed R04 after cutoff';
-  if (cutoffStatus === 'Before 07:00 - no post-cutoff evidence') return 'Poll heartbeat or check history after 07:00';
+  if (cutoffStatus === 'Backend-confirmed failed-to-turn-off')
+    return 'Inspect schedule/control; backend confirmed R04 after cutoff';
+  if (cutoffStatus === 'Before 07:00 - no post-cutoff evidence')
+    return 'Poll heartbeat or check history after 07:00';
   if (row.operatorStatus === 'POWER_CUT') return 'Check mains supply before lamp status decision';
   if (row.operatorStatus === 'FAULT') return 'Inspect fault code and device diagnostics';
   if (!row.online) return 'Heartbeat stale; poll device or inspect connectivity';
@@ -193,7 +204,11 @@ const buildLiveHeartbeatSections = (rows, exportedAt) => {
   const sortedRows = [...rows].sort((a, b) => {
     const rankA = statusSortRank[getMorningCutoffStatus(a)] ?? 20;
     const rankB = statusSortRank[getMorningCutoffStatus(b)] ?? 20;
-    return rankA - rankB || String(a.groupLabel).localeCompare(String(b.groupLabel)) || String(a.displayName).localeCompare(String(b.displayName));
+    return (
+      rankA - rankB ||
+      String(a.groupLabel).localeCompare(String(b.groupLabel)) ||
+      String(a.displayName).localeCompare(String(b.displayName))
+    );
   });
 
   const statusCounts = sortedRows.reduce((acc, row) => {
@@ -244,7 +259,10 @@ const buildLiveHeartbeatSections = (rows, exportedAt) => {
         { metric: 'Exported At (MYT)', value: formatMalaysiaDateTime(exportedAt) },
         { metric: 'Total Lanterns', value: sortedRows.length },
         { metric: 'Online/Fresh Heartbeat', value: sortedRows.filter((row) => row.online).length },
-        { metric: 'Offline/Stale Heartbeat', value: sortedRows.filter((row) => !row.online).length },
+        {
+          metric: 'Offline/Stale Heartbeat',
+          value: sortedRows.filter((row) => !row.online).length,
+        },
       ],
     },
     {
@@ -294,7 +312,6 @@ const buildLiveHeartbeatSections = (rows, exportedAt) => {
       rows: detailRows,
     },
   ];
-
 };
 
 const buildRows = (devices, heartbeats, alerts, lanterns, overviewPoints) => {
@@ -306,7 +323,9 @@ const buildRows = (devices, heartbeats, alerts, lanterns, overviewPoints) => {
   const matchedOverviewKeys = new Set();
 
   asArray(heartbeats).forEach((heartbeat) => setIdentity(heartbeatByNode, heartbeat, heartbeat));
-  asArray(alerts).forEach((alert) => setIdentity(alertByNode, { ...alert, id: alert.device_id || alert.id }, alert));
+  asArray(alerts).forEach((alert) =>
+    setIdentity(alertByNode, { ...alert, id: alert.device_id || alert.id }, alert),
+  );
   asArray(lanterns).forEach((lantern) => setIdentity(lanternByNode, lantern, lantern));
   asArray(overviewPoints).forEach((point) => setIdentity(overviewByNode, point, point));
 
@@ -314,7 +333,10 @@ const buildRows = (devices, heartbeats, alerts, lanterns, overviewPoints) => {
     const heartbeat = getByIdentity(heartbeatByNode, source);
     const alert = getByIdentity(alertByNode, source);
     const status = deriveLanternStatus(heartbeat, alert);
-    const classification = getLanternClassification({ ...(source || {}), ...(heartbeat || {}) }, alert);
+    const classification = getLanternClassification(
+      { ...(source || {}), ...(heartbeat || {}) },
+      alert,
+    );
 
     return {
       ...source,
@@ -325,7 +347,11 @@ const buildRows = (devices, heartbeats, alerts, lanterns, overviewPoints) => {
       operatorStatus: status,
       lampState: getLampState(heartbeat),
       online: isHeartbeatRecent(heartbeat),
-      lastSeen: getHeartbeatTimestamp(heartbeat) || source.updatedAt || source.registered_at || source.createdAt,
+      lastSeen:
+        getHeartbeatTimestamp(heartbeat) ||
+        source.updatedAt ||
+        source.registered_at ||
+        source.createdAt,
       brightness: numberOrNull(heartbeat?.brightness),
       power: numberOrNull(heartbeat?.pwr ?? heartbeat?.power ?? heartbeat?.powerW),
       voltage: numberOrNull(heartbeat?.vrms ?? heartbeat?.voltage),
@@ -388,7 +414,10 @@ function DetailModal({ row, onClose }) {
             <h2 className="text-xl font-bold text-white">{row.displayName}</h2>
             <p className="mt-1 text-sm text-slate-400">{row.eui64 || row.node_id || '-'}</p>
           </div>
-          <button onClick={onClose} className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-300 transition hover:bg-white/10">
+          <button
+            onClick={onClose}
+            className="grid h-9 w-9 place-items-center rounded-xl border border-white/10 text-slate-300 transition hover:bg-white/10"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -404,7 +433,10 @@ function DetailModal({ row, onClose }) {
             <InfoTile label="Voltage" value={formatVoltage(row.voltage)} />
             <InfoTile label="Current" value={formatCurrent(row.current)} />
             <InfoTile label="Power" value={formatPower(row.power)} />
-            <InfoTile label="Brightness" value={row.brightness == null ? '-' : `${row.brightness}%`} />
+            <InfoTile
+              label="Brightness"
+              value={row.brightness == null ? '-' : `${row.brightness}%`}
+            />
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2">
@@ -417,7 +449,10 @@ function DetailModal({ row, onClose }) {
           </div>
 
           <div className="grid gap-3 sm:grid-cols-2 lg:grid-cols-3">
-            <InfoTile label="Health Status" value={formatStatusLabel(row.healthStatus || row.operatorStatus || 'UNKNOWN')} />
+            <InfoTile
+              label="Health Status"
+              value={formatStatusLabel(row.healthStatus || row.operatorStatus || 'UNKNOWN')}
+            />
             <InfoTile label="Fault Code" value={row.faultCode || '-'} />
             <InfoTile label="Fault Domain" value={row.faultDomain || '-'} />
             <InfoTile label="Severity" value={row.severity || '-'} />
@@ -455,17 +490,26 @@ const buildSingleLantern3dGeoJson = (center, bearing, state) => {
       },
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(armCenter, 1.8, 0.5, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(armCenter, 1.8, 0.5, bearing),
+        },
         properties: { ...common, part: 'arm', base: 10.05, height: 10.25 },
       },
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(headCenter, 1.2, 0.8, bearing),
+        },
         properties: { ...common, part: 'lamp-head', base: 9.85, height: 10.18 },
       },
       {
         type: 'Feature',
-        geometry: { type: 'Polygon', coordinates: rectanglePolygonMeters(headCenter, 0.9, 0.6, bearing) },
+        geometry: {
+          type: 'Polygon',
+          coordinates: rectanglePolygonMeters(headCenter, 0.9, 0.6, bearing),
+        },
         properties: { ...common, part: 'lamp-glass', base: 10.18, height: 10.24 },
       },
     ],
@@ -474,17 +518,25 @@ const buildSingleLantern3dGeoJson = (center, bearing, state) => {
 
 const buildSingleLanternGlowGeoJson = (center, state) => ({
   type: 'FeatureCollection',
-  features: [{
-    type: 'Feature',
-    geometry: { type: 'Point', coordinates: center },
-    properties: { state },
-  }],
+  features: [
+    {
+      type: 'Feature',
+      geometry: { type: 'Point', coordinates: center },
+      properties: { state },
+    },
+  ],
 });
 
 function MiniLantern3dMap({ coordinates, bearing, status }) {
-  const center = useMemo(() => [coordinates.longitude, coordinates.latitude], [coordinates.latitude, coordinates.longitude]);
+  const center = useMemo(
+    () => [coordinates.longitude, coordinates.latitude],
+    [coordinates.latitude, coordinates.longitude],
+  );
   const state = String(status || 'UNKNOWN').toUpperCase();
-  const parts = useMemo(() => buildSingleLantern3dGeoJson(center, bearing, state), [bearing, center, state]);
+  const parts = useMemo(
+    () => buildSingleLantern3dGeoJson(center, bearing, state),
+    [bearing, center, state],
+  );
   const glow = useMemo(() => buildSingleLanternGlowGeoJson(center, state), [center, state]);
 
   return (
@@ -510,15 +562,24 @@ function MiniLantern3dMap({ coordinates, bearing, status }) {
           type="circle"
           paint={{
             'circle-color': [
-              'match', ['get', 'state'],
-              'ON', '#fffbd1',
-              'DIM', '#f2bd2e',
-              'FAULT', '#ff3030',
-              'BLACKOUT', '#b195ff',
-              'POWER_LOSS', '#ff7043',
-              'OFF', '#6b6f75',
-              'OFFLINE', '#f1f5f9',
-              'UNKNOWN', '#f1f5f9',
+              'match',
+              ['get', 'state'],
+              'ON',
+              '#fffbd1',
+              'DIM',
+              '#f2bd2e',
+              'FAULT',
+              '#ff3030',
+              'BLACKOUT',
+              '#b195ff',
+              'POWER_LOSS',
+              '#ff7043',
+              'OFF',
+              '#6b6f75',
+              'OFFLINE',
+              '#f1f5f9',
+              'UNKNOWN',
+              '#f1f5f9',
               '#f1f5f9',
             ],
             'circle-radius': 38,
@@ -546,10 +607,14 @@ function MiniLantern3dMap({ coordinates, bearing, status }) {
           filter={['==', ['get', 'part'], 'pole']}
           paint={{
             'fill-extrusion-color': [
-              'match', ['get', 'state'],
-              'OFFLINE', '#e0f2fe',
-              'UNKNOWN', '#e0f2fe',
-              'OFF', '#475569',
+              'match',
+              ['get', 'state'],
+              'OFFLINE',
+              '#e0f2fe',
+              'UNKNOWN',
+              '#e0f2fe',
+              'OFF',
+              '#475569',
               '#94a3b8',
             ],
             'fill-extrusion-height': ['get', 'height'],
@@ -585,15 +650,24 @@ function MiniLantern3dMap({ coordinates, bearing, status }) {
           filter={['==', ['get', 'part'], 'lamp-head']}
           paint={{
             'fill-extrusion-color': [
-              'match', ['get', 'state'],
-              'ON', '#d4d4d4',
-              'DIM', '#a3a3a3',
-              'FAULT', '#7f1d1d',
-              'BLACKOUT', '#4c1d95',
-              'POWER_LOSS', '#7c2d12',
-              'OFF', '#64748b',
-              'OFFLINE', '#94a3b8',
-              'UNKNOWN', '#94a3b8',
+              'match',
+              ['get', 'state'],
+              'ON',
+              '#d4d4d4',
+              'DIM',
+              '#a3a3a3',
+              'FAULT',
+              '#7f1d1d',
+              'BLACKOUT',
+              '#4c1d95',
+              'POWER_LOSS',
+              '#7c2d12',
+              'OFF',
+              '#64748b',
+              'OFFLINE',
+              '#94a3b8',
+              'UNKNOWN',
+              '#94a3b8',
               '#64748b',
             ],
             'fill-extrusion-height': ['get', 'height'],
@@ -607,15 +681,24 @@ function MiniLantern3dMap({ coordinates, bearing, status }) {
           filter={['==', ['get', 'part'], 'lamp-glass']}
           paint={{
             'fill-extrusion-color': [
-              'match', ['get', 'state'],
-              'ON', '#fff7cc',
-              'DIM', '#fde68a',
-              'FAULT', '#ef4444',
-              'BLACKOUT', '#8b5cf6',
-              'POWER_LOSS', '#fb923c',
-              'OFF', '#cbd5e1',
-              'OFFLINE', '#f1f5f9',
-              'UNKNOWN', '#f1f5f9',
+              'match',
+              ['get', 'state'],
+              'ON',
+              '#fff7cc',
+              'DIM',
+              '#fde68a',
+              'FAULT',
+              '#ef4444',
+              'BLACKOUT',
+              '#8b5cf6',
+              'POWER_LOSS',
+              '#fb923c',
+              'OFF',
+              '#cbd5e1',
+              'OFFLINE',
+              '#f1f5f9',
+              'UNKNOWN',
+              '#f1f5f9',
               '#cbd5e1',
             ],
             'fill-extrusion-height': ['get', 'height'],
@@ -631,9 +714,9 @@ function MiniLantern3dMap({ coordinates, bearing, status }) {
 function OrientationModal({ row, onClose, onSaved }) {
   const orientationKey = getLanternOrientationKey(row);
   const storedBearing = loadLanternBearings()[orientationKey];
-  const initialBearing = storedBearing ?? normalizeLanternBearing(
-    row.visual_bearing ?? row.lantern_bearing ?? row.bearing ?? 0
-  );
+  const initialBearing =
+    storedBearing ??
+    normalizeLanternBearing(row.visual_bearing ?? row.lantern_bearing ?? row.bearing ?? 0);
   const [bearing, setBearing] = useState(initialBearing);
   const coordinates = getLanternCoordinates(row);
   const liveStatus = row.operatorStatus || 'UNKNOWN';
@@ -666,7 +749,11 @@ function OrientationModal({ row, onClose, onSaved }) {
               {row.displayName} · {row.groupLabel}
             </p>
           </div>
-          <button onClick={onClose} className="grid h-10 w-10 place-items-center rounded-full border border-white/10 text-slate-300 transition hover:bg-white/10" aria-label="Close direction editor">
+          <button
+            onClick={onClose}
+            className="grid h-10 w-10 place-items-center rounded-full border border-white/10 text-slate-300 transition hover:bg-white/10"
+            aria-label="Close direction editor"
+          >
             <X className="h-4 w-4" />
           </button>
         </div>
@@ -680,14 +767,18 @@ function OrientationModal({ row, onClose, onSaved }) {
                 <div>
                   <MapPin className="mx-auto h-8 w-8 text-slate-500" />
                   <p className="mt-3 font-bold">No GPS location is available</p>
-                  <p className="mt-1 text-xs">Direction can still be configured using the compass.</p>
+                  <p className="mt-1 text-xs">
+                    Direction can still be configured using the compass.
+                  </p>
                 </div>
               </div>
             )}
 
             <div className="absolute right-3 top-3 max-w-[calc(100%-1.5rem)] rounded-xl border border-white/10 bg-slate-950/85 px-3 py-2 text-xs font-bold text-slate-200 shadow-xl shadow-slate-950/40 backdrop-blur">
               <div className="flex items-center justify-between gap-3">
-                <span className="min-w-0 truncate text-[10px] uppercase tracking-[0.14em] text-slate-500">Live Status</span>
+                <span className="min-w-0 truncate text-[10px] uppercase tracking-[0.14em] text-slate-500">
+                  Live Status
+                </span>
                 <GlowingBadge status={liveStatusLabel} className={liveTone}>
                   {liveStatusLabel}
                 </GlowingBadge>
@@ -709,26 +800,46 @@ function OrientationModal({ row, onClose, onSaved }) {
 
           <div className="mt-4 grid gap-3 sm:grid-cols-2 lg:grid-cols-4">
             <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
-              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Heartbeat</div>
-              <div className="mt-2 flex items-center gap-2">
-                <span className={`h-2.5 w-2.5 rounded-full ${isLive ? 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.75)]' : 'bg-slate-500'}`} />
-                <span className="text-sm font-black text-slate-100">{isLive ? 'Live' : row.lastSeen ? 'Stale' : 'Offline'}</span>
+              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                Heartbeat
               </div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">{timeAgo(row.lastSeen)}</div>
+              <div className="mt-2 flex items-center gap-2">
+                <span
+                  className={`h-2.5 w-2.5 rounded-full ${isLive ? 'bg-emerald-400 shadow-[0_0_12px_rgba(52,211,153,0.75)]' : 'bg-slate-500'}`}
+                />
+                <span className="text-sm font-black text-slate-100">
+                  {isLive ? 'Live' : row.lastSeen ? 'Stale' : 'Offline'}
+                </span>
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">
+                {timeAgo(row.lastSeen)}
+              </div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
-              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Power</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                Power
+              </div>
               <div className="mt-2 text-sm font-black text-slate-100">{formatPower(row.power)}</div>
               <div className="mt-1 text-xs font-semibold text-slate-500">Ack {row.ackCode}</div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
-              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Voltage</div>
-              <div className="mt-2 text-sm font-black text-slate-100">{formatVoltage(row.voltage)}</div>
-              <div className="mt-1 text-xs font-semibold text-slate-500">Current {formatCurrent(row.current)}</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                Voltage
+              </div>
+              <div className="mt-2 text-sm font-black text-slate-100">
+                {formatVoltage(row.voltage)}
+              </div>
+              <div className="mt-1 text-xs font-semibold text-slate-500">
+                Current {formatCurrent(row.current)}
+              </div>
             </div>
             <div className="rounded-2xl border border-white/10 bg-slate-900/70 p-3">
-              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">Brightness</div>
-              <div className="mt-2 text-sm font-black text-slate-100">{row.brightness == null ? '-' : `${row.brightness}%`}</div>
+              <div className="text-[10px] font-black uppercase tracking-[0.14em] text-slate-500">
+                Brightness
+              </div>
+              <div className="mt-2 text-sm font-black text-slate-100">
+                {row.brightness == null ? '-' : `${row.brightness}%`}
+              </div>
               <div className="mt-1 text-xs font-semibold text-slate-500">{row.parliamentLabel}</div>
             </div>
           </div>
@@ -736,8 +847,12 @@ function OrientationModal({ row, onClose, onSaved }) {
           <div className="mt-5 rounded-2xl border border-white/10 bg-slate-900/70 p-4">
             <div className="flex items-center justify-between gap-4">
               <div>
-                <div className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">Direction</div>
-                <div className="mt-1 text-sm font-semibold text-slate-500">0° is north; rotate clockwise.</div>
+                <div className="text-xs font-black uppercase tracking-[0.16em] text-slate-400">
+                  Direction
+                </div>
+                <div className="mt-1 text-sm font-semibold text-slate-500">
+                  0° is north; rotate clockwise.
+                </div>
               </div>
               <div className="rounded-xl border border-cyan-400/25 bg-cyan-400/10 px-4 py-2 text-xl font-black text-cyan-200">
                 {Math.round(bearing)}°
@@ -754,11 +869,19 @@ function OrientationModal({ row, onClose, onSaved }) {
               aria-label="Lantern direction"
             />
             <div className="mt-4 flex flex-col-reverse gap-3 sm:flex-row sm:justify-between">
-              <button type="button" onClick={reset} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-black text-slate-300 transition hover:bg-white/10">
+              <button
+                type="button"
+                onClick={reset}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl border border-white/10 px-4 text-sm font-black text-slate-300 transition hover:bg-white/10"
+              >
                 <RotateCcw className="h-4 w-4" />
                 Reset to auto
               </button>
-              <button type="button" onClick={save} className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 text-sm font-black text-slate-950 transition hover:bg-cyan-300 active:scale-95">
+              <button
+                type="button"
+                onClick={save}
+                className="inline-flex h-11 items-center justify-center gap-2 rounded-xl bg-cyan-400 px-5 text-sm font-black text-slate-950 transition hover:bg-cyan-300 active:scale-95"
+              >
                 <Check className="h-4 w-4" />
                 Save direction
               </button>
@@ -804,57 +927,67 @@ function LanternStatusPanel() {
   const [exportError, setExportError] = useState('');
   const [page, setPage] = useState(1);
 
-  const parliamentOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .map((row) => row.parliamentLabel)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [state.rows]);
+  const parliamentOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          state.rows.map((row) => row.parliamentLabel).filter((value) => value && value !== '-'),
+        ),
+      ).sort((a, b) => a.localeCompare(b)),
+    [state.rows],
+  );
 
-  const groupOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .filter((row) => (
-          parliamentFilter === 'all'
-          || normalizeFilterValue(row.parliamentLabel) === normalizeFilterValue(parliamentFilter)
-        ))
-        .map((row) => row.groupLabel)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [parliamentFilter, state.rows]);
+  const groupOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          state.rows
+            .filter(
+              (row) =>
+                parliamentFilter === 'all' ||
+                normalizeFilterValue(row.parliamentLabel) ===
+                  normalizeFilterValue(parliamentFilter),
+            )
+            .map((row) => row.groupLabel)
+            .filter((value) => value && value !== '-'),
+        ),
+      ).sort((a, b) => a.localeCompare(b)),
+    [parliamentFilter, state.rows],
+  );
 
-  const healthOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .map((row) => row.healthStatus)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [state.rows]);
+  const healthOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(
+          state.rows.map((row) => row.healthStatus).filter((value) => value && value !== '-'),
+        ),
+      ).sort((a, b) => a.localeCompare(b)),
+    [state.rows],
+  );
 
-  const faultCodeOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .map((row) => row.faultCode)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [state.rows]);
+  const faultCodeOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(state.rows.map((row) => row.faultCode).filter((value) => value && value !== '-')),
+      ).sort((a, b) => a.localeCompare(b)),
+    [state.rows],
+  );
 
-  const faultDomainOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .map((row) => row.faultDomain)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [state.rows]);
+  const faultDomainOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(state.rows.map((row) => row.faultDomain).filter((value) => value && value !== '-')),
+      ).sort((a, b) => a.localeCompare(b)),
+    [state.rows],
+  );
 
-  const severityOptions = useMemo(() => (
-    Array.from(new Set(
-      state.rows
-        .map((row) => row.severity)
-        .filter((value) => value && value !== '-')
-    )).sort((a, b) => a.localeCompare(b))
-  ), [state.rows]);
+  const severityOptions = useMemo(
+    () =>
+      Array.from(
+        new Set(state.rows.map((row) => row.severity).filter((value) => value && value !== '-')),
+      ).sort((a, b) => a.localeCompare(b)),
+    [state.rows],
+  );
 
   const filteredRows = useMemo(() => {
     const text = query.trim().toLowerCase();
@@ -865,30 +998,36 @@ function LanternStatusPanel() {
         if (filter === 'alert') return Boolean(row.alert) || row.operatorStatus === 'ALERT';
         return true;
       })
-      .filter((row) => (
-        parliamentFilter === 'all'
-        || normalizeFilterValue(row.parliamentLabel) === normalizeFilterValue(parliamentFilter)
-      ))
-      .filter((row) => (
-        groupFilter === 'all'
-        || normalizeFilterValue(row.groupLabel) === normalizeFilterValue(groupFilter)
-      ))
-      .filter((row) => (
-        healthFilter === 'all'
-        || normalizeFilterValue(row.healthStatus) === normalizeFilterValue(healthFilter)
-      ))
-      .filter((row) => (
-        faultCodeFilter === 'all'
-        || normalizeFilterValue(row.faultCode) === normalizeFilterValue(faultCodeFilter)
-      ))
-      .filter((row) => (
-        faultDomainFilter === 'all'
-        || normalizeFilterValue(row.faultDomain) === normalizeFilterValue(faultDomainFilter)
-      ))
-      .filter((row) => (
-        severityFilter === 'all'
-        || normalizeFilterValue(row.severity) === normalizeFilterValue(severityFilter)
-      ))
+      .filter(
+        (row) =>
+          parliamentFilter === 'all' ||
+          normalizeFilterValue(row.parliamentLabel) === normalizeFilterValue(parliamentFilter),
+      )
+      .filter(
+        (row) =>
+          groupFilter === 'all' ||
+          normalizeFilterValue(row.groupLabel) === normalizeFilterValue(groupFilter),
+      )
+      .filter(
+        (row) =>
+          healthFilter === 'all' ||
+          normalizeFilterValue(row.healthStatus) === normalizeFilterValue(healthFilter),
+      )
+      .filter(
+        (row) =>
+          faultCodeFilter === 'all' ||
+          normalizeFilterValue(row.faultCode) === normalizeFilterValue(faultCodeFilter),
+      )
+      .filter(
+        (row) =>
+          faultDomainFilter === 'all' ||
+          normalizeFilterValue(row.faultDomain) === normalizeFilterValue(faultDomainFilter),
+      )
+      .filter(
+        (row) =>
+          severityFilter === 'all' ||
+          normalizeFilterValue(row.severity) === normalizeFilterValue(severityFilter),
+      )
       .filter((row) => {
         if (lanternFaultyFilter === 'all') return true;
         if (lanternFaultyFilter === 'true') return Boolean(row.lanternFaulty);
@@ -914,7 +1053,18 @@ function LanternStatusPanel() {
           .some((value) => String(value).toLowerCase().includes(text));
       })
       .sort(compareLanternPriority);
-  }, [faultCodeFilter, faultDomainFilter, filter, groupFilter, healthFilter, lanternFaultyFilter, parliamentFilter, query, severityFilter, state.rows]);
+  }, [
+    faultCodeFilter,
+    faultDomainFilter,
+    filter,
+    groupFilter,
+    healthFilter,
+    lanternFaultyFilter,
+    parliamentFilter,
+    query,
+    severityFilter,
+    state.rows,
+  ]);
 
   useEffect(() => {
     setPage(1);
@@ -968,10 +1118,13 @@ function LanternStatusPanel() {
         minute: '2-digit',
         second: '2-digit',
         hourCycle: 'h23',
-      }).format(exportedAt).replace(/[^\d]/g, '').replace(/^(\d{8})(\d{6})$/, '$1-$2');
+      })
+        .format(exportedAt)
+        .replace(/[^\d]/g, '')
+        .replace(/^(\d{8})(\d{6})$/, '$1-$2');
       await downloadSectionedXlsx(
         `live-lantern-heartbeats-${filenameStamp}.xlsx`,
-        buildLiveHeartbeatSections(liveRows, exportedAt)
+        buildLiveHeartbeatSections(liveRows, exportedAt),
       );
     } catch (error) {
       setExportError(error?.message || 'Unable to export live heartbeat Excel report');
@@ -985,7 +1138,9 @@ function LanternStatusPanel() {
       <div className="mb-8 flex flex-col gap-4 lg:flex-row lg:items-end lg:justify-between">
         <div>
           <h1 className="text-3xl font-bold text-white">Lantern Status</h1>
-          <p className="mt-2 text-slate-400">Latest heartbeat, lamp state, active alert, and OTBR relationship.</p>
+          <p className="mt-2 text-slate-400">
+            Latest heartbeat, lamp state, active alert, and OTBR relationship.
+          </p>
         </div>
         <div className="flex flex-col gap-2 sm:flex-row sm:items-center">
           <button
@@ -998,7 +1153,10 @@ function LanternStatusPanel() {
             {exportingLiveCsv ? 'Refreshing...' : 'Export Live Excel'}
           </button>
           <div className="rounded-xl border border-white/10 bg-slate-900/80 px-4 py-3 text-sm text-slate-400">
-            Last update: <span className="text-slate-100">{state.lastUpdated ? new Date(state.lastUpdated).toLocaleString() : '-'}</span>
+            Last update:{' '}
+            <span className="text-slate-100">
+              {state.lastUpdated ? new Date(state.lastUpdated).toLocaleString() : '-'}
+            </span>
           </div>
         </div>
       </div>
@@ -1024,10 +1182,31 @@ function LanternStatusPanel() {
       {!state.loading && state.rows.length > 0 && (
         <>
           <div className="mb-6 grid gap-4 md:grid-cols-2 xl:grid-cols-4">
-            <StatusCard icon={<RadioTower className="h-5 w-5" />} title="Total Lanterns" value={counts.total} tone="cyan" />
-            <StatusCard icon={<Zap className="h-5 w-5" />} title="Online" value={counts.online} tone="green" />
-            <StatusCard icon={<Gauge className="h-5 w-5" />} title="Availability" value={formatAvailability(counts.availability)} subtitle="Review" tone={counts.availability >= 90 ? 'green' : 'amber'} />
-            <StatusCard icon={<AlertTriangle className="h-5 w-5" />} title="Alerts" value={counts.alerts} tone={counts.alerts ? 'red' : 'slate'} />
+            <StatusCard
+              icon={<RadioTower className="h-5 w-5" />}
+              title="Total Lanterns"
+              value={counts.total}
+              tone="cyan"
+            />
+            <StatusCard
+              icon={<Zap className="h-5 w-5" />}
+              title="Online"
+              value={counts.online}
+              tone="green"
+            />
+            <StatusCard
+              icon={<Gauge className="h-5 w-5" />}
+              title="Availability"
+              value={formatAvailability(counts.availability)}
+              subtitle="Review"
+              tone={counts.availability >= 90 ? 'green' : 'amber'}
+            />
+            <StatusCard
+              icon={<AlertTriangle className="h-5 w-5" />}
+              title="Alerts"
+              value={counts.alerts}
+              tone={counts.alerts ? 'red' : 'slate'}
+            />
           </div>
 
           <div className="mb-4 grid gap-3 md:grid-cols-2 xl:grid-cols-[minmax(320px,1fr)_200px_220px_160px]">
@@ -1051,7 +1230,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All parliaments</option>
               {parliamentOptions.map((parliament) => (
-                <option key={parliament} value={parliament}>{parliament}</option>
+                <option key={parliament} value={parliament}>
+                  {parliament}
+                </option>
               ))}
             </select>
             <select
@@ -1062,7 +1243,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All groups</option>
               {groupOptions.map((group) => (
-                <option key={group} value={group}>{group}</option>
+                <option key={group} value={group}>
+                  {group}
+                </option>
               ))}
             </select>
             <select
@@ -1086,7 +1269,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All health statuses</option>
               {healthOptions.map((status) => (
-                <option key={status} value={status}>{formatSelectLabel(status)}</option>
+                <option key={status} value={status}>
+                  {formatSelectLabel(status)}
+                </option>
               ))}
             </select>
             <select
@@ -1097,7 +1282,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All fault codes</option>
               {faultCodeOptions.map((code) => (
-                <option key={code} value={code}>{code}</option>
+                <option key={code} value={code}>
+                  {code}
+                </option>
               ))}
             </select>
             <select
@@ -1108,7 +1295,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All fault domains</option>
               {faultDomainOptions.map((domain) => (
-                <option key={domain} value={domain}>{domain}</option>
+                <option key={domain} value={domain}>
+                  {domain}
+                </option>
               ))}
             </select>
             <select
@@ -1119,7 +1308,9 @@ function LanternStatusPanel() {
             >
               <option value="all">All severities</option>
               {severityOptions.map((value) => (
-                <option key={value} value={value}>{formatSelectLabel(value)}</option>
+                <option key={value} value={value}>
+                  {formatSelectLabel(value)}
+                </option>
               ))}
             </select>
             <select
@@ -1136,7 +1327,8 @@ function LanternStatusPanel() {
 
           <div className="overflow-hidden rounded-2xl border border-white/10 bg-slate-900/80">
             <div className="border-b border-white/10 px-4 py-2 text-xs font-semibold text-slate-400">
-              Showing {visibleRows.length} of {filteredRows.length} filtered, {state.rows.length} total lanterns
+              Showing {visibleRows.length} of {filteredRows.length} filtered, {state.rows.length}{' '}
+              total lanterns
             </div>
             <div className="overflow-x-auto">
               <table className="w-full min-w-[980px] text-left text-sm">
@@ -1157,7 +1349,10 @@ function LanternStatusPanel() {
                 <tbody className="divide-y divide-white/10">
                   {filteredRows.length === 0 && (
                     <tr>
-                      <td colSpan="10" className="px-4 py-10 text-center text-sm font-semibold text-slate-400">
+                      <td
+                        colSpan="10"
+                        className="px-4 py-10 text-center text-sm font-semibold text-slate-400"
+                      >
                         No lanterns match the selected filters.
                       </td>
                     </tr>
@@ -1165,14 +1360,21 @@ function LanternStatusPanel() {
                   {visibleRows.map((row) => (
                     <tr key={row.key || row.id} className="transition hover:bg-white/[0.04]">
                       <td className="px-4 py-3">
-                        <button onClick={() => setSelectedRow(row)} className="text-left font-semibold text-cyan-200 hover:text-cyan-100">
+                        <button
+                          onClick={() => setSelectedRow(row)}
+                          className="text-left font-semibold text-cyan-200 hover:text-cyan-100"
+                        >
                           {row.displayName}
                         </button>
-                        <div className="mt-1 text-xs text-slate-500">{row.eui64 || row.node_id || '-'}</div>
+                        <div className="mt-1 text-xs text-slate-500">
+                          {row.eui64 || row.node_id || '-'}
+                        </div>
                       </td>
                       <td className="px-4 py-3">
                         <div className="flex flex-wrap items-center gap-2">
-                          <span className={`rounded-full border px-2 py-1 text-[9px] font-black uppercase ${row.priorityTone || 'bg-slate-500/15 text-slate-200 border-slate-400/20'}`}>
+                          <span
+                            className={`rounded-full border px-2 py-1 text-[9px] font-black uppercase ${row.priorityTone || 'bg-slate-500/15 text-slate-200 border-slate-400/20'}`}
+                          >
                             {row.priorityLabel || 'Priority -'}
                           </span>
                           <StatusBadge status={row.operatorStatus} />
@@ -1181,27 +1383,37 @@ function LanternStatusPanel() {
                           {formatStatusLabel(row.healthStatus || 'UNKNOWN')}
                         </div>
                         <div className="mt-0.5 text-[10px] text-slate-500">
-                          {row.faultCode || '-'} {row.faultDomain && row.faultDomain !== '-' ? `· ${row.faultDomain}` : ''}
+                          {row.faultCode || '-'}{' '}
+                          {row.faultDomain && row.faultDomain !== '-' ? `· ${row.faultDomain}` : ''}
                         </div>
                       </td>
                       <td className="px-4 py-3 text-slate-200">{row.lampState}</td>
                       <td className="px-4 py-3">
-                        <GlowingBadge status={row.online ? 'LIVE' : row.lastSeen ? 'STALE' : 'OFFLINE'}>
+                        <GlowingBadge
+                          status={row.online ? 'LIVE' : row.lastSeen ? 'STALE' : 'OFFLINE'}
+                        >
                           {row.online ? 'Live' : row.lastSeen ? 'Stale' : 'Offline'}
                         </GlowingBadge>
-                        <div className="mt-1 flex items-center gap-2 text-slate-400"><Clock3 className="h-3.5 w-3.5" />{timeAgo(row.lastSeen)}</div>
+                        <div className="mt-1 flex items-center gap-2 text-slate-400">
+                          <Clock3 className="h-3.5 w-3.5" />
+                          {timeAgo(row.lastSeen)}
+                        </div>
                         <div className="mt-1 text-xs text-slate-500">Ack {row.ackCode}</div>
                       </td>
                       <td className="px-4 py-3 text-slate-200">{formatPower(row.power)}</td>
                       <td className="px-4 py-3 text-slate-200">{formatVoltage(row.voltage)}</td>
-                      <td className="px-4 py-3 font-mono text-xs text-slate-300">{row.groupLabel}</td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-300">
+                        {row.groupLabel}
+                      </td>
                       <td className="px-4 py-3 font-mono text-xs text-slate-300">{row.otbrId}</td>
                       <td className="px-4 py-3 text-slate-300">
                         {row.alert ? (
                           <GlowingBadge status={row.alert.severity || 'HIGH'}>
                             {row.alert.severity || row.alert.type || row.alert.alert_type || 'High'}
                           </GlowingBadge>
-                        ) : '-'}
+                        ) : (
+                          '-'
+                        )}
                       </td>
                       <td className="px-4 py-3 text-center">
                         <button
@@ -1221,10 +1433,26 @@ function LanternStatusPanel() {
             </div>
             {filteredRows.length > LANTERN_STATUS_PAGE_SIZE && (
               <div className="flex flex-col gap-2 border-t border-white/10 px-4 py-3 text-xs font-black text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-                <span>Page {currentPage} of {pageCount}</span>
+                <span>
+                  Page {currentPage} of {pageCount}
+                </span>
                 <div className="flex gap-2">
-                  <button type="button" disabled={currentPage <= 1} onClick={() => setPage((value) => Math.max(1, value - 1))} className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Previous</button>
-                  <button type="button" disabled={currentPage >= pageCount} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40">Next</button>
+                  <button
+                    type="button"
+                    disabled={currentPage <= 1}
+                    onClick={() => setPage((value) => Math.max(1, value - 1))}
+                    className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Previous
+                  </button>
+                  <button
+                    type="button"
+                    disabled={currentPage >= pageCount}
+                    onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+                    className="h-9 rounded-lg border border-white/10 px-3 transition hover:bg-white/10 disabled:cursor-not-allowed disabled:opacity-40"
+                  >
+                    Next
+                  </button>
                 </div>
               </div>
             )}
@@ -1289,7 +1517,8 @@ function SelmosFeedPanel() {
   const parliaments = payload?.filters?.parlimens || [];
   const statuses = payload?.filters?.statuses || [];
   const totalNodes = payload?.kpis?.total_nodes ?? payload?.kpis?.total ?? payload?.total_rows ?? 0;
-  const filteredNodes = payload?.kpis?.filtered_nodes ?? payload?.kpis?.filtered ?? payload?.filtered_rows ?? 0;
+  const filteredNodes =
+    payload?.kpis?.filtered_nodes ?? payload?.kpis?.filtered ?? payload?.filtered_rows ?? 0;
   const lastSynced = payload?.kpis?.latest_synced_at
     ? new Date(payload.kpis.latest_synced_at).toLocaleString()
     : '-';
@@ -1300,18 +1529,35 @@ function SelmosFeedPanel() {
         <div>
           <h1 className="text-3xl font-bold text-slate-950 dark:text-white">SELMOS Feed</h1>
           <p className="mt-2 max-w-3xl text-slate-600 dark:text-slate-400">
-            Read-only SELMOS assets from the stored feed. These are not S5 physical inventory bindings until you bind them to poles/arms.
+            Read-only SELMOS assets from the stored feed. These are not S5 physical inventory
+            bindings until you bind them to poles/arms.
           </p>
         </div>
         <div className="rounded-xl border border-slate-200 bg-white px-4 py-3 text-sm text-slate-600 shadow-sm dark:border-white/10 dark:bg-slate-900/80 dark:text-slate-400">
-          Last sync: <span className="font-semibold text-slate-950 dark:text-slate-100">{lastSynced}</span>
+          Last sync:{' '}
+          <span className="font-semibold text-slate-950 dark:text-slate-100">{lastSynced}</span>
         </div>
       </div>
 
       <div className="mb-6 grid gap-4 md:grid-cols-3">
-        <StatusCard icon={<RadioTower className="h-5 w-5" />} title="Stored SELMOS Nodes" value={totalNodes} tone="cyan" />
-        <StatusCard icon={<Search className="h-5 w-5" />} title="Filtered" value={filteredNodes} tone="slate" />
-        <StatusCard icon={<Clock3 className="h-5 w-5" />} title="Page Size" value={SELMOS_ASSET_PAGE_SIZE} tone="green" />
+        <StatusCard
+          icon={<RadioTower className="h-5 w-5" />}
+          title="Stored SELMOS Nodes"
+          value={totalNodes}
+          tone="cyan"
+        />
+        <StatusCard
+          icon={<Search className="h-5 w-5" />}
+          title="Filtered"
+          value={filteredNodes}
+          tone="slate"
+        />
+        <StatusCard
+          icon={<Clock3 className="h-5 w-5" />}
+          title="Page Size"
+          value={SELMOS_ASSET_PAGE_SIZE}
+          tone="green"
+        />
       </div>
 
       <div className="mb-4 grid gap-3 lg:grid-cols-[minmax(260px,1fr)_240px_200px]">
@@ -1334,7 +1580,12 @@ function SelmosFeedPanel() {
             const value = optionValue(item);
             const count = optionCount(item);
             if (!value) return null;
-            return <option key={value} value={value}>{value}{count !== null ? ` (${count})` : ''}</option>;
+            return (
+              <option key={value} value={value}>
+                {value}
+                {count !== null ? ` (${count})` : ''}
+              </option>
+            );
           })}
         </select>
         <select
@@ -1347,18 +1598,30 @@ function SelmosFeedPanel() {
             const value = optionValue(item);
             const count = optionCount(item);
             if (!value) return null;
-            return <option key={value} value={value}>{formatSelectLabel(value)}{count !== null ? ` (${count})` : ''}</option>;
+            return (
+              <option key={value} value={value}>
+                {formatSelectLabel(value)}
+                {count !== null ? ` (${count})` : ''}
+              </option>
+            );
           })}
         </select>
       </div>
 
       {loading && <LoadingState message="Loading SELMOS feed..." />}
-      {!loading && error && <ErrorState message={error} onRetry={() => setPage((value) => value)} />}
+      {!loading && error && (
+        <ErrorState message={error} onRetry={() => setPage((value) => value)} />
+      )}
       {!loading && !error && (
         <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white shadow-sm dark:border-white/10 dark:bg-slate-900/80">
           <div className="flex flex-col gap-2 border-b border-slate-200 px-4 py-3 text-xs font-black uppercase tracking-[0.12em] text-slate-600 dark:border-white/10 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Showing {rows.length} of {payload?.filtered_rows || 0} filtered, {payload?.total_rows || 0} total</span>
-            <span>Page {payload?.page || page} of {pageCount}</span>
+            <span>
+              Showing {rows.length} of {payload?.filtered_rows || 0} filtered,{' '}
+              {payload?.total_rows || 0} total
+            </span>
+            <span>
+              Page {payload?.page || page} of {pageCount}
+            </span>
           </div>
           <div className="overflow-x-auto">
             <table className="w-full min-w-[1080px] text-left text-sm">
@@ -1378,42 +1641,86 @@ function SelmosFeedPanel() {
               <tbody className="divide-y divide-slate-100 dark:divide-white/10">
                 {rows.length === 0 ? (
                   <tr>
-                    <td colSpan="9" className="px-4 py-10 text-center text-sm font-semibold text-slate-400">No SELMOS rows match this filter.</td>
-                  </tr>
-                ) : rows.map((row) => (
-                  <tr key={row.row_id || row.node_id} className="transition hover:bg-slate-50 dark:hover:bg-white/[0.04]">
-                    <td className="px-4 py-3">
-                      <div className="font-semibold text-cyan-700 dark:text-cyan-200">{row.lantern_id || '-'}</div>
-                      <div className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-500">{row.node_id || '-'}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
-                      <div>{row.parliament || row.parlimen || '-'}</div>
-                      <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">{row.parliament_id || '-'}</div>
-                    </td>
-                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
-                      <div>{row.street_code || '-'}</div>
-                      <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">{row.pole_id || '-'}</div>
-                    </td>
-                    <td className="px-4 py-3"><StatusBadge status={row.status || 'unknown'} /></td>
-                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{formatVoltage(row.voltage)}</td>
-                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{formatPower(row.active_power)}</td>
-                    <td className="px-4 py-3 text-slate-950 dark:text-slate-200">{row.dim ?? '-'}</td>
-                    <td className="px-4 py-3 text-slate-700 dark:text-slate-300">{timeAgo(row.refresh_time)}</td>
-                    <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-400">
-                      {Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lon))
-                        ? `${Number(row.lat).toFixed(5)}, ${Number(row.lon).toFixed(5)}`
-                        : '-'}
+                    <td
+                      colSpan="9"
+                      className="px-4 py-10 text-center text-sm font-semibold text-slate-400"
+                    >
+                      No SELMOS rows match this filter.
                     </td>
                   </tr>
-                ))}
+                ) : (
+                  rows.map((row) => (
+                    <tr
+                      key={row.row_id || row.node_id}
+                      className="transition hover:bg-slate-50 dark:hover:bg-white/[0.04]"
+                    >
+                      <td className="px-4 py-3">
+                        <div className="font-semibold text-cyan-700 dark:text-cyan-200">
+                          {row.lantern_id || '-'}
+                        </div>
+                        <div className="mt-1 font-mono text-xs text-slate-600 dark:text-slate-500">
+                          {row.node_id || '-'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                        <div>{row.parliament || row.parlimen || '-'}</div>
+                        <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">
+                          {row.parliament_id || '-'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                        <div>{row.street_code || '-'}</div>
+                        <div className="mt-1 text-xs text-slate-600 dark:text-slate-500">
+                          {row.pole_id || '-'}
+                        </div>
+                      </td>
+                      <td className="px-4 py-3">
+                        <StatusBadge status={row.status || 'unknown'} />
+                      </td>
+                      <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                        {formatVoltage(row.voltage)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                        {formatPower(row.active_power)}
+                      </td>
+                      <td className="px-4 py-3 text-slate-950 dark:text-slate-200">
+                        {row.dim ?? '-'}
+                      </td>
+                      <td className="px-4 py-3 text-slate-700 dark:text-slate-300">
+                        {timeAgo(row.refresh_time)}
+                      </td>
+                      <td className="px-4 py-3 font-mono text-xs text-slate-700 dark:text-slate-400">
+                        {Number.isFinite(Number(row.lat)) && Number.isFinite(Number(row.lon))
+                          ? `${Number(row.lat).toFixed(5)}, ${Number(row.lon).toFixed(5)}`
+                          : '-'}
+                      </td>
+                    </tr>
+                  ))
+                )}
               </tbody>
             </table>
           </div>
           <div className="flex flex-col gap-2 border-t border-slate-200 px-4 py-3 text-xs font-black text-slate-600 dark:border-white/10 dark:text-slate-400 sm:flex-row sm:items-center sm:justify-between">
-            <span>Page {payload?.page || page} of {pageCount}</span>
+            <span>
+              Page {payload?.page || page} of {pageCount}
+            </span>
             <div className="flex gap-2">
-              <button type="button" disabled={page <= 1 || loading} onClick={() => setPage((value) => Math.max(1, value - 1))} className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10">Previous</button>
-              <button type="button" disabled={page >= pageCount || loading} onClick={() => setPage((value) => Math.min(pageCount, value + 1))} className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10">Next</button>
+              <button
+                type="button"
+                disabled={page <= 1 || loading}
+                onClick={() => setPage((value) => Math.max(1, value - 1))}
+                className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10"
+              >
+                Previous
+              </button>
+              <button
+                type="button"
+                disabled={page >= pageCount || loading}
+                onClick={() => setPage((value) => Math.min(pageCount, value + 1))}
+                className="h-9 rounded-lg border border-slate-200 px-3 transition hover:bg-slate-50 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:hover:bg-white/10"
+              >
+                Next
+              </button>
             </div>
           </div>
         </div>
@@ -1430,8 +1737,12 @@ export default function LanternManagement() {
       <div className="shrink-0 border-b border-slate-200 bg-white px-4 py-3 dark:border-white/10 dark:bg-[#07101d] sm:px-6">
         <div className="flex flex-col gap-3 lg:flex-row lg:items-center lg:justify-between">
           <div>
-            <div className="text-xs font-black uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">Assets</div>
-            <div className="mt-1 text-xl font-black text-slate-950 dark:text-white">Inventory and Lantern Status</div>
+            <div className="text-xs font-black uppercase tracking-[0.18em] text-cyan-600 dark:text-cyan-300">
+              Assets
+            </div>
+            <div className="mt-1 text-xl font-black text-slate-950 dark:text-white">
+              Inventory and Lantern Status
+            </div>
           </div>
           <div className="inline-grid h-11 grid-cols-3 rounded-lg border border-slate-200 bg-slate-100 p-1 dark:border-white/10 dark:bg-black/20">
             {[
@@ -1443,10 +1754,11 @@ export default function LanternManagement() {
                 key={id}
                 type="button"
                 onClick={() => setActiveTab(id)}
-                className={`rounded-md px-4 text-sm font-black transition ${activeTab === id
-                  ? 'bg-slate-950 text-white shadow-sm dark:bg-cyan-400 dark:text-slate-950'
-                  : 'text-slate-500 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
-                  }`}
+                className={`rounded-md px-4 text-sm font-black transition ${
+                  activeTab === id
+                    ? 'bg-slate-950 text-white shadow-sm dark:bg-cyan-400 dark:text-slate-950'
+                    : 'text-slate-500 hover:text-slate-950 dark:text-slate-400 dark:hover:text-white'
+                }`}
               >
                 {label}
               </button>
@@ -1455,11 +1767,13 @@ export default function LanternManagement() {
         </div>
       </div>
       <div className="min-h-0 flex-1 overflow-hidden">
-        {activeTab === 'inventory'
-          ? <InventoryDashboard />
-          : activeTab === 'selmos'
-            ? <SelmosFeedPanel />
-            : <LanternStatusPanel />}
+        {activeTab === 'inventory' ? (
+          <InventoryDashboard />
+        ) : activeTab === 'selmos' ? (
+          <SelmosFeedPanel />
+        ) : (
+          <LanternStatusPanel />
+        )}
       </div>
     </div>
   );

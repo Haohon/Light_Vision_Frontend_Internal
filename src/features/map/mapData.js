@@ -18,23 +18,24 @@ const stampOverviewStatusAuthority = (point, evaluatedAt) => {
 };
 
 const unpackLanternPoints = (payload = {}) => {
-  const fields = Array.isArray(payload.lantern_point_fields)
-    ? payload.lantern_point_fields
-    : null;
+  const fields = Array.isArray(payload.lantern_point_fields) ? payload.lantern_point_fields : null;
   const rows = asArray(payload.lantern_light_points || payload.points || payload.lanterns);
   const evaluatedAt = payload.summary?.evaluated_at || null;
   if (!fields?.length || !rows.some(Array.isArray)) {
-    return rows.map((row) => stampOverviewStatusAuthority(
-      row && typeof row === 'object' && !Array.isArray(row) ? { ...row } : row,
-      evaluatedAt,
-    ));
+    return rows.map((row) =>
+      stampOverviewStatusAuthority(
+        row && typeof row === 'object' && !Array.isArray(row) ? { ...row } : row,
+        evaluatedAt,
+      ),
+    );
   }
 
   return rows.map((row) => {
-    if (!Array.isArray(row)) return stampOverviewStatusAuthority(
-      row && typeof row === 'object' ? { ...row } : row,
-      evaluatedAt,
-    );
+    if (!Array.isArray(row))
+      return stampOverviewStatusAuthority(
+        row && typeof row === 'object' ? { ...row } : row,
+        evaluatedAt,
+      );
     const point = {};
     for (let index = 0; index < fields.length; index += 1) {
       const value = row[index];
@@ -63,7 +64,7 @@ const unpackOverviewZones = (payload = {}) => {
 const arePointsEqual = (prev, next) => {
   if (prev === next) return true;
   if (!prev || !next || prev.length !== next.length) return false;
-  
+
   for (let i = 0; i < prev.length; i++) {
     const pPrev = prev[i];
     const pNext = next[i];
@@ -117,7 +118,7 @@ export function normalizeLanternOverview(payload = {}) {
         const right = b.lantern_id;
         if (left < right) return -1;
         return left > right ? 1 : 0;
-      })
+      }),
   );
 
   const normalized = {

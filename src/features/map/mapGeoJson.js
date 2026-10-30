@@ -1,17 +1,19 @@
-import { FAULT_ISSUE_STATES, SITE_ISSUE_STATES, getIssueDensityBand, toOperationalStatus } from './mapConstants.js';
+import {
+  FAULT_ISSUE_STATES,
+  SITE_ISSUE_STATES,
+  getIssueDensityBand,
+  toOperationalStatus,
+} from './mapConstants.js';
 import { isLanternOutOfService } from '../../utils/lanternStatus.js';
 import { isInferredStatusVisible } from '../../utils/mapAudience.js';
 
-const getLanternStableIdentity = (device = {}) => [
-  device.eui64,
-  device.node_id,
-  device.lantern_id,
-  device.id,
-].find((value) => value !== null && value !== undefined && String(value).trim() !== '');
+const getLanternStableIdentity = (device = {}) =>
+  [device.eui64, device.node_id, device.lantern_id, device.id].find(
+    (value) => value !== null && value !== undefined && String(value).trim() !== '',
+  );
 
-export const getLanternPointFeatureId = (device = {}, fallbackIndex = 0) => String(
-  getLanternStableIdentity(device) ?? `lantern-${fallbackIndex}`
-);
+export const getLanternPointFeatureId = (device = {}, fallbackIndex = 0) =>
+  String(getLanternStableIdentity(device) ?? `lantern-${fallbackIndex}`);
 
 const lanternPointFeatureCache = new WeakMap();
 const lanternCollectionCache = new WeakMap();
@@ -65,15 +67,19 @@ export function selectLiveLanternCollection({
     // alone makes the map look healthy while a scoped request is in flight.
     // Skip a placeholder at an identical coordinate to avoid painting the
     // same pole twice; the issue feature wins and remains icon-bearing.
-    const issuePositions = new Set(issuePoints.features.map((feature) => {
-      const coordinates = feature?.geometry?.coordinates;
-      if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
-      const longitude = Number(coordinates[0]);
-      const latitude = Number(coordinates[1]);
-      return Number.isFinite(longitude) && Number.isFinite(latitude)
-        ? `${latitude.toFixed(6)},${longitude.toFixed(6)}`
-        : null;
-    }).filter(Boolean));
+    const issuePositions = new Set(
+      issuePoints.features
+        .map((feature) => {
+          const coordinates = feature?.geometry?.coordinates;
+          if (!Array.isArray(coordinates) || coordinates.length < 2) return null;
+          const longitude = Number(coordinates[0]);
+          const latitude = Number(coordinates[1]);
+          return Number.isFinite(longitude) && Number.isFinite(latitude)
+            ? `${latitude.toFixed(6)},${longitude.toFixed(6)}`
+            : null;
+        })
+        .filter(Boolean),
+    );
     const placeholders = provisionalPoints.features.filter((feature) => {
       const coordinates = feature?.geometry?.coordinates;
       if (!Array.isArray(coordinates) || coordinates.length < 2) return true;
@@ -142,7 +148,9 @@ export function buildLanternPointsGeoJson({
   }
 
   const cachedCollection = lanternCollectionCache.get(devices);
-  let allCachedValid = Boolean(cachedCollection && cachedCollection.features.length === devices.length);
+  let allCachedValid = Boolean(
+    cachedCollection && cachedCollection.features.length === devices.length,
+  );
 
   const features = [];
   for (let index = 0; index < devices.length; index += 1) {
@@ -159,11 +167,15 @@ export function buildLanternPointsGeoJson({
     let status = toOperationalStatus(state);
     let issueState = getLanternIssueState?.(device) || state;
     const highlighted = presentation === 'highlight' && isHighlighted?.(device) === true;
-    if ((presentation === 'operating' || presentation === 'highlight') && getLanternOperatingState) {
+    if (
+      (presentation === 'operating' || presentation === 'highlight') &&
+      getLanternOperatingState
+    ) {
       const operating = getLanternOperatingState(device);
       status = DRAWN_OPERATING_STATES.has(operating) ? operating : 'OFF';
       if (!highlighted) issueState = status;
-      else if (highlightFallbackIssueState && !SITE_ISSUE_STATE_SET.has(issueState)) issueState = highlightFallbackIssueState;
+      else if (highlightFallbackIssueState && !SITE_ISSUE_STATE_SET.has(issueState))
+        issueState = highlightFallbackIssueState;
     } else if (presentation === 'faults' && FAULT_ISSUE_STATE_SET.has(issueState)) {
       status = 'FAULT';
     }
@@ -174,37 +186,36 @@ export function buildLanternPointsGeoJson({
     // Settings (lanternStateService.installationOf): a green ring and badge
     // around its usual dot.
     const newlyInstalled = device.newly_installed === true;
-    const inferred = isInferredStatusVisible() && (status === 'FAULT'
-      ? ['CARRIED_OVER', 'UNVERIFIED'].includes(device.fault_freshness)
-      : device.state_source === 'schedule' && device.state_confirmed === false);
+    const inferred =
+      isInferredStatusVisible() &&
+      (status === 'FAULT'
+        ? ['CARRIED_OVER', 'UNVERIFIED'].includes(device.fault_freshness)
+        : device.state_source === 'schedule' && device.state_confirmed === false);
     const featureId = getLanternPointFeatureId(device, index);
     const hasStableIdentity = getLanternStableIdentity(device) !== undefined;
     const stale = device.__mapStale === true;
     const sharedPole = isSharedPoleMark?.(device) === true;
     // Marked out of service from a field report: drawn with an X on top.
     const outOfService = isLanternOutOfService(device);
-    const label = device.eui64
-      ? device.eui64.substring(0, 6)
-      : (device.node_id || 'NODE');
-    const cached = device && typeof device === 'object'
-      ? lanternPointFeatureCache.get(device)
-      : null;
+    const label = device.eui64 ? device.eui64.substring(0, 6) : device.node_id || 'NODE';
+    const cached =
+      device && typeof device === 'object' ? lanternPointFeatureCache.get(device) : null;
 
     if (
-      cached
-      && cached.featureId === featureId
-      && cached.lng === position[0]
-      && cached.lat === position[1]
-      && cached.state === state
-      && cached.issueState === issueState
-      && cached.status === status
-      && cached.stale === stale
-      && cached.sharedPole === sharedPole
-      && cached.outOfService === outOfService
-      && cached.inferred === inferred
-      && cached.newlyInstalled === newlyInstalled
-      && cached.highlighted === highlighted
-      && cached.label === label
+      cached &&
+      cached.featureId === featureId &&
+      cached.lng === position[0] &&
+      cached.lat === position[1] &&
+      cached.state === state &&
+      cached.issueState === issueState &&
+      cached.status === status &&
+      cached.stale === stale &&
+      cached.sharedPole === sharedPole &&
+      cached.outOfService === outOfService &&
+      cached.inferred === inferred &&
+      cached.newlyInstalled === newlyInstalled &&
+      cached.highlighted === highlighted &&
+      cached.label === label
     ) {
       features.push(cached.feature);
       continue;
@@ -279,13 +290,10 @@ function hexPolygonMeters(center, radiusMeters = 18) {
   const [cLng, cLat] = center;
 
   for (let i = 0; i <= 6; i += 1) {
-    const angle = (Math.PI / 6) + (i / 6) * Math.PI * 2;
+    const angle = Math.PI / 6 + (i / 6) * Math.PI * 2;
     const dx = Math.cos(angle) * radiusMeters;
     const dy = Math.sin(angle) * radiusMeters;
-    coords.push([
-      cLng + dx / M_PER_DEG_LNG,
-      cLat + dy / M_PER_DEG_LAT,
-    ]);
+    coords.push([cLng + dx / M_PER_DEG_LNG, cLat + dy / M_PER_DEG_LAT]);
   }
 
   return [coords];
@@ -300,8 +308,8 @@ export function getHexBin(lng, lat, radiusMeters) {
   const dx = (lng - HEX_GRID_ORIGIN_LNG) * M_PER_DEG_LNG;
   const dy = (lat - HEX_GRID_ORIGIN_LAT) * M_PER_DEG_LAT;
 
-  const q = (Math.sqrt(3) / 3 * dx - 1 / 3 * dy) / radiusMeters;
-  const r = (2 / 3 * dy) / radiusMeters;
+  const q = ((Math.sqrt(3) / 3) * dx - (1 / 3) * dy) / radiusMeters;
+  const r = ((2 / 3) * dy) / radiusMeters;
   const s = -q - r;
 
   let qi = Math.round(q);
@@ -320,18 +328,11 @@ export function getHexBin(lng, lat, radiusMeters) {
 
   return {
     key: `${qi},${ri}`,
-    center: [
-      HEX_GRID_ORIGIN_LNG + cx / M_PER_DEG_LNG,
-      HEX_GRID_ORIGIN_LAT + cy / M_PER_DEG_LAT,
-    ]
+    center: [HEX_GRID_ORIGIN_LNG + cx / M_PER_DEG_LNG, HEX_GRID_ORIGIN_LAT + cy / M_PER_DEG_LAT],
   };
 }
 
-export function buildIssueAreaBaselineBins(
-  devices = [],
-  getLanternPosition,
-  hexRadiusMeters = 45
-) {
+export function buildIssueAreaBaselineBins(devices = [], getLanternPosition, hexRadiusMeters = 45) {
   const bins = new Map();
   devices.forEach((device) => {
     const coordinates = getLanternPosition?.(device);
@@ -355,12 +356,13 @@ export function unpackIssueAreaBaselineBins(snapshot) {
   const originLat = Number(snapshot.origin_lat ?? HEX_GRID_ORIGIN_LAT);
   const midLat = Number(snapshot.mid_lat ?? KL_MID_LAT);
   if (
-    !Number.isFinite(radiusMeters)
-    || radiusMeters <= 0
-    || !Number.isFinite(originLng)
-    || !Number.isFinite(originLat)
-    || !Number.isFinite(midLat)
-  ) return null;
+    !Number.isFinite(radiusMeters) ||
+    radiusMeters <= 0 ||
+    !Number.isFinite(originLng) ||
+    !Number.isFinite(originLat) ||
+    !Number.isFinite(midLat)
+  )
+    return null;
 
   const metersPerDegreeLng = M_PER_DEG_LAT * Math.cos((midLat * Math.PI) / 180);
   const bins = new Map();
@@ -374,10 +376,7 @@ export function unpackIssueAreaBaselineBins(snapshot) {
     const centerX = radiusMeters * Math.sqrt(3) * (q + r / 2);
     const centerY = radiusMeters * (3 / 2) * r;
     bins.set(`${q},${r}`, {
-      center: [
-        originLng + centerX / metersPerDegreeLng,
-        originLat + centerY / M_PER_DEG_LAT,
-      ],
+      center: [originLng + centerX / metersPerDegreeLng, originLat + centerY / M_PER_DEG_LAT],
       totalCount,
     });
   });
@@ -420,7 +419,14 @@ function getBaselineHexBins(baselineGeoJson, hexRadiusMeters) {
 // `acceptAnyState` bins every feature given, whatever its state: the
 // Historical panel's rows (ON, Late power ON, Accident pole ...) raise bars of
 // their own lanterns, named by `label` (user, 2026-10-20).
-export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, allowedIssueStates = null, baselineGeoJson = null, colorFilter = null, { acceptAnyState = false, label = null } = {}) {
+export function buildIssueAreaGeoJson(
+  lanternsGeoJson,
+  hexRadiusMeters = 45,
+  allowedIssueStates = null,
+  baselineGeoJson = null,
+  colorFilter = null,
+  { acceptAnyState = false, label = null } = {},
+) {
   const clustersMap = new Map();
   const allowedStateSet = normalizeAllowedIssueStates(allowedIssueStates);
 
@@ -462,8 +468,8 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
     cluster.count += 1;
     cluster.points.push([lng, lat]);
     cluster.states[state] = (cluster.states[state] || 0) + 1;
-    cluster.dominantState = Object.entries(cluster.states)
-      .sort((a, b) => b[1] - a[1])[0]?.[0] || state;
+    cluster.dominantState =
+      Object.entries(cluster.states).sort((a, b) => b[1] - a[1])[0]?.[0] || state;
   });
 
   const features = Array.from(clustersMap.values())
@@ -489,7 +495,8 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
       const densityBand = getIssueDensityBand(faultPct);
       const color = densityBand.color;
 
-      const severityBand = count === 1 ? 'single' : count <= 5 ? 'low' : count <= 10 ? 'medium' : 'high';
+      const severityBand =
+        count === 1 ? 'single' : count <= 5 ? 'low' : count <= 10 ? 'medium' : 'high';
       const barRadius = hexRadiusMeters;
 
       const bandStartCount = {
@@ -512,7 +519,7 @@ export function buildIssueAreaGeoJson(lanternsGeoJson, hexRadiusMeters = 45, all
       }[severityBand];
       const height = Math.min(
         2400,
-        bandMinHeight + Math.max(0, count - bandStartCount) * bandHeightStep
+        bandMinHeight + Math.max(0, count - bandStartCount) * bandHeightStep,
       );
 
       if (colorFilter && color !== colorFilter) {
@@ -595,8 +602,8 @@ export function buildIssueFocusGeoJson(issueArea) {
  * relative to this point, ensuring the grid never shifts regardless of
  * viewport.  Positioned outside the KL parliament boundaries.
  */
-const HEX_GRID_ORIGIN_LNG = 101.40;
-const HEX_GRID_ORIGIN_LAT = 2.90;
+const HEX_GRID_ORIGIN_LNG = 101.4;
+const HEX_GRID_ORIGIN_LAT = 2.9;
 
 // --- Point-in-polygon helpers for boundary clipping ---
 
@@ -620,8 +627,16 @@ function pointInPolygonGrid(point, polygon) {
 function calculateFeatureBBox(feature) {
   const geom = feature?.geometry;
   if (!geom) return null;
-  let minLng = 180, maxLng = -180, minLat = 90, maxLat = -90;
-  const polys = geom.type === 'Polygon' ? [geom.coordinates] : geom.type === 'MultiPolygon' ? geom.coordinates : [];
+  let minLng = 180,
+    maxLng = -180,
+    minLat = 90,
+    maxLat = -90;
+  const polys =
+    geom.type === 'Polygon'
+      ? [geom.coordinates]
+      : geom.type === 'MultiPolygon'
+        ? geom.coordinates
+        : [];
   polys.forEach((polygon) => {
     (polygon[0] || []).forEach(([lng, lat]) => {
       if (lng < minLng) minLng = lng;
@@ -683,8 +698,8 @@ export function buildHexGridGeoJson(bounds, radiusMeters = 140, boundaryFeatures
   const sqrt3 = Math.sqrt(3);
 
   // Pointy-top tessellation spacings (in metres)
-  const colSpacingM = sqrt3 * R;         // horizontal centre-to-centre
-  const rowSpacingM = 1.5 * R;           // vertical centre-to-centre
+  const colSpacingM = sqrt3 * R; // horizontal centre-to-centre
+  const rowSpacingM = 1.5 * R; // vertical centre-to-centre
   const oddRowOffsetM = colSpacingM / 2; // horizontal shift for odd rows
 
   // Pad bounds by a few hex radii so edge hexagons aren't clipped
@@ -709,11 +724,8 @@ export function buildHexGridGeoJson(bounds, radiusMeters = 140, boundaryFeatures
   // Pre-compute the 7 vertex offsets (in degrees) for a pointy-top hex
   const vOff = [];
   for (let i = 0; i <= 6; i += 1) {
-    const angle = (Math.PI / 6) + (i / 6) * Math.PI * 2;
-    vOff.push([
-      (Math.cos(angle) * R) / M_PER_DEG_LNG,
-      (Math.sin(angle) * R) / M_PER_DEG_LAT,
-    ]);
+    const angle = Math.PI / 6 + (i / 6) * Math.PI * 2;
+    vOff.push([(Math.cos(angle) * R) / M_PER_DEG_LNG, (Math.sin(angle) * R) / M_PER_DEG_LAT]);
   }
 
   // Pre-calculate feature BBoxes for boundaryFeatures
@@ -778,33 +790,37 @@ export function buildHexGridGeoJson(bounds, radiusMeters = 140, boundaryFeatures
     const cLat = HEX_GRID_ORIGIN_LAT + (row * rowSpacingM) / M_PER_DEG_LAT;
     const cLng = HEX_GRID_ORIGIN_LNG + (col * colSpacingM + offsetM) / M_PER_DEG_LNG;
 
-    polygons.push([[
-      [cLng + vOff[0][0], cLat + vOff[0][1]],
-      [cLng + vOff[1][0], cLat + vOff[1][1]],
-      [cLng + vOff[2][0], cLat + vOff[2][1]],
-      [cLng + vOff[3][0], cLat + vOff[3][1]],
-      [cLng + vOff[4][0], cLat + vOff[4][1]],
-      [cLng + vOff[5][0], cLat + vOff[5][1]],
-      [cLng + vOff[6][0], cLat + vOff[6][1]],
-    ]]);
+    polygons.push([
+      [
+        [cLng + vOff[0][0], cLat + vOff[0][1]],
+        [cLng + vOff[1][0], cLat + vOff[1][1]],
+        [cLng + vOff[2][0], cLat + vOff[2][1]],
+        [cLng + vOff[3][0], cLat + vOff[3][1]],
+        [cLng + vOff[4][0], cLat + vOff[4][1]],
+        [cLng + vOff[5][0], cLat + vOff[5][1]],
+        [cLng + vOff[6][0], cLat + vOff[6][1]],
+      ],
+    ]);
   }
 
   if (!polygons.length) return empty;
 
   const result = {
     type: 'FeatureCollection',
-    features: [{
-      type: 'Feature',
-      geometry: {
-        type: 'MultiPolygon',
-        coordinates: polygons,
+    features: [
+      {
+        type: 'Feature',
+        geometry: {
+          type: 'MultiPolygon',
+          coordinates: polygons,
+        },
+        properties: {
+          type: 'hex-grid',
+          radiusMeters: R,
+          hexCount: polygons.length,
+        },
       },
-      properties: {
-        type: 'hex-grid',
-        radiusMeters: R,
-        hexCount: polygons.length,
-      },
-    }],
+    ],
   };
 
   cachedHexGrid = result;

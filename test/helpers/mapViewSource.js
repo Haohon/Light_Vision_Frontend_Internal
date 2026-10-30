@@ -28,5 +28,7 @@ export function mapViewFiles() {
 
 // MapView and its split-out files as one text, for presence checks.
 export function readMapViewSource() {
-  return mapViewFiles().map((file) => file.source).join('\n');
+  return mapViewFiles()
+    .map((file) => file.source)
+    .join('\n');
 }

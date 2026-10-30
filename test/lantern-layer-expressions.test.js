@@ -31,7 +31,8 @@ const readArrayConstant = (name) => {
       if (depth === 0) break;
     }
   }
-  const literal = source.slice(open, end + 1)
+  const literal = source
+    .slice(open, end + 1)
     .replace(/\/\/[^\n]*/g, '')
     .replace(/'/g, '"')
     .replace(/,(\s*[\]}])/g, '$1');
@@ -45,9 +46,15 @@ const numericConstant = (name) => {
 };
 
 // Mirrors statusShadowScale in LanternLayers.jsx.
-const scaleStatusValue = (value, on, off) => (
-  ['match', ['get', 'status'], 'ON', value * on, 'OFF', value * off, value]
-);
+const scaleStatusValue = (value, on, off) => [
+  'match',
+  ['get', 'status'],
+  'ON',
+  value * on,
+  'OFF',
+  value * off,
+  value,
+];
 const statusShadowScale = (base, { on = 1, off = 1 } = {}) => {
   if (on === 1 && off === 1) return base;
   if (typeof base === 'number') return scaleStatusValue(base, on, off);
@@ -99,11 +106,20 @@ test('every scaled shadow paint expression keeps zoom at the top level', () => {
   const offOpacity = numericConstant('OFF_SHADOW_OPACITY_FACTOR');
 
   const cases = [
-    ['SHADOW_RADIUS', statusShadowScale(readArrayConstant('SHADOW_RADIUS'), { on: onRadius, off: offRadius })],
-    ['SHADOW_OPACITY', statusShadowScale(readArrayConstant('SHADOW_OPACITY'), { on: onOpacity, off: offOpacity })],
+    [
+      'SHADOW_RADIUS',
+      statusShadowScale(readArrayConstant('SHADOW_RADIUS'), { on: onRadius, off: offRadius }),
+    ],
+    [
+      'SHADOW_OPACITY',
+      statusShadowScale(readArrayConstant('SHADOW_OPACITY'), { on: onOpacity, off: offOpacity }),
+    ],
     ['SHADOW_BLUR', statusShadowScale(readArrayConstant('SHADOW_BLUR'), { on: onBlur })],
     ['POOL_RADIUS', statusShadowScale(readArrayConstant('POOL_RADIUS'), { on: onRadius })],
-    ['POOL_OPACITY', statusShadowScale(readArrayConstant('POOL_OPACITY'), { on: onOpacity, off: offOpacity })],
+    [
+      'POOL_OPACITY',
+      statusShadowScale(readArrayConstant('POOL_OPACITY'), { on: onOpacity, off: offOpacity }),
+    ],
     ['pool blur scalar', statusShadowScale(0.55, { on: onBlur })],
   ];
 

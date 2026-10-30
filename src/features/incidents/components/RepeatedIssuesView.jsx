@@ -1,8 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useMemo, useState } from 'react';
-import {
-  AlertTriangle, Calendar, Info, Search, TriangleAlert,
-} from 'lucide-react';
+import { AlertTriangle, Calendar, Info, Search, TriangleAlert } from 'lucide-react';
 import InfoHint from './InfoHint';
 import {
   ANALYTICS_PERIODS,
@@ -50,9 +48,13 @@ const SUB_VIEWS = [
 ];
 
 /** Free-text filter, shared by all three sub-views. */
-const matchesTerm = (term, ...fields) => (
-  !term || fields.some((field) => String(field ?? '').toLowerCase().includes(term))
-);
+const matchesTerm = (term, ...fields) =>
+  !term ||
+  fields.some((field) =>
+    String(field ?? '')
+      .toLowerCase()
+      .includes(term),
+  );
 
 function SectionIntro({ children }) {
   return (
@@ -66,9 +68,13 @@ function SectionIntro({ children }) {
 function Th({ children, help, align = 'left' }) {
   return (
     <th className={`p-4 font-black ${align === 'right' ? 'text-right' : 'text-left'}`}>
-      <span className={`inline-flex items-center gap-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}>
+      <span
+        className={`inline-flex items-center gap-1 ${align === 'right' ? 'flex-row-reverse' : ''}`}
+      >
         {children}
-        {help && <InfoHint label={typeof children === 'string' ? children : undefined}>{help}</InfoHint>}
+        {help && (
+          <InfoHint label={typeof children === 'string' ? children : undefined}>{help}</InfoHint>
+        )}
       </span>
     </th>
   );
@@ -91,7 +97,10 @@ function ShareBar({ percent }) {
 function EmptyRow({ colSpan, children }) {
   return (
     <tr>
-      <td colSpan={colSpan} className="p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400">
+      <td
+        colSpan={colSpan}
+        className="p-8 text-center text-xs font-semibold text-slate-500 dark:text-slate-400"
+      >
         {children}
       </td>
     </tr>
@@ -116,21 +125,28 @@ export default function RepeatedIssuesView({
   const term = search.trim().toLowerCase();
 
   const filteredParlimens = useMemo(
-    () => (recurrenceData?.parlimen_breakdown || []).filter((row) => matchesTerm(term, row.parlimen)),
+    () =>
+      (recurrenceData?.parlimen_breakdown || []).filter((row) => matchesTerm(term, row.parlimen)),
     [recurrenceData?.parlimen_breakdown, term],
   );
   const filteredFaults = useMemo(
-    () => (recurrenceData?.fault_type_breakdown || []).filter((row) => matchesTerm(term, row.label, row.rule_id)),
+    () =>
+      (recurrenceData?.fault_type_breakdown || []).filter((row) =>
+        matchesTerm(term, row.label, row.rule_id),
+      ),
     [recurrenceData?.fault_type_breakdown, term],
   );
   const filteredLanterns = useMemo(
-    () => (recurrenceData?.repeat_lanterns || []).filter((row) => matchesTerm(
-      term, row.node_id, row.parlimen, row.group, row.fault_code, row.fault_label,
-    )),
+    () =>
+      (recurrenceData?.repeat_lanterns || []).filter((row) =>
+        matchesTerm(term, row.node_id, row.parlimen, row.group, row.fault_code, row.fault_label),
+      ),
     [recurrenceData?.repeat_lanterns, term],
   );
 
-  const chronicCount = (recurrenceData?.repeat_lanterns || []).filter((lantern) => classifyReliability(lantern.episodes).id === 'CHRONIC').length;
+  const chronicCount = (recurrenceData?.repeat_lanterns || []).filter(
+    (lantern) => classifyReliability(lantern.episodes).id === 'CHRONIC',
+  ).length;
   const current = SUB_VIEWS.find((view) => view.id === subView) || SUB_VIEWS[0];
 
   return (
@@ -166,8 +182,8 @@ export default function RepeatedIssuesView({
               <Calendar className="h-3.5 w-3.5" />
               Period
               <InfoHint label="Period" align="right">
-                Filters every figure below to faults that started inside this window. The window is applied by the
-                database, not just to the caption.
+                Filters every figure below to faults that started inside this window. The window is
+                applied by the database, not just to the caption.
               </InfoHint>
             </span>
             {ANALYTICS_PERIODS.map((option) => (
@@ -206,7 +222,9 @@ export default function RepeatedIssuesView({
       </div>
 
       {loading && (
-        <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">Loading {activePeriod.label} of history…</p>
+        <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+          Loading {activePeriod.label} of history…
+        </p>
       )}
 
       {/* BY CONSTITUENCY */}
@@ -216,76 +234,102 @@ export default function RepeatedIssuesView({
             <p className="flex items-start gap-2 rounded-2xl border border-amber-400/30 bg-amber-400/[0.07] p-3 text-[11px] font-semibold leading-relaxed text-amber-700 dark:text-amber-300">
               <AlertTriangle className="mt-0.5 h-4 w-4 shrink-0" />
               <span>
-                {formatPercent(attribution.unattributed_pct)} of the lanterns that faulted in this period
-                ({formatCount(attribution.unattributed_lanterns)} of {formatCount(attribution.faulted_lanterns)}) carry
-                no constituency tag, so they are listed under Unattributed rather than being credited to a real seat.
-                A fault is tagged when it recovers, so the shorter the period the more of it is still unattributed —
-                widen the period for a more complete constituency picture.
+                {formatPercent(attribution.unattributed_pct)} of the lanterns that faulted in this
+                period ({formatCount(attribution.unattributed_lanterns)} of{' '}
+                {formatCount(attribution.faulted_lanterns)}) carry no constituency tag, so they are
+                listed under Unattributed rather than being credited to a real seat. A fault is
+                tagged when it recovers, so the shorter the period the more of it is still
+                unattributed — widen the period for a more complete constituency picture.
               </span>
             </p>
           )}
-        <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0b1728]">
-          <div className="overflow-x-auto">
-            <table className="w-full min-w-[900px] text-left text-xs">
-              <thead className="bg-slate-100/80 text-[9px] uppercase tracking-wider text-slate-500 dark:bg-black/20">
-                <tr>
-                  <Th help="All eleven Kuala Lumpur constituencies that recorded a fault in this period.">Constituency</Th>
-                  <Th help={METRIC_HELP.lanterns_with_faults} align="right">Lanterns faulted</Th>
-                  <Th help={METRIC_HELP.episodes} align="right">Fault episodes</Th>
-                  <Th help={METRIC_HELP.faults_per_lantern} align="right">Faults per lantern</Th>
-                  <Th help={METRIC_HELP.still_faulty_share}>Still faulty</Th>
-                  <Th help={METRIC_HELP.mean_fault_duration} align="right">Avg time unresolved</Th>
-                  <Th help={METRIC_HELP.active_incidents} align="right">Open incidents</Th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-slate-200 dark:divide-white/5">
-                {!filteredParlimens.length && (
-                  <EmptyRow colSpan={7}>
-                    {term
-                      ? 'No constituency matches that filter.'
-                      : `No faults were recorded anywhere in the last ${activePeriod.label.toLowerCase()}.`}
-                  </EmptyRow>
-                )}
-                {filteredParlimens.map((row) => {
-                  const aside = isUnattributed(row.parlimen);
-                  return (
-                    <tr
-                      key={row.parlimen}
-                      className={`hover:bg-slate-50 dark:hover:bg-white/[0.02] ${aside ? 'bg-slate-50/60 dark:bg-white/[0.015]' : ''}`}
-                    >
-                      <td className="p-4">
-                        <strong className="block text-sm font-black text-slate-900 dark:text-white">
-                          {row.parlimen}
-                        </strong>
-                        {aside ? (
-                          <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
-                            Not a constituency
-                            <InfoHint label={row.parlimen}>
-                              {isTestbedLabel(row.parlimen) ? METRIC_HELP.testbed : METRIC_HELP.unattributed}
-                            </InfoHint>
+          <div className="overflow-hidden rounded-2xl border border-slate-200 bg-white dark:border-white/10 dark:bg-[#0b1728]">
+            <div className="overflow-x-auto">
+              <table className="w-full min-w-[900px] text-left text-xs">
+                <thead className="bg-slate-100/80 text-[9px] uppercase tracking-wider text-slate-500 dark:bg-black/20">
+                  <tr>
+                    <Th help="All eleven Kuala Lumpur constituencies that recorded a fault in this period.">
+                      Constituency
+                    </Th>
+                    <Th help={METRIC_HELP.lanterns_with_faults} align="right">
+                      Lanterns faulted
+                    </Th>
+                    <Th help={METRIC_HELP.episodes} align="right">
+                      Fault episodes
+                    </Th>
+                    <Th help={METRIC_HELP.faults_per_lantern} align="right">
+                      Faults per lantern
+                    </Th>
+                    <Th help={METRIC_HELP.still_faulty_share}>Still faulty</Th>
+                    <Th help={METRIC_HELP.mean_fault_duration} align="right">
+                      Avg time unresolved
+                    </Th>
+                    <Th help={METRIC_HELP.active_incidents} align="right">
+                      Open incidents
+                    </Th>
+                  </tr>
+                </thead>
+                <tbody className="divide-y divide-slate-200 dark:divide-white/5">
+                  {!filteredParlimens.length && (
+                    <EmptyRow colSpan={7}>
+                      {term
+                        ? 'No constituency matches that filter.'
+                        : `No faults were recorded anywhere in the last ${activePeriod.label.toLowerCase()}.`}
+                    </EmptyRow>
+                  )}
+                  {filteredParlimens.map((row) => {
+                    const aside = isUnattributed(row.parlimen);
+                    return (
+                      <tr
+                        key={row.parlimen}
+                        className={`hover:bg-slate-50 dark:hover:bg-white/[0.02] ${aside ? 'bg-slate-50/60 dark:bg-white/[0.015]' : ''}`}
+                      >
+                        <td className="p-4">
+                          <strong className="block text-sm font-black text-slate-900 dark:text-white">
+                            {row.parlimen}
+                          </strong>
+                          {aside ? (
+                            <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
+                              Not a constituency
+                              <InfoHint label={row.parlimen}>
+                                {isTestbedLabel(row.parlimen)
+                                  ? METRIC_HELP.testbed
+                                  : METRIC_HELP.unattributed}
+                              </InfoHint>
+                            </span>
+                          ) : (
+                            <span className="text-[10px] font-semibold text-slate-400">
+                              Kuala Lumpur
+                            </span>
+                          )}
+                        </td>
+                        <td className="p-4 text-right font-bold">
+                          {formatCount(row.faulted_lanterns)}
+                        </td>
+                        <td className="p-4 text-right font-bold">{formatCount(row.episodes)}</td>
+                        <td className="p-4 text-right font-bold">
+                          {formatRatio(row.faults_per_lantern)}
+                        </td>
+                        <td className="p-4">
+                          <ShareBar percent={row.still_faulty_pct} />
+                          <span className="text-[10px] text-slate-400">
+                            {formatCount(row.faulty_now)} of {formatCount(row.faulted_lanterns)}{' '}
+                            still out
                           </span>
-                        ) : (
-                          <span className="text-[10px] font-semibold text-slate-400">Kuala Lumpur</span>
-                        )}
-                      </td>
-                      <td className="p-4 text-right font-bold">{formatCount(row.faulted_lanterns)}</td>
-                      <td className="p-4 text-right font-bold">{formatCount(row.episodes)}</td>
-                      <td className="p-4 text-right font-bold">{formatRatio(row.faults_per_lantern)}</td>
-                      <td className="p-4">
-                        <ShareBar percent={row.still_faulty_pct} />
-                        <span className="text-[10px] text-slate-400">
-                          {formatCount(row.faulty_now)} of {formatCount(row.faulted_lanterns)} still out
-                        </span>
-                      </td>
-                      <td className="p-4 text-right font-bold">{formatFaultDuration(row.mean_fault_seconds)}</td>
-                      <td className="p-4 text-right font-bold text-rose-500">{formatCount(row.active_incidents)}</td>
-                    </tr>
-                  );
-                })}
-              </tbody>
-            </table>
+                        </td>
+                        <td className="p-4 text-right font-bold">
+                          {formatFaultDuration(row.mean_fault_seconds)}
+                        </td>
+                        <td className="p-4 text-right font-bold text-rose-500">
+                          {formatCount(row.active_incidents)}
+                        </td>
+                      </tr>
+                    );
+                  })}
+                </tbody>
+              </table>
+            </div>
           </div>
-        </div>
         </div>
       )}
 
@@ -293,9 +337,9 @@ export default function RepeatedIssuesView({
       {subView === 'fault_type' && (
         <div className="space-y-3">
           <SectionIntro>
-            Grouped by the engine rule that raised each open incident. This is a live snapshot of what is open now, so
-            the period selector does not apply to it — the estate&apos;s fault history per rule is not available as a
-            windowed total from the API.
+            Grouped by the engine rule that raised each open incident. This is a live snapshot of
+            what is open now, so the period selector does not apply to it — the estate&apos;s fault
+            history per rule is not available as a windowed total from the API.
           </SectionIntro>
           {!filteredFaults.length ? (
             <div className="rounded-2xl border border-dashed border-slate-300 p-8 text-center text-xs font-semibold text-slate-500 dark:border-white/10 dark:text-slate-400">
@@ -312,7 +356,9 @@ export default function RepeatedIssuesView({
                     <span className="rounded-md bg-cyan-500/10 px-2 py-1 font-mono text-xs font-black text-cyan-600 dark:text-cyan-400">
                       {fault.rule_id}
                     </span>
-                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">Open now</span>
+                    <span className="text-[9px] font-black uppercase tracking-wider text-slate-400">
+                      Open now
+                    </span>
                   </div>
                   <h4 className="mt-3 text-sm font-black text-slate-900 dark:text-white">
                     {String(fault.label || '').replace(/_/g, ' ')}
@@ -325,7 +371,9 @@ export default function RepeatedIssuesView({
                           Open incidents raised by this rule. One incident can cover a whole feeder.
                         </InfoHint>
                       </span>
-                      <div className="text-2xl font-black text-rose-500">{formatCount(fault.incidents)}</div>
+                      <div className="text-2xl font-black text-rose-500">
+                        {formatCount(fault.incidents)}
+                      </div>
                     </div>
                     <div>
                       <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
@@ -334,7 +382,9 @@ export default function RepeatedIssuesView({
                           How many lanterns those incidents currently affect.
                         </InfoHint>
                       </span>
-                      <div className="text-2xl font-black text-amber-500">{formatCount(fault.affected_lanterns)}</div>
+                      <div className="text-2xl font-black text-amber-500">
+                        {formatCount(fault.affected_lanterns)}
+                      </div>
                     </div>
                   </div>
                 </div>
@@ -349,10 +399,14 @@ export default function RepeatedIssuesView({
         <div className="space-y-3">
           {/* The badge vocabulary is defined on screen, next to the badges. */}
           <div className="flex flex-wrap items-center gap-3 rounded-2xl border border-slate-200 bg-slate-50 p-3 dark:border-white/10 dark:bg-white/[0.02]">
-            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">What the labels mean</span>
+            <span className="text-[10px] font-black uppercase tracking-wider text-slate-400">
+              What the labels mean
+            </span>
             {RELIABILITY_BANDS.filter((band) => band.id !== 'SINGLE').map((band) => (
               <span key={band.id} className="flex items-center gap-1.5">
-                <span className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${band.badge}`}>
+                <span
+                  className={`rounded-full px-2 py-0.5 text-[9px] font-black uppercase ${band.badge}`}
+                >
                   {band.label}
                 </span>
                 <span className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -370,8 +424,8 @@ export default function RepeatedIssuesView({
           {chronicCount > 0 && (
             <p className="flex items-center gap-2 text-xs font-bold text-rose-500">
               <TriangleAlert className="h-4 w-4 shrink-0" />
-              {chronicCount} {chronicCount === 1 ? 'lantern is' : 'lanterns are'} chronic — repairs there are not
-              holding.
+              {chronicCount} {chronicCount === 1 ? 'lantern is' : 'lanterns are'} chronic — repairs
+              there are not holding.
             </p>
           )}
 
@@ -380,13 +434,27 @@ export default function RepeatedIssuesView({
               <table className="w-full min-w-[900px] text-left text-xs">
                 <thead className="bg-slate-100/80 text-[9px] uppercase tracking-wider text-slate-500 dark:bg-black/20">
                   <tr>
-                    <Th help="The lantern's node identifier, as reported by the network.">Lantern</Th>
-                    <Th help="Where the lantern sits. Resolved from its own group code when the fault record carries no constituency tag.">Constituency / group</Th>
-                    <Th help="The rule that raised the most recent fault on this lantern.">Latest fault</Th>
-                    <Th help={METRIC_HELP.episodes} align="right">Episodes</Th>
-                    <Th help={METRIC_HELP.mean_fault_duration} align="right">Avg time unresolved</Th>
-                    <Th help="How the platform classifies this lantern's reliability in this period.">Reliability</Th>
-                    <Th help="Opens the full recovery timeline: every fault, when it started and when telemetry showed it healthy again.">Detail</Th>
+                    <Th help="The lantern's node identifier, as reported by the network.">
+                      Lantern
+                    </Th>
+                    <Th help="Where the lantern sits. Resolved from its own group code when the fault record carries no constituency tag.">
+                      Constituency / group
+                    </Th>
+                    <Th help="The rule that raised the most recent fault on this lantern.">
+                      Latest fault
+                    </Th>
+                    <Th help={METRIC_HELP.episodes} align="right">
+                      Episodes
+                    </Th>
+                    <Th help={METRIC_HELP.mean_fault_duration} align="right">
+                      Avg time unresolved
+                    </Th>
+                    <Th help="How the platform classifies this lantern's reliability in this period.">
+                      Reliability
+                    </Th>
+                    <Th help="Opens the full recovery timeline: every fault, when it started and when telemetry showed it healthy again.">
+                      Detail
+                    </Th>
                   </tr>
                 </thead>
                 <tbody className="divide-y divide-slate-200 dark:divide-white/5">
@@ -400,7 +468,10 @@ export default function RepeatedIssuesView({
                   {filteredLanterns.map((lantern) => {
                     const band = classifyReliability(lantern.episodes);
                     return (
-                      <tr key={lantern.identity_key} className="hover:bg-slate-50 dark:hover:bg-white/[0.02]">
+                      <tr
+                        key={lantern.identity_key}
+                        className="hover:bg-slate-50 dark:hover:bg-white/[0.02]"
+                      >
                         <td className="p-4">
                           <span className="font-mono text-sm font-black text-slate-900 dark:text-white">
                             {lantern.node_id}
@@ -412,10 +483,18 @@ export default function RepeatedIssuesView({
                           )}
                         </td>
                         <td className="p-4">
-                          <strong className={isUnattributed(lantern.parlimen) ? 'text-amber-600 dark:text-amber-400' : ''}>
+                          <strong
+                            className={
+                              isUnattributed(lantern.parlimen)
+                                ? 'text-amber-600 dark:text-amber-400'
+                                : ''
+                            }
+                          >
                             {lantern.parlimen}
                           </strong>
-                          <span className="block font-mono text-[10px] text-slate-400">{lantern.group || '—'}</span>
+                          <span className="block font-mono text-[10px] text-slate-400">
+                            {lantern.group || '—'}
+                          </span>
                         </td>
                         <td className="p-4">
                           {lantern.fault_code ? (
@@ -432,14 +511,20 @@ export default function RepeatedIssuesView({
                           )}
                         </td>
                         <td className="p-4 text-right">
-                          <strong className={`text-base ${band.text}`}>{formatCount(lantern.episodes)}</strong>
+                          <strong className={`text-base ${band.text}`}>
+                            {formatCount(lantern.episodes)}
+                          </strong>
                           <span className="block text-[10px] text-slate-400">
                             {formatCount(lantern.recovered_episodes)} recovered
                           </span>
                         </td>
-                        <td className="p-4 text-right font-bold">{formatFaultDuration(lantern.mean_fault_seconds)}</td>
+                        <td className="p-4 text-right font-bold">
+                          {formatFaultDuration(lantern.mean_fault_seconds)}
+                        </td>
                         <td className="p-4">
-                          <span className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase ${band.badge}`}>
+                          <span
+                            className={`inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 text-[9px] font-black uppercase ${band.badge}`}
+                          >
                             {band.label}
                           </span>
                         </td>
@@ -466,9 +551,9 @@ export default function RepeatedIssuesView({
               <AlertTriangle className="mt-0.5 h-3.5 w-3.5 shrink-0 text-amber-500" />
               <span>
                 Ranked from the {formatCount(coverage.scanned_lanterns)} most recently active of{' '}
-                {formatCount(coverage.faulted_lanterns_in_window)} lanterns that faulted in this period. The API returns
-                lantern history newest-first with no ordering by episode count, so a lantern that last failed earlier in
-                the window may not appear here yet.
+                {formatCount(coverage.faulted_lanterns_in_window)} lanterns that faulted in this
+                period. The API returns lantern history newest-first with no ordering by episode
+                count, so a lantern that last failed earlier in the window may not appear here yet.
               </span>
             </p>
           )}

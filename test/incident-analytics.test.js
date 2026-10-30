@@ -12,15 +12,15 @@ import {
   isUnattributed,
   shareTone,
 } from '../src/features/incidents/incidentAnalytics.js';
-import {
-  attributeParliament,
-  resolveParliament,
-} from '../src/utils/parliamentResolver.js';
+import { attributeParliament, resolveParliament } from '../src/utils/parliamentResolver.js';
 
 test('every period offers a real day count for the backend date filter', () => {
   // The selector used to be decorative: it relabelled the caption while the
   // figures underneath stayed an unwindowed all-time count.
-  assert.deepEqual(ANALYTICS_PERIODS.map((p) => p.days), [7, 30, 90, 365]);
+  assert.deepEqual(
+    ANALYTICS_PERIODS.map((p) => p.days),
+    [7, 30, 90, 365],
+  );
   assert.equal(getPeriod('7d').days, 7);
   assert.equal(getPeriod('1y').days, 365);
   // An unknown id must not silently become "all time".
@@ -56,7 +56,10 @@ test('attribution reports a guess as a gap rather than as Seputeh', () => {
   // resolveParliament defaults everything it cannot place to Seputeh, which is
   // fine for drawing a point on a map and wrong for a KPI table.
   assert.equal(resolveParliament({ parliament: 'Unknown parliament' }).parlimen_name, 'Seputeh');
-  assert.equal(attributeParliament({ parliament: 'Unknown parliament' }).parlimen_name, 'Unattributed');
+  assert.equal(
+    attributeParliament({ parliament: 'Unknown parliament' }).parlimen_name,
+    'Unattributed',
+  );
   assert.equal(attributeParliament({ parliament: 'Unknown parliament' }).attributed, false);
 
   // A group code that really does identify a seat is still honoured.

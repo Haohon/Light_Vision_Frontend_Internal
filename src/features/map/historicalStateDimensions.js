@@ -16,7 +16,9 @@ export function decodeHistoricalPoints(fields = [], points = []) {
   if (!Array.isArray(fields) || !Array.isArray(points)) return [];
   return points.map((row, index) => {
     const record = {};
-    fields.forEach((field, column) => { record[field] = row[column] ?? null; });
+    fields.forEach((field, column) => {
+      record[field] = row[column] ?? null;
+    });
     record.id = record.identity_key;
     record.lon = record.lng;
     record.historical_index = index;
@@ -91,15 +93,18 @@ export function matchesHistoricalFilter(record = {}, token) {
  */
 export function historicalPresentationFor(tokens = []) {
   if (!tokens.length) return { presentation: 'operating', filters: false };
-  const highlightOnly = tokens.every((token) => (
-    String(token).startsWith('DEVICE:')
-    || (String(token).startsWith('SITE:') && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS)
-  ));
+  const highlightOnly = tokens.every(
+    (token) =>
+      String(token).startsWith('DEVICE:') ||
+      (String(token).startsWith('SITE:') && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS),
+  );
   if (highlightOnly) {
     return {
       presentation: 'highlight',
       filters: false,
-      fallbackIssueState: tokens.some((token) => String(token).startsWith('SITE:')) ? SITE_ISSUE_STATE : null,
+      fallbackIssueState: tokens.some((token) => String(token).startsWith('SITE:'))
+        ? SITE_ISSUE_STATE
+        : null,
     };
   }
   if (tokens.every((token) => token === STATE_FILTER.SITE_GROUP_POWER_LOSS)) {
@@ -120,7 +125,13 @@ export function countHistoricalRecords(records = []) {
     operating: { ON: 0, OFF: 0, LIFECYCLE: 0, UNKNOWN: 0 },
     inferred: { ON: 0, OFF: 0 },
     device: { LANTERN: 0, NODE: 0, NODE_DEGRADED: 0 },
-    site: { GROUP_POWER_LOSS: 0, POWER_LOSS: 0, LATE_POWER_ON: 0, OVER_VOLTAGE: 0, UNDER_VOLTAGE: 0 },
+    site: {
+      GROUP_POWER_LOSS: 0,
+      POWER_LOSS: 0,
+      LATE_POWER_ON: 0,
+      OVER_VOLTAGE: 0,
+      UNDER_VOLTAGE: 0,
+    },
     lifecycle: { PROJECT: 0, ACCIDENT: 0, DECOMMISSIONED: 0 },
     newlyInstalled: 0,
     lifecycleReviewDue: 0,
@@ -134,16 +145,21 @@ export function countHistoricalRecords(records = []) {
     counts.total += 1;
     if (record.fresh) counts.fresh += 1;
     if (counts.operating[record.operating] !== undefined) counts.operating[record.operating] += 1;
-    if (record.inferred && counts.inferred[record.operating] !== undefined) counts.inferred[record.operating] += 1;
+    if (record.inferred && counts.inferred[record.operating] !== undefined)
+      counts.inferred[record.operating] += 1;
     if (counts.device[record.device] !== undefined) counts.device[record.device] += 1;
     if (counts.site[record.site] !== undefined) counts.site[record.site] += 1;
-    if (record.site === 'GROUP_POWER_LOSS' && record.blackout_group_id) groups.add(String(record.blackout_group_id));
-    if (record.site === 'LATE_POWER_ON') lateStreets.add(String(record.group_id || record.identity_key).toUpperCase());
+    if (record.site === 'GROUP_POWER_LOSS' && record.blackout_group_id)
+      groups.add(String(record.blackout_group_id));
+    if (record.site === 'LATE_POWER_ON')
+      lateStreets.add(String(record.group_id || record.identity_key).toUpperCase());
     if (counts.lifecycle[record.lifecycle] !== undefined) counts.lifecycle[record.lifecycle] += 1;
     if (record.review_due) counts.lifecycleReviewDue += 1;
     if (record.newly_installed) counts.newlyInstalled += 1;
-    if (counts.control[record.control_target] !== undefined) counts.control[record.control_target] += 1;
-    if (counts.control[record.control_source] !== undefined) counts.control[record.control_source] += 1;
+    if (counts.control[record.control_target] !== undefined)
+      counts.control[record.control_target] += 1;
+    if (counts.control[record.control_source] !== undefined)
+      counts.control[record.control_source] += 1;
   }
   counts.blackoutGroups = groups.size;
   counts.latePowerOnStreets = lateStreets.size;
@@ -205,7 +221,8 @@ export function countForToken(counts, token) {
       case STATE_FILTER.LIFECYCLE_REVIEW_DUE:
         return counts.lifecycleReviewDue;
       default:
-        if (String(token).startsWith('CONTROL:')) return counts.control?.[token.slice('CONTROL:'.length)];
+        if (String(token).startsWith('CONTROL:'))
+          return counts.control?.[token.slice('CONTROL:'.length)];
         return null;
     }
   })();

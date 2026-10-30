@@ -75,15 +75,14 @@ export const getLanternOffReason = (device = {}, at = Date.now()) => {
 // `off_reason_counts` as the panel's stats fields. Null when the source sent
 // none (an API older than the breakdown, or a payload cached from one), so the
 // rows can show a dash instead of claiming zero.
-export const readOffReasonCounts = (counts) => (
+export const readOffReasonCounts = (counts) =>
   counts && typeof counts === 'object'
     ? {
-      offScheduled: Number(counts.scheduled || 0),
-      offManualOverride: Number(counts.manual_override || 0),
-      offOutOfService: Number(counts.out_of_service || 0),
-    }
-    : null
-);
+        offScheduled: Number(counts.scheduled || 0),
+        offManualOverride: Number(counts.manual_override || 0),
+        offOutOfService: Number(counts.out_of_service || 0),
+      }
+    : null;
 
 // Splits `off` into the five rows. Clamped so counts that disagree by a
 // lantern or two -- the reasons and the OFF figure come from one snapshot, but

@@ -123,17 +123,27 @@ test('the browser holds no supply thresholds of its own', () => {
   assert.doesNotMatch(presentation, /getSupplyVoltageProjection|isScheduledSupplyOff/);
 });
 
-test('a de-energised reading is a power loss only on the engine\'s word', () => {
+test("a de-energised reading is a power loss only on the engine's word", () => {
   const deEnergised = (extra = {}) => ({
     classification_authority: 'streetlight_rule_engine_v2',
-    vrms: 0, irms: 0.016, pwr: 0, zcd: 0, ack_code_label: 'E2', ...extra,
+    vrms: 0,
+    irms: 0.016,
+    pwr: 0,
+    zcd: 0,
+    ack_code_label: 'E2',
+    ...extra,
   });
   // Expected ON or OFF, with no verdict: a dark lamp, not CRITICAL.
   for (const expected of [true, false, undefined]) {
-    assert.equal(getStreetlightV2LiveStatus(deEnergised({ expected_lantern_on: expected })).state, 'OFF');
+    assert.equal(
+      getStreetlightV2LiveStatus(deEnergised({ expected_lantern_on: expected })).state,
+      'OFF',
+    );
   }
   // The engine's R12 is shown as a power loss.
-  const outage = getStreetlightV2LiveStatus(deEnergised({ lifecycle_status: 'ACTIVE', active_rule_id: 'R12' }));
+  const outage = getStreetlightV2LiveStatus(
+    deEnergised({ lifecycle_status: 'ACTIVE', active_rule_id: 'R12' }),
+  );
   assert.equal(outage.state, 'CRITICAL');
   assert.equal(outage.ruleId, 'R12');
 });
@@ -146,7 +156,10 @@ test('the panel counts the warning under Site issues, never as a device fault', 
   assert.match(panel, /label="Under-voltage \/ Over-voltage"/);
   assert.match(panel, /const underVoltage = Number\(counts\?\.site\?\.UNDER_VOLTAGE \|\| 0\)/);
   const dimensions = read('src/features/map/stateDimensions.js');
-  assert.match(dimensions, /getStreetlightRuleWarning\(device\)\?\.ruleId === 'R10'\) return SITE_UNDER_VOLTAGE/);
+  assert.match(
+    dimensions,
+    /getStreetlightRuleWarning\(device\)\?\.ruleId === 'R10'\) return SITE_UNDER_VOLTAGE/,
+  );
   const incidents = read('src/features/map/liveIncidentLanterns.js');
   assert.ok(!incidents.includes('SITE_UNDER_VOLTAGE,'), 'not an incident');
 
@@ -201,7 +214,10 @@ test('the warning axis composes with status and freshness instead of replacing t
     mapView.indexOf('const hasMapFilters'),
     mapView.indexOf('const getRawMapLanternState'),
   );
-  assert.match(compose, /matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)\s*&&\s*matchesSelectedWarning\(device\)/);
+  assert.match(
+    compose,
+    /matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)\s*&&\s*matchesSelectedWarning\(device\)/,
+  );
   // hasMapFilters has to know about it too, or a warning-only filter that
   // matches nothing falls back to painting every fault in the area
   // (selectLiveLanternCollection).

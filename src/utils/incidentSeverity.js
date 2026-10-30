@@ -30,11 +30,8 @@ export const SUPPLY_FAULT_INCIDENT_TOKENS = Object.freeze([
 export const BLACKOUT_INCIDENT_TOKENS = Object.freeze(['blackout']);
 
 /** Lower-cases and joins any mix of strings into one searchable haystack. */
-export const normalizeIncidentText = (...values) => values
-  .flat()
-  .filter(Boolean)
-  .join(' ')
-  .toLowerCase();
+export const normalizeIncidentText = (...values) =>
+  values.flat().filter(Boolean).join(' ').toLowerCase();
 
 const matchesAnyToken = (text, tokens) => {
   const normalized = String(text || '').toLowerCase();
@@ -43,8 +40,7 @@ const matchesAnyToken = (text, tokens) => {
 
 export const isCriticalIncidentText = (text) => matchesAnyToken(text, CRITICAL_INCIDENT_TOKENS);
 
-export const isSupplyFaultIncidentText = (text) => (
-  matchesAnyToken(text, SUPPLY_FAULT_INCIDENT_TOKENS)
-);
+export const isSupplyFaultIncidentText = (text) =>
+  matchesAnyToken(text, SUPPLY_FAULT_INCIDENT_TOKENS);
 
 export const isBlackoutIncidentText = (text) => matchesAnyToken(text, BLACKOUT_INCIDENT_TOKENS);

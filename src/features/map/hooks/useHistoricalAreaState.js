@@ -22,11 +22,10 @@ import {
 const EMPTY = { type: 'FeatureCollection', features: [] };
 const STALE_MS = 5 * 60 * 1000;
 const GC_MS = 30 * 60 * 1000;
-const positionOf = (record) => (
+const positionOf = (record) =>
   Number.isFinite(Number(record.lng)) && Number.isFinite(Number(record.lat))
     ? [Number(record.lng), Number(record.lat)]
-    : null
-);
+    : null;
 
 /*
  * The Historical right panel's data (user spec 2026-10-20): the API's
@@ -57,15 +56,16 @@ export default function useHistoricalAreaState({
   // with no row picked needs only the counts.
   const wantsPoints = Boolean(parliament) || filters.length > 0;
   const windowParams = historicalWindowParams(stepMinutes, minute);
-  const params = enabled && requestDate && Number.isFinite(Number(hour))
-    ? {
-      date: requestDate,
-      hour: Number(hour),
-      ...windowParams,
-      ...(parliament ? { parlimen: parliament } : {}),
-      ...(wantsPoints ? { points: 1 } : {}),
-    }
-    : null;
+  const params =
+    enabled && requestDate && Number.isFinite(Number(hour))
+      ? {
+          date: requestDate,
+          hour: Number(hour),
+          ...windowParams,
+          ...(parliament ? { parlimen: parliament } : {}),
+          ...(wantsPoints ? { points: 1 } : {}),
+        }
+      : null;
   const query = useQuery({
     queryKey: ['analytics', 'historical-area-state', params],
     queryFn: ({ signal }) => getHistoricalAreaState({ ...params, signal }),
@@ -74,9 +74,8 @@ export default function useHistoricalAreaState({
     gcTime: GC_MS,
     refetchOnWindowFocus: false,
     structuralSharing: false,
-    placeholderData: (previous, previousQuery) => (
-      previousQuery?.queryKey?.[2]?.parlimen === params?.parlimen ? previous : undefined
-    ),
+    placeholderData: (previous, previousQuery) =>
+      previousQuery?.queryKey?.[2]?.parlimen === params?.parlimen ? previous : undefined,
   });
   const data = query.data || null;
 
@@ -92,16 +91,25 @@ export default function useHistoricalAreaState({
     const base = JSON.parse(paramsKey);
     const span = Number(base.span) || 60;
     // Positions on the rail at this step: each an hour and a minute.
-    const positions = span < 60
-      ? buildHistoricalTimeSteps(operationDate, span).map((step) => ({ hour: step.hour, minute: step.minute }))
-      : HISTORICAL_HOURS.map((hour) => ({ hour, minute: 0 }));
-    const index = positions.findIndex((position) => position.hour === Number(base.hour) && position.minute === (Number(base.minute) || 0));
+    const positions =
+      span < 60
+        ? buildHistoricalTimeSteps(operationDate, span).map((step) => ({
+            hour: step.hour,
+            minute: step.minute,
+          }))
+        : HISTORICAL_HOURS.map((hour) => ({ hour, minute: 0 }));
+    const index = positions.findIndex(
+      (position) =>
+        position.hour === Number(base.hour) && position.minute === (Number(base.minute) || 0),
+    );
     let cancelled = false;
     const timer = globalThis.setTimeout(async () => {
       for (const offset of [1, -1, 2]) {
         const next = positions[index + offset];
         if (cancelled || !next) continue;
-        const startsAt = Date.parse(`${resolveHistoricalCalendarDate(operationDate, next.hour)}T${String(next.hour).padStart(2, '0')}:${String(next.minute).padStart(2, '0')}:00+08:00`);
+        const startsAt = Date.parse(
+          `${resolveHistoricalCalendarDate(operationDate, next.hour)}T${String(next.hour).padStart(2, '0')}:${String(next.minute).padStart(2, '0')}:00+08:00`,
+        );
         if (!Number.isFinite(startsAt) || startsAt > Date.now()) continue;
         const nextParams = {
           ...base,
@@ -109,12 +117,14 @@ export default function useHistoricalAreaState({
           hour: next.hour,
           ...historicalWindowParams(span, next.minute),
         };
-        await queryClient.prefetchQuery({
-          queryKey: ['analytics', 'historical-area-state', nextParams],
-          queryFn: ({ signal }) => getHistoricalAreaState({ ...nextParams, signal }),
-          staleTime: STALE_MS,
-          gcTime: GC_MS,
-        }).catch(() => {});
+        await queryClient
+          .prefetchQuery({
+            queryKey: ['analytics', 'historical-area-state', nextParams],
+            queryFn: ({ signal }) => getHistoricalAreaState({ ...nextParams, signal }),
+            staleTime: STALE_MS,
+            gcTime: GC_MS,
+          })
+          .catch(() => {});
       }
     }, 400);
     return () => {
@@ -123,14 +133,16 @@ export default function useHistoricalAreaState({
     };
   }, [landed, operationDate, paramsKey, queryClient]);
 
-  const records = useMemo(
-    () => decodeHistoricalPoints(data?.point_fields, data?.points),
-    [data]
-  );
+  const records = useMemo(() => decodeHistoricalPoints(data?.point_fields, data?.points), [data]);
   const scoped = useMemo(() => {
     if (!group) return records;
     const wanted = String(group).trim().toUpperCase();
-    return records.filter((record) => String(record.group_id || '').trim().toUpperCase() === wanted);
+    return records.filter(
+      (record) =>
+        String(record.group_id || '')
+          .trim()
+          .toUpperCase() === wanted,
+    );
   }, [group, records]);
 
   const judgedAtMs = Date.parse(data?.judged_at || '');
@@ -138,20 +150,25 @@ export default function useHistoricalAreaState({
     if (!data) return null;
     // Counted from the very records the filters run on whenever they are
     // here, so a row's number is the set it shows.
-    const base = records.length ? countHistoricalRecords(scoped) : (data.counts || null);
+    const base = records.length ? countHistoricalRecords(scoped) : data.counts || null;
     if (!base) return null;
     return {
       ...base,
-      controlLine: Number.isFinite(judgedAtMs) && data.control_profiles
-        ? describeDefaultProfile(judgedAtMs, data.control_profiles)
-        : null,
+      controlLine:
+        Number.isFinite(judgedAtMs) && data.control_profiles
+          ? describeDefaultProfile(judgedAtMs, data.control_profiles)
+          : null,
     };
   }, [data, judgedAtMs, records.length, scoped]);
 
   const presentation = useMemo(() => historicalPresentationFor(filters), [filters]);
-  const matches = useMemo(() => (
-    filters.length ? scoped.filter((record) => filters.some((token) => matchesHistoricalFilter(record, token))) : scoped
-  ), [filters, scoped]);
+  const matches = useMemo(
+    () =>
+      filters.length
+        ? scoped.filter((record) => filters.some((token) => matchesHistoricalFilter(record, token)))
+        : scoped,
+    [filters, scoped],
+  );
 
   const lanternsGeoJson = useMemo(() => {
     if (!lanternView || !scoped.length) return EMPTY;

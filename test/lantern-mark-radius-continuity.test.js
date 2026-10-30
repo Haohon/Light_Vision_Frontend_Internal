@@ -44,9 +44,7 @@ const readArrayConstant = (name) => {
 
 /** The anchor each layer passes, read from the call site rather than guessed. */
 const readAnchor = (curveName) => {
-  const match = source.match(
-    new RegExp(`sharedAwareRadius\\(\\s*${curveName}\\s*,\\s*([\\d.]+)`)
-  );
+  const match = source.match(new RegExp(`sharedAwareRadius\\(\\s*${curveName}\\s*,\\s*([\\d.]+)`));
   assert.ok(match, `${curveName} should be passed to sharedAwareRadius`);
   return Number(match[1]);
 };
@@ -116,8 +114,9 @@ LAYERS.forEach(({ name, curve, anchor, expression }) => {
   test(`${name}: the ground-locked size is reached before the arms must separate`, () => {
     for (const zoom of [SHARED_MARK_RAMP_END_ZOOM, 20, 21, 22]) {
       assert.ok(
-        Math.abs(radiusAt(expression, zoom, { sharedPole: true })
-          - sharedMarkRadiusAt(anchor, zoom)) < 1e-9,
+        Math.abs(
+          radiusAt(expression, zoom, { sharedPole: true }) - sharedMarkRadiusAt(anchor, zoom),
+        ) < 1e-9,
         `${name} at z${zoom} should be exactly ground-locked`,
       );
     }
@@ -136,10 +135,7 @@ LAYERS.forEach(({ name, curve, anchor, expression }) => {
     }
     // The collapse this replaces was ~8x in a single frame. Anything under a
     // few percent per 0.05 zoom is a curve, not a cut.
-    assert.ok(
-      worst.ratio < 1.15,
-      `${name}: ${worst.ratio.toFixed(2)}x step at z${worst.zoom}`,
-    );
+    assert.ok(worst.ratio < 1.15, `${name}: ${worst.ratio.toFixed(2)}x step at z${worst.zoom}`);
   });
 
   test(`${name}: the step the ramp removes really was large`, () => {
@@ -157,10 +153,19 @@ test('the ON glow fades out with the ramp instead of switching off', () => {
   const expression = sharedAwareRadius(curve, anchor, { on: 1.1, off: 0.88 });
 
   // Below the ramp a shared lit mark is a normal mark, glow factor included.
-  const litLow = radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, { sharedPole: true, status: 'ON' });
-  const offLow = radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, { sharedPole: true, status: 'OFF' });
+  const litLow = radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, {
+    sharedPole: true,
+    status: 'ON',
+  });
+  const offLow = radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, {
+    sharedPole: true,
+    status: 'OFF',
+  });
   assert.ok(litLow > offLow, 'a lit shared mark should still read as lit below the ramp');
-  assert.equal(litLow, radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, { sharedPole: false, status: 'ON' }));
+  assert.equal(
+    litLow,
+    radiusAt(expression, SHARED_MARK_RAMP_START_ZOOM, { sharedPole: false, status: 'ON' }),
+  );
 
   // Past it the radius is status-neutral -- the glow's extra reach is exactly
   // what makes neighbouring marks on one pole merge.
@@ -171,8 +176,8 @@ test('the ON glow fades out with the ramp instead of switching off', () => {
 
   // And a lone mark is untouched by any of it.
   assert.ok(
-    radiusAt(expression, 20, { sharedPole: false, status: 'ON' })
-    > radiusAt(expression, 20, { sharedPole: false, status: 'OFF' }),
+    radiusAt(expression, 20, { sharedPole: false, status: 'ON' }) >
+      radiusAt(expression, 20, { sharedPole: false, status: 'OFF' }),
   );
 });
 

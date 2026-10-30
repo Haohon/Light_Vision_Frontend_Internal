@@ -4,13 +4,15 @@ import test from 'node:test';
 
 // incidentNightIcons imports '../incidents/incidentNightMap' without an
 // extension, as Vite allows; let Node try '.js' the same way.
-register(`data:text/javascript,${encodeURIComponent(`
+register(
+  `data:text/javascript,${encodeURIComponent(`
 export async function resolve(specifier, context, next) {
   try { return await next(specifier, context); } catch (error) {
     if (error.code === 'ERR_MODULE_NOT_FOUND' && /^\\.\\.?\\//.test(specifier) && !/\\.[cm]?jsx?$/.test(specifier)) return next(specifier + '.js', context);
     throw error;
   }
-}`)}`);
+}`)}`,
+);
 
 /*
  * Mapbox fires `styledata` from inside addImage, and MapView registers these
@@ -21,12 +23,25 @@ export async function resolve(specifier, context, next) {
  */
 
 // A canvas whose drawing calls do nothing: only the read-back pixels matter.
-const fakeContext = new Proxy({}, {
-  get: (target, key) => (key === 'getImageData'
-    ? (x, y, width, height) => ({ width, height, data: new Uint8ClampedArray(width * height * 4) })
-    : (key in target ? target[key] : () => {})),
-  set: (target, key, value) => { target[key] = value; return true; },
-});
+const fakeContext = new Proxy(
+  {},
+  {
+    get: (target, key) =>
+      key === 'getImageData'
+        ? (x, y, width, height) => ({
+            width,
+            height,
+            data: new Uint8ClampedArray(width * height * 4),
+          })
+        : key in target
+          ? target[key]
+          : () => {},
+    set: (target, key, value) => {
+      target[key] = value;
+      return true;
+    },
+  },
+);
 globalThis.document = {
   createElement: () => ({ width: 0, height: 0, getContext: () => fakeContext }),
 };
@@ -41,7 +56,10 @@ function reenteringMap(register) {
   const map = {
     hasImage: (name) => images.has(name),
     addImage: (name) => {
-      if (images.has(name)) { duplicates.push(name); return; }
+      if (images.has(name)) {
+        duplicates.push(name);
+        return;
+      }
       images.add(name);
       register(map);
     },
@@ -49,7 +67,10 @@ function reenteringMap(register) {
   return { map, images, duplicates };
 }
 
-for (const [label, register] of [['incident night', registerIncidentNightIcons], ['fault overview', registerFaultOverviewIcons]]) {
+for (const [label, register] of [
+  ['incident night', registerIncidentNightIcons],
+  ['fault overview', registerFaultOverviewIcons],
+]) {
   test(`${label} sprites: re-entered registration adds each sprite once`, () => {
     const { map, images, duplicates } = reenteringMap(register);
     register(map);

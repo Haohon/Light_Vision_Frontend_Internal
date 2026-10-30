@@ -18,10 +18,18 @@ import {
 
 const originalMapViewTone = (type = '') => {
   const normalized = String(type || '').toLowerCase();
-  if (['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss', 'critical'].some((token) => normalized.includes(token))) {
+  if (
+    ['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss', 'critical'].some(
+      (token) => normalized.includes(token),
+    )
+  ) {
     return 'CRITICAL';
   }
-  if (normalized.includes('supply') || normalized.includes('undervoltage') || normalized.includes('overvoltage')) {
+  if (
+    normalized.includes('supply') ||
+    normalized.includes('undervoltage') ||
+    normalized.includes('overvoltage')
+  ) {
     return 'SUPPLY_FAULT';
   }
   if (normalized.includes('blackout')) return 'BLACKOUT';
@@ -29,13 +37,32 @@ const originalMapViewTone = (type = '') => {
 };
 
 const originalMapDataPanelStatus = (normalized) => {
-  if (['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss'].some((token) => normalized.includes(token))) {
+  if (
+    ['power_loss', 'power loss', 'power_cut', 'power cut', 'ac_loss', 'ac loss'].some((token) =>
+      normalized.includes(token),
+    )
+  ) {
     return 'CRITICAL';
   }
   if (normalized.includes('critical')) return 'CRITICAL';
-  if (normalized.includes('supply') || normalized.includes('undervoltage') || normalized.includes('overvoltage')) return 'SUPPLY_FAULT';
-  if (normalized.includes('node') || normalized.includes('controller') || normalized.includes('circuit')) return 'NODE_FAULT';
-  if (normalized.includes('sensor') || normalized.includes('meter') || normalized.includes('measurement')) return 'SENSOR_FAULT';
+  if (
+    normalized.includes('supply') ||
+    normalized.includes('undervoltage') ||
+    normalized.includes('overvoltage')
+  )
+    return 'SUPPLY_FAULT';
+  if (
+    normalized.includes('node') ||
+    normalized.includes('controller') ||
+    normalized.includes('circuit')
+  )
+    return 'NODE_FAULT';
+  if (
+    normalized.includes('sensor') ||
+    normalized.includes('meter') ||
+    normalized.includes('measurement')
+  )
+    return 'SENSOR_FAULT';
   if (normalized.includes('blackout')) return 'BLACKOUT';
   if (normalized.includes('fault')) return 'LANTERN_FAULT';
   return null;
@@ -44,8 +71,18 @@ const originalMapDataPanelStatus = (normalized) => {
 const refactoredStatus = (normalized) => {
   if (isCriticalIncidentText(normalized)) return 'CRITICAL';
   if (isSupplyFaultIncidentText(normalized)) return 'SUPPLY_FAULT';
-  if (normalized.includes('node') || normalized.includes('controller') || normalized.includes('circuit')) return 'NODE_FAULT';
-  if (normalized.includes('sensor') || normalized.includes('meter') || normalized.includes('measurement')) return 'SENSOR_FAULT';
+  if (
+    normalized.includes('node') ||
+    normalized.includes('controller') ||
+    normalized.includes('circuit')
+  )
+    return 'NODE_FAULT';
+  if (
+    normalized.includes('sensor') ||
+    normalized.includes('meter') ||
+    normalized.includes('measurement')
+  )
+    return 'SENSOR_FAULT';
   if (isBlackoutIncidentText(normalized)) return 'BLACKOUT';
   if (normalized.includes('fault')) return 'LANTERN_FAULT';
   return null;
@@ -60,13 +97,38 @@ const refactoredTone = (type = '') => {
 };
 
 const CORPUS = [
-  'POWER_LOSS', 'power loss', 'Power Cut', 'power_cut', 'AC_LOSS', 'ac loss',
-  'CRITICAL', 'critical power cut', 'E2', 'supply', 'SUPPLY_FAULT',
-  'undervoltage', 'OVERVOLTAGE', 'blackout', 'BLACKOUT group',
-  'node fault', 'controller offline', 'circuit issue', 'sensor drift',
-  'meter unavailable', 'measurement error', 'lantern fault', 'FAULT',
-  'day burner', 'unknown', '', null, undefined, 'Zone 4 outage',
-  'critical supply fault', 'blackout power_loss', 'sensor fault critical',
+  'POWER_LOSS',
+  'power loss',
+  'Power Cut',
+  'power_cut',
+  'AC_LOSS',
+  'ac loss',
+  'CRITICAL',
+  'critical power cut',
+  'E2',
+  'supply',
+  'SUPPLY_FAULT',
+  'undervoltage',
+  'OVERVOLTAGE',
+  'blackout',
+  'BLACKOUT group',
+  'node fault',
+  'controller offline',
+  'circuit issue',
+  'sensor drift',
+  'meter unavailable',
+  'measurement error',
+  'lantern fault',
+  'FAULT',
+  'day burner',
+  'unknown',
+  '',
+  null,
+  undefined,
+  'Zone 4 outage',
+  'critical supply fault',
+  'blackout power_loss',
+  'sensor fault critical',
 ];
 
 test('the shared predicates reproduce the original MapDataPanel classification', () => {

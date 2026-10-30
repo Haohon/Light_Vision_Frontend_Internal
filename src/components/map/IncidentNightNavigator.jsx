@@ -38,7 +38,7 @@ function IncidentNightNavigator({
 
   const selectedParliament = useMemo(
     () => hierarchy.find((item) => item.parliament === selection.parliament) || null,
-    [hierarchy, selection.parliament]
+    [hierarchy, selection.parliament],
   );
 
   const selectedGroup = useMemo(() => {
@@ -60,9 +60,11 @@ function IncidentNightNavigator({
       bottomInset={bottomInset}
       onBack={selectedParliament ? () => onSelectParliament(null) : null}
       title={selectedParliament ? selectedParliament.parliament : 'Select Area'}
-      subtitle={selectedParliament
-        ? `${selectedParliament.groups.length} groups affected`
-        : `${hierarchy.length} areas · ${date || '—'} · Incidents`}
+      subtitle={
+        selectedParliament
+          ? `${selectedParliament.groups.length} groups affected`
+          : `${hierarchy.length} areas · ${date || '—'} · Incidents`
+      }
       openLabel="Show Areas"
       closeLabel="Hide Areas"
     >
@@ -73,7 +75,13 @@ function IncidentNightNavigator({
           placeholder="Search area, group, or lantern..."
         />
 
-        <CountLegend items={[['Affected', 'affected'], ['Recovered', 'recovered'], ['Repeated', 'repeated']]} />
+        <CountLegend
+          items={[
+            ['Affected', 'affected'],
+            ['Recovered', 'recovered'],
+            ['Repeated', 'repeated'],
+          ]}
+        />
       </div>
 
       <div className={`${PANEL_BODY} p-2`}>
@@ -86,23 +94,25 @@ function IncidentNightNavigator({
         )}
 
         {/* Level 1 — parliaments */}
-        {!isLoading && !selectedParliament && hierarchy.map((parliament) => (
-          <PanelListRow
-            key={parliament.parliament}
-            onSelect={() => onSelectParliament(parliament.parliament)}
-            label={parliament.parliament}
-            hint={`${parliament.parliament} — ${parliament.still_affected} still affected, ${parliament.recovered} recovered, ${parliament.repeated} repeated`}
-            lead={<Landmark className="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />}
-            title={parliament.parliament}
-            subtitle={`${parliament.groups.length} groups affected`}
-            trailing={(
-              <CountTriplet
-                values={[parliament.still_affected, parliament.recovered, parliament.repeated]}
-                title="Still affected · Recovered · Repeated"
-              />
-            )}
-          />
-        ))}
+        {!isLoading &&
+          !selectedParliament &&
+          hierarchy.map((parliament) => (
+            <PanelListRow
+              key={parliament.parliament}
+              onSelect={() => onSelectParliament(parliament.parliament)}
+              label={parliament.parliament}
+              hint={`${parliament.parliament} — ${parliament.still_affected} still affected, ${parliament.recovered} recovered, ${parliament.repeated} repeated`}
+              lead={<Landmark className="h-4 w-4 shrink-0 text-sky-500 dark:text-sky-400" />}
+              title={parliament.parliament}
+              subtitle={`${parliament.groups.length} groups affected`}
+              trailing={
+                <CountTriplet
+                  values={[parliament.still_affected, parliament.recovered, parliament.repeated]}
+                  title="Still affected · Recovered · Repeated"
+                />
+              }
+            />
+          ))}
 
         {/* Level 2 — groups inside one parliament, selected group expanded */}
         {!isLoading && selectedParliament && (
@@ -114,8 +124,12 @@ function IncidentNightNavigator({
                   onClick={() => onSelectGroup(null)}
                   className="flex w-full items-center gap-2 text-left"
                 >
-                  <StatusDot className={selectedGroup.still_affected ? 'bg-rose-500' : 'bg-emerald-500'} />
-                  <span className={`flex-1 truncate text-[13px] font-black tracking-wide ${TEXT_STRONG}`}>
+                  <StatusDot
+                    className={selectedGroup.still_affected ? 'bg-rose-500' : 'bg-emerald-500'}
+                  />
+                  <span
+                    className={`flex-1 truncate text-[13px] font-black tracking-wide ${TEXT_STRONG}`}
+                  >
                     {selectedGroup.group_id}
                   </span>
                   <ChevronDown className="h-4 w-4 text-slate-400" />
@@ -123,13 +137,23 @@ function IncidentNightNavigator({
 
                 <div className="mt-3 grid grid-cols-3 gap-2 text-center">
                   {[
-                    ['Still affected', selectedGroup.still_affected, 'text-rose-500 dark:text-rose-400'],
-                    ['Recovered', selectedGroup.recovered, 'text-emerald-600 dark:text-emerald-400'],
+                    [
+                      'Still affected',
+                      selectedGroup.still_affected,
+                      'text-rose-500 dark:text-rose-400',
+                    ],
+                    [
+                      'Recovered',
+                      selectedGroup.recovered,
+                      'text-emerald-600 dark:text-emerald-400',
+                    ],
                     ['Repeated', selectedGroup.repeated, 'text-violet-600 dark:text-violet-400'],
                   ].map(([label, value, tone]) => (
                     <div key={label}>
                       <p className={`text-base font-black leading-none ${tone}`}>{value}</p>
-                      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">{label}</p>
+                      <p className="mt-1 text-[10px] font-bold uppercase tracking-wide text-slate-500">
+                        {label}
+                      </p>
                     </div>
                   ))}
                 </div>
@@ -142,13 +166,19 @@ function IncidentNightNavigator({
                       <FilterRow
                         key={type.type}
                         isActive={isActive}
-                        onSelect={() => onFilterChange({ ...filters, type: isActive ? 'all' : type.type })}
+                        onSelect={() =>
+                          onFilterChange({ ...filters, type: isActive ? 'all' : type.type })
+                        }
                         title={`Filter the map to ${type.label}`}
-                        swatch={(
+                        swatch={
                           <GlyphTile color={meta.color}>
-                            <IncidentNightGlyph glyph={meta.glyph} className="h-3.5 w-3.5" style={{ color: meta.color }} />
+                            <IncidentNightGlyph
+                              glyph={meta.glyph}
+                              className="h-3.5 w-3.5"
+                              style={{ color: meta.color }}
+                            />
                           </GlyphTile>
-                        )}
+                        }
                         label={type.label}
                         hint={type.hint}
                         count={type.still_affected}
@@ -168,14 +198,18 @@ function IncidentNightNavigator({
                   onSelect={() => onSelectGroup(group.group_id)}
                   label={group.group_id}
                   hint={`${group.group_id} — ${group.still_affected} still affected, ${group.recovered} recovered, ${group.repeated} repeated`}
-                  lead={<StatusDot className={group.still_affected ? 'bg-rose-500' : 'bg-emerald-500'} />}
+                  lead={
+                    <StatusDot
+                      className={group.still_affected ? 'bg-rose-500' : 'bg-emerald-500'}
+                    />
+                  }
                   title={group.group_id}
-                  trailing={(
+                  trailing={
                     <CountTriplet
                       values={[group.still_affected, group.recovered, group.repeated]}
                       title="Still affected · Recovered · Repeated"
                     />
-                  )}
+                  }
                 />
               ))}
 

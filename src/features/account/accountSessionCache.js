@@ -36,11 +36,14 @@ export const writeAccountOwner = (user) => {
     const current = readAccountOwner();
     // Only an actual change is written, so the other tabs hear only changes.
     if (current && (current.id ?? null) === next) return;
-    localStorage.setItem(ACCOUNT_OWNER_KEY, JSON.stringify({
-      id: next,
-      name: user ? (user.display_name || user.username || '') : '',
-      at: Date.now(),
-    }));
+    localStorage.setItem(
+      ACCOUNT_OWNER_KEY,
+      JSON.stringify({
+        id: next,
+        name: user ? user.display_name || user.username || '' : '',
+        at: Date.now(),
+      }),
+    );
   } catch {
     // Storage may be unavailable.
   }
@@ -51,7 +54,11 @@ export const readCachedAccountSession = () => {
   try {
     const cached = JSON.parse(sessionStorage.getItem(ACCOUNT_SESSION_CACHE_KEY) || 'null');
     const cachedAt = Number(cached?.cached_at);
-    if (!cached?.user || !Number.isFinite(cachedAt) || Date.now() - cachedAt >= ACCOUNT_SESSION_CACHE_MAX_AGE_MS) {
+    if (
+      !cached?.user ||
+      !Number.isFinite(cachedAt) ||
+      Date.now() - cachedAt >= ACCOUNT_SESSION_CACHE_MAX_AGE_MS
+    ) {
       sessionStorage.removeItem(ACCOUNT_SESSION_CACHE_KEY);
       return null;
     }
@@ -80,11 +87,14 @@ export const writeCachedAccountSession = (session = {}) => {
       sessionStorage.removeItem(ACCOUNT_SESSION_CACHE_KEY);
       return;
     }
-    sessionStorage.setItem(ACCOUNT_SESSION_CACHE_KEY, JSON.stringify({
-      user: session.user,
-      can_manage_users: session.can_manage_users === true,
-      cached_at: Date.now(),
-    }));
+    sessionStorage.setItem(
+      ACCOUNT_SESSION_CACHE_KEY,
+      JSON.stringify({
+        user: session.user,
+        can_manage_users: session.can_manage_users === true,
+        cached_at: Date.now(),
+      }),
+    );
   } catch {
     // Storage may be unavailable.
   }

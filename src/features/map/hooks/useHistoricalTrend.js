@@ -11,7 +11,9 @@ import {
 } from '../historicalNight.js';
 
 const shiftIsoDate = (isoDate, days) => {
-  const [year, month, day] = String(isoDate || '').split('-').map(Number);
+  const [year, month, day] = String(isoDate || '')
+    .split('-')
+    .map(Number);
   if (!year || !month || !day) return null;
   const date = new Date(Date.UTC(year, month - 1, day + days));
   return date.toISOString().slice(0, 10);
@@ -33,9 +35,12 @@ const trendParams = (date, parliamentName = null, snapshot = null) => {
   return params;
 };
 
-const trendQueryKey = (params) => (
-  ['analytics', 'historical-issue-trend', HISTORICAL_ISSUE_CACHE_VERSION, params]
-);
+const trendQueryKey = (params) => [
+  'analytics',
+  'historical-issue-trend',
+  HISTORICAL_ISSUE_CACHE_VERSION,
+  params,
+];
 
 const trendQueryOptions = (params) => ({
   queryKey: trendQueryKey(params),
@@ -58,7 +63,7 @@ const trendQueryOptions = (params) => ({
  */
 export const prefetchHistoricalTrend = (
   queryClient,
-  { date, parliamentName = null, snapshot = null, sequential = false } = {}
+  { date, parliamentName = null, snapshot = null, sequential = false } = {},
 ) => {
   if (!queryClient || !date) return Promise.resolve();
   const current = trendParams(date, parliamentName, snapshot);
@@ -73,7 +78,7 @@ export const prefetchHistoricalTrend = (
   if (sequential) {
     return days.reduce(
       (chain, params) => chain.then(() => queryClient.prefetchQuery(trendQueryOptions(params))),
-      Promise.resolve()
+      Promise.resolve(),
     );
   }
   return Promise.all(days.map((params) => queryClient.prefetchQuery(trendQueryOptions(params))));
@@ -125,9 +130,7 @@ export const normalize24HourTrendData = (rawTrend, isLoading = false, historical
     // calendar date is not derivable from the hour alone. One resolver, shared
     // with the map query, keeps the trend's future-hour test on the same
     // instants the map is showing.
-    const hourDate = historicalDate
-      ? resolveHistoricalCalendarDate(historicalDate, hour)
-      : null;
+    const hourDate = historicalDate ? resolveHistoricalCalendarDate(historicalDate, hour) : null;
     const hourStart = hourDate
       ? new Date(`${hourDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`)
       : null;
@@ -152,7 +155,8 @@ export const normalize24HourTrendData = (rawTrend, isLoading = false, historical
 
     const existing = rawMap.get(hour);
     if (existing) {
-      const all_faults = existing.all_faults === null ? null : Number(existing.all_faults ?? existing.total ?? 0);
+      const all_faults =
+        existing.all_faults === null ? null : Number(existing.all_faults ?? existing.total ?? 0);
       return {
         hour,
         time: `${String(hour).padStart(2, '0')}:00`,
@@ -185,23 +189,30 @@ export const normalize24HourTrendData = (rawTrend, isLoading = false, historical
   });
 };
 
-export function useHistoricalTrend(historicalDate, baseParams, selectedParliamentName = null, selectedFaultType = null) {
+export function useHistoricalTrend(
+  historicalDate,
+  baseParams,
+  selectedParliamentName = null,
+  selectedFaultType = null,
+) {
   const params = useMemo(
     () => trendParams(historicalDate, selectedParliamentName, baseParams?.snapshot),
-    [baseParams?.snapshot, historicalDate, selectedParliamentName]
+    [baseParams?.snapshot, historicalDate, selectedParliamentName],
   );
 
   const previousParams = useMemo(
-    () => trendParams(shiftIsoDate(historicalDate, -1), selectedParliamentName, baseParams?.snapshot),
-    [baseParams?.snapshot, historicalDate, selectedParliamentName]
+    () =>
+      trendParams(shiftIsoDate(historicalDate, -1), selectedParliamentName, baseParams?.snapshot),
+    [baseParams?.snapshot, historicalDate, selectedParliamentName],
   );
 
   // The rail's 07:00-18:00 tail belongs to the next operation day (see
   // spliceOperationalDayTrend), so that day's trend is part of this chart, not
   // a comparison.
   const nextDayParams = useMemo(
-    () => trendParams(shiftIsoDate(historicalDate, 1), selectedParliamentName, baseParams?.snapshot),
-    [baseParams?.snapshot, historicalDate, selectedParliamentName]
+    () =>
+      trendParams(shiftIsoDate(historicalDate, 1), selectedParliamentName, baseParams?.snapshot),
+    [baseParams?.snapshot, historicalDate, selectedParliamentName],
   );
 
   const { data, isLoading, isFetching } = useQuery({
@@ -219,10 +230,7 @@ export function useHistoricalTrend(historicalDate, baseParams, selectedParliamen
   // The previous day only feeds the "vs previous day" delta. Its loading state
   // is reported separately so a slower second request cannot hold back the
   // headline number for the day actually being reviewed.
-  const {
-    data: previousData,
-    isFetching: isPreviousFetching,
-  } = useQuery({
+  const { data: previousData, isFetching: isPreviousFetching } = useQuery({
     ...trendQueryOptions(previousParams),
     enabled: Boolean(previousParams),
     placeholderData: keepPreviousData,
@@ -231,14 +239,18 @@ export function useHistoricalTrend(historicalDate, baseParams, selectedParliamen
   const trendData = useMemo(() => {
     const spliced = spliceOperationalDayTrend(
       data?.trendData || data?.trend,
-      nextDayData?.trendData || nextDayData?.trend
+      nextDayData?.trendData || nextDayData?.trend,
     );
     return normalize24HourTrendData(spliced, isLoading && !data, historicalDate);
   }, [data, nextDayData, isLoading, historicalDate]);
 
   const previousTrendData = useMemo(() => {
     if (!previousData?.trendData && !previousData?.trend && !previousData?.summary) return null;
-    return normalize24HourTrendData(previousData?.trendData || previousData?.trend, isPreviousFetching && !previousData, previousParams?.date);
+    return normalize24HourTrendData(
+      previousData?.trendData || previousData?.trend,
+      isPreviousFetching && !previousData,
+      previousParams?.date,
+    );
   }, [previousData, isPreviousFetching, previousParams?.date]);
 
   const maxFaultHour = useMemo(() => {

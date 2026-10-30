@@ -8,6 +8,8 @@
     "build": "rm -rf dist; vite build && chmod -R a+rwX dist && if [ \"$(id -u)\" = \"0\" ]; then chown -R 1000:1000 dist; fi",
     "build:analyze": "vite build --mode analyze",
     "lint": "eslint . --ext js,jsx --report-unused-disable-directives --max-warnings 0",
+    "format": "prettier --write \"src/**/*.{js,jsx}\" \"test/**/*.js\" \"e2e/**/*.js\"",
+    "format:check": "prettier --check \"src/**/*.{js,jsx}\" \"test/**/*.js\" \"e2e/**/*.js\"",
     "test": "node --test test/*.test.js",
     "e2e": "playwright test",
     "e2e:record": "node e2e/record-fixtures.mjs",
@@ -40,6 +42,7 @@
     "eslint-plugin-react-hooks": "^4.6.0",
     "eslint-plugin-react-refresh": "^0.4.4",
     "postcss": "^8.5.15",
+    "prettier": "3.3.3",
     "rollup-plugin-visualizer": "^5.14.0",
     "tailwindcss": "^3.4.4",
     "vite": "^5.0.0"

@@ -29,7 +29,9 @@ export default function MapModeBar({
       {/* ---------------------------------------------------------------
           TOP = mode bar. Identical in all three modes.
           --------------------------------------------------------------- */}
-      <div className={`pointer-events-none absolute top-3 z-20 flex justify-center text-white ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}>
+      <div
+        className={`pointer-events-none absolute top-3 z-20 flex justify-center text-white ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}
+      >
         {/*
             A centred column, not just a shrink-wrapped box.
 
@@ -91,10 +93,11 @@ export default function MapModeBar({
                 }}
                 // Active mode carries the same amber the header's active nav
                 // item uses, so "where am I" reads the same in both bars.
-                className={`rounded-lg px-4 text-[10px] font-black uppercase tracking-wide transition-all duration-200 ${mapTimelineMode === key
-                  ? 'bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.32)]'
-                  : 'text-slate-300 hover:bg-white/10 hover:text-white'
-                  }`}
+                className={`rounded-lg px-4 text-[10px] font-black uppercase tracking-wide transition-all duration-200 ${
+                  mapTimelineMode === key
+                    ? 'bg-amber-400 text-slate-950 shadow-[0_0_18px_rgba(251,191,36,0.32)]'
+                    : 'text-slate-300 hover:bg-white/10 hover:text-white'
+                }`}
               >
                 {label}
               </button>

@@ -16,40 +16,55 @@ const overview = read('src/features/statistics/components/NightOverview.jsx');
 const header = read('src/features/statistics/components/StatisticsHeader.jsx');
 
 test('the night summary comes without its lantern rows, which load on their own', () => {
-  assert.match(hook, /getNightOperationSummary\(\{ \.\.\.nightParams\(area, night\), lanterns: 0, signal \}\)/);
+  assert.match(
+    hook,
+    /getNightOperationSummary\(\{ \.\.\.nightParams\(area, night\), lanterns: 0, signal \}\)/,
+  );
   assert.match(hook, /return asArray\(full\?\.turn_on_analysis\?\.lanterns\);/);
   // The rows wait for this area's summary, so they never hold it up.
-  assert.match(hook, /enabled: isNight && Boolean\(nightSummaryQuery\.data\) && !nightSummaryQuery\.isPlaceholderData/);
+  assert.match(
+    hook,
+    /enabled: isNight && Boolean\(nightSummaryQuery\.data\) && !nightSummaryQuery\.isPlaceholderData/,
+  );
   // Nor does the primary batch fetch the night any more.
   assert.doesNotMatch(hook, /isNight\s*\?\s*getNightOperationSummary/);
 });
 
 test('the latest night is fetched ahead of the click', () => {
-  assert.match(hook, /queryClient\.prefetchQuery\(nightSummaryQueryOptions\(forArea \|\| '', null\)\)/);
-  assert.match(header, /onPointerEnter=\{item\.value === 'night' \? \(\) => prefetchNight\?\.\(\) : undefined\}/);
+  assert.match(
+    hook,
+    /queryClient\.prefetchQuery\(nightSummaryQueryOptions\(forArea \|\| '', null\)\)/,
+  );
+  assert.match(
+    header,
+    /onPointerEnter=\{item\.value === 'night' \? \(\) => prefetchNight\?\.\(\) : undefined\}/,
+  );
 });
 
 test('while it loads the overview keeps its loaded layout, with placeholders for the numbers', () => {
   assert.match(page, /<NightOverview\s+loading=\{nightLoading\}/);
   // The live-map sections exist while loading, so the older cards never stand in.
-  assert.match(page, /const nightDimensionGroups = nightDimensions \|\| nightLoading \? \[/);
-  assert.match(overview, /loading\s*\n?\s*\? <Shimmer/);
+  assert.match(page, /const nightDimensionGroups =\s*nightDimensions \|\| nightLoading\s*\?\s*\[/);
+  assert.match(overview, /loading\s*\?\s*\(?\s*<Shimmer/);
   // The donut sweeps in as Today's does: mounted when the numbers are in and
   // it is in view, at a fixed size (a ResponsiveContainer could measure 0).
   assert.match(overview, /loading \|\| !slices\.length \? \(/);
-  assert.match(overview, /<LazyChartMount>\s*<PieChart width=\{DONUT_SIZE\} height=\{DONUT_SIZE\}>/);
+  assert.match(
+    overview,
+    /<LazyChartMount>\s*<PieChart width=\{DONUT_SIZE\} height=\{DONUT_SIZE\}>/,
+  );
   assert.doesNotMatch(page, /<PieChart/);
 });
 
 test('the parts that list lanterns say they are loading rather than showing none', () => {
-  assert.match(page, /nightLanternsLoading \? <TableLoadingRows columns=\{8\} \/>/);
-  assert.match(page, /nightLanternsLoading \? <TableLoadingRows columns=\{6\} \/>/);
-  assert.match(page, /<LoadingPanel label="Loading each lantern's night…"/);
+  assert.match(page, /nightLanternsLoading \?\s*\(?\s*<TableLoadingRows columns=\{8\} \/>/);
+  assert.match(page, /nightLanternsLoading \?\s*\(?\s*<TableLoadingRows columns=\{6\} \/>/);
+  assert.match(page, /<LoadingPanel\s+label="Loading each lantern's night…"/);
   // The export lists every lantern, so it waits for them.
   assert.match(header, /disabled: !nightTotal \|\| nightLanternsLoading/);
 });
 
-test('after a page refresh the night paints from this tab\'s stored copy', () => {
+test("after a page refresh the night paints from this tab's stored copy", () => {
   // Seeded from session storage, then re-fetched behind it (older than staleTime).
   assert.match(hook, /initialData: \(\) => storedNightSummary\(area, night\)\?\.data,/);
   assert.match(hook, /initialDataUpdatedAt: \(\) => storedNightSummary\(area, night\)\?\.at,/);

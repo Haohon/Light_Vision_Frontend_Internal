@@ -2,21 +2,61 @@ import { getControllerFaultRuleId, shownRuleId } from './controllerFault.js';
 import { areMapDiagnosticsVisible } from './mapAudience.js';
 import { isLitByPower } from './engineLampBand.js';
 import { getControlPathFaultRule } from './controlPathEvidence.js';
-const normalizeToken = (value) => String(value ?? '').trim().toUpperCase();
+const normalizeToken = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
 
 export const STREETLIGHT_RULES = Object.freeze({
   R01: { label: 'Normal off', state: 'OFF', category: 'Normal', priority: 100, color: '#94a3b8' },
   R02: { label: 'Normal on', state: 'ON', category: 'Normal', priority: 100, color: '#22c55e' },
   R03: { label: 'Normal dim', state: 'DIM', category: 'Normal', priority: 100, color: '#eab308' },
-  R04: { label: 'Day burner', state: 'DAY_BURNER', category: 'Schedule', priority: 30, color: '#fb923c' },
+  R04: {
+    label: 'Day burner',
+    state: 'DAY_BURNER',
+    category: 'Schedule',
+    priority: 30,
+    color: '#fb923c',
+  },
   // R05/R07 rank below the lamp and relay faults (35), as RULE_CATALOG does in
   // the API: a sensor fault no longer hides one (Node Fault Matrix, 19 Oct).
   // Node degraded since 29 Oct (device fault layer 3): 0 V with the zero-cross on.
-  R05: { label: 'Voltage sensor failed', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047', nodeDegraded: true },
-  R06: { label: 'GPS time failed', state: 'NODE_FAULT', category: 'Controller', priority: 40, color: '#c084fc' },
-  R07: { label: 'ZCD sensor fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047' },
-  R08: { label: 'Lantern fault while on', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
-  R09: { label: 'Lantern fault while dimmed', state: 'LANTERN_FAULT', category: 'Lantern', priority: 20, color: '#ff4d61' },
+  R05: {
+    label: 'Voltage sensor failed',
+    state: 'SENSOR_FAULT',
+    category: 'Sensor',
+    priority: 35,
+    color: '#fde047',
+    nodeDegraded: true,
+  },
+  R06: {
+    label: 'GPS time failed',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 40,
+    color: '#c084fc',
+  },
+  R07: {
+    label: 'ZCD sensor fault',
+    state: 'SENSOR_FAULT',
+    category: 'Sensor',
+    priority: 35,
+    color: '#fde047',
+  },
+  R08: {
+    label: 'Lantern fault while on',
+    state: 'LANTERN_FAULT',
+    category: 'Lantern',
+    priority: 20,
+    color: '#ff4d61',
+  },
+  R09: {
+    label: 'Lantern fault while dimmed',
+    state: 'LANTERN_FAULT',
+    category: 'Lantern',
+    priority: 20,
+    color: '#ff4d61',
+  },
   // Under-voltage is a warning, not a fault. `state` is what the map paints
   // and what FAULT_ISSUE_STATES matches, so it must not name a fault state --
   // a lantern on a sagging supply keeps whatever ON/OFF state its own reading
@@ -30,32 +70,100 @@ export const STREETLIGHT_RULES = Object.freeze({
     color: '#f59e0b',
     isWarning: true,
   },
-  R11: { label: 'High voltage', state: 'SUPPLY_FAULT', category: 'Supply', priority: 10, color: '#60a5fa' },
-  R12: { label: 'Power loss', state: 'CRITICAL', category: 'Supply', priority: 5, color: '#ff334e' },
+  R11: {
+    label: 'High voltage',
+    state: 'SUPPLY_FAULT',
+    category: 'Supply',
+    priority: 10,
+    color: '#60a5fa',
+  },
+  R12: {
+    label: 'Power loss',
+    state: 'CRITICAL',
+    category: 'Supply',
+    priority: 5,
+    color: '#ff334e',
+  },
   R13: { label: 'Blackout', state: 'BLACKOUT', category: 'Supply', priority: 1, color: '#a78bfa' },
-  R14: { label: 'Asset event', state: 'ASSET_FAULT', category: 'Asset', priority: 20, color: '#f472b6' },
-  R15: { label: 'AC unstable / flicker', state: 'SUPPLY_FAULT', category: 'Power quality', priority: 20, color: '#60a5fa' },
+  R14: {
+    label: 'Asset event',
+    state: 'ASSET_FAULT',
+    category: 'Asset',
+    priority: 20,
+    color: '#f472b6',
+  },
+  R15: {
+    label: 'AC unstable / flicker',
+    state: 'SUPPLY_FAULT',
+    category: 'Power quality',
+    priority: 20,
+    color: '#60a5fa',
+  },
   // Workbook R16: the current sensor itself failed, so whether the lamp
   // lights cannot be read -- drawn as the unknown state it leaves.
-  R16: { label: 'Current sensor fault', state: 'INCOMPLETE_TELEMETRY', category: 'Sensor', priority: 40, color: '#9ca3af' },
+  R16: {
+    label: 'Current sensor fault',
+    state: 'INCOMPLETE_TELEMETRY',
+    category: 'Sensor',
+    priority: 40,
+    color: '#9ca3af',
+  },
   // Workbook R18, control stuck ON: the controller's (Node Degraded), not the
   // lamp's -- one meaning per rule (user, 22 Oct).
-  R18: { label: 'Control stuck ON', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
+  R18: {
+    label: 'Control stuck ON',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 20,
+    color: '#c084fc',
+  },
   // Commanded ON and dark, with the node reporting its OFF output held and
   // neither ON nor DIM driven: the controller never switched the lamp, so it
   // is a node fault, not a lantern one. Kept in step with RULE_CATALOG.R17.
-  R17: { label: 'Lamp failed to turn on', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
+  R17: {
+    label: 'Lamp failed to turn on',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 20,
+    color: '#c084fc',
+  },
   // Workbook R19: voltage and zero-cross sensors both failed; the lamp still
   // works and its state is read from the current. R20: the control and the
   // current sensor both failed, so the lamp's state is unknown.
-  R19: { label: 'Voltage and zero-cross sensors fault', state: 'SENSOR_FAULT', category: 'Sensor', priority: 35, color: '#fde047' },
-  R20: { label: 'Controller and current sensor fault', state: 'NODE_FAULT', category: 'Controller', priority: 20, color: '#c084fc' },
+  R19: {
+    label: 'Voltage and zero-cross sensors fault',
+    state: 'SENSOR_FAULT',
+    category: 'Sensor',
+    priority: 35,
+    color: '#fde047',
+  },
+  R20: {
+    label: 'Controller and current sensor fault',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 20,
+    color: '#c084fc',
+  },
   // Node Degraded (user, 27 Oct): the node reports its command failed, but
   // the lamp did what it was told. Drawn as the node problem (NODE_FAULT);
   // a warning in severity, counted on its own panel row and night line.
   // Kept in step with RULE_CATALOG.R21 / R22 in the API.
-  R21: { label: 'Node degraded (ON reported failed)', state: 'NODE_FAULT', category: 'Controller', priority: 45, color: '#c084fc', nodeDegraded: true },
-  R22: { label: 'Node degraded (OFF reported failed)', state: 'NODE_FAULT', category: 'Controller', priority: 45, color: '#c084fc', nodeDegraded: true },
+  R21: {
+    label: 'Node degraded (ON reported failed)',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 45,
+    color: '#c084fc',
+    nodeDegraded: true,
+  },
+  R22: {
+    label: 'Node degraded (OFF reported failed)',
+    state: 'NODE_FAULT',
+    category: 'Controller',
+    priority: 45,
+    color: '#c084fc',
+    nodeDegraded: true,
+  },
 });
 
 export const normalizeStreetlightRuleId = (value) => {
@@ -74,70 +182,62 @@ export const mapLegacyWarningToV2Rule = (warningText) => {
   }
 
   if (
-    upper.includes('FAILED TO TURN OFF')
-    || upper.includes('FAILED_TO_TURN_OFF')
-    || upper.includes('DAY BURNER')
-    || upper.includes('DAY_BURNER')
-    || upper.includes('DAYBURN')
+    upper.includes('FAILED TO TURN OFF') ||
+    upper.includes('FAILED_TO_TURN_OFF') ||
+    upper.includes('DAY BURNER') ||
+    upper.includes('DAY_BURNER') ||
+    upper.includes('DAYBURN')
   ) {
     return { ruleId: 'R04', ...STREETLIGHT_RULES.R04 };
   }
 
   if (
-    upper.includes('HIGH VOLTAGE')
-    || upper.includes('HIGH_VOLTAGE')
-    || upper.includes('OVER VOLTAGE')
-    || upper.includes('OVER_VOLTAGE')
+    upper.includes('HIGH VOLTAGE') ||
+    upper.includes('HIGH_VOLTAGE') ||
+    upper.includes('OVER VOLTAGE') ||
+    upper.includes('OVER_VOLTAGE')
   ) {
     return { ruleId: 'R11', ...STREETLIGHT_RULES.R11 };
   }
 
   if (
-    upper.includes('LOW VOLTAGE')
-    || upper.includes('LOW_VOLTAGE')
-    || upper.includes('UNDER VOLTAGE')
-    || upper.includes('UNDER_VOLTAGE')
+    upper.includes('LOW VOLTAGE') ||
+    upper.includes('LOW_VOLTAGE') ||
+    upper.includes('UNDER VOLTAGE') ||
+    upper.includes('UNDER_VOLTAGE')
   ) {
     return { ruleId: 'R10', ...STREETLIGHT_RULES.R10 };
   }
 
-  if (
-    upper.includes('ZCD')
-    || upper.includes('ZERO CROSSING')
-    || upper.includes('ZERO_CROSSING')
-  ) {
+  if (upper.includes('ZCD') || upper.includes('ZERO CROSSING') || upper.includes('ZERO_CROSSING')) {
     return { ruleId: 'R07', ...STREETLIGHT_RULES.R07 };
   }
 
-  if (
-    upper.includes('VOLTAGE SENSOR')
-    || upper.includes('AC VOLTAGE SENSOR')
-  ) {
+  if (upper.includes('VOLTAGE SENSOR') || upper.includes('AC VOLTAGE SENSOR')) {
     return { ruleId: 'R05', ...STREETLIGHT_RULES.R05 };
   }
 
   if (
-    upper.includes('GPS')
-    || upper.includes('TIME_FIX')
-    || upper.includes('TIME FIX')
-    || upper.includes('NODE FAULT')
-    || upper.includes('NODE_FAULT')
-    || upper.includes('CONTROLLER')
+    upper.includes('GPS') ||
+    upper.includes('TIME_FIX') ||
+    upper.includes('TIME FIX') ||
+    upper.includes('NODE FAULT') ||
+    upper.includes('NODE_FAULT') ||
+    upper.includes('CONTROLLER')
   ) {
     return { ruleId: 'R06', ...STREETLIGHT_RULES.R06 };
   }
 
-
   if (
-    upper.includes('LANTERN FAULT')
-    || upper.includes('LANTERN_FAULT')
-    || upper.includes('LAMP FAULT')
-    || upper.includes('LAMP_FAULT')
-    || upper.includes('LIGHT FAULT')
-    || upper.includes('LIGHT_FAULT')
-    || upper.includes('FAILED TO TURN ON')
-    || upper.includes('FAILED_TO_TURN_ON')
-    || upper.includes('OPEN CIRCUIT')
+    upper.includes('LANTERN FAULT') ||
+    upper.includes('LANTERN_FAULT') ||
+    upper.includes('LAMP FAULT') ||
+    upper.includes('LAMP_FAULT') ||
+    upper.includes('LIGHT FAULT') ||
+    upper.includes('LIGHT_FAULT') ||
+    upper.includes('FAILED TO TURN ON') ||
+    upper.includes('FAILED_TO_TURN_ON') ||
+    upper.includes('OPEN CIRCUIT')
   ) {
     return { ruleId: 'R08', ...STREETLIGHT_RULES.R08 };
   }
@@ -147,23 +247,20 @@ export const mapLegacyWarningToV2Rule = (warningText) => {
   }
 
   if (
-    upper.includes('POWER LOSS')
-    || upper.includes('POWER_LOSS')
-    || upper.includes('POWER CUT')
-    || upper.includes('POWER_CUT')
-    || upper.includes('FEEDER')
-    || upper === 'E2'
-    || /\bE2\b/.test(upper)
-    || upper.includes('AC_LOSS')
-    || upper.includes('AC_MISSING')
+    upper.includes('POWER LOSS') ||
+    upper.includes('POWER_LOSS') ||
+    upper.includes('POWER CUT') ||
+    upper.includes('POWER_CUT') ||
+    upper.includes('FEEDER') ||
+    upper === 'E2' ||
+    /\bE2\b/.test(upper) ||
+    upper.includes('AC_LOSS') ||
+    upper.includes('AC_MISSING')
   ) {
     return { ruleId: 'R12', ...STREETLIGHT_RULES.R12 };
   }
 
-  if (
-    upper.includes('FLICKER')
-    || upper.includes('AC UNSTABLE')
-  ) {
+  if (upper.includes('FLICKER') || upper.includes('AC UNSTABLE')) {
     return { ruleId: 'R15', ...STREETLIGHT_RULES.R15 };
   }
 
@@ -172,7 +269,10 @@ export const mapLegacyWarningToV2Rule = (warningText) => {
 
 export const parseAndFormatV2Rules = (warningText) => {
   if (!warningText) return { ruleIds: [], formatted: 'Operational warning', primaryRule: null };
-  const parts = String(warningText).split(/·|,|\/|\+/).map((p) => p.trim()).filter(Boolean);
+  const parts = String(warningText)
+    .split(/·|,|\/|\+/)
+    .map((p) => p.trim())
+    .filter(Boolean);
   const foundRules = [];
   const seenRuleIds = new Set();
 
@@ -230,11 +330,13 @@ export const getStreetlightRulePresentation = (record = {}) => {
   // stays the engine's: the lantern state pipeline renames it after the
   // audience filter (lanternStatus.js).
   const controllerRuleId = rule ? getControllerFaultRuleId(record, ruleId) : null;
-  const controller = controllerRuleId ? {
-    label: STREETLIGHT_RULES.R17.label,
-    category: STREETLIGHT_RULES.R17.category,
-    color: STREETLIGHT_RULES.R17.color,
-  } : null;
+  const controller = controllerRuleId
+    ? {
+        label: STREETLIGHT_RULES.R17.label,
+        category: STREETLIGHT_RULES.R17.category,
+        color: STREETLIGHT_RULES.R17.color,
+      }
+    : null;
 
   return {
     ruleId,
@@ -251,8 +353,16 @@ export const getStreetlightRulePresentation = (record = {}) => {
     warningRuleId: isActive && rule?.isWarning ? activeRuleId : null,
     warningLabel: isActive && rule?.isWarning ? rule.label : null,
     state: isActive ? rule?.state || null : null,
-    label: controller?.label || rule?.label || String(record.fault_code || '').trim() || 'No classified rule',
-    category: controller?.category || rule?.category || String(record.rule_category || '').trim() || 'Unknown',
+    label:
+      controller?.label ||
+      rule?.label ||
+      String(record.fault_code || '').trim() ||
+      'No classified rule',
+    category:
+      controller?.category ||
+      rule?.category ||
+      String(record.rule_category || '').trim() ||
+      'Unknown',
     color: controller?.color || rule?.color || '#94a3b8',
     isControllerFault: Boolean(controller),
     authority: String(record.classification_authority || '').trim(),
@@ -279,7 +389,13 @@ export const getRuleStatePresentation = (record = {}, stateInfo = null) => {
   const displayState = String(stateInfo?.state || '');
 
   if (rule.isCandidate) {
-    return { ...rule, ruleState: 'PENDING CONFIRMATION', isCurrent: true, isRetained: false, tone: 'pending' };
+    return {
+      ...rule,
+      ruleState: 'PENDING CONFIRMATION',
+      isCurrent: true,
+      isRetained: false,
+      tone: 'pending',
+    };
   }
   if (rule.isActive) {
     return { ...rule, ruleState: 'ACTIVE', isCurrent: true, isRetained: false, tone: 'active' };
@@ -290,9 +406,10 @@ export const getRuleStatePresentation = (record = {}, stateInfo = null) => {
     return { ...rule, ruleState: 'NORMAL', isCurrent: true, isRetained: false, tone: 'normal' };
   }
 
-  const isUnevaluatable = record?.__mapStale === true
-    || ['OFFLINE', 'UNKNOWN'].includes(displayState)
-    || ['', 'UNKNOWN'].includes(rule.lifecycle);
+  const isUnevaluatable =
+    record?.__mapStale === true ||
+    ['OFFLINE', 'UNKNOWN'].includes(displayState) ||
+    ['', 'UNKNOWN'].includes(rule.lifecycle);
   if (isUnevaluatable) {
     return {
       ...rule,
@@ -305,18 +422,20 @@ export const getRuleStatePresentation = (record = {}, stateInfo = null) => {
   return { ...rule, ruleState: 'NORMAL', isCurrent: true, isRetained: false, tone: 'normal' };
 };
 
-export const hasStreetlightV2Authority = (record = {}) => (
-  String(record.classification_authority || '').trim().toLowerCase() === 'streetlight_rule_engine_v2'
-  || Boolean(
-    normalizeStreetlightRuleId(record.active_rule_id)
-    || normalizeStreetlightRuleId(record.candidate_rule_id)
-    || normalizeStreetlightRuleId(record.rule_id)
-  )
-);
+export const hasStreetlightV2Authority = (record = {}) =>
+  String(record.classification_authority || '')
+    .trim()
+    .toLowerCase() === 'streetlight_rule_engine_v2' ||
+  Boolean(
+    normalizeStreetlightRuleId(record.active_rule_id) ||
+      normalizeStreetlightRuleId(record.candidate_rule_id) ||
+      normalizeStreetlightRuleId(record.rule_id),
+  );
 
-export const hasExplicitStreetlightV2Authority = (record = {}) => (
-  String(record.classification_authority || '').trim().toLowerCase() === 'streetlight_rule_engine_v2'
-);
+export const hasExplicitStreetlightV2Authority = (record = {}) =>
+  String(record.classification_authority || '')
+    .trim()
+    .toLowerCase() === 'streetlight_rule_engine_v2';
 
 /**
  * The only status contract the live map may render for fresh telemetry.
@@ -358,9 +477,13 @@ const OVERVIEW_STATUS_DISPLAY_STATES = {
 // field, but theirs is a raw vendor token that must still be classified.
 export const getAuthoritativeOverviewState = (record = {}) => {
   if (!record || record.status_source !== OVERVIEW_STATUS_SOURCE) return null;
-  return OVERVIEW_STATUS_DISPLAY_STATES[
-    String(record.status || '').trim().toLowerCase()
-  ] || null;
+  return (
+    OVERVIEW_STATUS_DISPLAY_STATES[
+      String(record.status || '')
+        .trim()
+        .toLowerCase()
+    ] || null
+  );
 };
 
 const readRecordNumber = (record, keys) => {
@@ -422,7 +545,9 @@ const POWER_KEYS = ['pwr', 'power', 'active_power', 'powerW', 'power_consumption
 
 const lampFromReading = (record, presentation) => {
   const power = readRecordNumber(record, POWER_KEYS);
-  const reported = normalizeToken(record.lantern_actual_state || record.lamp_state || record.actual_state);
+  const reported = normalizeToken(
+    record.lantern_actual_state || record.lamp_state || record.actual_state,
+  );
   const dimmed = normalizeToken(record.effective_command) === 'DIM' || reported === 'DIM';
   let state;
   if (power !== null) state = isLitByPower(power) ? (dimmed ? 'DIM' : 'ON') : 'OFF';
@@ -432,7 +557,9 @@ const lampFromReading = (record, presentation) => {
     state,
     displayLabel: state,
     ruleId: presentation.ruleId || null,
-    lifecycle: presentation.lifecycle || (hasExplicitStreetlightV2Authority(record) ? 'NORMAL' : 'RAW_OPERATIONAL'),
+    lifecycle:
+      presentation.lifecycle ||
+      (hasExplicitStreetlightV2Authority(record) ? 'NORMAL' : 'RAW_OPERATIONAL'),
     isConfirmed: presentation.lifecycle === 'NORMAL',
   };
 };
@@ -445,10 +572,12 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
   // that fresh reading so the map, device-fault filters, and drawer agree.
   // Other active engine faults remain authoritative.
   const controlPathRule = getControlPathFaultRule(record);
-  if (controlPathRule
-    && !presentation.isActive
-    && !presentation.isCandidate
-    && (!presentation.ruleId || presentation.isNormal)) {
+  if (
+    controlPathRule &&
+    !presentation.isActive &&
+    !presentation.isCandidate &&
+    (!presentation.ruleId || presentation.isNormal)
+  ) {
     return {
       state: STREETLIGHT_RULES[controlPathRule].state,
       displayLabel: STREETLIGHT_RULES[controlPathRule].state.replaceAll('_', ' '),
@@ -464,9 +593,10 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
     return {
       state: authoritativeState,
       displayLabel: authoritativeState.replaceAll('_', ' '),
-      ruleId: presentation.lifecycle === 'ACTIVE'
-        ? presentation.activeRuleId || presentation.ruleId
-        : presentation.ruleId,
+      ruleId:
+        presentation.lifecycle === 'ACTIVE'
+          ? presentation.activeRuleId || presentation.ruleId
+          : presentation.ruleId,
       lifecycle: presentation.lifecycle || 'NORMAL',
       isConfirmed: true,
       isAuthoritative: true,
@@ -490,7 +620,7 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
     }
   }
   const normalRuleId = normalizeStreetlightRuleId(
-    record.rule_id || record.primary_rule_id || record.active_rule_id
+    record.rule_id || record.primary_rule_id || record.active_rule_id,
   );
   if (presentation.lifecycle === 'NORMAL' && ['R01', 'R02', 'R03'].includes(normalRuleId)) {
     const state = STREETLIGHT_RULES[normalRuleId].state;
@@ -505,12 +635,10 @@ export const getStreetlightV2LiveStatus = (record = {}) => {
   return lampFromReading(record, presentation);
 };
 
-export const getStreetlightRuleLabel = (ruleId) => (
-  STREETLIGHT_RULES[normalizeStreetlightRuleId(ruleId)]?.label || 'Unknown rule'
-);
+export const getStreetlightRuleLabel = (ruleId) =>
+  STREETLIGHT_RULES[normalizeStreetlightRuleId(ruleId)]?.label || 'Unknown rule';
 
 // The rule's name for this lantern: a past R08 whose controller held the lamp
 // off is named as the R17 it is (utils/controllerFault.js).
-export const getStreetlightRuleLabelFor = (record, ruleId) => (
-  getStreetlightRuleLabel(shownRuleId(record, normalizeStreetlightRuleId(ruleId)))
-);
+export const getStreetlightRuleLabelFor = (record, ruleId) =>
+  getStreetlightRuleLabel(shownRuleId(record, normalizeStreetlightRuleId(ruleId)));

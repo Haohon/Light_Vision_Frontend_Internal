@@ -2,7 +2,6 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readMapViewSource } from './helpers/mapViewSource.js';
 
-
 const sliceBetween = (source, from, to) => {
   const start = source.indexOf(from);
   assert.notEqual(start, -1, `could not find ${from}`);
@@ -29,9 +28,13 @@ test('the parliament prefetch sweep does not depend on a value that churns', () 
   const sweepStart = sliceBetween(
     mapView,
     'if (hasBackgroundPrefetchedParliamentsRef.current) return undefined;',
-    '\n  }, ['
+    '\n  }, [',
   );
-  const sweepDeps = sliceBetween(mapView.slice(mapView.indexOf(sweepStart) + sweepStart.length), '\n  }, [', ']);');
+  const sweepDeps = sliceBetween(
+    mapView.slice(mapView.indexOf(sweepStart) + sweepStart.length),
+    '\n  }, [',
+    ']);',
+  );
   const sweep = `${sweepStart}${sweepDeps}]);`;
 
   // The cleanup that makes a re-run destructive must still be there; without
@@ -42,22 +45,18 @@ test('the parliament prefetch sweep does not depend on a value that churns', () 
   assert.doesNotMatch(
     deps,
     /\bparliaments\b/,
-    'the sweep must not depend on `parliaments`: it is rebuilt on every commit and its cleanup kills the sweep'
+    'the sweep must not depend on `parliaments`: it is rebuilt on every commit and its cleanup kills the sweep',
   );
   assert.match(
     deps,
     /parliamentKeySignature/,
-    'the sweep should key on the stable parliament key list'
+    'the sweep should key on the stable parliament key list',
   );
 });
 
 test('the parliament key signature is derived from the key list alone', () => {
   const mapView = readMapViewSource();
-  const signature = sliceBetween(
-    mapView,
-    'const parliamentKeySignature = useMemo(',
-    'useEffect('
-  );
+  const signature = sliceBetween(mapView, 'const parliamentKeySignature = useMemo(', 'useEffect(');
   // Membership comes from the boundary file and changes once, from empty to
   // eleven. Anything else in here would reintroduce the churn.
   assert.match(signature, /parliaments\.map\(\(parliament\) => parliament\.key\)\.join\('\|'\)/);

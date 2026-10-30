@@ -17,7 +17,9 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 | as the other MapView tests do.
 */
 const mapView = readMapViewSource();
-const start = mapView.indexOf('// Two stuck cases, while the area\'s own scoped snapshot is in hand:');
+const start = mapView.indexOf(
+  "// Two stuck cases, while the area's own scoped snapshot is in hand:",
+);
 const guard = mapView.slice(start, mapView.indexOf('\n  }, [', start) + 200);
 
 test('the guard exists and compares what was applied with the scoped snapshot', () => {
@@ -29,8 +31,14 @@ test('the guard exists and compares what was applied with the scoped snapshot', 
 test('it re-checks when the applied list changes and retries while the camera flies', () => {
   // In its own hook the two refs arrive as arguments and so are listed; a
   // ref never changes identity, so it adds no re-run.
-  assert.match(guard, /\}, \[applyOverviewSnapshot, hasDetailOverview, isShowingIssueOnlyFallback, lanterns, overview(, appliedOverviewPointsRef)?(, mapMovingRef)?\]\);/);
-  assert.match(guard, /if \(mapMovingRef\.current\) \{\s*timer = window\.setTimeout\(reconcile, OVERVIEW_RECONCILE_DELAY_MS\);/);
+  assert.match(
+    guard,
+    /\},\s*\[\s*applyOverviewSnapshot,\s*hasDetailOverview,\s*isShowingIssueOnlyFallback,\s*lanterns,\s*overview(,\s*appliedOverviewPointsRef)?(,\s*mapMovingRef)?,?\s*\],?\s*\);/,
+  );
+  assert.match(
+    guard,
+    /if \(mapMovingRef\.current\) \{\s*timer = window\.setTimeout\(reconcile, OVERVIEW_RECONCILE_DELAY_MS\);/,
+  );
 });
 
 test('it commits at normal priority, not as a transition the heartbeat can pre-empt', () => {

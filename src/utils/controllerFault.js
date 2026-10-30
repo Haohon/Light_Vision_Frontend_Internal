@@ -16,7 +16,9 @@
  */
 
 export const isControllerHoldingLampOff = (nodeOutputs) => {
-  const parts = String(nodeOutputs || '').split('/').map((part) => Number(part));
+  const parts = String(nodeOutputs || '')
+    .split('/')
+    .map((part) => Number(part));
   if (parts.length !== 3 || parts.some((part) => !Number.isFinite(part))) return false;
   const [on, dim, off] = parts;
   return on === 0 && (dim === 1 || off === 1);
@@ -28,7 +30,9 @@ export const isControllerHoldingLampOff = (nodeOutputs) => {
  * the rule the caller is presenting; without one, the record's active rule.
  */
 export const getControllerFaultRuleId = (record = {}, ruleId = undefined) => {
-  const id = String(ruleId || record?.active_rule_id || '').trim().toUpperCase();
+  const id = String(ruleId || record?.active_rule_id || '')
+    .trim()
+    .toUpperCase();
   return id === 'R08' && isControllerHoldingLampOff(record?.node_outputs) ? 'R17' : null;
 };
 
@@ -41,13 +45,17 @@ const CONTROLLER_RULE_IDS = new Set(['R16', 'R17', 'R18', 'R20', 'R21', 'R22']);
 // whose controller held the lamp off, the rule itself for a controller rule,
 // else null.
 export const controllerRuleOf = (record = {}, ruleId = undefined) => {
-  const id = String(ruleId || record?.active_rule_id || '').trim().toUpperCase();
+  const id = String(ruleId || record?.active_rule_id || '')
+    .trim()
+    .toUpperCase();
   return getControllerFaultRuleId(record, id) || (CONTROLLER_RULE_IDS.has(id) ? id : null);
 };
 
 // The rule to show for a record: its stored rule, or the R17 it really is.
 export const shownRuleId = (record = {}, ruleId = undefined) => {
-  const id = String(ruleId || record?.active_rule_id || '').trim().toUpperCase();
+  const id = String(ruleId || record?.active_rule_id || '')
+    .trim()
+    .toUpperCase();
   return getControllerFaultRuleId(record, id) || id || null;
 };
 

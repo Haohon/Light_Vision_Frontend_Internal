@@ -144,21 +144,34 @@ export const FAULT_OVERVIEW_STATES = FAULT_ISSUE_STATES;
 // Also drawn: a lantern a Site issue row highlights whose own issue state is
 // not a fault (late power ON, under-voltage), marked with the site-issue icon
 // (mapGeoJson's highlightFallbackIssueState; user, 2026-10-16).
-export const FAULT_OVERVIEW_MARKER_STATES = Object.freeze([...FAULT_OVERVIEW_STATES, SITE_ISSUE_STATE]);
+export const FAULT_OVERVIEW_MARKER_STATES = Object.freeze([
+  ...FAULT_OVERVIEW_STATES,
+  SITE_ISSUE_STATE,
+]);
 
 // icon-image match expression, mirroring the state->colour match expressions
 // already used for circle-color throughout LanternLayers.jsx.
 export const FAULT_OVERVIEW_ICON_IMAGE = [
-  'match', ['get', 'issueState'],
-  'CRITICAL', FAULT_OVERVIEW_ICON_IDS.siteIssue,
-  'BLACKOUT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
-  'ASSET_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
-  'SUPPLY_FAULT', FAULT_OVERVIEW_ICON_IDS.siteIssue,
-  'LANTERN_FAULT', FAULT_OVERVIEW_ICON_IDS.lanternFault,
-  'DAY_BURNER', FAULT_OVERVIEW_ICON_IDS.dayBurner,
-  'NODE_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
-  'SENSOR_FAULT', FAULT_OVERVIEW_ICON_IDS.sensorFault,
-  SITE_ISSUE_STATE, FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'match',
+  ['get', 'issueState'],
+  'CRITICAL',
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'BLACKOUT',
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'ASSET_FAULT',
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'SUPPLY_FAULT',
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
+  'LANTERN_FAULT',
+  FAULT_OVERVIEW_ICON_IDS.lanternFault,
+  'DAY_BURNER',
+  FAULT_OVERVIEW_ICON_IDS.dayBurner,
+  'NODE_FAULT',
+  FAULT_OVERVIEW_ICON_IDS.sensorFault,
+  'SENSOR_FAULT',
+  FAULT_OVERVIEW_ICON_IDS.sensorFault,
+  SITE_ISSUE_STATE,
+  FAULT_OVERVIEW_ICON_IDS.siteIssue,
   FAULT_OVERVIEW_ICON_IDS.siteIssue,
 ];
 
@@ -184,10 +197,12 @@ const buildSprites = () => {
     [FAULT_OVERVIEW_ICON_IDS.lanternFault, drawSolidDisc(SITE_ISSUE_COLOR, drawLanternGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.dayBurner, drawSolidDisc(SITE_ISSUE_COLOR, drawSunGlyph)],
     [FAULT_OVERVIEW_ICON_IDS.sensorFault, drawSolidDisc(SITE_ISSUE_COLOR, drawGaugeGlyph)],
-  ].map(([name, canvas]) => {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
-  }).filter(Boolean);
+  ]
+    .map(([name, canvas]) => {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
+    })
+    .filter(Boolean);
   return spriteCache;
 };
 
@@ -197,8 +212,7 @@ export const registerFaultOverviewIcons = (map) => {
   // Only a real style swap drops style images, so on every other call there is
   // nothing to do and this must cost nothing. Check first, build second: the
   // sprites are not even drawn unless the map is actually missing one.
-  const missing = Object.values(FAULT_OVERVIEW_ICON_IDS)
-    .filter((name) => !map.hasImage?.(name));
+  const missing = Object.values(FAULT_OVERVIEW_ICON_IDS).filter((name) => !map.hasImage?.(name));
   if (!missing.length) return;
 
   const sprites = buildSprites();

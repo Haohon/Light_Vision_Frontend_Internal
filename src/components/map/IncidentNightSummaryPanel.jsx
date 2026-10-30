@@ -23,10 +23,41 @@ import { PANEL_BODY, TEXT_MUTED, TEXT_STRONG, WELL } from './mapPanelStyles';
 // on in the same row.
 
 const STATE_ROWS = [
-  { key: 'all', label: 'All Incidents', color: '#38bdf8', shape: 'disc', text: 'A', totalKey: 'all', countTone: 'neutral' },
-  { key: 'affected', label: 'Still Affected', color: '#e11d48', shape: 'pin', totalKey: 'affected', countTone: 'affected' },
-  { key: 'recovered', label: 'Recovered', color: '#16a34a', shape: 'disc', glyph: 'check', totalKey: 'recovered', countTone: 'recovered' },
-  { key: 'repeated', label: 'Repeated (3x+)', color: '#7c3aed', shape: 'disc', text: '3+', totalKey: 'repeated', countTone: 'repeated' },
+  {
+    key: 'all',
+    label: 'All Incidents',
+    color: '#38bdf8',
+    shape: 'disc',
+    text: 'A',
+    totalKey: 'all',
+    countTone: 'neutral',
+  },
+  {
+    key: 'affected',
+    label: 'Still Affected',
+    color: '#e11d48',
+    shape: 'pin',
+    totalKey: 'affected',
+    countTone: 'affected',
+  },
+  {
+    key: 'recovered',
+    label: 'Recovered',
+    color: '#16a34a',
+    shape: 'disc',
+    glyph: 'check',
+    totalKey: 'recovered',
+    countTone: 'recovered',
+  },
+  {
+    key: 'repeated',
+    label: 'Repeated (3x+)',
+    color: '#7c3aed',
+    shape: 'disc',
+    text: '3+',
+    totalKey: 'repeated',
+    countTone: 'repeated',
+  },
 ];
 
 function IncidentNightSummaryPanel({
@@ -62,19 +93,33 @@ function IncidentNightSummaryPanel({
       <div className={`${PANEL_BODY} space-y-4 p-3`}>
         <section>
           <PanelHeading
-            action={isFetching ? (
-              <span className="flex items-center gap-1.5 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
-                <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" />
-                Syncing
-              </span>
-            ) : null}
+            action={
+              isFetching ? (
+                <span className="flex items-center gap-1.5 rounded-full bg-sky-500/10 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wider text-sky-600 dark:text-sky-400">
+                  <span className="h-1.5 w-1.5 animate-pulse rounded-full bg-sky-500" />
+                  Syncing
+                </span>
+              ) : null
+            }
           >
             Operation night summary
           </PanelHeading>
           <div className="mt-2 grid grid-cols-2 gap-2">
-            <SummaryTile label="Still affected" value={summary.still_affected.toLocaleString()} tone="affected" />
-            <SummaryTile label="Recovered" value={summary.recovered.toLocaleString()} tone="recovered" />
-            <SummaryTile label="Repeated (3x+)" value={summary.repeated.toLocaleString()} tone="repeated" />
+            <SummaryTile
+              label="Still affected"
+              value={summary.still_affected.toLocaleString()}
+              tone="affected"
+            />
+            <SummaryTile
+              label="Recovered"
+              value={summary.recovered.toLocaleString()}
+              tone="recovered"
+            />
+            <SummaryTile
+              label="Repeated (3x+)"
+              value={summary.repeated.toLocaleString()}
+              tone="repeated"
+            />
             <SummaryTile label="Mapped groups" value={summary.mapped_groups.toLocaleString()} />
           </div>
         </section>
@@ -86,12 +131,16 @@ function IncidentNightSummaryPanel({
               <FilterRow
                 key={row.key}
                 isActive={filters.state === row.key}
-                onSelect={() => onFilterChange({ ...filters, state: filters.state === row.key ? 'all' : row.key })}
-                swatch={(
+                onSelect={() =>
+                  onFilterChange({ ...filters, state: filters.state === row.key ? 'all' : row.key })
+                }
+                swatch={
                   <MarkerSwatch color={row.color} shape={row.shape}>
-                    {row.text || <IncidentNightGlyph glyph={row.glyph || 'lantern'} className="h-3.5 w-3.5" />}
+                    {row.text || (
+                      <IncidentNightGlyph glyph={row.glyph || 'lantern'} className="h-3.5 w-3.5" />
+                    )}
                   </MarkerSwatch>
-                )}
+                }
                 label={row.label}
                 count={stateTotals?.[row.totalKey]}
                 countTone={row.countTone}
@@ -116,9 +165,13 @@ function IncidentNightSummaryPanel({
                 under Controller Fault (utils/controllerFault.js); the API
                 sends DBKL no other controller rule, so that row appears for
                 it only when it holds those. */}
-            {INCIDENT_NIGHT_TYPE_ORDER.filter((key) => areMapDiagnosticsVisible()
-              || AUDIENCE_INCIDENT_NIGHT_TYPES.includes(key)
-              || ((key === 'other' || key === 'controller_fault') && Number(typeTotals?.[key] || 0) > 0)).map((key) => {
+            {INCIDENT_NIGHT_TYPE_ORDER.filter(
+              (key) =>
+                areMapDiagnosticsVisible() ||
+                AUDIENCE_INCIDENT_NIGHT_TYPES.includes(key) ||
+                ((key === 'other' || key === 'controller_fault') &&
+                  Number(typeTotals?.[key] || 0) > 0),
+            ).map((key) => {
               const meta = INCIDENT_NIGHT_TYPES[key];
               const isActive = filters.type === key;
               return (
@@ -126,11 +179,15 @@ function IncidentNightSummaryPanel({
                   key={key}
                   isActive={isActive}
                   onSelect={() => onFilterChange({ ...filters, type: isActive ? 'all' : key })}
-                  swatch={(
+                  swatch={
                     <GlyphTile color={meta.color}>
-                      <IncidentNightGlyph glyph={meta.glyph} className="h-3.5 w-3.5" style={{ color: meta.color }} />
+                      <IncidentNightGlyph
+                        glyph={meta.glyph}
+                        className="h-3.5 w-3.5"
+                        style={{ color: meta.color }}
+                      />
                     </GlyphTile>
-                  )}
+                  }
                   label={meta.label}
                   hint={meta.hint}
                   count={typeTotals?.[key]}
@@ -153,7 +210,9 @@ function IncidentNightSummaryPanel({
           <PanelHeading>Operation night</PanelHeading>
 
           <label className={`relative mt-2 block h-12 px-2.5 pt-[19px] ${WELL}`}>
-            <span className={`pointer-events-none absolute left-2.5 top-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.16em] ${TEXT_MUTED}`}>
+            <span
+              className={`pointer-events-none absolute left-2.5 top-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.16em] ${TEXT_MUTED}`}
+            >
               <CalendarDays className="h-2.5 w-2.5" />
               Operation date
             </span>
@@ -177,8 +236,16 @@ function IncidentNightSummaryPanel({
               value={lens}
               onChange={(next) => onLensChange?.(next)}
               options={[
-                { value: 'night', label: 'Selected night', title: 'Incidents from this operation night' },
-                { value: 'recurring', label: 'Recurring 7d', title: 'Only lanterns that faulted repeatedly in the 7-day window' },
+                {
+                  value: 'night',
+                  label: 'Selected night',
+                  title: 'Incidents from this operation night',
+                },
+                {
+                  value: 'recurring',
+                  label: 'Recurring 7d',
+                  title: 'Only lanterns that faulted repeatedly in the 7-day window',
+                },
               ]}
             />
           </div>

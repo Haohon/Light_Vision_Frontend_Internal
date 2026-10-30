@@ -14,13 +14,20 @@ import { test as base, expect } from '@playwright/test';
 
 import { FAKE_ADMIN_SESSION, FAKE_USERS, THEME_STORAGE_KEY, isMapboxAsset } from './pages.js';
 
-const fixture = JSON.parse(gunzipSync(readFileSync(new URL('../fixtures/api.json.gz', import.meta.url))).toString('utf8'));
+const fixture = JSON.parse(
+  gunzipSync(readFileSync(new URL('../fixtures/api.json.gz', import.meta.url))).toString('utf8'),
+);
 // When the fixtures were recorded: tests that read time-dependent states
 // (switch-on, stale, night) pin the browser clock here.
 export const FIXTURE_RECORDED_AT = new Date(fixture.recorded_at);
 const recorded = Object.entries(fixture.entries).map(([key, entry]) => {
   const url = new URL(key, 'http://app.local');
-  return { key, path: `${key.startsWith('http') ? url.origin : ''}${url.pathname}`, params: url.searchParams, entry };
+  return {
+    key,
+    path: `${key.startsWith('http') ? url.origin : ''}${url.pathname}`,
+    params: url.searchParams,
+    entry,
+  };
 });
 
 // The recording of this exact request, or else the recording of the same
@@ -46,11 +53,12 @@ function findRecording(url, origin) {
   return best;
 }
 
-const fulfillRecording = (route, entry) => route.fulfill({
-  status: entry.status,
-  contentType: entry.contentType,
-  body: Buffer.from(entry.body, 'base64'),
-});
+const fulfillRecording = (route, entry) =>
+  route.fulfill({
+    status: entry.status,
+    contentType: entry.contentType,
+    body: Buffer.from(entry.body, 'base64'),
+  });
 
 export async function routeApp(page, { origin, session = FAKE_ADMIN_SESSION } = {}) {
   // socket.io goes straight to a WebSocket, which page.route never sees.
@@ -61,7 +69,8 @@ export async function routeApp(page, { origin, session = FAKE_ADMIN_SESSION } = 
 
     if (url.origin === origin && url.pathname.startsWith('/api/')) {
       if (url.pathname === '/api/account/session') return route.fulfill({ json: session });
-      if (url.pathname === '/api/account/users') return route.fulfill({ json: { ...FAKE_USERS, total: FAKE_USERS.users.length } });
+      if (url.pathname === '/api/account/users')
+        return route.fulfill({ json: { ...FAKE_USERS, total: FAKE_USERS.users.length } });
       if (request.method() !== 'GET') {
         return route.fulfill({ status: 403, json: { error: 'browser tests do not write' } });
       }
@@ -70,7 +79,8 @@ export async function routeApp(page, { origin, session = FAKE_ADMIN_SESSION } = 
         ? fulfillRecording(route, entry)
         : route.fulfill({ status: 404, json: { error: 'not recorded', path: url.pathname } });
     }
-    if (url.origin === origin && url.pathname.startsWith('/socket.io/')) return route.abort('blockedbyclient');
+    if (url.origin === origin && url.pathname.startsWith('/socket.io/'))
+      return route.abort('blockedbyclient');
     if (url.origin === origin) return route.continue();
     if (isMapboxAsset(url)) {
       const entry = findRecording(url, origin);
@@ -97,14 +107,25 @@ export const test = base.extend({
     });
     page.on('response', (response) => {
       const url = new URL(response.url());
-      if (url.origin === origin && url.pathname.startsWith('/v2/assets/') && response.status() >= 400) {
+      if (
+        url.origin === origin &&
+        url.pathname.startsWith('/v2/assets/') &&
+        response.status() >= 400
+      ) {
         crashes.push(`build file failed to load: ${url.pathname} (${response.status()})`);
       }
     });
 
-    await page.addInitScript(([key, value]) => {
-      try { localStorage.setItem(key, value); } catch { /* storage blocked */ }
-    }, [THEME_STORAGE_KEY, theme]);
+    await page.addInitScript(
+      ([key, value]) => {
+        try {
+          localStorage.setItem(key, value);
+        } catch {
+          /* storage blocked */
+        }
+      },
+      [THEME_STORAGE_KEY, theme],
+    );
     await routeApp(page, { origin });
 
     await use(page);

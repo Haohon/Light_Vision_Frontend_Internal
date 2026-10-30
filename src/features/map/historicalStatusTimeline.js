@@ -108,14 +108,12 @@ const MALAYSIA_STAMP = new Intl.DateTimeFormat('en-GB', {
 });
 
 /** `22:15` on Malaysia's clock -- the only clock this panel's axis uses. */
-export const formatTimelineClock = (timestampMs) => (
-  Number.isFinite(timestampMs) ? MALAYSIA_CLOCK.format(new Date(timestampMs)) : '--:--'
-);
+export const formatTimelineClock = (timestampMs) =>
+  Number.isFinite(timestampMs) ? MALAYSIA_CLOCK.format(new Date(timestampMs)) : '--:--';
 
 /** `21 Sep 22:15:03 MYT`, for the heartbeat tooltip. */
-export const formatTimelineStamp = (timestampMs) => (
-  Number.isFinite(timestampMs) ? `${MALAYSIA_STAMP.format(new Date(timestampMs))} MYT` : '--'
-);
+export const formatTimelineStamp = (timestampMs) =>
+  Number.isFinite(timestampMs) ? `${MALAYSIA_STAMP.format(new Date(timestampMs))} MYT` : '--';
 
 /** `9h 12m` / `48m` / `0m` -- never a bare minute count over an hour. */
 export const formatTimelineDuration = (durationMs) => {
@@ -196,7 +194,9 @@ export const classifyHeartbeatRow = (row = {}) => {
       lampCtrl: record.lamp_ctrl,
       // "on/dim/off", for naming a reading's own R08 as the node's when its
       // controller held the lamp off. Null on a row with no status byte.
-      nodeOutputs: [record.on_ctrl, record.dim_ctrl, record.off_ctrl].every((value) => Number.isFinite(value))
+      nodeOutputs: [record.on_ctrl, record.dim_ctrl, record.off_ctrl].every((value) =>
+        Number.isFinite(value),
+      )
         ? `${record.on_ctrl}/${record.dim_ctrl}/${record.off_ctrl}`
         : null,
       zcd: record.zcd,
@@ -312,11 +312,10 @@ export const normalizeRuleIntervals = (intervals = [], windowStartMs, windowEndM
 };
 
 /** The engine fault standing at `timestampMs`, if any. */
-export const findStandingInterval = (intervals, timestampMs) => (
+export const findStandingInterval = (intervals, timestampMs) =>
   (intervals || []).find(
-    (interval) => timestampMs >= interval.startMs && timestampMs < interval.endMs
-  ) || null
-);
+    (interval) => timestampMs >= interval.startMs && timestampMs < interval.endMs,
+  ) || null;
 
 const TRANSITION_LABELS = {
   [`${OPERATIONAL_STATUS_ON}->${OPERATIONAL_STATUS_FAULT}`]: 'Fault Start',
@@ -338,9 +337,8 @@ const TRANSITION_LABELS = {
  * looking for, so it is drawn brighter and always keeps its label when labels
  * have to be thinned for space. An ordinary ON/OFF switch is ordinary.
  */
-const isEmphasized = (from, to) => (
-  from === OPERATIONAL_STATUS_FAULT || to === OPERATIONAL_STATUS_FAULT
-);
+const isEmphasized = (from, to) =>
+  from === OPERATIONAL_STATUS_FAULT || to === OPERATIONAL_STATUS_FAULT;
 
 /*
  * How many times the lantern was faulted, not how many segments are red.
@@ -420,7 +418,12 @@ export const buildHistoricalStatusTimeline = ({
       // is the lantern being dark BECAUSE it is faulted.
       const standing = findStandingInterval(windowIntervals, point.timestampMs);
       return standing
-        ? { ...point, standingRuleId: standing.ruleId, standingStatus: standing.status, standingNodeOutputs: standing.nodeOutputs }
+        ? {
+            ...point,
+            standingRuleId: standing.ruleId,
+            standingStatus: standing.status,
+            standingNodeOutputs: standing.nodeOutputs,
+          }
         : { ...point, standingRuleId: null, standingStatus: null, standingNodeOutputs: null };
     });
 
@@ -445,7 +448,8 @@ export const buildHistoricalStatusTimeline = ({
     const next = timeline[index + 1];
     const nextMs = next ? next.timestampMs : end;
     // A gap before this reading that no earlier reading still speaks for.
-    if (point.timestampMs > cursor) pushSpan(cursor, point.timestampMs, TIMELINE_STATE_NO_DATA, null);
+    if (point.timestampMs > cursor)
+      pushSpan(cursor, point.timestampMs, TIMELINE_STATE_NO_DATA, null);
     const spoken = Math.min(point.timestampMs + carryMs, nextMs);
     pushSpan(point.timestampMs, spoken, point.state, point);
     cursor = Math.max(cursor, Math.min(spoken, end));
@@ -463,12 +467,16 @@ export const buildHistoricalStatusTimeline = ({
    * produces a transition at the instant the engine recorded it.
    */
   const faultIntervals = normalizeRuleIntervals(ruleIntervals, start, end);
-  const edges = [...new Set([
-    start,
-    end,
-    ...spans.flatMap((span) => [span.startMs, span.endMs]),
-    ...faultIntervals.flatMap((interval) => [interval.startMs, interval.endMs]),
-  ])].sort((a, b) => a - b).filter((edge) => edge >= start && edge <= end);
+  const edges = [
+    ...new Set([
+      start,
+      end,
+      ...spans.flatMap((span) => [span.startMs, span.endMs]),
+      ...faultIntervals.flatMap((interval) => [interval.startMs, interval.endMs]),
+    ]),
+  ]
+    .sort((a, b) => a - b)
+    .filter((edge) => edge >= start && edge <= end);
 
   const composed = [];
   for (let index = 0; index < edges.length - 1; index += 1) {
@@ -478,7 +486,7 @@ export const buildHistoricalStatusTimeline = ({
     const probe = sliceStart + (sliceEnd - sliceStart) / 2;
     const fault = findStandingInterval(faultIntervals, probe);
     const base = spans.find((span) => probe >= span.startMs && probe < span.endMs) || null;
-    const state = fault ? OPERATIONAL_STATUS_FAULT : (base?.state || TIMELINE_STATE_NO_DATA);
+    const state = fault ? OPERATIONAL_STATUS_FAULT : base?.state || TIMELINE_STATE_NO_DATA;
     const litState = base?.state || TIMELINE_STATE_NO_DATA;
     const previous = composed[composed.length - 1];
     // litState is part of the identity on purpose: a 24-hour standing fault
@@ -486,11 +494,13 @@ export const buildHistoricalStatusTimeline = ({
     // whichever lamp state the first slice happened to have for the whole
     // span. Fault EPISODES are counted as contiguous runs below rather than
     // as segments, so this finer split cannot inflate them.
-    if (previous
-      && previous.state === state
-      && previous.fault === fault
-      && previous.litState === litState
-      && previous.endMs === sliceStart) {
+    if (
+      previous &&
+      previous.state === state &&
+      previous.fault === fault &&
+      previous.litState === litState &&
+      previous.endMs === sliceStart
+    ) {
       previous.endMs = sliceEnd;
       continue;
     }
@@ -550,11 +560,12 @@ export const buildHistoricalStatusTimeline = ({
     // handoff -- the band was already red and nothing changed for whoever is
     // reading it. Node 94D6 drew a spurious "Fault -> R18" at 18:05 for
     // exactly that seam.
-    const ruleChanged = !stateChanged
-      && to === OPERATIONAL_STATUS_FAULT
-      && Boolean(previous.ruleId)
-      && Boolean(segment.ruleId)
-      && previous.ruleId !== segment.ruleId;
+    const ruleChanged =
+      !stateChanged &&
+      to === OPERATIONAL_STATUS_FAULT &&
+      Boolean(previous.ruleId) &&
+      Boolean(segment.ruleId) &&
+      previous.ruleId !== segment.ruleId;
     if (!stateChanged && !ruleChanged) continue;
     transitions.push({
       key: `tr-${segment.startMs}-${from}-${to}-${segment.ruleId || ''}`,
@@ -564,20 +575,24 @@ export const buildHistoricalStatusTimeline = ({
       to,
       label: ruleChanged
         ? `${previous.ruleId || 'Fault'} → ${segment.ruleId || 'Fault'}`
-        : (TRANSITION_LABELS[`${from}->${to}`] || `${from} → ${to}`),
+        : TRANSITION_LABELS[`${from}->${to}`] || `${from} → ${to}`,
       emphasized: ruleChanged || isEmphasized(from, to),
       // The rule being entered, or the one just left, so a callout can name
       // which fault started or ended here. A rule change already names both
       // in its label.
       ruleId: ruleChanged
         ? null
-        : (to === OPERATIONAL_STATUS_FAULT ? segment.ruleId : previous.ruleId),
+        : to === OPERATIONAL_STATUS_FAULT
+          ? segment.ruleId
+          : previous.ruleId,
       point: segment.point,
     });
   }
 
   const totals = TIMELINE_STATES.reduce((acc, state) => ({ ...acc, [state]: 0 }), {});
-  segments.forEach((segment) => { totals[segment.state] += segment.durationMs; });
+  segments.forEach((segment) => {
+    totals[segment.state] += segment.durationMs;
+  });
 
   const last = segments[segments.length - 1];
   /*
@@ -594,10 +609,13 @@ export const buildHistoricalStatusTimeline = ({
   }
   const summary = {
     totals,
-    percentages: TIMELINE_STATES.reduce((acc, state) => ({
-      ...acc,
-      [state]: (totals[state] / durationMs) * 100,
-    }), {}),
+    percentages: TIMELINE_STATES.reduce(
+      (acc, state) => ({
+        ...acc,
+        [state]: (totals[state] / durationMs) * 100,
+      }),
+      {},
+    ),
     // One episode per contiguous FAULT span, which is what "how many times did
     // this lantern break tonight" means -- not how many faulted heartbeats
     // there were. Counted off the COMPOSED segments, so a register-level

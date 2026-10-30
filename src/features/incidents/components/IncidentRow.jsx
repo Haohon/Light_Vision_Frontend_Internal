@@ -27,7 +27,13 @@ import {
  * still here; they are ranked instead of tabulated, and each badge can explain
  * itself rather than assuming the reader knows the vocabulary.
  */
-export default function IncidentRow({ incident, onOpen, onAcknowledge, onRequestMaintenance, isWorking }) {
+export default function IncidentRow({
+  incident,
+  onOpen,
+  onAcknowledge,
+  onRequestMaintenance,
+  isWorking,
+}) {
   const severity = String(incident.severity || 'LOW').toUpperCase();
   const tone = getSeverityTone(severity);
   const statusColors = INCIDENT_STATUS_COLORS[incident.incident_status];
@@ -66,7 +72,9 @@ export default function IncidentRow({ incident, onOpen, onAcknowledge, onRequest
       <div className="min-w-0 flex-1 space-y-2">
         {/* What is wrong */}
         <div className="flex flex-wrap items-center gap-2">
-          <span className={`rounded-md border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide ${tone.badge}`}>
+          <span
+            className={`rounded-md border px-2 py-0.5 text-[9px] font-black uppercase tracking-wide ${tone.badge}`}
+          >
             {severity}
           </span>
           <strong className="text-sm font-black text-slate-900 dark:text-white">
@@ -75,13 +83,17 @@ export default function IncidentRow({ incident, onOpen, onAcknowledge, onRequest
           <span className="rounded bg-slate-100 px-1.5 py-0.5 font-mono text-[10px] font-bold text-slate-600 dark:bg-white/5 dark:text-slate-300">
             {incident.primary_rule_id}
           </span>
-          <span className="font-mono text-[10px] font-bold text-slate-400">{incident.incident_id}</span>
+          <span className="font-mono text-[10px] font-bold text-slate-400">
+            {incident.incident_id}
+          </span>
         </div>
 
         {/* Where */}
         <div className="flex flex-wrap items-center gap-x-2 gap-y-1 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
           <MapPin className="h-3.5 w-3.5 shrink-0" />
-          <span className="text-slate-700 dark:text-slate-200">{incident.parlimen_name || 'Unknown parliament'}</span>
+          <span className="text-slate-700 dark:text-slate-200">
+            {incident.parlimen_name || 'Unknown parliament'}
+          </span>
           {(incident.group_name || incident.group_id) && (
             <>
               <span aria-hidden="true">·</span>
@@ -127,7 +139,9 @@ export default function IncidentRow({ incident, onOpen, onAcknowledge, onRequest
           </span>
 
           {ticketIds.length ? (
-            <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${MAINTENANCE_STATUS_COLORS[maintenanceStatus] || ''}`}>
+            <span
+              className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${MAINTENANCE_STATUS_COLORS[maintenanceStatus] || ''}`}
+            >
               <Wrench className="h-3 w-3" />
               {ticketIds.length > 1 ? `${ticketIds.length} tickets` : ticketIds[0]}
               {' · '}
@@ -146,7 +160,9 @@ export default function IncidentRow({ incident, onOpen, onAcknowledge, onRequest
             </span>
           )}
 
-          <span className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${SLA_STATUS_COLORS[slaStatus] || ''}`}>
+          <span
+            className={`inline-flex items-center gap-1 rounded-full border px-2.5 py-1 text-[9px] font-black uppercase ${SLA_STATUS_COLORS[slaStatus] || ''}`}
+          >
             SLA {String(slaStatus).replace(/_/g, ' ')}
             <InfoHint label="SLA" align="right">
               {SLA_STATUS_HELP[slaStatus] || 'Time budget for resolving this incident.'}

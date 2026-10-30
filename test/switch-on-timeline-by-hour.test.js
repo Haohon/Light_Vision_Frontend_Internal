@@ -22,9 +22,23 @@ const sum = (rows) => rows.reduce((total, row) => total + row.lanterns, 0);
 
 test('one bar for every night hour, 19:00 to 06:00, in order', () => {
   const rows = mergeSwitchOnTimelineByHour(timeline);
-  assert.deepEqual(rows.map((row) => row.label), [
-    '19:00', '20:00', '21:00', '22:00', '23:00', '00:00', '01:00', '02:00', '03:00', '04:00', '05:00', '06:00',
-  ]);
+  assert.deepEqual(
+    rows.map((row) => row.label),
+    [
+      '19:00',
+      '20:00',
+      '21:00',
+      '22:00',
+      '23:00',
+      '00:00',
+      '01:00',
+      '02:00',
+      '03:00',
+      '04:00',
+      '05:00',
+      '06:00',
+    ],
+  );
   assert.equal(rows.find((row) => row.label === '22:00').lanterns, 0);
 });
 
@@ -44,7 +58,9 @@ test('an hour that holds both classifications is still one number', () => {
 });
 
 test('an hour outside 19:00-06:00 is kept, in the night order', () => {
-  const rows = mergeSwitchOnTimelineByHour([{ label: '18:00', classification: 'on_time', lanterns: 5 }]);
+  const rows = mergeSwitchOnTimelineByHour([
+    { label: '18:00', classification: 'on_time', lanterns: 5 },
+  ]);
   assert.equal(rows[0].label, '18:00');
   assert.equal(rows[0].lanterns, 5);
 });

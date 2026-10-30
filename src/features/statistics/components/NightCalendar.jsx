@@ -86,7 +86,9 @@ export default function NightCalendar({ value, showingNight, onPick, buttonClass
         className={`${buttonClassName} inline-flex items-center gap-2`}
       >
         <CalendarDays className="relative z-10 h-4 w-4" aria-hidden="true" />
-        <span className="relative z-10 whitespace-nowrap">{value ? nightTitle(value) : 'Pick a night'}</span>
+        <span className="relative z-10 whitespace-nowrap">
+          {value ? nightTitle(value) : 'Pick a night'}
+        </span>
       </button>
 
       {open && (
@@ -96,7 +98,9 @@ export default function NightCalendar({ value, showingNight, onPick, buttonClass
           className="absolute left-0 top-full z-20 mt-2 w-[min(19rem,calc(100vw-2rem))] rounded-xl border border-slate-200 bg-white p-3 text-slate-700 shadow-2xl shadow-slate-900/15 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:shadow-slate-950/60"
         >
           {datesQuery.isPending ? (
-            <div className="px-2 py-6 text-center text-xs font-semibold text-slate-500">Loading nights…</div>
+            <div className="px-2 py-6 text-center text-xs font-semibold text-slate-500">
+              Loading nights…
+            </div>
           ) : failed ? (
             <div className="px-2 py-6 text-center text-xs font-semibold text-slate-500">
               Could not load the list of nights. Try again in a moment.
@@ -113,7 +117,9 @@ export default function NightCalendar({ value, showingNight, onPick, buttonClass
                 >
                   <ChevronLeft className="h-4 w-4" />
                 </button>
-                <div className="text-sm font-black text-slate-900 dark:text-white">{monthTitle(shownMonth)}</div>
+                <div className="text-sm font-black text-slate-900 dark:text-white">
+                  {monthTitle(shownMonth)}
+                </div>
                 <button
                   type="button"
                   aria-label="Next month"
@@ -126,42 +132,52 @@ export default function NightCalendar({ value, showingNight, onPick, buttonClass
               </div>
 
               <div className="grid grid-cols-7 gap-1 text-center text-[10px] font-black uppercase tracking-wide text-slate-400 dark:text-slate-500">
-                {WEEKDAYS.map((day) => <div key={day} className="py-1">{day}</div>)}
+                {WEEKDAYS.map((day) => (
+                  <div key={day} className="py-1">
+                    {day}
+                  </div>
+                ))}
               </div>
               <div className="grid grid-cols-7 gap-1">
-                {monthGrid(shownMonth).flat().map((evening, index) => {
-                  if (!evening) return <div key={`blank-${index}`} />;
-                  const hasReport = evenings.has(evening);
-                  const isSelected = evening === selectedEvening;
-                  const isLatest = evening === lastEvening;
-                  return (
-                    <button
-                      key={evening}
-                      type="button"
-                      disabled={!hasReport}
-                      onClick={() => pick(evening)}
-                      // Not text-slate-300: index.css repaints that class in the light theme
-                      // as a mid grey that reads like a pickable date.
-                      title={hasReport ? undefined : 'No stored report for this night'}
-                      className={`relative h-9 rounded-md text-xs font-bold transition ${
-                        isSelected
-                          ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25'
-                          : hasReport
-                            ? 'text-slate-700 hover:bg-amber-400/15 hover:text-amber-700 dark:text-slate-200 dark:hover:text-amber-200'
-                            : 'cursor-not-allowed text-slate-400/70 line-through decoration-slate-400/70 dark:text-slate-600 dark:decoration-slate-600/70'
-                      }`}
-                    >
-                      {Number(evening.slice(8))}
-                      {isLatest && !isSelected && (
-                        <span className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-amber-400" aria-hidden="true" />
-                      )}
-                    </button>
-                  );
-                })}
+                {monthGrid(shownMonth)
+                  .flat()
+                  .map((evening, index) => {
+                    if (!evening) return <div key={`blank-${index}`} />;
+                    const hasReport = evenings.has(evening);
+                    const isSelected = evening === selectedEvening;
+                    const isLatest = evening === lastEvening;
+                    return (
+                      <button
+                        key={evening}
+                        type="button"
+                        disabled={!hasReport}
+                        onClick={() => pick(evening)}
+                        // Not text-slate-300: index.css repaints that class in the light theme
+                        // as a mid grey that reads like a pickable date.
+                        title={hasReport ? undefined : 'No stored report for this night'}
+                        className={`relative h-9 rounded-md text-xs font-bold transition ${
+                          isSelected
+                            ? 'bg-amber-400 text-slate-950 shadow-md shadow-amber-500/25'
+                            : hasReport
+                              ? 'text-slate-700 hover:bg-amber-400/15 hover:text-amber-700 dark:text-slate-200 dark:hover:text-amber-200'
+                              : 'cursor-not-allowed text-slate-400/70 line-through decoration-slate-400/70 dark:text-slate-600 dark:decoration-slate-600/70'
+                        }`}
+                      >
+                        {Number(evening.slice(8))}
+                        {isLatest && !isSelected && (
+                          <span
+                            className="absolute bottom-1 left-1/2 h-1 w-1 -translate-x-1/2 rounded-full bg-amber-400"
+                            aria-hidden="true"
+                          />
+                        )}
+                      </button>
+                    );
+                  })}
               </div>
 
               <div className="mt-3 border-t border-slate-200 pt-2 text-[11px] font-semibold leading-snug text-slate-500 dark:border-slate-800 dark:text-slate-400">
-                Each date is the evening the night began (19:00 to 07:00 the next morning). Crossed-out dates have no stored report.
+                Each date is the evening the night began (19:00 to 07:00 the next morning).
+                Crossed-out dates have no stored report.
               </div>
             </>
           )}

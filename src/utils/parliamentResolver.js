@@ -2,7 +2,7 @@
  * S5 Street Light Platform - Parliamentary Constituency Resolver
  * Resolves any alert, group ID, pole ID, or location string to one of the
  * 11 official Parliamentary Constituencies of the Federal Territory of Kuala Lumpur (P114 - P124).
- * 
+ *
  * "Kuala Lumpur" is the Federal Territory / city name, NOT an individual parliamentary constituency.
  */
 
@@ -26,76 +26,181 @@ export const OFFICIAL_PARLIAMENTS = [
     code: 'P116',
     name: 'Wangsa Maju',
     prefixes: ['WM'],
-    keywords: ['WANGSA MAJU', 'SETAPAK', 'DANAU KOTA', 'SRI RAMPAI', 'DESA SETAPAK', 'SEKAP', 'WANGSA MELAWATI'],
+    keywords: [
+      'WANGSA MAJU',
+      'SETAPAK',
+      'DANAU KOTA',
+      'SRI RAMPAI',
+      'DESA SETAPAK',
+      'SEKAP',
+      'WANGSA MELAWATI',
+    ],
   },
   {
     id: 'P117',
     code: 'P117',
     name: 'Segambut',
     prefixes: ['SG'],
-    keywords: ['SEGAMBUT', 'DUTAMAS', 'MONT KIARA', 'SRI HARTAMAS', 'HARTAMAS', 'DESA PARKCITY', 'DMR', 'JSH'],
+    keywords: [
+      'SEGAMBUT',
+      'DUTAMAS',
+      'MONT KIARA',
+      'SRI HARTAMAS',
+      'HARTAMAS',
+      'DESA PARKCITY',
+      'DMR',
+      'JSH',
+    ],
   },
   {
     id: 'P118',
     code: 'P118',
     name: 'Setiawangsa',
     prefixes: ['SW'],
-    keywords: ['SETIAWANGSA', 'JELATEK', 'KERAMAT', 'AIR PANAS', 'AU', 'AU1', 'AU2', 'AU3', 'AU4', 'AU5'],
+    keywords: [
+      'SETIAWANGSA',
+      'JELATEK',
+      'KERAMAT',
+      'AIR PANAS',
+      'AU',
+      'AU1',
+      'AU2',
+      'AU3',
+      'AU4',
+      'AU5',
+    ],
   },
   {
     id: 'P119',
     code: 'P119',
     name: 'Titiwangsa',
     prefixes: ['TT', 'TW'],
-    keywords: ['TITIWANGSA', 'KAMPUNG BARU', 'KG BARU', 'CHOW KIT', 'PEKELILING', 'DATARAN MERDEKA', 'JALAN TUANKU ABDUL RAHMAN', 'TAR'],
+    keywords: [
+      'TITIWANGSA',
+      'KAMPUNG BARU',
+      'KG BARU',
+      'CHOW KIT',
+      'PEKELILING',
+      'DATARAN MERDEKA',
+      'JALAN TUANKU ABDUL RAHMAN',
+      'TAR',
+    ],
   },
   {
     id: 'P120',
     code: 'P120',
     name: 'Bukit Bintang',
     prefixes: ['BB'],
-    keywords: ['BUKIT BINTANG', 'BUKIT BINTANG 2', 'JSI', 'SULTAN ISMAIL', 'IMBI', 'PUDU', 'KLCC', 'RAJA CHULAN', 'CEYLON', 'BUKIT CEYLON', 'TUN PERAK'],
+    keywords: [
+      'BUKIT BINTANG',
+      'BUKIT BINTANG 2',
+      'JSI',
+      'SULTAN ISMAIL',
+      'IMBI',
+      'PUDU',
+      'KLCC',
+      'RAJA CHULAN',
+      'CEYLON',
+      'BUKIT CEYLON',
+      'TUN PERAK',
+    ],
   },
   {
     id: 'P121',
     code: 'P121',
     name: 'Lembah Pantai',
     prefixes: ['LP', 'LBH'],
-    keywords: ['LEMBAH PANTAI', 'BANGSAR', 'PANTAI DALAM', 'KERINCHI', 'MID VALLEY', 'BRICKFIELDS', 'LBHAMPG', 'PANTAI', 'PANTAI HILLPARK'],
+    keywords: [
+      'LEMBAH PANTAI',
+      'BANGSAR',
+      'PANTAI DALAM',
+      'KERINCHI',
+      'MID VALLEY',
+      'BRICKFIELDS',
+      'LBHAMPG',
+      'PANTAI',
+      'PANTAI HILLPARK',
+    ],
   },
   {
     id: 'P122',
     code: 'P122',
     name: 'Seputeh',
     prefixes: ['SP'],
-    keywords: ['SEPUTEH', 'RND', 'TEST', 'LAB', 'R&D', 'RND TEST GROUP', 'OLD KLANG ROAD', 'TAMAN DESA', 'KUCHAI LAMA', 'SALAK SOUTH', 'SRI PETALING', 'HAPPY GARDEN', 'KUCHAI'],
+    keywords: [
+      'SEPUTEH',
+      'RND',
+      'TEST',
+      'LAB',
+      'R&D',
+      'RND TEST GROUP',
+      'OLD KLANG ROAD',
+      'TAMAN DESA',
+      'KUCHAI LAMA',
+      'SALAK SOUTH',
+      'SRI PETALING',
+      'HAPPY GARDEN',
+      'KUCHAI',
+    ],
   },
   {
     id: 'P123',
     code: 'P123',
     name: 'Cheras',
     prefixes: ['CH'],
-    keywords: ['CHERAS', 'TAMAN MIDAH', 'CONNAUGHT', 'MALURI', 'ALAM DAMAI', 'PERMAISURI', 'PNDH', 'PANDAN', 'TAMAN SEGAR', 'SHAMELIN'],
+    keywords: [
+      'CHERAS',
+      'TAMAN MIDAH',
+      'CONNAUGHT',
+      'MALURI',
+      'ALAM DAMAI',
+      'PERMAISURI',
+      'PNDH',
+      'PANDAN',
+      'TAMAN SEGAR',
+      'SHAMELIN',
+    ],
   },
   {
     id: 'P124',
     code: 'P124',
     name: 'Bandar Tun Razak',
     prefixes: ['BTR', 'TR'],
-    keywords: ['BANDAR TUN RAZAK', 'BTR', 'SUNGAI BESI', 'DESA PETALING', 'TASIK SELATAN', 'ALAM SHAH', 'BANDAR TASIK SELATAN', 'MINES'],
+    keywords: [
+      'BANDAR TUN RAZAK',
+      'BTR',
+      'SUNGAI BESI',
+      'DESA PETALING',
+      'TASIK SELATAN',
+      'ALAM SHAH',
+      'BANDAR TASIK SELATAN',
+      'MINES',
+    ],
   },
 ];
 
 export const VALID_PARLIAMENT_NAMES = OFFICIAL_PARLIAMENTS.map((p) => p.name);
 
-const normalizeStr = (val) => String(val || '').trim().toUpperCase();
+const normalizeStr = (val) =>
+  String(val || '')
+    .trim()
+    .toUpperCase();
 
 /**
  * Check if a name is an official parliament (and NOT a generic city/country name like "Kuala Lumpur")
  */
 export function isRealParliament(name) {
-  const norm = normalizeStr(name).replace(/^P\.?\s*\d+\s*/i, '').replace(/^PARLIMEN\s+/i, '').trim();
-  if (!norm || norm === 'KUALA LUMPUR' || norm === 'KL' || norm === 'FEDERAL TERRITORY' || norm === 'WILAYAH PERSEKUTUAN') {
+  const norm = normalizeStr(name)
+    .replace(/^P\.?\s*\d+\s*/i, '')
+    .replace(/^PARLIMEN\s+/i, '')
+    .trim();
+  if (
+    !norm ||
+    norm === 'KUALA LUMPUR' ||
+    norm === 'KL' ||
+    norm === 'FEDERAL TERRITORY' ||
+    norm === 'WILAYAH PERSEKUTUAN'
+  ) {
     return false;
   }
   return OFFICIAL_PARLIAMENTS.some((p) => normalizeStr(p.name) === norm || p.id === norm);
@@ -110,18 +215,22 @@ export function resolveParliament(data = {}) {
     return resolveFromString(data);
   }
 
-  const rawCandidate = data.parlimen
-    || data.parliament
-    || data.parlimen_name
-    || data.parliament_name
-    || data.target?.parlimen
-    || data.target?.parliament
-    || data.zone
-    || '';
+  const rawCandidate =
+    data.parlimen ||
+    data.parliament ||
+    data.parlimen_name ||
+    data.parliament_name ||
+    data.target?.parlimen ||
+    data.target?.parliament ||
+    data.zone ||
+    '';
 
   // 1. Direct match with valid official parliament
   if (isRealParliament(rawCandidate)) {
-    const norm = normalizeStr(rawCandidate).replace(/^P\.?\s*\d+\s*/i, '').replace(/^PARLIMEN\s+/i, '').trim();
+    const norm = normalizeStr(rawCandidate)
+      .replace(/^P\.?\s*\d+\s*/i, '')
+      .replace(/^PARLIMEN\s+/i, '')
+      .trim();
     const found = OFFICIAL_PARLIAMENTS.find((p) => normalizeStr(p.name) === norm || p.id === norm);
     if (found) {
       return { parlimen_name: found.name, parlimen_id: found.id };
@@ -129,28 +238,33 @@ export function resolveParliament(data = {}) {
   }
 
   // 2. Extract group name, pole ID, and location strings
-  const groupName = data.group_id
-    || data.group_name
-    || data.blackout_group
-    || data.blackoutGroupId
-    || data.blackout_group_id
-    || data.name
-    || data.target?.group_id
-    || data.target?.group_name
-    || '';
+  const groupName =
+    data.group_id ||
+    data.group_name ||
+    data.blackout_group ||
+    data.blackoutGroupId ||
+    data.blackout_group_id ||
+    data.name ||
+    data.target?.group_id ||
+    data.target?.group_name ||
+    '';
 
-  const locationName = data.location
-    || data.site
-    || data.title
-    || data.scope_key
-    || data.scope_id
-    || data.pole_id
-    || data.poleId
-    || '';
+  const locationName =
+    data.location ||
+    data.site ||
+    data.title ||
+    data.scope_key ||
+    data.scope_id ||
+    data.pole_id ||
+    data.poleId ||
+    '';
 
   // 3. Resolve from group prefix or keywords
   const resolvedFromGroup = resolveFromString(groupName);
-  if (resolvedFromGroup.parlimen_name !== 'Seputeh' || (groupName && /RND|TEST|LAB|SP/i.test(groupName))) {
+  if (
+    resolvedFromGroup.parlimen_name !== 'Seputeh' ||
+    (groupName && /RND|TEST|LAB|SP/i.test(groupName))
+  ) {
     if (isRealParliament(resolvedFromGroup.parlimen_name)) {
       return resolvedFromGroup;
     }
@@ -214,7 +328,6 @@ function resolveFromString(str = '') {
   return { parlimen_name: 'Seputeh', parlimen_id: 'P122' };
 }
 
-
 /**
  * Sentinel for data the platform cannot honestly place in a constituency.
  *
@@ -250,12 +363,19 @@ export const TESTBED_PARLIAMENT = {
 const TESTBED_PATTERN = /(^|[^A-Z])(RND|R&D|TEST|LAB|BENCH|DEMO|STAGING)([^A-Z]|$)/;
 
 /** True when the identifier names bench/lab hardware rather than street assets. */
-export const isTestbedIdentifier = (...values) => values
-  .filter(Boolean)
-  .some((value) => TESTBED_PATTERN.test(normalizeStr(value)));
+export const isTestbedIdentifier = (...values) =>
+  values.filter(Boolean).some((value) => TESTBED_PATTERN.test(normalizeStr(value)));
 
 /** Backend tags an unresolved episode with these instead of null. */
-const UNATTRIBUTED_TAGS = new Set(['', 'UNKNOWN', 'UNKNOWN PARLIAMENT', 'PARLIMEN UNKNOWN', 'NULL', 'N/A', '-']);
+const UNATTRIBUTED_TAGS = new Set([
+  '',
+  'UNKNOWN',
+  'UNKNOWN PARLIAMENT',
+  'PARLIMEN UNKNOWN',
+  'NULL',
+  'N/A',
+  '-',
+]);
 
 const isUnattributedTag = (value) => UNATTRIBUTED_TAGS.has(normalizeStr(value));
 
@@ -269,13 +389,14 @@ const isUnattributedTag = (value) => UNATTRIBUTED_TAGS.has(normalizeStr(value));
  * such as "Bukit Bintang 2", which belong to their parent constituency.
  */
 export function attributeParliament(data = {}) {
-  const source = typeof data === 'string' ? { parliament: data } : (data || {});
-  const tag = source.parlimen
-    || source.parliament
-    || source.parlimen_name
-    || source.parliament_name
-    || source.zone
-    || '';
+  const source = typeof data === 'string' ? { parliament: data } : data || {};
+  const tag =
+    source.parlimen ||
+    source.parliament ||
+    source.parlimen_name ||
+    source.parliament_name ||
+    source.zone ||
+    '';
 
   if (!isUnattributedTag(tag)) {
     // "Parlimen Bukit Bintang 2" and "P120 Bukit Bintang" are the same seat as
@@ -285,9 +406,9 @@ export function attributeParliament(data = {}) {
       .replace(/^PARLIMEN\s+/i, '')
       .replace(/\s+\d+$/, '')
       .trim();
-    const direct = OFFICIAL_PARLIAMENTS.find((p) => (
-      normalizeStr(p.name) === cleaned || p.id === cleaned || p.code === cleaned
-    ));
+    const direct = OFFICIAL_PARLIAMENTS.find(
+      (p) => normalizeStr(p.name) === cleaned || p.id === cleaned || p.code === cleaned,
+    );
     if (direct) {
       return { parlimen_name: direct.name, parlimen_id: direct.id, attributed: true };
     }
@@ -297,8 +418,13 @@ export function attributeParliament(data = {}) {
   // match. `resolveFromString` returns Seputeh when it recognises nothing, so a
   // Seputeh answer is only trusted when the text really points at Seputeh.
   const candidates = [
-    source.group_id, source.group_name, source.jalan_id,
-    source.street_code, source.pole_id, source.location, source.scope_key,
+    source.group_id,
+    source.group_name,
+    source.jalan_id,
+    source.street_code,
+    source.pole_id,
+    source.location,
+    source.scope_key,
   ].filter(Boolean);
 
   if (isTestbedIdentifier(...candidates)) {
@@ -322,12 +448,13 @@ function matchesSeputehExplicitly(text = '') {
   const normalized = normalizeStr(text);
   if (!normalized) return false;
   if (seputeh.keywords.some((keyword) => normalized.includes(keyword))) return true;
-  return seputeh.prefixes.some((prefix) => (
-    normalized === prefix
-    || normalized.startsWith(`${prefix}_`)
-    || normalized.startsWith(`${prefix}-`)
-    || normalized.startsWith(`${prefix} `)
-  ));
+  return seputeh.prefixes.some(
+    (prefix) =>
+      normalized === prefix ||
+      normalized.startsWith(`${prefix}_`) ||
+      normalized.startsWith(`${prefix}-`) ||
+      normalized.startsWith(`${prefix} `),
+  );
 }
 
 export default {

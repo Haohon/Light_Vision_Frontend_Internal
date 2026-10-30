@@ -8,8 +8,20 @@ const city = {
   summary: {
     total_lanterns: 7643,
     parliament_breakdown: [
-      { parlimen: 'Parlimen Setiawangsa', total_lanterns: 2511, status_counts: { offline: 2511 }, fresh_count: 0, stale_count: 2511 },
-      { parlimen: 'Parlimen Seputeh', total_lanterns: 4770, status_counts: { lantern_fault: 14, offline: 4731 }, fresh_count: 5, stale_count: 4765 },
+      {
+        parlimen: 'Parlimen Setiawangsa',
+        total_lanterns: 2511,
+        status_counts: { offline: 2511 },
+        fresh_count: 0,
+        stale_count: 2511,
+      },
+      {
+        parlimen: 'Parlimen Seputeh',
+        total_lanterns: 4770,
+        status_counts: { lantern_fault: 14, offline: 4731 },
+        fresh_count: 5,
+        stale_count: 4765,
+      },
     ],
   },
   zones: [
@@ -25,7 +37,10 @@ test('an area is cut out of the city overview: its own totals, zones and inciden
   assert.equal(area.summary.total_lanterns, 2511);
   assert.deepEqual(area.summary.status_counts, { offline: 2511 });
   assert.equal(area.summary.recent_heartbeats, 0);
-  assert.deepEqual(area.zones.map((zone) => zone.zone_name), ['ST_1']);
+  assert.deepEqual(
+    area.zones.map((zone) => zone.zone_name),
+    ['ST_1'],
+  );
   assert.deepEqual(area.incidents, [], "Seputeh's incidents are not Setiawangsa's");
 });
 

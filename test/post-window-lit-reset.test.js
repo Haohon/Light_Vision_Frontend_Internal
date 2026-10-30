@@ -77,9 +77,11 @@ test('the map projection follows it into the OFF bucket', () => {
 
 test('inside the operating window the retained ON is kept', () => {
   at(MYT(23, 5));
-  const display = getLanternDisplayState(retainedOn({
-    last_seen: new Date(MYT(21, 30)).toISOString(),
-  }));
+  const display = getLanternDisplayState(
+    retainedOn({
+      last_seen: new Date(MYT(21, 30)).toISOString(),
+    }),
+  );
   assert.equal(display.state, 'ON');
   assert.equal(display.isPostWindowReset, undefined);
 });
@@ -129,9 +131,11 @@ test('node 0148: an ON from before the reset does not come back when the night w
 
 test('a reading from the night now in progress is kept -- no reset has passed since', () => {
   at(MYT(1, 30, 15));
-  const display = getLanternDisplayState(retainedOn({
-    last_seen: new Date(MYT(23, 40, 14)).toISOString(),
-  }));
+  const display = getLanternDisplayState(
+    retainedOn({
+      last_seen: new Date(MYT(23, 40, 14)).toISOString(),
+    }),
+  );
   assert.equal(display.state, 'ON');
   assert.equal(display.isPostWindowReset, undefined);
 });
@@ -195,19 +199,18 @@ test('a fresh lit reading after 09:00 is a day burner only when the engine says 
   assert.equal(getLanternFreshness(device), 'FRESH');
   assert.equal(getLanternDisplayState(device).state, 'OFF');
   const raised = retainedOn({
-    ...reading, status: 'day_burning', lifecycle_status: 'ACTIVE', active_rule_id: 'R04', rule_id: 'R04',
+    ...reading,
+    status: 'day_burning',
+    lifecycle_status: 'ACTIVE',
+    active_rule_id: 'R04',
+    rule_id: 'R04',
   });
   assert.equal(getLanternDisplayState(raised).state, 'DAY_BURNER');
 });
 
 test('any stale state is OFF during the daytime window', () => {
   at(MYT(11, 14));
-  for (const status of [
-    'faulty',
-    'supply_fault',
-    'power_loss',
-    'day_burning',
-  ]) {
+  for (const status of ['faulty', 'supply_fault', 'power_loss', 'day_burning']) {
     const device = retainedOn({
       status,
       lifecycle_status: 'ACTIVE',

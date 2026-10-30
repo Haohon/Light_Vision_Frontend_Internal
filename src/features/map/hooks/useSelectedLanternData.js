@@ -1,5 +1,8 @@
 import { EMPTY_ARRAY, SELMOS_DRAWER_POLL_MS } from '../mapViewSettings';
-import { buildCanonicalSelmosTelemetryRow, extractSelmosStatusHistoryRows } from '../lanternHistoryRows';
+import {
+  buildCanonicalSelmosTelemetryRow,
+  extractSelmosStatusHistoryRows,
+} from '../lanternHistoryRows';
 import { getDeviceGroupId } from '../lanternIdentity';
 import { getHeartbeatActiveProfile, normalizeProfileIndex } from '../lanternProfile';
 import { getPopupSummary, resolveActiveProfile } from '../../../api/timeProfiles';
@@ -47,7 +50,8 @@ export default function useSelectedLanternData({
         };
         const popupSummary = await getPopupSummary(popupParams);
         const { activeProfile } = getHeartbeatActiveProfile(selectedNode);
-        const resolvedActiveProfile = activeProfile ?? normalizeProfileIndex(popupSummary?.active_profile);
+        const resolvedActiveProfile =
+          activeProfile ?? normalizeProfileIndex(popupSummary?.active_profile);
 
         if (resolvedActiveProfile === null) {
           if (!cancelled) setSelectedNodeProfile(popupSummary);
@@ -79,7 +83,8 @@ export default function useSelectedLanternData({
           }
         }
       } catch (error) {
-        if (!cancelled) setSelectedNodeProfileError(error.message || 'Unable to load lantern detail profile');
+        if (!cancelled)
+          setSelectedNodeProfileError(error.message || 'Unable to load lantern detail profile');
       }
     };
 
@@ -94,9 +99,13 @@ export default function useSelectedLanternData({
   // gateway reading for the open lantern fetches them again, so the drawer's
   // actual-execution line moves in real time (useLanternKafkaHeartbeat).
   const [selectedNodeKafkaTick, setSelectedNodeKafkaTick] = useState(0);
-  const selectedNodeKafkaIdentities = useMemo(() => (
-    selectedNode ? [selectedNode.node_id, selectedNode.eui64, selectedNode.lantern_id] : EMPTY_ARRAY
-  ), [selectedNode]);
+  const selectedNodeKafkaIdentities = useMemo(
+    () =>
+      selectedNode
+        ? [selectedNode.node_id, selectedNode.eui64, selectedNode.lantern_id]
+        : EMPTY_ARRAY,
+    [selectedNode],
+  );
   const onSelectedNodeKafkaHeartbeat = useCallback(() => {
     setSelectedNodeKafkaTick((tick) => tick + 1);
   }, []);
@@ -144,16 +153,17 @@ export default function useSelectedLanternData({
             const backgroundSynced = nodeId
               ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
               : null;
-            const preferBackgroundSynced = backgroundSynced
-              && String(telemetry?.telemetry_source || '').trim() === 'live_status_fallback';
+            const preferBackgroundSynced =
+              backgroundSynced &&
+              String(telemetry?.telemetry_source || '').trim() === 'live_status_fallback';
             const selectedTelemetrySource = preferBackgroundSynced
               ? backgroundSynced
-              : (telemetry || selectedNode);
+              : telemetry || selectedNode;
             const statusHistoryRows = extractSelmosStatusHistoryRows(selectedTelemetrySource);
             setSelectedNodeHistory(
               statusHistoryRows.length
                 ? statusHistoryRows
-                : [buildCanonicalSelmosTelemetryRow(selectedTelemetrySource)]
+                : [buildCanonicalSelmosTelemetryRow(selectedTelemetrySource)],
             );
           }
         } catch (error) {
@@ -161,9 +171,11 @@ export default function useSelectedLanternData({
             const backgroundSynced = nodeId
               ? selmosRawTelemetryMapRef.current[String(nodeId).trim().toUpperCase()]
               : null;
-            setSelectedNodeHistory((prev) => (
-              prev.length ? prev : [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
-            ));
+            setSelectedNodeHistory((prev) =>
+              prev.length
+                ? prev
+                : [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)],
+            );
             setSelectedNodeHistoryError(error?.message || 'Live SELMOS telemetry is unavailable.');
           }
         } finally {
@@ -188,8 +200,14 @@ export default function useSelectedLanternData({
 
     const historyNodeKey = selectedNode
       ? `${selectedNodeIsSelmos ? 'selmos' : 'native'}:${String(
-        selectedNode.node_id || selectedNode.eui64 || selectedNode.lantern_id || selectedNode.id || ''
-      ).trim().toUpperCase()}`
+          selectedNode.node_id ||
+            selectedNode.eui64 ||
+            selectedNode.lantern_id ||
+            selectedNode.id ||
+            '',
+        )
+          .trim()
+          .toUpperCase()}`
       : '';
     if (selectedNodeHistoryKeyRef.current !== historyNodeKey) {
       selectedNodeHistoryKeyRef.current = historyNodeKey;
@@ -197,13 +215,14 @@ export default function useSelectedLanternData({
       // Seed from the background-synced bulk map first so the drawer opens
       // with real telemetry immediately, instead of the sparse selectedNode
       // summary, while the live per-node fetch below refines it further.
-      const backgroundSynced = selectedNodeIsSelmos && selectedNodeId
-        ? selmosRawTelemetryMapRef.current[String(selectedNodeId).trim().toUpperCase()]
-        : null;
+      const backgroundSynced =
+        selectedNodeIsSelmos && selectedNodeId
+          ? selmosRawTelemetryMapRef.current[String(selectedNodeId).trim().toUpperCase()]
+          : null;
       setSelectedNodeHistory(
         selectedNodeIsSelmos && selectedNode
           ? [buildCanonicalSelmosTelemetryRow(backgroundSynced || selectedNode)]
-          : []
+          : [],
       );
     }
     loadSelectedHistory();
@@ -212,9 +231,15 @@ export default function useSelectedLanternData({
       if (refreshTimer) window.clearTimeout(refreshTimer);
       requestController?.abort();
     };
-  }, [selectedNode, selectedNodeIsSelmos, selectedNodeKafkaTick, selmosRawTelemetryMapRef, setSelectedNodeHistory, setSelectedNodeHistoryError, setSelectedNodeHistoryLoading]);
+  }, [
+    selectedNode,
+    selectedNodeIsSelmos,
+    selectedNodeKafkaTick,
+    selmosRawTelemetryMapRef,
+    setSelectedNodeHistory,
+    setSelectedNodeHistoryError,
+    setSelectedNodeHistoryLoading,
+  ]);
 
-  return {
-
-  };
+  return {};
 }

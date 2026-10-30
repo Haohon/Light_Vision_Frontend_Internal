@@ -27,7 +27,11 @@ import {
   CORRELATION_STATUS,
   SLA_STATUS,
 } from '../features/incidents/incidentConstants.js';
-import { attributeParliament, resolveParliament, OFFICIAL_PARLIAMENTS } from '../utils/parliamentResolver.js';
+import {
+  attributeParliament,
+  resolveParliament,
+  OFFICIAL_PARLIAMENTS,
+} from '../utils/parliamentResolver.js';
 import {
   ANALYTICS_PERIODS,
   DEFAULT_PERIOD,
@@ -63,34 +67,37 @@ const LIVE_MAP_INCIDENT_PARAMS = {
   points_scope: 'issues',
 };
 
-const normalizeIdentity = (value) => String(value ?? '').trim().toUpperCase();
+const normalizeIdentity = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
 
-const incidentIdentityKeys = (incident = {}) => [
-  incident.id,
-  incident.lantern_id,
-  incident.node_id,
-  incident.eui64,
-  incident.otbr_id,
-].map(normalizeIdentity).filter(Boolean);
+const incidentIdentityKeys = (incident = {}) =>
+  [incident.id, incident.lantern_id, incident.node_id, incident.eui64, incident.otbr_id]
+    .map(normalizeIdentity)
+    .filter(Boolean);
 
-const alertIdentityKeys = (alert = {}) => [
-  alert.lantern_id,
-  alert.node_id,
-  alert.eui64,
-  alert.ftd_eui64,
-  alert.otbr_id,
-  alert.scope_id,
-  alert.target?.lantern_id,
-  alert.target?.node_id,
-  alert.target?.eui64,
-  alert.target?.otbr_id,
-  ...asArray(alert.members).flatMap((member) => [
-    member?.lantern_id,
-    member?.node_id,
-    member?.eui64,
-    member?.otbr_id,
-  ]),
-].map(normalizeIdentity).filter(Boolean);
+const alertIdentityKeys = (alert = {}) =>
+  [
+    alert.lantern_id,
+    alert.node_id,
+    alert.eui64,
+    alert.ftd_eui64,
+    alert.otbr_id,
+    alert.scope_id,
+    alert.target?.lantern_id,
+    alert.target?.node_id,
+    alert.target?.eui64,
+    alert.target?.otbr_id,
+    ...asArray(alert.members).flatMap((member) => [
+      member?.lantern_id,
+      member?.node_id,
+      member?.eui64,
+      member?.otbr_id,
+    ]),
+  ]
+    .map(normalizeIdentity)
+    .filter(Boolean);
 
 /*
 | Identities the live map currently shows as faulted.
@@ -128,13 +135,17 @@ export const liveMapIncidentIndex = (overview = {}) => {
     incidentIdentityKeys(incident).forEach(addKey);
   });
 
-  const points = asArray(overview?.lantern_light_points || overview?.data?.lantern_light_points || []);
+  const points = asArray(
+    overview?.lantern_light_points || overview?.data?.lantern_light_points || [],
+  );
   if (!points.length) return ids;
 
-  const fields = asArray(overview?.lantern_point_fields || overview?.data?.lantern_point_fields || []);
-  const indexes = LANTERN_POINT_IDENTITY_FIELDS
-    .map((field) => fields.indexOf(field))
-    .filter((index) => index >= 0);
+  const fields = asArray(
+    overview?.lantern_point_fields || overview?.data?.lantern_point_fields || [],
+  );
+  const indexes = LANTERN_POINT_IDENTITY_FIELDS.map((field) => fields.indexOf(field)).filter(
+    (index) => index >= 0,
+  );
 
   points.forEach((point) => {
     if (Array.isArray(point)) {
@@ -148,9 +159,8 @@ export const liveMapIncidentIndex = (overview = {}) => {
   return ids;
 };
 
-export const isAlertOnLiveMap = (alert, activeMapIncidentIds) => (
-  alertIdentityKeys(alert).some((key) => activeMapIncidentIds.has(key))
-);
+export const isAlertOnLiveMap = (alert, activeMapIncidentIds) =>
+  alertIdentityKeys(alert).some((key) => activeMapIncidentIds.has(key));
 
 export const sanitizePastDate = (...candidates) => {
   const now = Date.now();
@@ -227,22 +237,31 @@ export async function getLiveSynthesizedIncidents() {
   // If this fails, fail closed for individual *active* incidents: showing a
   // stale database alert as a live operational problem is more harmful than
   // waiting for the next refresh. Alert history remains available elsewhere.
-  const mapOverview = await sharedSynthesisRead('overview', () => getLanternOverview(LIVE_MAP_INCIDENT_PARAMS))
-    .catch(() => ({}));
+  const mapOverview = await sharedSynthesisRead('overview', () =>
+    getLanternOverview(LIVE_MAP_INCIDENT_PARAMS),
+  ).catch(() => ({}));
   const activeMapIncidentIds = liveMapIncidentIndex(mapOverview);
 
   try {
     // 1. Fetch real confirmed blackout groups from backend
-    const blackoutRes = await sharedSynthesisRead('blackout-groups', () => listBlackoutIncidentGroups({ limit: 100 }))
-      .catch(() => ({ groups: [] }));
-    const rawGroups = asArray(blackoutRes?.groups || blackoutRes?.items || blackoutRes?.data || blackoutRes);
+    const blackoutRes = await sharedSynthesisRead('blackout-groups', () =>
+      listBlackoutIncidentGroups({ limit: 100 }),
+    ).catch(() => ({ groups: [] }));
+    const rawGroups = asArray(
+      blackoutRes?.groups || blackoutRes?.items || blackoutRes?.data || blackoutRes,
+    );
 
     rawGroups.forEach((group, index) => {
-      const scopeKey = group.scope_key || `${group.parliament || group.parlimen || 'Group'}_${index}`;
+      const scopeKey =
+        group.scope_key || `${group.parliament || group.parlimen || 'Group'}_${index}`;
       const incId = `INC-BO-${group.scope_key || group.id || index + 100}`;
-      const groupTimeMs = new Date(group.first_started_at || group.createdAt || Date.now()).getTime();
-      const isGroupFromToday = !Number.isNaN(groupTimeMs) && (Date.now() - groupTimeMs < 24 * 3600 * 1000);
-      const isResolved = group.current_status === 'resolved' || group.status === 'resolved' || !isGroupFromToday;
+      const groupTimeMs = new Date(
+        group.first_started_at || group.createdAt || Date.now(),
+      ).getTime();
+      const isGroupFromToday =
+        !Number.isNaN(groupTimeMs) && Date.now() - groupTimeMs < 24 * 3600 * 1000;
+      const isResolved =
+        group.current_status === 'resolved' || group.status === 'resolved' || !isGroupFromToday;
       const affected = Number(group.affected_count) || Number(group.affected) || 1;
       const total = Number(group.denominator_count) || Number(group.total) || affected;
       const groupName = group.blackout_group || group.group_name || group.name || 'Main Grid';
@@ -252,8 +271,14 @@ export async function getLiveSynthesizedIncidents() {
         location: group.scope_key,
       });
 
-      const memberIds = asArray(group.latest_payload?.affected_lantern_ids || group.affected_lantern_ids || []);
-      const coordinates = group.latest_payload?.coordinates || (group.latitude && group.longitude ? [Number(group.longitude), Number(group.latitude)] : [101.6869, 3.1390]);
+      const memberIds = asArray(
+        group.latest_payload?.affected_lantern_ids || group.affected_lantern_ids || [],
+      );
+      const coordinates =
+        group.latest_payload?.coordinates ||
+        (group.latitude && group.longitude
+          ? [Number(group.longitude), Number(group.latitude)]
+          : [101.6869, 3.139]);
 
       incidents.push({
         incident_id: incId,
@@ -274,7 +299,9 @@ export async function getLiveSynthesizedIncidents() {
         affected_current: isResolved ? 0 : affected,
         total_members: total,
         maintenance_required: true,
-        maintenance_status: isResolved ? MAINTENANCE_STATUS.RESOLVED : MAINTENANCE_STATUS.NOT_REQUIRED,
+        maintenance_status: isResolved
+          ? MAINTENANCE_STATUS.RESOLVED
+          : MAINTENANCE_STATUS.NOT_REQUIRED,
         sla_status: SLA_STATUS.ON_TRACK,
         sla_due_at: new Date(Date.now() + 2 * 3600 * 1000).toISOString(),
         confirmed_at: sanitizePastDate(group.first_started_at, group.createdAt),
@@ -284,7 +311,9 @@ export async function getLiveSynthesizedIncidents() {
         monitoring_started_at: null,
         resolved_at: isResolved ? sanitizePastDate(group.updatedAt) : null,
         resolution_source: isResolved ? RESOLUTION_SOURCE.AUTO_RECOVERY : null,
-        resolution_note: isResolved ? 'Auto-recovered via upstream grid telemetry restoration.' : null,
+        resolution_note: isResolved
+          ? 'Auto-recovered via upstream grid telemetry restoration.'
+          : null,
         recurrence: {
           window_days: 30,
           index: Number(group.episodes_7d || group.total_episodes || 1),
@@ -297,31 +326,34 @@ export async function getLiveSynthesizedIncidents() {
           status: MAINTENANCE_STATUS.NOT_REQUIRED,
           assigned_team_id: null,
         },
-        members: memberIds.length > 0 ? memberIds.map((id) => ({
-          node_id: String(id),
-          eui64: `00124b00${String(id).padStart(8, '0')}`,
-          pole_id: `P-${parlimen_name.slice(0, 2).toUpperCase()}-${id}`,
-          member_state: isResolved ? MEMBER_STATE.RECOVERED : MEMBER_STATE.AFFECTED,
-          rule_id: 'R13',
-          fault_code: 'CIRCUIT_BLACKOUT',
-          joined_at: sanitizePastDate(group.first_started_at),
-          recovered_at: isResolved ? new Date().toISOString() : null,
-          episodes_30d: Number(group.total_episodes) || 1,
-          coordinates,
-        })) : [
-          {
-            node_id: groupName,
-            eui64: `00124b00${String(groupName).padStart(8, '0')}`,
-            pole_id: `CAB-${parlimen_name.slice(0, 2).toUpperCase()}-01`,
-            member_state: isResolved ? MEMBER_STATE.RECOVERED : MEMBER_STATE.AFFECTED,
-            rule_id: 'R13',
-            fault_code: 'CIRCUIT_BLACKOUT',
-            joined_at: sanitizePastDate(group.first_started_at),
-            recovered_at: isResolved ? new Date().toISOString() : null,
-            episodes_30d: Number(group.total_episodes) || 1,
-            coordinates,
-          }
-        ],
+        members:
+          memberIds.length > 0
+            ? memberIds.map((id) => ({
+                node_id: String(id),
+                eui64: `00124b00${String(id).padStart(8, '0')}`,
+                pole_id: `P-${parlimen_name.slice(0, 2).toUpperCase()}-${id}`,
+                member_state: isResolved ? MEMBER_STATE.RECOVERED : MEMBER_STATE.AFFECTED,
+                rule_id: 'R13',
+                fault_code: 'CIRCUIT_BLACKOUT',
+                joined_at: sanitizePastDate(group.first_started_at),
+                recovered_at: isResolved ? new Date().toISOString() : null,
+                episodes_30d: Number(group.total_episodes) || 1,
+                coordinates,
+              }))
+            : [
+                {
+                  node_id: groupName,
+                  eui64: `00124b00${String(groupName).padStart(8, '0')}`,
+                  pole_id: `CAB-${parlimen_name.slice(0, 2).toUpperCase()}-01`,
+                  member_state: isResolved ? MEMBER_STATE.RECOVERED : MEMBER_STATE.AFFECTED,
+                  rule_id: 'R13',
+                  fault_code: 'CIRCUIT_BLACKOUT',
+                  joined_at: sanitizePastDate(group.first_started_at),
+                  recovered_at: isResolved ? new Date().toISOString() : null,
+                  episodes_30d: Number(group.total_episodes) || 1,
+                  coordinates,
+                },
+              ],
         telemetry: {
           voltage_v: isResolved ? 240.0 : 0.0,
           current_a: isResolved ? 0.42 : 0.0,
@@ -360,12 +392,18 @@ export async function getLiveSynthesizedIncidents() {
   try {
     // 2. Fetch real individual device alerts from backend (active + historical)
     const [activeAlertsRes, alertsRes] = await Promise.all([
-      sharedSynthesisRead('active-alerts', () => listActiveAlerts({ limit: 100 })).catch(() => ({ data: [] })),
+      sharedSynthesisRead('active-alerts', () => listActiveAlerts({ limit: 100 })).catch(() => ({
+        data: [],
+      })),
       sharedSynthesisRead('alerts', () => listAlerts({ limit: 100 })).catch(() => ({ data: [] })),
     ]);
-    const rawActiveAlerts = asArray(activeAlertsRes?.data || activeAlertsRes?.items || activeAlertsRes);
+    const rawActiveAlerts = asArray(
+      activeAlertsRes?.data || activeAlertsRes?.items || activeAlertsRes,
+    );
     const rawAlerts = asArray(alertsRes?.data || alertsRes?.items || alertsRes);
-    const activeAlertIdSet = new Set(rawActiveAlerts.map((a) => String(a.id || a.alert_key || a.key || '')));
+    const activeAlertIdSet = new Set(
+      rawActiveAlerts.map((a) => String(a.id || a.alert_key || a.key || '')),
+    );
 
     rawAlerts.forEach((alert) => {
       // Exclude blackout alerts already covered in group incidents
@@ -374,49 +412,76 @@ export async function getLiveSynthesizedIncidents() {
       if (isIncidentHiddenForAudience(alert)) return;
 
       const incId = `INC-AL-${alert.id}`;
-      const isExplicitlyResolved = alert.status === 'resolved' || alert.state === 'resolved' || Boolean(alert.resolved_at);
+      const isExplicitlyResolved =
+        alert.status === 'resolved' || alert.state === 'resolved' || Boolean(alert.resolved_at);
       const isAcked = alert.status === 'acknowledged';
 
       // Lifecycle status tells us whether the backend considers the alert open,
       // while the map confirms it is still occurring in the latest telemetry
       // evaluation. Both must be true for an Active Incident.
       const alertId = String(alert.id || alert.alert_key || alert.key || '');
-      const isCurrentlyActive = !isExplicitlyResolved
-        && activeAlertIdSet.has(alertId)
-        && isAlertOnLiveMap(alert, activeMapIncidentIds);
+      const isCurrentlyActive =
+        !isExplicitlyResolved &&
+        activeAlertIdSet.has(alertId) &&
+        isAlertOnLiveMap(alert, activeMapIncidentIds);
 
       const isResolved = !isCurrentlyActive;
       const ruleCode = alert.event_code || alert.rule_id || 'R08';
 
-      const isPoleLeaning = ruleCode === 'R15'
-        || ruleCode === 'T1'
-        || alert.type?.includes('pole_leaning')
-        || alert.event_code === 'T1'
-        || alert.event_name?.toLowerCase().includes('pole')
-        || alert.title?.toLowerCase().includes('pole');
+      const isPoleLeaning =
+        ruleCode === 'R15' ||
+        ruleCode === 'T1' ||
+        alert.type?.includes('pole_leaning') ||
+        alert.event_code === 'T1' ||
+        alert.event_name?.toLowerCase().includes('pole') ||
+        alert.title?.toLowerCase().includes('pole');
 
       const primaryRuleId = isPoleLeaning ? 'R15' : ruleCode;
-      const severity = isPoleLeaning ? 'CRITICAL' : (alert.severity ? alert.severity.toUpperCase() : 'HIGH');
-      const faultTitle = isPoleLeaning ? (alert.title || 'Structural Pole Leaning / Impact Damage (R15)') : (alert.title || alert.event_name || `Lantern Fault (${ruleCode})`);
-      const faultCode = isPoleLeaning ? 'POLE_LEANING' : (alert.event_name || ruleCode);
+      const severity = isPoleLeaning
+        ? 'CRITICAL'
+        : alert.severity
+          ? alert.severity.toUpperCase()
+          : 'HIGH';
+      const faultTitle = isPoleLeaning
+        ? alert.title || 'Structural Pole Leaning / Impact Damage (R15)'
+        : alert.title || alert.event_name || `Lantern Fault (${ruleCode})`;
+      const faultCode = isPoleLeaning ? 'POLE_LEANING' : alert.event_name || ruleCode;
       const groupName = alert.group_id || alert.group_name || alert.target?.group_id || 'Main Grid';
-      const nodeId = alert.node_id || alert.lantern_id || alert.target?.node_id || alert.eui64 || `N-${alert.id}`;
+      const nodeId =
+        alert.node_id ||
+        alert.lantern_id ||
+        alert.target?.node_id ||
+        alert.eui64 ||
+        `N-${alert.id}`;
       const { parlimen_name, parlimen_id } = resolveParliament({
         parlimen: alert.parlimen || alert.parliament || alert.target?.parlimen,
         group_name: groupName,
         location: alert.pole_id || alert.location,
       });
 
-      const rawTel = alert.telemetry || alert.latest_payload || alert.raw?.telemetry || alert.raw || alert.payload || {};
-      const realCoordinates = alert.coordinates
-        || (alert.latitude && alert.longitude ? [Number(alert.longitude), Number(alert.latitude)] : null)
-        || (alert.lat && alert.lon ? [Number(alert.lon), Number(alert.lat)] : null)
-        || [101.6869, 3.1390];
+      const rawTel =
+        alert.telemetry ||
+        alert.latest_payload ||
+        alert.raw?.telemetry ||
+        alert.raw ||
+        alert.payload ||
+        {};
+      const realCoordinates = alert.coordinates ||
+        (alert.latitude && alert.longitude
+          ? [Number(alert.longitude), Number(alert.latitude)]
+          : null) ||
+        (alert.lat && alert.lon ? [Number(alert.lon), Number(alert.lat)] : null) || [
+          101.6869, 3.139,
+        ];
 
       incidents.push({
         incident_id: incId,
         source_alert_id: alert.id,
-        incident_status: isResolved ? INCIDENT_STATUS.RESOLVED : (isAcked ? INCIDENT_STATUS.ACKNOWLEDGED : INCIDENT_STATUS.OPEN),
+        incident_status: isResolved
+          ? INCIDENT_STATUS.RESOLVED
+          : isAcked
+            ? INCIDENT_STATUS.ACKNOWLEDGED
+            : INCIDENT_STATUS.OPEN,
         technical_state: isResolved ? TECHNICAL_STATE.HEALTHY : TECHNICAL_STATE.FAULTY,
         correlation_status: CORRELATION_STATUS.NONE,
         scope_type: isPoleLeaning ? SCOPE_TYPE.NODE : SCOPE_TYPE.NODE,
@@ -432,17 +497,23 @@ export async function getLiveSynthesizedIncidents() {
         affected_current: isResolved ? 0 : 1,
         total_members: 1,
         maintenance_required: true,
-        maintenance_status: isResolved ? MAINTENANCE_STATUS.RESOLVED : (isAcked ? MAINTENANCE_STATUS.IN_PROGRESS : MAINTENANCE_STATUS.NOT_REQUIRED),
+        maintenance_status: isResolved
+          ? MAINTENANCE_STATUS.RESOLVED
+          : isAcked
+            ? MAINTENANCE_STATUS.IN_PROGRESS
+            : MAINTENANCE_STATUS.NOT_REQUIRED,
         sla_status: SLA_STATUS.ON_TRACK,
         sla_due_at: new Date(Date.now() + (isPoleLeaning ? 2 : 4) * 3600 * 1000).toISOString(),
         confirmed_at: sanitizePastDate(alert.first_seen_at, alert.created_at),
         opened_at: sanitizePastDate(alert.first_seen_at, alert.created_at),
         acknowledged_at: isAcked ? sanitizePastDate(alert.updated_at) : null,
-        acknowledged_by: isAcked ? (alert.acknowledged_by || 'NOC Operator') : null,
+        acknowledged_by: isAcked ? alert.acknowledged_by || 'NOC Operator' : null,
         monitoring_started_at: null,
         resolved_at: isResolved ? sanitizePastDate(alert.resolved_at, alert.updated_at) : null,
         resolution_source: isResolved ? RESOLUTION_SOURCE.MAINTENANCE : null,
-        resolution_note: isResolved ? (alert.resolution_note || 'Resolved via telemetry restoration.') : null,
+        resolution_note: isResolved
+          ? alert.resolution_note || 'Resolved via telemetry restoration.'
+          : null,
         recurrence: {
           window_days: 30,
           index: Number(alert.recurrence_index || alert.episodes_30d || 1),
@@ -472,7 +543,9 @@ export async function getLiveSynthesizedIncidents() {
         telemetry: {
           voltage_v: Number(rawTel.voltage_v ?? rawTel.voltage ?? (isResolved ? 240.0 : 0.0)),
           current_a: Number(rawTel.current_a ?? rawTel.current ?? (isResolved ? 0.42 : 0.0)),
-          active_power_w: Number(rawTel.active_power_w ?? rawTel.active_power ?? rawTel.power_w ?? rawTel.power ?? 0.0),
+          active_power_w: Number(
+            rawTel.active_power_w ?? rawTel.active_power ?? rawTel.power_w ?? rawTel.power ?? 0.0,
+          ),
           power_factor: Number(rawTel.power_factor ?? rawTel.pf ?? (isResolved ? 0.98 : 0.0)),
           zcd_status: rawTel.zcd_status ?? rawTel.zcd ?? (isResolved ? 'HEALTHY' : 'UNKNOWN'),
           lamp_control: Number(rawTel.lamp_control ?? rawTel.lamp_ctrl ?? 100),
@@ -518,13 +591,18 @@ export async function getLiveSynthesizedIncidents() {
   // belongs in INCIDENT HISTORY as resolved, not in active real-time operations.
   const now = Date.now();
   return Array.from(map.values()).map((inc) => {
-    const isLiveIndividualIncident = Boolean(inc.source_alert_id)
-      && isAlertOnLiveMap(inc, activeMapIncidentIds);
-    const isLiveBlackoutIncident = Boolean(inc.source_blackout_key)
-      && inc.incident_status !== INCIDENT_STATUS.RESOLVED
-      && inc.incident_status !== INCIDENT_STATUS.CLOSED;
+    const isLiveIndividualIncident =
+      Boolean(inc.source_alert_id) && isAlertOnLiveMap(inc, activeMapIncidentIds);
+    const isLiveBlackoutIncident =
+      Boolean(inc.source_blackout_key) &&
+      inc.incident_status !== INCIDENT_STATUS.RESOLVED &&
+      inc.incident_status !== INCIDENT_STATUS.CLOSED;
 
-    if (!isLiveIndividualIncident && !isLiveBlackoutIncident && inc.incident_status !== INCIDENT_STATUS.CLOSED) {
+    if (
+      !isLiveIndividualIncident &&
+      !isLiveBlackoutIncident &&
+      inc.incident_status !== INCIDENT_STATUS.CLOSED
+    ) {
       return {
         ...inc,
         incident_status: INCIDENT_STATUS.RESOLVED,
@@ -557,18 +635,21 @@ export const listIncidents = async (params = {}) => {
     filtered = filtered.filter((inc) => inc.scope_type === params.scope);
   }
   if (params.parlimen && params.parlimen !== 'all') {
-    filtered = filtered.filter((inc) => inc.parlimen_name === params.parlimen || inc.parlimen_id === params.parlimen);
+    filtered = filtered.filter(
+      (inc) => inc.parlimen_name === params.parlimen || inc.parlimen_id === params.parlimen,
+    );
   }
   if (params.query) {
     const q = String(params.query).toLowerCase().trim();
-    filtered = filtered.filter((inc) => (
-      inc.incident_id.toLowerCase().includes(q)
-      || inc.fault_title.toLowerCase().includes(q)
-      || inc.primary_rule_id.toLowerCase().includes(q)
-      || (inc.scope_id && inc.scope_id.toLowerCase().includes(q))
-      || inc.parlimen_name.toLowerCase().includes(q)
-      || (inc.group_name && inc.group_name.toLowerCase().includes(q))
-    ));
+    filtered = filtered.filter(
+      (inc) =>
+        inc.incident_id.toLowerCase().includes(q) ||
+        inc.fault_title.toLowerCase().includes(q) ||
+        inc.primary_rule_id.toLowerCase().includes(q) ||
+        (inc.scope_id && inc.scope_id.toLowerCase().includes(q)) ||
+        inc.parlimen_name.toLowerCase().includes(q) ||
+        (inc.group_name && inc.group_name.toLowerCase().includes(q)),
+    );
   }
 
   return {
@@ -865,7 +946,11 @@ export const closeIncident = async (id, data = {}) => {
  */
 export const getIncidentSummary = async () => {
   const liveIncidents = await getLiveSynthesizedIncidents();
-  const active = liveIncidents.filter((inc) => [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING].includes(inc.incident_status));
+  const active = liveIncidents.filter((inc) =>
+    [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING].includes(
+      inc.incident_status,
+    ),
+  );
   const totalAffected = active.reduce((sum, inc) => sum + (inc.affected_current || 0), 0);
 
   let oldestStart = 0;
@@ -876,28 +961,40 @@ export const getIncidentSummary = async () => {
     }
   });
 
-  const recurringCount = active.filter((inc) => (inc.recurrence?.index || 1) > 1 || (inc.recurrence?.episode_count || 1) > 1).length;
+  const recurringCount = active.filter(
+    (inc) => (inc.recurrence?.index || 1) > 1 || (inc.recurrence?.episode_count || 1) > 1,
+  ).length;
   const maintenanceLinked = active.filter((inc) => inc.maintenance?.ticket_ids?.length > 0).length;
-  const awaitingMaintenance = active.filter((inc) => inc.maintenance_required && (!inc.maintenance?.ticket_ids || inc.maintenance?.ticket_ids.length === 0)).length;
+  const awaitingMaintenance = active.filter(
+    (inc) =>
+      inc.maintenance_required &&
+      (!inc.maintenance?.ticket_ids || inc.maintenance?.ticket_ids.length === 0),
+  ).length;
   const slaBreached = active.filter((inc) => inc.sla_status === 'BREACHED').length;
 
-  const resolvedList = liveIncidents.filter((inc) => inc.resolved_at && (inc.opened_at || inc.confirmed_at));
+  const resolvedList = liveIncidents.filter(
+    (inc) => inc.resolved_at && (inc.opened_at || inc.confirmed_at),
+  );
   let medianMttr = 0;
   if (resolvedList.length > 0) {
-    const durations = resolvedList.map((inc) => {
-      const start = new Date(inc.opened_at || inc.confirmed_at).getTime();
-      const end = new Date(inc.resolved_at).getTime();
-      return Math.max(1, Math.round((end - start) / 60000));
-    }).sort((a, b) => a - b);
+    const durations = resolvedList
+      .map((inc) => {
+        const start = new Date(inc.opened_at || inc.confirmed_at).getTime();
+        const end = new Date(inc.resolved_at).getTime();
+        return Math.max(1, Math.round((end - start) / 60000));
+      })
+      .sort((a, b) => a - b);
     medianMttr = durations[Math.floor(durations.length / 2)];
   }
 
   return {
     open_incidents: active.length,
     affected_lanterns: totalAffected,
-    longest_active_ms: oldestStart > 0 ? (Date.now() - oldestStart) : 0,
+    longest_active_ms: oldestStart > 0 ? Date.now() - oldestStart : 0,
     recurring_incidents: recurringCount,
-    auto_resolved_today: liveIncidents.filter((inc) => inc.resolution_source === RESOLUTION_SOURCE.AUTO_RECOVERY).length,
+    auto_resolved_today: liveIncidents.filter(
+      (inc) => inc.resolution_source === RESOLUTION_SOURCE.AUTO_RECOVERY,
+    ).length,
     maintenance_linked_active: maintenanceLinked,
     awaiting_maintenance: awaitingMaintenance,
     sla_breached: slaBreached,
@@ -934,8 +1031,7 @@ export const analyticsWindowParams = (period) => {
  */
 const fetchFaultHistoryWindow = async ({ period, page = 1, limit = 100, ...rest } = {}) => {
   const { days, ...window } = analyticsWindowParams(period);
-  const res = await listDeviceFaultHistory({ ...window, page, limit, ...rest })
-    .catch(() => null);
+  const res = await listDeviceFaultHistory({ ...window, page, limit, ...rest }).catch(() => null);
   return {
     days,
     window,
@@ -984,7 +1080,10 @@ const summariseParliaments = (parliamentSummary) => {
     stat.recovered_episodes += Number(row.recovered_episodes) || 0;
     stat.fault_seconds += Number(row.total_fault_seconds) || 0;
     const activity = row.latest_activity_at ? new Date(row.latest_activity_at).getTime() : 0;
-    if (activity > 0 && (!stat.last_activity_at || activity > new Date(stat.last_activity_at).getTime())) {
+    if (
+      activity > 0 &&
+      (!stat.last_activity_at || activity > new Date(stat.last_activity_at).getTime())
+    ) {
       stat.last_activity_at = row.latest_activity_at;
     }
   });
@@ -992,7 +1091,8 @@ const summariseParliaments = (parliamentSummary) => {
   return Array.from(merged.values()).map((stat) => ({
     ...stat,
     faults_per_lantern: stat.faulted_lanterns > 0 ? stat.episodes / stat.faulted_lanterns : 0,
-    still_faulty_pct: stat.faulted_lanterns > 0 ? (stat.faulty_now / stat.faulted_lanterns) * 100 : 0,
+    still_faulty_pct:
+      stat.faulted_lanterns > 0 ? (stat.faulty_now / stat.faulted_lanterns) * 100 : 0,
     mean_fault_seconds: stat.episodes > 0 ? stat.fault_seconds / stat.episodes : 0,
   }));
 };
@@ -1018,11 +1118,13 @@ export const getIncidentRecurrence = async ({ period = DEFAULT_PERIOD } = {}) =>
     Math.min(REPEAT_SCAN_PAGES, Math.ceil(firstPage.total / REPEAT_SCAN_PAGE_SIZE)) - 1,
   );
   const extraPages = await Promise.all(
-    Array.from({ length: extraPageCount }, (_, index) => fetchFaultHistoryWindow({
-      period,
-      page: index + 2,
-      limit: REPEAT_SCAN_PAGE_SIZE,
-    })),
+    Array.from({ length: extraPageCount }, (_, index) =>
+      fetchFaultHistoryWindow({
+        period,
+        page: index + 2,
+        limit: REPEAT_SCAN_PAGE_SIZE,
+      }),
+    ),
   );
 
   // One row per lantern: the same identity can appear on more than one page
@@ -1041,10 +1143,12 @@ export const getIncidentRecurrence = async ({ period = DEFAULT_PERIOD } = {}) =>
       // recognise bench hardware such as "RND TEST GROUP".
       const tagged = cleanParliamentLabel(item.parliament);
       const parlimen = isUnattributed(tagged)
-        ? cleanParliamentLabel(attributeParliament({
-          parliament: item.parliament,
-          group_id: item.group_id,
-        }).parlimen_name)
+        ? cleanParliamentLabel(
+            attributeParliament({
+              parliament: item.parliament,
+              group_id: item.group_id,
+            }).parlimen_name,
+          )
         : tagged;
       scanned.set(identity, {
         identity_key: identity,
@@ -1073,7 +1177,9 @@ export const getIncidentRecurrence = async ({ period = DEFAULT_PERIOD } = {}) =>
   // a right-now snapshot, so it is counted from incidents rather than pretending
   // to respect the window.
   const ruleMap = new Map();
-  const openIncidents = liveIncidents.filter((incident) => ACTIVE_INCIDENT_STATUSES.includes(incident.incident_status));
+  const openIncidents = liveIncidents.filter((incident) =>
+    ACTIVE_INCIDENT_STATUSES.includes(incident.incident_status),
+  );
   openIncidents.forEach((incident) => {
     const ruleId = incident.primary_rule_id || 'UNKNOWN';
     if (!ruleMap.has(ruleId)) {
@@ -1106,7 +1212,9 @@ export const getIncidentRecurrence = async ({ period = DEFAULT_PERIOD } = {}) =>
     days: firstPage.days,
     parlimen_breakdown: parlimenBreakdown
       .map((row) => ({ ...row, active_incidents: activeByParlimen.get(row.parlimen) || 0 }))
-      .sort((a, b) => Number(a.unattributed) - Number(b.unattributed) || b.faulty_now - a.faulty_now),
+      .sort(
+        (a, b) => Number(a.unattributed) - Number(b.unattributed) || b.faulty_now - a.faulty_now,
+      ),
     fault_type_breakdown: Array.from(ruleMap.values()).sort((a, b) => b.incidents - a.incidents),
     open_incident_count: openIncidents.length,
     repeat_lanterns: repeatLanterns,
@@ -1161,7 +1269,10 @@ export const getParlimensIncidentSummary = async ({ period = DEFAULT_PERIOD } = 
     .forEach((incident) => {
       const parlimen = cleanParliamentLabel(incident.parlimen_name);
       activeCounts.set(parlimen, (activeCounts.get(parlimen) || 0) + 1);
-      affectedCounts.set(parlimen, (affectedCounts.get(parlimen) || 0) + (Number(incident.affected_current) || 0));
+      affectedCounts.set(
+        parlimen,
+        (affectedCounts.get(parlimen) || 0) + (Number(incident.affected_current) || 0),
+      );
     });
 
   const rows = OFFICIAL_PARLIAMENTS.map((parliament) => {
@@ -1253,8 +1364,14 @@ export const getParlimenHotspotGroups = async ({ parlimen, period = DEFAULT_PERI
  */
 export const getGroupIncidentSummary = async (groupId) => {
   const liveIncidents = await getLiveSynthesizedIncidents();
-  const matching = liveIncidents.filter((inc) => inc.group_id === groupId || inc.group_name === groupId);
-  const active = matching.filter((inc) => [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING].includes(inc.incident_status));
+  const matching = liveIncidents.filter(
+    (inc) => inc.group_id === groupId || inc.group_name === groupId,
+  );
+  const active = matching.filter((inc) =>
+    [INCIDENT_STATUS.OPEN, INCIDENT_STATUS.ACKNOWLEDGED, INCIDENT_STATUS.MONITORING].includes(
+      inc.incident_status,
+    ),
+  );
   return {
     group_id: groupId,
     total_incidents: matching.length,
@@ -1313,23 +1430,30 @@ export const onMaintenanceTicketStatusChanged = (ticketId, nextStatus, metadata 
   const allKnown = { ...incidentOverrides };
 
   Object.entries(allKnown).forEach(([incId, inc]) => {
-    if (inc.maintenance?.ticket_ids?.includes(ticketId) || inc.maintenance?.ticket_ids?.includes(String(ticketId))) {
-      const nextMaintenanceStatus = (norm === 'OPEN' || norm === 'TODO')
-        ? MAINTENANCE_STATUS.TODO
-        : norm === 'IN_PROGRESS'
-          ? MAINTENANCE_STATUS.IN_PROGRESS
-          : norm === 'ON_HOLD'
-            ? MAINTENANCE_STATUS.ON_HOLD
-            : (norm === 'RESOLVED' || norm === 'CLOSED')
-              ? MAINTENANCE_STATUS.RESOLVED
-              : inc.maintenance_status;
+    if (
+      inc.maintenance?.ticket_ids?.includes(ticketId) ||
+      inc.maintenance?.ticket_ids?.includes(String(ticketId))
+    ) {
+      const nextMaintenanceStatus =
+        norm === 'OPEN' || norm === 'TODO'
+          ? MAINTENANCE_STATUS.TODO
+          : norm === 'IN_PROGRESS'
+            ? MAINTENANCE_STATUS.IN_PROGRESS
+            : norm === 'ON_HOLD'
+              ? MAINTENANCE_STATUS.ON_HOLD
+              : norm === 'RESOLVED' || norm === 'CLOSED'
+                ? MAINTENANCE_STATUS.RESOLVED
+                : inc.maintenance_status;
 
       let nextIncidentStatus = inc.incident_status;
       let nextTechnicalState = inc.technical_state;
 
       // Specification §1 Rule: Resolving maintenance ticket triggers MONITORING
       if (norm === 'RESOLVED' || norm === 'CLOSED') {
-        if (inc.incident_status === INCIDENT_STATUS.ACKNOWLEDGED || inc.incident_status === INCIDENT_STATUS.OPEN) {
+        if (
+          inc.incident_status === INCIDENT_STATUS.ACKNOWLEDGED ||
+          inc.incident_status === INCIDENT_STATUS.OPEN
+        ) {
           nextIncidentStatus = INCIDENT_STATUS.MONITORING;
           nextTechnicalState = TECHNICAL_STATE.RECOVERING;
         }
@@ -1352,7 +1476,9 @@ export const onMaintenanceTicketStatusChanged = (ticketId, nextStatus, metadata 
             source: 'INTEGRATION',
             actor: 'Maintenance Service',
             event: `Maintenance ticket ${ticketId} moved to ${nextStatus}`,
-            notes: metadata.note || `Ticket status synchronized: ${nextStatus}. ${nextIncidentStatus === INCIDENT_STATUS.MONITORING ? 'Incident placed in MONITORING.' : ''}`,
+            notes:
+              metadata.note ||
+              `Ticket status synchronized: ${nextStatus}. ${nextIncidentStatus === INCIDENT_STATUS.MONITORING ? 'Incident placed in MONITORING.' : ''}`,
           },
         ],
       };

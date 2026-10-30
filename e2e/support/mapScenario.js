@@ -19,10 +19,13 @@ export async function exposeMapInstance(page) {
   await page.addInitScript(() => {
     const bind = Function.prototype.bind;
     Function.prototype.bind = function exposeMap(context, ...rest) {
-      if (!window.__e2eMap && context
-        && typeof context.getSource === 'function'
-        && typeof context.queryRenderedFeatures === 'function'
-        && typeof context.getStyle === 'function') {
+      if (
+        !window.__e2eMap &&
+        context &&
+        typeof context.getSource === 'function' &&
+        typeof context.queryRenderedFeatures === 'function' &&
+        typeof context.getStyle === 'function'
+      ) {
         window.__e2eMap = context;
       }
       return bind.call(this, context, ...rest);
@@ -38,13 +41,17 @@ export function readMapDrawing(page) {
     if (!map) return null;
     try {
       const style = map.getStyle();
-      const appSources = Object.keys(style.sources).filter((id) => id !== 'composite' && !id.startsWith('mapbox'));
+      const appSources = Object.keys(style.sources).filter(
+        (id) => id !== 'composite' && !id.startsWith('mapbox'),
+      );
       const features = {};
       for (const id of [...appSources].sort()) {
         const data = map.getSource(id)?._data;
         if (data && Array.isArray(data.features)) features[id] = data.features.length;
       }
-      const layers = style.layers.filter((layer) => appSources.includes(layer.source)).map((layer) => layer.id);
+      const layers = style.layers
+        .filter((layer) => appSources.includes(layer.source))
+        .map((layer) => layer.id);
       // The area boundaries are added when their GeoJSON file lands, which
       // races the lantern data: they end up below every lantern layer or
       // above them all (found 26 Oct, an app bug of its own). Their order is
@@ -71,17 +78,25 @@ export async function openLiveMap(page) {
 
 export async function openArea(page, area = E2E_PARLIAMENT) {
   await page.locator(`button[title*="${area}" i]`).first().click({ force: true });
-  await page.getByText(new RegExp(`^${area}$`, 'i')).first().waitFor();
+  await page
+    .getByText(new RegExp(`^${area}$`, 'i'))
+    .first()
+    .waitFor();
 }
 
 export async function openLanternFromSearch(page, lantern = E2E_LANTERN) {
   await page.getByPlaceholder(/Search area, group, or lantern/).fill(lantern);
-  await page.getByText('Lanterns', { exact: true }).locator('xpath=following::button[contains(., "' + lantern + '")][1]').click({ force: true });
+  await page
+    .getByText('Lanterns', { exact: true })
+    .locator('xpath=following::button[contains(., "' + lantern + '")][1]')
+    .click({ force: true });
   await page.getByText('Lantern Details', { exact: false }).first().waitFor();
 }
 
 export async function switchMapMode(page, mode) {
-  await page.locator('div.inline-flex.h-10 > button', { hasText: new RegExp(`^${mode}$`, 'i') }).click({ force: true });
+  await page
+    .locator('div.inline-flex.h-10 > button', { hasText: new RegExp(`^${mode}$`, 'i') })
+    .click({ force: true });
 }
 
 // The whole walk, for the recorder: every request a map test makes.

@@ -42,8 +42,15 @@ const HOUR_18_STANDING = {
   total: 4126,
   newly_confirmed: 0,
   newly_confirmed_counts: {
-    critical: 0, blackout: 0, supply_fault: 0, lantern_fault: 0,
-    day_burner: 0, sensor_fault: 0, node_fault: 0, asset_fault: 0, all_faults: 0,
+    critical: 0,
+    blackout: 0,
+    supply_fault: 0,
+    lantern_fault: 0,
+    day_burner: 0,
+    sensor_fault: 0,
+    node_fault: 0,
+    asset_fault: 0,
+    all_faults: 0,
   },
 };
 
@@ -80,8 +87,8 @@ test('nothing standing at 18:00 started in that hour, which is why the day total
   // counts only what started inside it can never describe this map.
   assert.equal(getHistoricalPointNewlyConfirmedCount(HOUR_18_STANDING, 'ALL_FAULTS'), 0);
   assert.ok(
-    getHistoricalPointFaultCount(DAY_SUMMARY, 'ALL_FAULTS')
-      < getHistoricalPointFaultCount(HOUR_18_STANDING, 'ALL_FAULTS'),
+    getHistoricalPointFaultCount(DAY_SUMMARY, 'ALL_FAULTS') <
+      getHistoricalPointFaultCount(HOUR_18_STANDING, 'ALL_FAULTS'),
     'the day total is smaller than a single hour of standing faults',
   );
 });
@@ -89,11 +96,7 @@ test('nothing standing at 18:00 started in that hour, which is why the day total
 test('the hour point is selected by hour, not by position in the array', () => {
   // The array runs 07:00..23:00 then 00:00..06:00, so index order is not
   // window order and a positional lookup silently reads a different hour.
-  const trend = [
-    { hour: 7, all_faults: 4615 },
-    HOUR_18_STANDING,
-    { hour: 6, all_faults: 2034 },
-  ];
+  const trend = [{ hour: 7, all_faults: 4615 }, HOUR_18_STANDING, { hour: 6, all_faults: 2034 }];
   assert.equal(getHistoricalTrendPoint(trend, 18)?.all_faults, 4126);
   assert.equal(getHistoricalTrendPoint(trend, 7)?.all_faults, 4615);
 });
@@ -136,7 +139,10 @@ test('the right panel is the live panel, its rows counted from the hour (user sp
   // Its rows filter everywhere (user, 20 Oct): a picked row raises bars of
   // its own lanterns, or narrows an area's lantern view.
   assert.match(mapView, /setSelectedMapStatuses=\{setHistoricalMapStatuses\}/);
-  assert.match(historicalMapData, /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/);
+  assert.match(
+    historicalMapData,
+    /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/,
+  );
   // The chart below follows the picked row (user, 20 Oct), on its street.
   assert.match(mapView, /rowTokens=\{historicalMapStatuses\}/);
   assert.match(mapView, /groupName=\{selectedParliamentData \? selectedHistoricalGroup : null\}/);

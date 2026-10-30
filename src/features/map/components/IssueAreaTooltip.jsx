@@ -30,13 +30,13 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
   // A bar raised by one panel row (Historical) is that row's lanterns: named
   // by the row, with no fault breakdown.
   const filterLabel = properties.filterLabel || null;
-  const rows = filterLabel ? [] : ISSUE_ROWS
-    .map(([keys, label, color]) => [
-      label,
-      keys.reduce((sum, key) => sum + Number(properties[key] || 0), 0),
-      color,
-    ])
-    .filter(([, count]) => variant === 'focus' || count > 0);
+  const rows = filterLabel
+    ? []
+    : ISSUE_ROWS.map(([keys, label, color]) => [
+        label,
+        keys.reduce((sum, key) => sum + Number(properties[key] || 0), 0),
+        color,
+      ]).filter(([, count]) => variant === 'focus' || count > 0);
 
   if (variant === 'focus') {
     return (
@@ -60,8 +60,12 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
               </div>
             </div>
             <div className="rounded bg-yellow-500/10 dark:bg-yellow-300/15 px-2 py-1 text-right">
-              <div className="text-2xl font-black leading-none text-yellow-600 dark:text-yellow-300">{properties.count || 0}</div>
-              <div className="text-[9px] font-bold uppercase tracking-wide text-yellow-700/80 dark:text-yellow-100/80">total</div>
+              <div className="text-2xl font-black leading-none text-yellow-600 dark:text-yellow-300">
+                {properties.count || 0}
+              </div>
+              <div className="text-[9px] font-bold uppercase tracking-wide text-yellow-700/80 dark:text-yellow-100/80">
+                total
+              </div>
             </div>
           </div>
           <div className="mt-2 space-y-1.5">
@@ -69,7 +73,9 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
               <div key={label} className="flex items-center justify-between gap-3 text-[12px]">
                 <span className="inline-flex min-w-0 items-center gap-2">
                   <span className={`h-2.5 w-2.5 shrink-0 rounded-sm ${color}`} />
-                  <span className="truncate font-semibold text-slate-700 dark:text-slate-100">{label}</span>
+                  <span className="truncate font-semibold text-slate-700 dark:text-slate-100">
+                    {label}
+                  </span>
                 </span>
                 <span className="min-w-[24px] text-center rounded border border-slate-200/80 bg-slate-100 px-2 py-0.5 font-black tabular-nums text-slate-900 dark:border-white/15 dark:bg-white/10 dark:text-white">
                   {count}
@@ -99,7 +105,8 @@ const IssueAreaTooltip = forwardRef(({ variant = 'bar' }, ref) => {
         </div>
         <div className="mt-0.5 font-sans text-[10px] font-semibold uppercase tracking-wide text-slate-500 dark:text-slate-300">
           {properties.count || 0} of {properties.totalCount || properties.count || 0} registered
-          {' · '}{properties.faultPct || 0}%{filterLabel ? ' of them' : ' affected'}
+          {' · '}
+          {properties.faultPct || 0}%{filterLabel ? ' of them' : ' affected'}
         </div>
         <div className="mt-1 space-y-0.5 font-serif text-[15px] leading-tight">
           {rows.map(([label, count, color]) => (

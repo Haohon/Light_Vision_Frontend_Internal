@@ -38,7 +38,11 @@ test('MapView consts are declared before they are used', () => {
       // Skip the declaration site and comment mentions on the same line.
       const lineStart = mapView.lastIndexOf('\n', match.index) + 1;
       const line = mapView.slice(lineStart, mapView.indexOf('\n', match.index));
-      if (match.index !== declaration + 6 && !line.trimStart().startsWith('//') && !line.trimStart().startsWith('*')) {
+      if (
+        match.index !== declaration + 6 &&
+        !line.trimStart().startsWith('//') &&
+        !line.trimStart().startsWith('*')
+      ) {
         firstUse = match.index;
         break;
       }
@@ -48,8 +52,8 @@ test('MapView consts are declared before they are used', () => {
     if (firstUse === -1) continue;
     assert.ok(
       firstUse >= declaration,
-      `${name} is referenced at offset ${firstUse} but declared at ${declaration}: `
-      + 'this throws Cannot access before initialization on first render'
+      `${name} is referenced at offset ${firstUse} but declared at ${declaration}: ` +
+        'this throws Cannot access before initialization on first render',
     );
   }
 });

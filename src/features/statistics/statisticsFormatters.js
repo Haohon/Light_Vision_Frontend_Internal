@@ -12,10 +12,11 @@ export const optionalNumber = (...values) => {
   return null;
 };
 
-export const formatNumber = (value, digits = 0) => number(value).toLocaleString(undefined, {
-  minimumFractionDigits: digits,
-  maximumFractionDigits: digits,
-});
+export const formatNumber = (value, digits = 0) =>
+  number(value).toLocaleString(undefined, {
+    minimumFractionDigits: digits,
+    maximumFractionDigits: digits,
+  });
 
 export const formatPercent = (value, total, digits = 1) => {
   const denominator = number(total);
@@ -55,4 +56,3 @@ export const formatMalaysiaTime = (value) => {
     hour12: false,
   });
 };
-

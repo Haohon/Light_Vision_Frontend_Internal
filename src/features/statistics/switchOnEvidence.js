@@ -27,20 +27,22 @@ export function sortSwitchOnEvidence(rows = []) {
   if (!Array.isArray(rows)) return [];
   const cached = cache.get(rows);
   if (cached) return cached;
-  const sorted = [...rows].sort((a, b) => (
-    switchOnRank(a) - switchOnRank(b)
-    || (Number(b.turn_on_delay_minutes) || 0) - (Number(a.turn_on_delay_minutes) || 0)
-    || time(a.early_off_at) - time(b.early_off_at)
-    || text(a.parlimen).localeCompare(text(b.parlimen))
-    || text(a.group_id).localeCompare(text(b.group_id))
-    || text(a.lantern_id || a.eui64).localeCompare(text(b.lantern_id || b.eui64))
-  ));
+  const sorted = [...rows].sort(
+    (a, b) =>
+      switchOnRank(a) - switchOnRank(b) ||
+      (Number(b.turn_on_delay_minutes) || 0) - (Number(a.turn_on_delay_minutes) || 0) ||
+      time(a.early_off_at) - time(b.early_off_at) ||
+      text(a.parlimen).localeCompare(text(b.parlimen)) ||
+      text(a.group_id).localeCompare(text(b.group_id)) ||
+      text(a.lantern_id || a.eui64).localeCompare(text(b.lantern_id || b.eui64)),
+  );
   cache.set(rows, sorted);
   return sorted;
 }
 
 // "520 with readings" for the table footer.
-export const countWithReadings = (rows = []) => rows.filter((row) => Number(row.heartbeat_count || 0) > 0).length;
+export const countWithReadings = (rows = []) =>
+  rows.filter((row) => Number(row.heartbeat_count || 0) > 0).length;
 
 /*
  * The problems a lantern had that night, in the order the table shows them.
@@ -68,7 +70,11 @@ export function switchOnProblemRows(rows = []) {
   return filtered;
 }
 
-const MYT_HOUR = new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' });
+const MYT_HOUR = new Intl.DateTimeFormat('en-GB', {
+  hour: '2-digit',
+  hour12: false,
+  timeZone: 'Asia/Kuala_Lumpur',
+});
 
 // An early-off time before 05:00 is when a cut still standing at 05:00
 // began -- the lantern was already out (RND TESTING 01-03: since 19:00).
@@ -78,7 +84,6 @@ export function isStandingEarlyOff(row = {}) {
   const hour = Number(MYT_HOUR.format(ms));
   return hour < 5 || hour >= 12;
 }
-
 
 // The API sends one first-ON bucket per hour AND classification, so an hour
 // holding both on-time and late lanterns came in twice and the chart drew two

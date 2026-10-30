@@ -21,30 +21,31 @@ const clockOf = (iso, watts) => {
   return { key: iso, ...clock, value: watts > 0.5 ? 100 : 0, watts };
 };
 
-test('a reading is placed on Malaysia\'s clock, not the host\'s', () => {
+test("a reading is placed on Malaysia's clock, not the host's", () => {
   // 2026-09-21T22:49:52Z is 06:49 on 22 Sept in Kuala_Lumpur, which belongs to
   // the night that opened at 18:00 on 21 Sept.
   const clock = getTimetableClock('2026-09-21T22:49:52.000Z');
   assert.equal(clock.nightKey, '2026-09-21');
-  assert.equal(clock.minutes, (6 * 60) + 49 + (24 * 60)); // past midnight in an 18:00-start window
+  assert.equal(clock.minutes, 6 * 60 + 49 + 24 * 60); // past midnight in an 18:00-start window
   assert.equal(clock.dateLabel, '22 Sept');
 
   // An evening reading opens its own night and sits at the window's left edge.
   const evening = getTimetableClock('2026-09-21T10:52:17.000Z'); // 18:52 MYT
   assert.equal(evening.nightKey, '2026-09-21');
-  assert.equal(evening.minutes, (18 * 60) + 52);
+  assert.equal(evening.minutes, 18 * 60 + 52);
 });
 
-test('the clock does not move with the machine\'s time zone', () => {
+test("the clock does not move with the machine's time zone", () => {
   const probe = `
     import { getTimetableClock } from '${process.cwd()}/src/features/map/timetableNightClock.js';
     const c = getTimetableClock('2026-09-21T22:49:52.000Z');
     process.stdout.write(JSON.stringify([c.nightKey, c.minutes, c.dateLabel]));
   `;
-  const run = (timeZone) => execFileSync(process.execPath, ['--input-type=module', '-e', probe], {
-    env: { ...process.env, TZ: timeZone },
-    encoding: 'utf8',
-  });
+  const run = (timeZone) =>
+    execFileSync(process.execPath, ['--input-type=module', '-e', probe], {
+      env: { ...process.env, TZ: timeZone },
+      encoding: 'utf8',
+    });
   // This is the guard that matters: the timetable used new Date(ms).getHours(),
   // which is the browser's clock, so the whole amber series slid against the
   // expected profile on any machine not set to Malaysia time.
@@ -88,29 +89,38 @@ test('an hour keeps its newest reading, and a stored one beats the live dot', ()
   assert.equal(bucketed[0].key, 'actual-hour-24-b');
 
   // On an hour of its own the live reading is still drawn.
-  const withGap = bucketTimetablePointsByHour([
-    points[0],
-    { key: 'live', minutes: 1560, timestampMs: 30, value: 50, synthetic: true },
-  ], 'actual-hour');
+  const withGap = bucketTimetablePointsByHour(
+    [points[0], { key: 'live', minutes: 1560, timestampMs: 30, value: 50, synthetic: true }],
+    'actual-hour',
+  );
   assert.equal(withGap.length, 2);
   assert.equal(withGap[1].synthetic, true);
 });
 
 test('the chart follows the newest stored night, not the live reading', () => {
-  assert.equal(resolveTimetableNightKey({
-    rowNightKeys: ['2026-09-19', '2026-09-21', '2026-09-20'],
-    liveNightKey: '2026-09-21',
-  }), '2026-09-21');
+  assert.equal(
+    resolveTimetableNightKey({
+      rowNightKeys: ['2026-09-19', '2026-09-21', '2026-09-20'],
+      liveNightKey: '2026-09-21',
+    }),
+    '2026-09-21',
+  );
 
   // A live snapshot arriving on a newer stream than the heartbeat rows must not
   // empty the chart -- one dot may not discard a night of readings.
-  assert.equal(resolveTimetableNightKey({
-    rowNightKeys: ['2026-09-20'],
-    liveNightKey: '2026-09-21',
-  }), '2026-09-20');
+  assert.equal(
+    resolveTimetableNightKey({
+      rowNightKeys: ['2026-09-20'],
+      liveNightKey: '2026-09-21',
+    }),
+    '2026-09-20',
+  );
 
   // With nothing stored, the live reading names the night so its dot still draws.
-  assert.equal(resolveTimetableNightKey({ rowNightKeys: [], liveNightKey: '2026-09-21' }), '2026-09-21');
+  assert.equal(
+    resolveTimetableNightKey({ rowNightKeys: [], liveNightKey: '2026-09-21' }),
+    '2026-09-21',
+  );
   assert.equal(resolveTimetableNightKey({}), null);
 });
 

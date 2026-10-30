@@ -20,7 +20,6 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
  * second is a single value that must not leak to any other level.
  */
 
-
 test('framing follows the panels that are actually open', () => {
   const both = getMapViewportPadding({ leftPanelOpen: true, rightPanelOpen: true });
   const neither = getMapViewportPadding({ leftPanelOpen: false, rightPanelOpen: false });

@@ -43,7 +43,7 @@ export function issueCellParliamentKey({
     allTally.set(key, (allTally.get(key) || 0) + 1);
     if (isIssue(lantern)) issueTally.set(key, (issueTally.get(key) || 0) + 1);
   }
-  const winner = (tally) => [...tally]
-    .sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || null;
+  const winner = (tally) =>
+    [...tally].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))[0]?.[0] || null;
   return winner(issueTally) || winner(allTally);
 }

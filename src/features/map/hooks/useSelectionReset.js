@@ -1,4 +1,11 @@
-import { CAMERA_IDLE_FALLBACK_MS, FULL_MAP_CAMERA_OPTIONS, KL_DEFAULT_BOUNDS, RESET_CAMERA_DURATION_MS, emptyFeatureCollection, smoothCameraEasing } from '../mapViewSettings';
+import {
+  CAMERA_IDLE_FALLBACK_MS,
+  FULL_MAP_CAMERA_OPTIONS,
+  KL_DEFAULT_BOUNDS,
+  RESET_CAMERA_DURATION_MS,
+  emptyFeatureCollection,
+  smoothCameraEasing,
+} from '../mapViewSettings';
 import { startTransition, useCallback } from 'react';
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
@@ -67,7 +74,19 @@ export default function useSelectionReset({
       setOpenDataSections((current) => ({ ...current, lanterns: false }));
     });
     fitToAllLanterns(800);
-  }, [fitToAllLanterns, selectParliament, selectedParliamentData, setIsLanternDetailExpanded, setOpenDataSections, setParliamentVisualTarget, setSelectedAffectedRoad, setSelectedAffectedStatus, setSelectedGroup, setSelectedNode, setSelectedParliament]);
+  }, [
+    fitToAllLanterns,
+    selectParliament,
+    selectedParliamentData,
+    setIsLanternDetailExpanded,
+    setOpenDataSections,
+    setParliamentVisualTarget,
+    setSelectedAffectedRoad,
+    setSelectedAffectedStatus,
+    setSelectedGroup,
+    setSelectedNode,
+    setSelectedParliament,
+  ]);
 
   // First rung of the right-click ladder: drop whatever is selected inside the
   // parliament and refit its bounds, keeping the parliament itself selected.
@@ -93,7 +112,15 @@ export default function useSelectionReset({
     cancelCameraSettle,
     cancelPendingGroupSelectionCommit,
     cancelPendingLanternNavigation,
-    fitToSelectedParliament, setFocusedIssueArea, setHoveredNode, setIsLanternDetailExpanded, setOpenDataSections, setSelectedAffectedRoad, setSelectedAffectedStatus, setSelectedGroup, setSelectedNode,
+    fitToSelectedParliament,
+    setFocusedIssueArea,
+    setHoveredNode,
+    setIsLanternDetailExpanded,
+    setOpenDataSections,
+    setSelectedAffectedRoad,
+    setSelectedAffectedStatus,
+    setSelectedGroup,
+    setSelectedNode,
   ]);
 
   const resetSelection = () => {
@@ -202,14 +229,13 @@ export default function useSelectionReset({
 
     // Clear only the hover payload. Keep every visible point/extrusion source
     // intact so zooming out never makes lanterns or bars disappear.
-    ['issue-area-hover-source']
-      .forEach((sourceId) => {
-        try {
-          map.getSource(sourceId)?.setData(emptyFeatureCollection);
-        } catch (_) {
-          // A source can be replaced while a previous interaction settles.
-        }
-      });
+    ['issue-area-hover-source'].forEach((sourceId) => {
+      try {
+        map.getSource(sourceId)?.setData(emptyFeatureCollection);
+      } catch (_) {
+        // A source can be replaced while a previous interaction settles.
+      }
+    });
 
     mapMovingRef.current = true;
     zoomModeRef.current = false;
@@ -234,7 +260,7 @@ export default function useSelectionReset({
       if (map.isMoving?.()) {
         parliamentSelectionFrameRef.current = window.setTimeout(
           commitWhenCameraStops,
-          CAMERA_IDLE_FALLBACK_MS
+          CAMERA_IDLE_FALLBACK_MS,
         );
         return;
       }
@@ -247,7 +273,7 @@ export default function useSelectionReset({
     };
     parliamentSelectionFrameRef.current = window.setTimeout(
       commitWhenCameraStops,
-      duration + CAMERA_IDLE_FALLBACK_MS + 500
+      duration + CAMERA_IDLE_FALLBACK_MS + 500,
     );
   };
 

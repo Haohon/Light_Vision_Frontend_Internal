@@ -25,11 +25,14 @@ export default function useControlClock(profilesKey) {
       const nextMs = candidates.length ? Math.min(...candidates) : null;
       if (nextMs === null || cancelled) return;
       // Half a second past the change, so the new target is read.
-      timer = window.setTimeout(() => {
-        if (cancelled) return;
-        setClock(Date.now());
-        schedule();
-      }, Math.max(1000, nextMs - Date.now() + 500));
+      timer = window.setTimeout(
+        () => {
+          if (cancelled) return;
+          setClock(Date.now());
+          schedule();
+        },
+        Math.max(1000, nextMs - Date.now() + 500),
+      );
     };
     schedule();
     return () => {

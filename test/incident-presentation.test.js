@@ -63,10 +63,10 @@ test('the board summary states the situation in one sentence', () => {
   assert.match(summariseBoard({ activeCount: 0 }), /No active incidents/);
   assert.equal(
     summariseBoard({ activeCount: 1, needsDecisionCount: 1, affectedLanterns: 1 }),
-    '1 active incident affecting 1 lantern · 1 waiting on you.'
+    '1 active incident affecting 1 lantern · 1 waiting on you.',
   );
   assert.equal(
     summariseBoard({ activeCount: 12, needsDecisionCount: 0, affectedLanterns: 47 }),
-    '12 active incidents affecting 47 lanterns · nothing waiting on you.'
+    '12 active incidents affecting 47 lanterns · nothing waiting on you.',
   );
 });

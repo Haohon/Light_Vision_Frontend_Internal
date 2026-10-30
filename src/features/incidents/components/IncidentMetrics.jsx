@@ -1,8 +1,6 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import {
-  ChevronDown, Clock3, LightbulbOff, ShieldAlert,
-} from 'lucide-react';
+import { ChevronDown, Clock3, LightbulbOff, ShieldAlert } from 'lucide-react';
 import InfoHint from './InfoHint';
 import { formatDuration } from '../incidentPresentation';
 
@@ -20,9 +18,7 @@ function HeadlineCard({ icon: Icon, label, value, help, tone, onClick, active })
     <Element
       {...(onClick ? { type: 'button', onClick } : {})}
       className={`rounded-2xl border bg-white p-4 text-left shadow-sm transition dark:bg-[#0b1728] ${
-        active
-          ? 'border-cyan-400 ring-2 ring-cyan-400/30'
-          : 'border-slate-200 dark:border-white/10'
+        active ? 'border-cyan-400 ring-2 ring-cyan-400/30' : 'border-slate-200 dark:border-white/10'
       } ${onClick ? 'hover:-translate-y-0.5 hover:shadow-md' : ''}`}
     >
       <div className="flex items-center justify-between gap-2">
@@ -34,7 +30,9 @@ function HeadlineCard({ icon: Icon, label, value, help, tone, onClick, active })
           <Icon className="h-4 w-4" />
         </span>
       </div>
-      <strong className="mt-2 block text-3xl font-black text-slate-950 dark:text-white">{value}</strong>
+      <strong className="mt-2 block text-3xl font-black text-slate-950 dark:text-white">
+        {value}
+      </strong>
     </Element>
   );
 }
@@ -51,7 +49,12 @@ function SupportingMetric({ label, value, help, tone }) {
   );
 }
 
-export default function IncidentMetrics({ summary = {}, needsDecisionCount = 0, onShowNeedsDecision, needsDecisionActive }) {
+export default function IncidentMetrics({
+  summary = {},
+  needsDecisionCount = 0,
+  onShowNeedsDecision,
+  needsDecisionActive,
+}) {
   const [showSupporting, setShowSupporting] = useState(false);
 
   return (
@@ -101,7 +104,9 @@ export default function IncidentMetrics({ summary = {}, needsDecisionCount = 0, 
           </span>
           <span className="flex items-center gap-2 text-[10px] font-bold text-slate-400">
             {showSupporting ? 'Hide' : 'Recurrence, maintenance load, SLA and MTTR'}
-            <ChevronDown className={`h-4 w-4 transition-transform ${showSupporting ? 'rotate-180' : ''}`} />
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${showSupporting ? 'rotate-180' : ''}`}
+            />
           </span>
         </button>
         {showSupporting && (

@@ -78,7 +78,9 @@ const STATUS_RESOLVERS = Object.freeze({
     return null;
   },
   ack: (raw) => {
-    const token = String(raw ?? '').trim().toUpperCase();
+    const token = String(raw ?? '')
+      .trim()
+      .toUpperCase();
     if (!token) return null;
     if (token === 'FAKE') return { text: 'Provider placeholder', tone: 'warn' };
     const label = ACK_MEANINGS[token] ? token : COMPACT_ACK_LABELS[token.replace(/^0X/, '')];
@@ -122,17 +124,20 @@ const FIELD_SPECS = Object.freeze([
   { keys: ['hdop'], label: 'GPS HDOP code' },
   { keys: ['siv'], label: 'GPS SIV' },
   { keys: ['node_id'], label: 'Node ID' },
-  { keys: ['time_stamp', 'ts_ms', 'timestamp', 'source_timestamp', 'reported_time'], label: 'Reading time', kind: 'timestamp' },
+  {
+    keys: ['time_stamp', 'ts_ms', 'timestamp', 'source_timestamp', 'reported_time'],
+    label: 'Reading time',
+    kind: 'timestamp',
+  },
 ]);
 
 // flattenRawTelemetry has already turned every value into a string.
-export const isEmptyTelemetryValue = (value) => (
-  value === null
-  || value === undefined
-  || value === ''
-  || value === 'null'
-  || value === 'undefined'
-);
+export const isEmptyTelemetryValue = (value) =>
+  value === null ||
+  value === undefined ||
+  value === '' ||
+  value === 'null' ||
+  value === 'undefined';
 
 const formatNumber = (raw, decimals) => {
   if (!Number.isInteger(decimals)) return String(raw);
@@ -155,7 +160,7 @@ const isDerivedSource = (source) => {
  */
 export const buildTelemetryTableRows = (
   entries = [],
-  { powerFactorSource = null, formatTimestamp = null, voltageSensorFailed = false } = {}
+  { powerFactorSource = null, formatTimestamp = null, voltageSensorFailed = false } = {},
 ) => {
   const list = Array.isArray(entries) ? entries.filter((entry) => Array.isArray(entry)) : [];
   const firstIndexByKey = new Map();
@@ -167,10 +172,13 @@ export const buildTelemetryTableRows = (
   const claimed = new Set();
   const readings = [];
   FIELD_SPECS.forEach((spec) => {
-    const index = spec.keys
-      .map((key) => firstIndexByKey.get(key))
-      .find((candidate) => candidate !== undefined && !isEmptyTelemetryValue(list[candidate][1]))
-      ?? spec.keys.map((key) => firstIndexByKey.get(key)).find((candidate) => candidate !== undefined);
+    const index =
+      spec.keys
+        .map((key) => firstIndexByKey.get(key))
+        .find(
+          (candidate) => candidate !== undefined && !isEmptyTelemetryValue(list[candidate][1]),
+        ) ??
+      spec.keys.map((key) => firstIndexByKey.get(key)).find((candidate) => candidate !== undefined);
     if (index === undefined) return;
     claimed.add(index);
 
@@ -184,7 +192,8 @@ export const buildTelemetryTableRows = (
       value = formatNumber(raw, spec.decimals);
     }
 
-    let status = !empty && spec.status ? STATUS_RESOLVERS[spec.status](raw, { voltageSensorFailed }) : null;
+    let status =
+      !empty && spec.status ? STATUS_RESOLVERS[spec.status](raw, { voltageSensorFailed }) : null;
     if (!status && !empty && spec.keys[0] === 'pf' && isDerivedSource(powerFactorSource)) {
       status = { text: 'Calculated from P ÷ (V × I)', tone: null };
     }

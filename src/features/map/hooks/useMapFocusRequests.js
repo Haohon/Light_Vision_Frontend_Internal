@@ -1,6 +1,11 @@
 import { asArray } from '../../../api/client';
 import { getAveragePosition, getLanternPosition } from '../geometry/index.js';
-import { getGroupName, getLanternIdentityKeys, isSameLantern, normalizeMatchName } from '../lanternIdentity';
+import {
+  getGroupName,
+  getLanternIdentityKeys,
+  isSameLantern,
+  normalizeMatchName,
+} from '../lanternIdentity';
 import { getLanternCountedState, isFaultIssueState } from '../lanternStateInfo';
 import { normalizeName } from '../lanternAreas';
 import { useEffect, useMemo, useRef } from 'react';
@@ -32,7 +37,7 @@ export default function useMapFocusRequests({
   const handledMapFocusRequestRef = useRef(null);
 
   const navigationLanternIndex = useMemo(() => {
-    const devices = lanterns.length ? lanterns : (overview?.points || []);
+    const devices = lanterns.length ? lanterns : overview?.points || [];
     const byIdentity = new globalThis.Map();
     const byGroup = new globalThis.Map();
     devices.forEach((device) => {
@@ -58,18 +63,15 @@ export default function useMapFocusRequests({
       const requestedLanterns = asArray(mapFocus.lanternIds)
         .map((identity) => navigationLanternIndex.byIdentity.get(normalizeMatchName(identity)))
         .filter(Boolean);
-      const currentGroupMembers = navigationLanternIndex.byGroup.get(
-        normalizeMatchName(mapFocus.groupId)
-      ) || [];
+      const currentGroupMembers =
+        navigationLanternIndex.byGroup.get(normalizeMatchName(mapFocus.groupId)) || [];
       const currentGroupFaults = currentGroupMembers.filter((candidate) =>
-        isFaultIssueState(getLanternCountedState(candidate))
+        isFaultIssueState(getLanternCountedState(candidate)),
       );
-      const liveGroupTargets = currentGroupFaults.length
-        ? currentGroupFaults
-        : currentGroupMembers;
+      const liveGroupTargets = currentGroupFaults.length ? currentGroupFaults : currentGroupMembers;
       const groupLanterns = [...requestedLanterns, ...liveGroupTargets].filter(
         (candidate, index, collection) =>
-          collection.findIndex((other) => isSameLantern(candidate, other)) === index
+          collection.findIndex((other) => isSameLantern(candidate, other)) === index,
       );
       const center = getAveragePosition(groupLanterns);
 
@@ -87,9 +89,10 @@ export default function useMapFocusRequests({
       node_id: mapFocus.nodeId,
       eui64: mapFocus.eui64,
     };
-    const lantern = getLanternIdentityKeys(focusIdentity)
-      .map((identity) => navigationLanternIndex.byIdentity.get(normalizeMatchName(identity)))
-      .find(Boolean) || null;
+    const lantern =
+      getLanternIdentityKeys(focusIdentity)
+        .map((identity) => navigationLanternIndex.byIdentity.get(normalizeMatchName(identity)))
+        .find(Boolean) || null;
     const livePosition = getLanternPosition(lantern);
 
     return {
@@ -111,10 +114,10 @@ export default function useMapFocusRequests({
     const isBlackoutGroupFocus = resolvedMapFocus.kind === 'blackout_group';
     const hasLanternIdentity = Boolean(
       isBlackoutGroupFocus ||
-      mapFocus?.lanternId ||
-      mapFocus?.assetId ||
-      mapFocus?.eui64 ||
-      mapFocus?.nodeId
+        mapFocus?.lanternId ||
+        mapFocus?.assetId ||
+        mapFocus?.eui64 ||
+        mapFocus?.nodeId,
     );
     if (hasLanternIdentity && !overview) return;
 
@@ -124,12 +127,12 @@ export default function useMapFocusRequests({
 
       const requestedParliament = normalizeName(
         resolvedMapFocus.parliament ||
-        groupLanterns[0]?.parlimen ||
-        groupLanterns[0]?.parliament ||
-        ''
+          groupLanterns[0]?.parlimen ||
+          groupLanterns[0]?.parliament ||
+          '',
       );
       const matchingParliament = parliaments.find(
-        (parliament) => parliament.key === requestedParliament
+        (parliament) => parliament.key === requestedParliament,
       );
 
       setMapTimelineMode('live');
@@ -176,7 +179,28 @@ export default function useMapFocusRequests({
       duration: 1100,
       essential: true,
     });
-  }, [clearMapFocus, focusDevices, isMapReady, mapFocus, overview, parliaments, resolvedMapFocus, mapRef, setIsLanternDetailExpanded, setMapTimelineMode, setOpenDataSections, setParliamentVisualTarget, setSelectedAffectedRoad, setSelectedAffectedStatus, setSelectedFreshness, setSelectedGroup, setSelectedMapStatuses, setSelectedNode, setSelectedParliament, setSelectedWarning]);
+  }, [
+    clearMapFocus,
+    focusDevices,
+    isMapReady,
+    mapFocus,
+    overview,
+    parliaments,
+    resolvedMapFocus,
+    mapRef,
+    setIsLanternDetailExpanded,
+    setMapTimelineMode,
+    setOpenDataSections,
+    setParliamentVisualTarget,
+    setSelectedAffectedRoad,
+    setSelectedAffectedStatus,
+    setSelectedFreshness,
+    setSelectedGroup,
+    setSelectedMapStatuses,
+    setSelectedNode,
+    setSelectedParliament,
+    setSelectedWarning,
+  ]);
 
   return {
     resolvedMapFocus,

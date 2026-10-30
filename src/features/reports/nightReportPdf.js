@@ -41,11 +41,13 @@ const num = (value) => {
 
 const isBlank = (value) => value === null || value === undefined || value === '';
 
-const fmt = (value, digits = 0) => (
+const fmt = (value, digits = 0) =>
   isBlank(value) || !Number.isFinite(Number(value))
     ? '--'
-    : Number(value).toLocaleString('en-MY', { minimumFractionDigits: digits, maximumFractionDigits: digits })
-);
+    : Number(value).toLocaleString('en-MY', {
+        minimumFractionDigits: digits,
+        maximumFractionDigits: digits,
+      });
 
 const pct = (value, digits = 1) => (isBlank(value) ? '--' : `${fmt(value, digits)}%`);
 
@@ -66,7 +68,8 @@ const dateLabel = (value, options = {}) => {
   });
 };
 
-const dateTimeLabel = (value) => dateLabel(value, { hour: '2-digit', minute: '2-digit', hour12: false });
+const dateTimeLabel = (value) =>
+  dateLabel(value, { hour: '2-digit', minute: '2-digit', hour12: false });
 
 const isoDateLabel = (isoDate) => (isoDate ? dateLabel(`${isoDate}T12:00:00+08:00`) : '--');
 
@@ -84,8 +87,14 @@ async function loadLogo() {
       ctx.fillRect(0, 0, canvas.width, canvas.height);
       ctx.drawImage(
         bitmap,
-        LOGO_CROP.x, LOGO_CROP.y, LOGO_CROP.width, LOGO_CROP.height,
-        0, 0, LOGO_CROP.width, LOGO_CROP.height,
+        LOGO_CROP.x,
+        LOGO_CROP.y,
+        LOGO_CROP.width,
+        LOGO_CROP.height,
+        0,
+        0,
+        LOGO_CROP.width,
+        LOGO_CROP.height,
       );
       return canvas.toDataURL('image/jpeg', 0.92);
     } finally {
@@ -101,8 +110,8 @@ function executiveSummary({ counts, summary, turnOn }) {
   const total = counts.total;
   const lines = [];
   lines.push(
-    `Of ${fmt(total)} lanterns reviewed for this night, ${fmt(counts.normal)} (${fmtShare(counts.normal, total)}) `
-    + 'completed the night normally.',
+    `Of ${fmt(total)} lanterns reviewed for this night, ${fmt(counts.normal)} (${fmtShare(counts.normal, total)}) ` +
+      'completed the night normally.',
   );
   const faults = [
     counts.critical ? `${fmt(counts.critical)} had a critical fault (power loss)` : null,
@@ -113,27 +122,33 @@ function executiveSummary({ counts, summary, turnOn }) {
     counts.dayBurner ? `${fmt(counts.dayBurner)} burned during the day` : null,
   ].filter(Boolean);
   if (faults.length) {
-    lines.push(`${faults.length > 1 ? `${faults.slice(0, -1).join(', ')} and ${faults[faults.length - 1]}` : faults[0]}.`);
+    lines.push(
+      `${faults.length > 1 ? `${faults.slice(0, -1).join(', ')} and ${faults[faults.length - 1]}` : faults[0]}.`,
+    );
   } else {
     lines.push('No lantern recorded a fault.');
   }
   if (counts.warning) {
-    lines.push(`${fmt(counts.warning)} lanterns carried a warning, such as supply voltage below normal, or a controller reporting a failed command while its lamp worked.`);
+    lines.push(
+      `${fmt(counts.warning)} lanterns carried a warning, such as supply voltage below normal, or a controller reporting a failed command while its lamp worked.`,
+    );
   }
   if (!isBlank(summary.heartbeat_reporting_rate_pct)) {
     lines.push(
-      `Heartbeat reporting was ${pct(summary.heartbeat_reporting_rate_pct)}: ${fmt(counts.noData)} lanterns `
-      + 'sent no data during the night window, so their operation could not be verified.',
+      `Heartbeat reporting was ${pct(summary.heartbeat_reporting_rate_pct)}: ${fmt(counts.noData)} lanterns ` +
+        'sent no data during the night window, so their operation could not be verified.',
     );
   }
   if (shareOf(counts.noData, total) >= 50) {
-    lines.push('More than half of the network did not report, so the figures for this night should be read with caution.');
+    lines.push(
+      'More than half of the network did not report, so the figures for this night should be read with caution.',
+    );
   }
   const onByCutoff = num(turnOn.on_time) + num(turnOn.late_on);
   if (onByCutoff || num(turnOn.never_on)) {
     lines.push(
-      `${fmt(onByCutoff)} lanterns were confirmed switched on by the cut-off, ${fmt(turnOn.late_on)} of them late; `
-      + `${fmt(turnOn.never_on)} never switched on.`,
+      `${fmt(onByCutoff)} lanterns were confirmed switched on by the cut-off, ${fmt(turnOn.late_on)} of them late; ` +
+        `${fmt(turnOn.never_on)} never switched on.`,
     );
   }
   return lines.join(' ');
@@ -178,9 +193,10 @@ export async function downloadNightReportPdf({
   const generatedAt = new Date();
   const windowStart = report.window?.from || report.window?.start || report.window_start;
   const windowEnd = report.window?.to || report.window?.end || report.window_end;
-  const nightLabel = windowStart && windowEnd
-    ? `${dateTimeLabel(windowStart)} to ${dateTimeLabel(windowEnd)} MYT`
-    : 'Completed stored night window';
+  const nightLabel =
+    windowStart && windowEnd
+      ? `${dateTimeLabel(windowStart)} to ${dateTimeLabel(windowEnd)} MYT`
+      : 'Completed stored night window';
 
   const doc = new jsPDF({ unit: 'mm', format: 'a4', orientation: 'portrait', compress: true });
   doc.setProperties({
@@ -201,7 +217,8 @@ export async function downloadNightReportPdf({
     const pageNumber = doc.getCurrentPageInfo().pageNumber;
     if (pagesWithHeader.has(pageNumber)) return;
     pagesWithHeader.add(pageNumber);
-    if (logo) doc.addImage(logo, 'JPEG', PAGE.margin, 9, 47, 47 * (LOGO_CROP.height / LOGO_CROP.width));
+    if (logo)
+      doc.addImage(logo, 'JPEG', PAGE.margin, 9, 47, 47 * (LOGO_CROP.height / LOGO_CROP.width));
     else {
       setText(16, 'bold', COLOR.navy);
       doc.text('LightVision', PAGE.margin, 17);
@@ -209,7 +226,9 @@ export async function downloadNightReportPdf({
     setText(9, 'bold', COLOR.navy);
     doc.text('Daily Night Operation Report', PAGE.width - PAGE.margin, 13.5, { align: 'right' });
     setText(8.5, 'normal', COLOR.muted);
-    doc.text(`Operation date ${isoDateLabel(reportDate)}`, PAGE.width - PAGE.margin, 18.5, { align: 'right' });
+    doc.text(`Operation date ${isoDateLabel(reportDate)}`, PAGE.width - PAGE.margin, 18.5, {
+      align: 'right',
+    });
     doc.setDrawColor(...COLOR.blue);
     doc.setLineWidth(0.6);
     doc.line(PAGE.margin, HEADER_BOTTOM - 3, PAGE.width - PAGE.margin, HEADER_BOTTOM - 3);
@@ -224,8 +243,12 @@ export async function downloadNightReportPdf({
       doc.line(PAGE.margin, FOOTER_TOP, PAGE.width - PAGE.margin, FOOTER_TOP);
       setText(7.5, 'normal', COLOR.muted);
       doc.text('LightVision - Intelligent Street Light Platform', PAGE.margin, FOOTER_TOP + 5);
-      doc.text(`Generated ${dateTimeLabel(generatedAt)} MYT`, PAGE.width / 2, FOOTER_TOP + 5, { align: 'center' });
-      doc.text(`Page ${page} of ${pages}`, PAGE.width - PAGE.margin, FOOTER_TOP + 5, { align: 'right' });
+      doc.text(`Generated ${dateTimeLabel(generatedAt)} MYT`, PAGE.width / 2, FOOTER_TOP + 5, {
+        align: 'center',
+      });
+      doc.text(`Page ${page} of ${pages}`, PAGE.width - PAGE.margin, FOOTER_TOP + 5, {
+        align: 'right',
+      });
     }
   };
 
@@ -262,7 +285,12 @@ export async function downloadNightReportPdf({
   const table = (options) => {
     autoTable(doc, {
       startY: y,
-      margin: { left: PAGE.margin, right: PAGE.margin, top: HEADER_BOTTOM + 4, bottom: PAGE.height - FOOTER_TOP + 6 },
+      margin: {
+        left: PAGE.margin,
+        right: PAGE.margin,
+        top: HEADER_BOTTOM + 4,
+        bottom: PAGE.height - FOOTER_TOP + 6,
+      },
       theme: 'grid',
       styles: {
         font: 'helvetica',
@@ -272,7 +300,12 @@ export async function downloadNightReportPdf({
         lineColor: COLOR.rule,
         lineWidth: 0.15,
       },
-      headStyles: { fillColor: COLOR.navy, textColor: [255, 255, 255], fontStyle: 'bold', fontSize: 8 },
+      headStyles: {
+        fillColor: COLOR.navy,
+        textColor: [255, 255, 255],
+        fontStyle: 'bold',
+        fontSize: 8,
+      },
       alternateRowStyles: { fillColor: [248, 250, 252] },
       // Every page a table starts or continues on gets the header, once.
       willDrawPage: () => drawHeader(),
@@ -326,16 +359,29 @@ export async function downloadNightReportPdf({
     doc.text(sla.text, PAGE.margin + 4, y + 6.5);
     const badgeWidth = doc.getTextWidth(sla.verdict) + 8;
     doc.setFillColor(...sla.color);
-    doc.roundedRect(PAGE.width - PAGE.margin - badgeWidth - 3, y + 2.2, badgeWidth, 5.6, 1.2, 1.2, 'F');
+    doc.roundedRect(
+      PAGE.width - PAGE.margin - badgeWidth - 3,
+      y + 2.2,
+      badgeWidth,
+      5.6,
+      1.2,
+      1.2,
+      'F',
+    );
     setText(8.5, 'bold', [255, 255, 255]);
-    doc.text(sla.verdict, PAGE.width - PAGE.margin - 3 - badgeWidth / 2, y + 6, { align: 'center' });
+    doc.text(sla.verdict, PAGE.width - PAGE.margin - 3 - badgeWidth / 2, y + 6, {
+      align: 'center',
+    });
     y += 17;
   }
 
   // Executive summary
   sectionTitle('Executive summary');
   setText(9.5, 'normal', COLOR.text);
-  const summaryLines = doc.splitTextToSize(executiveSummary({ counts, summary, turnOn }), CONTENT_WIDTH);
+  const summaryLines = doc.splitTextToSize(
+    executiveSummary({ counts, summary, turnOn }),
+    CONTENT_WIDTH,
+  );
   ensureSpace(summaryLines.length * 4.6);
   doc.text(summaryLines, PAGE.margin, y, { lineHeightFactor: 1.35 });
   y += summaryLines.length * 4.6 + 5;
@@ -346,11 +392,36 @@ export async function downloadNightReportPdf({
     ['Reviewed', fmt(counts.total), 'lanterns', COLOR.navy],
     ['Normal', fmt(counts.normal), fmtShare(counts.normal, counts.total), COLOR.green],
     ['Critical fault', fmt(counts.critical), fmtShare(counts.critical, counts.total), COLOR.red],
-    ['Lantern fault', fmt(counts.lanternFault), fmtShare(counts.lanternFault, counts.total), COLOR.red],
-    ['Operation compliance', pct(summary.operation_compliance_pct), 'lanterns completing normally', COLOR.amber],
-    ['Heartbeat reporting', pct(summary.heartbeat_reporting_rate_pct), `${fmt(summary.missing_heartbeat)} missing`, COLOR.blue],
-    [uptimeIsReportingOnly ? 'Reporting availability' : 'Operational uptime', pct(summary.operational_uptime_pct ?? summary.uptime_pct), `${fmt(summary.failed_on_duration_minutes, 1)} issue minutes`, COLOR.green],
-    ['Night energy', `${fmt(summary.total_night_kwh, 1)} kWh`, `${fmt(summary.missing_kwh_report)} reports missing`, COLOR.slate],
+    [
+      'Lantern fault',
+      fmt(counts.lanternFault),
+      fmtShare(counts.lanternFault, counts.total),
+      COLOR.red,
+    ],
+    [
+      'Operation compliance',
+      pct(summary.operation_compliance_pct),
+      'lanterns completing normally',
+      COLOR.amber,
+    ],
+    [
+      'Heartbeat reporting',
+      pct(summary.heartbeat_reporting_rate_pct),
+      `${fmt(summary.missing_heartbeat)} missing`,
+      COLOR.blue,
+    ],
+    [
+      uptimeIsReportingOnly ? 'Reporting availability' : 'Operational uptime',
+      pct(summary.operational_uptime_pct ?? summary.uptime_pct),
+      `${fmt(summary.failed_on_duration_minutes, 1)} issue minutes`,
+      COLOR.green,
+    ],
+    [
+      'Night energy',
+      `${fmt(summary.total_night_kwh, 1)} kWh`,
+      `${fmt(summary.missing_kwh_report)} reports missing`,
+      COLOR.slate,
+    ],
   ];
   const tileGap = 3;
   const tileWidth = (CONTENT_WIDTH - tileGap * 3) / 4;
@@ -411,7 +482,13 @@ export async function downloadNightReportPdf({
       doc.rect(data.cell.x + 2, data.cell.y + data.cell.height / 2 - 1.4, barMax, 2.8, 'F');
       if (share > 0) {
         doc.setFillColor(...color);
-        doc.rect(data.cell.x + 2, data.cell.y + data.cell.height / 2 - 1.4, Math.max(0.6, (barMax * share) / 100), 2.8, 'F');
+        doc.rect(
+          data.cell.x + 2,
+          data.cell.y + data.cell.height / 2 - 1.4,
+          Math.max(0.6, (barMax * share) / 100),
+          2.8,
+          'F',
+        );
       }
     },
   });
@@ -446,7 +523,15 @@ export async function downloadNightReportPdf({
   );
   table({
     pageBreak: 'avoid',
-    head: [['Parliament', 'Lanterns', 'Reporting %', ...(uptimeIsReportingOnly ? [] : ['Uptime %']), 'Lanterns with no data %']],
+    head: [
+      [
+        'Parliament',
+        'Lanterns',
+        'Reporting %',
+        ...(uptimeIsReportingOnly ? [] : ['Uptime %']),
+        'Lanterns with no data %',
+      ],
+    ],
     body: uptimeByParliament.map((row) => [
       row.name || row.parlimen || '--',
       fmt(row.total_lanterns),
@@ -455,7 +540,10 @@ export async function downloadNightReportPdf({
       pct(row.silent_lantern_pct),
     ]),
     columnStyles: {
-      1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' },
+      1: { halign: 'right' },
+      2: { halign: 'right' },
+      3: { halign: 'right' },
+      4: { halign: 'right' },
     },
   });
 
@@ -467,7 +555,9 @@ export async function downloadNightReportPdf({
     tableHeight(4),
   );
   table({
-    head: [['Jalan / group', 'Parliament', 'Lanterns', 'Lit when seen %', 'Reporting %', 'No data %']],
+    head: [
+      ['Jalan / group', 'Parliament', 'Lanterns', 'Lit when seen %', 'Reporting %', 'No data %'],
+    ],
     body: uptimeByJalan.map((row) => [
       row.name || row.group_id || '--',
       row.parlimen || '--',
@@ -477,14 +567,19 @@ export async function downloadNightReportPdf({
       pct(row.silent_lantern_pct),
     ]),
     columnStyles: {
-      2: { halign: 'right' }, 3: { halign: 'right' }, 4: { halign: 'right' }, 5: { halign: 'right' },
+      2: { halign: 'right' },
+      3: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
     },
   });
 
   // History
   sectionTitle('Recent nights', 'Stored night reviews, most recent first.', tableHeight(4));
   table({
-    head: [['Operation date', 'Reviewed', 'Normal', 'Faults', 'No data', 'Compliance %', 'Uptime %']],
+    head: [
+      ['Operation date', 'Reviewed', 'Normal', 'Faults', 'No data', 'Compliance %', 'Uptime %'],
+    ],
     body: historyRows.map((row) => [
       isoDateLabel(row.date),
       fmt(row.total_lanterns),
@@ -495,8 +590,12 @@ export async function downloadNightReportPdf({
       pct(row.uptime ?? row.uptime_pct),
     ]),
     columnStyles: {
-      1: { halign: 'right' }, 2: { halign: 'right' }, 3: { halign: 'right' },
-      4: { halign: 'right' }, 5: { halign: 'right' }, 6: { halign: 'right' },
+      1: { halign: 'right' },
+      2: { halign: 'right' },
+      3: { halign: 'right' },
+      4: { halign: 'right' },
+      5: { halign: 'right' },
+      6: { halign: 'right' },
     },
   });
 
@@ -510,7 +609,11 @@ export async function downloadNightReportPdf({
   ];
   setText(8.5, 'normal', COLOR.text);
   const noteLines = notes.map((note) => doc.splitTextToSize(note, CONTENT_WIDTH - 4));
-  sectionTitle('Notes', null, noteLines.reduce((sum, lines) => sum + lines.length * 3.9 + 2, 0));
+  sectionTitle(
+    'Notes',
+    null,
+    noteLines.reduce((sum, lines) => sum + lines.length * 3.9 + 2, 0),
+  );
   setText(8.5, 'normal', COLOR.text);
   noteLines.forEach((lines) => {
     doc.setFillColor(...COLOR.blue);

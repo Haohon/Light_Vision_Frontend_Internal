@@ -24,7 +24,10 @@ import { readSplitSource } from './helpers/splitSource.js';
  * source is asserted below to keep the two from drifting apart.
  */
 
-const normalizeToken = (value) => String(value ?? '').trim().toUpperCase();
+const normalizeToken = (value) =>
+  String(value ?? '')
+    .trim()
+    .toUpperCase();
 const number = (value, fallback = 0) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : fallback;
@@ -46,13 +49,15 @@ const getV2NightOutcome = (row = {}) => {
   const persistedOutcome = normalizeToken(row.worst_state || row.outcome);
   const nightOutcomeRuleId = normalizeToken(row.night_outcome_rule_id || row.worst_rule_id);
   const rule = getStreetlightRulePresentation(
-    nightOutcomeRuleId ? {
-      ...row,
-      active_rule_id: null,
-      candidate_rule_id: null,
-      lifecycle_status: 'NIGHT_OUTCOME',
-      rule_id: nightOutcomeRuleId,
-    } : row
+    nightOutcomeRuleId
+      ? {
+          ...row,
+          active_rule_id: null,
+          candidate_rule_id: null,
+          lifecycle_status: 'NIGHT_OUTCOME',
+          rule_id: nightOutcomeRuleId,
+        }
+      : row,
   );
   if (nightOutcomeRuleId && STREETLIGHT_RULES[nightOutcomeRuleId]?.isWarning) {
     return { outcome: 'WARNING', rule };
@@ -98,11 +103,13 @@ test('every warning rule lands in the Warning bucket', () => {
     .map(([id]) => id);
   assert.ok(warningRuleIds.length > 0, 'expected at least one warning rule');
   for (const ruleId of warningRuleIds) {
-    const outcome = getV2NightOutcome(v2Row({
-      night_outcome_rule_id: ruleId,
-      worst_state: 'supply_fault',
-      heartbeat_count: 3,
-    })).outcome;
+    const outcome = getV2NightOutcome(
+      v2Row({
+        night_outcome_rule_id: ruleId,
+        worst_state: 'supply_fault',
+        heartbeat_count: 3,
+      }),
+    ).outcome;
     assert.equal(outcome, 'WARNING', `${ruleId} must be reported as a warning`);
   }
 });
@@ -112,12 +119,16 @@ test('a warning is never counted as a supply fault', () => {
   // them is what made the API report supply_fault 1257 where the operator
   // should see 43.
   assert.equal(
-    getV2NightOutcome(v2Row({ night_outcome_rule_id: 'R11', worst_state: 'supply_fault', heartbeat_count: 3 })).outcome,
-    'SUPPLY_FAULT'
+    getV2NightOutcome(
+      v2Row({ night_outcome_rule_id: 'R11', worst_state: 'supply_fault', heartbeat_count: 3 }),
+    ).outcome,
+    'SUPPLY_FAULT',
   );
   assert.equal(
-    getV2NightOutcome(v2Row({ night_outcome_rule_id: 'R10', worst_state: 'supply_fault', heartbeat_count: 3 })).outcome,
-    'WARNING'
+    getV2NightOutcome(
+      v2Row({ night_outcome_rule_id: 'R10', worst_state: 'supply_fault', heartbeat_count: 3 }),
+    ).outcome,
+    'WARNING',
   );
 });
 
@@ -145,10 +156,10 @@ test('the copy above still matches StatisticsPage', () => {
   const source = readSplitSource('src/components/StatisticsPage.jsx');
   assert.match(
     source,
-    /if \(nightOutcomeRuleId && STREETLIGHT_RULES\[nightOutcomeRuleId\]\?\.isWarning\) \{\s+return \{ outcome: 'WARNING', rule \};/
+    /if \(nightOutcomeRuleId && STREETLIGHT_RULES\[nightOutcomeRuleId\]\?\.isWarning\) \{\s+return \{ outcome: 'WARNING', rule \};/,
   );
   assert.match(
     source,
-    /const reported = number\(row\.heartbeat_count\) > 0 \|\| number\(row\.observation_count\) > 0;/
+    /const reported = number\(row\.heartbeat_count\) > 0 \|\| number\(row\.observation_count\) > 0;/,
   );
 });

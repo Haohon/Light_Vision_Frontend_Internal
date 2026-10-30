@@ -26,25 +26,42 @@ const CARD_ZOOM_MARGIN = 0.2;
 
 const PALETTE = {
   dark: { line: '#a78bfa', fill: '#8b5cf6', fillOpacity: 0.14, glowOpacity: 0.5, hexOpacity: 0.3 },
-  light: { line: '#7c3aed', fill: '#8b5cf6', fillOpacity: 0.1, glowOpacity: 0.28, hexOpacity: 0.22 },
+  light: {
+    line: '#7c3aed',
+    fill: '#8b5cf6',
+    fillOpacity: 0.1,
+    glowOpacity: 0.28,
+    hexOpacity: 0.22,
+  },
 };
 
 const isSelected = ['boolean', ['get', 'selected'], false];
 // Zoom stays the outermost expression (react-map-gl-undefined-maxzoom note);
 // the selected/unselected choice lives in each stop.
 const fadeIn = (from, to, value, selectedValue = value) => [
-  'interpolate', ['linear'], ['zoom'],
-  from, 0,
-  to, ['case', isSelected, selectedValue, value],
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  from,
+  0,
+  to,
+  ['case', isSelected, selectedValue, value],
 ];
 
 const MEMBER_RING_RADIUS = [
-  'interpolate', ['exponential', 1.5], ['zoom'],
-  14, 9,
-  16, 16,
-  18, 28,
-  20, 42,
-  22, 56,
+  'interpolate',
+  ['exponential', 1.5],
+  ['zoom'],
+  14,
+  9,
+  16,
+  16,
+  18,
+  28,
+  20,
+  42,
+  22,
+  56,
 ];
 
 // The card's zoom band, with a margin so a camera resting on the threshold
@@ -59,7 +76,9 @@ function useCardZoom() {
     setShowCard(current);
     const onZoom = () => {
       const zoom = map.getZoom();
-      const next = current ? zoom >= CARD_MIN_ZOOM - CARD_ZOOM_MARGIN : zoom >= CARD_MIN_ZOOM + CARD_ZOOM_MARGIN;
+      const next = current
+        ? zoom >= CARD_MIN_ZOOM - CARD_ZOOM_MARGIN
+        : zoom >= CARD_MIN_ZOOM + CARD_ZOOM_MARGIN;
       if (next === current) return;
       current = next;
       setShowCard(next);
@@ -70,9 +89,8 @@ function useCardZoom() {
   return showCard;
 }
 
-const labelText = (label) => (
-  `Blackout group ${label.name}: ${label.count} lanterns lost power${label.clock ? ` at ${label.clock}` : ''}`
-);
+const labelText = (label) =>
+  `Blackout group ${label.name}: ${label.count} lanterns lost power${label.clock ? ` at ${label.clock}` : ''}`;
 
 function ZoneCard({ label, onSelect }) {
   const selected = label.selected;
@@ -95,9 +113,8 @@ function ZoneCard({ label, onSelect }) {
         className="group flex cursor-pointer flex-col items-center outline-none"
       >
         <span
-          className={`flex max-w-[264px] items-center gap-2.5 rounded-xl border bg-slate-950/90 py-2 pl-2 pr-3 text-left shadow-[0_0_22px_rgba(139,92,246,0.42)] backdrop-blur-md transition-colors group-hover:border-violet-300 group-focus-visible:ring-2 group-focus-visible:ring-violet-300 ${selected
-            ? 'border-violet-300 ring-1 ring-violet-300/60'
-            : 'border-violet-400/55'
+          className={`flex max-w-[264px] items-center gap-2.5 rounded-xl border bg-slate-950/90 py-2 pl-2 pr-3 text-left shadow-[0_0_22px_rgba(139,92,246,0.42)] backdrop-blur-md transition-colors group-hover:border-violet-300 group-focus-visible:ring-2 group-focus-visible:ring-violet-300 ${
+            selected ? 'border-violet-300 ring-1 ring-violet-300/60' : 'border-violet-400/55'
           }`}
         >
           <span className="grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-violet-400/40 bg-violet-500/20 text-violet-200">
@@ -107,7 +124,9 @@ function ZoneCard({ label, onSelect }) {
             <span className="block text-[9px] font-black uppercase leading-3 tracking-[0.14em] text-violet-300">
               Blackout group
             </span>
-            <span className="block truncate text-[12px] font-black leading-4 text-white">{label.name}</span>
+            <span className="block truncate text-[12px] font-black leading-4 text-white">
+              {label.name}
+            </span>
             <span className="block whitespace-nowrap text-[10px] font-semibold leading-4 text-slate-300">
               <span className="font-black tabular-nums text-white">{label.count}</span>
               {label.count === 1 ? ' lantern' : ' lanterns'} lost power
@@ -142,7 +161,10 @@ function ZonePin({ label, onSelect }) {
         title={labelText(label)}
         className="relative grid cursor-pointer place-items-center outline-none"
       >
-        <span aria-hidden="true" className="absolute inset-0 animate-ping rounded-full bg-violet-500/35" />
+        <span
+          aria-hidden="true"
+          className="absolute inset-0 animate-ping rounded-full bg-violet-500/35"
+        />
         <span
           className={`relative flex h-7 min-w-7 items-center justify-center gap-1 rounded-full border-2 bg-violet-600 px-2 text-[11px] font-black tabular-nums text-white shadow-[0_0_16px_rgba(139,92,246,0.65)] ${label.selected ? 'border-white' : 'border-white/80'}`}
         >
@@ -167,7 +189,12 @@ function BlackoutZoneLayers({ zones, isDarkMode, onSelect }) {
           minzoom={ZONE_MIN_ZOOM}
           paint={{
             'fill-color': palette.fill,
-            'fill-opacity': fadeIn(ZONE_MIN_ZOOM, ZONE_MIN_ZOOM + 1, palette.fillOpacity, palette.fillOpacity * 1.6),
+            'fill-opacity': fadeIn(
+              ZONE_MIN_ZOOM,
+              ZONE_MIN_ZOOM + 1,
+              palette.fillOpacity,
+              palette.fillOpacity * 1.6,
+            ),
           }}
         />
         <Layer
@@ -179,7 +206,12 @@ function BlackoutZoneLayers({ zones, isDarkMode, onSelect }) {
             'line-color': palette.fill,
             'line-width': ['interpolate', ['linear'], ['zoom'], ZONE_MIN_ZOOM, 3, 16, 9, 19, 14],
             'line-blur': ['interpolate', ['linear'], ['zoom'], ZONE_MIN_ZOOM, 2, 16, 6, 19, 9],
-            'line-opacity': fadeIn(ZONE_MIN_ZOOM, ZONE_MIN_ZOOM + 1, palette.glowOpacity, Math.min(1, palette.glowOpacity * 1.5)),
+            'line-opacity': fadeIn(
+              ZONE_MIN_ZOOM,
+              ZONE_MIN_ZOOM + 1,
+              palette.glowOpacity,
+              Math.min(1, palette.glowOpacity * 1.5),
+            ),
           }}
         />
         <Layer
@@ -190,10 +222,15 @@ function BlackoutZoneLayers({ zones, isDarkMode, onSelect }) {
           paint={{
             'line-color': palette.line,
             'line-width': [
-              'interpolate', ['linear'], ['zoom'],
-              ZONE_MIN_ZOOM, ['case', isSelected, 1.8, 1.3],
-              16, ['case', isSelected, 3.2, 2.4],
-              19, ['case', isSelected, 4, 3.2],
+              'interpolate',
+              ['linear'],
+              ['zoom'],
+              ZONE_MIN_ZOOM,
+              ['case', isSelected, 1.8, 1.3],
+              16,
+              ['case', isSelected, 3.2, 2.4],
+              19,
+              ['case', isSelected, 4, 3.2],
             ],
             'line-dasharray': [2, 1.5],
             'line-opacity': fadeIn(ZONE_MIN_ZOOM, ZONE_MIN_ZOOM + 1, 0.95, 1),
@@ -231,10 +268,13 @@ function BlackoutZoneLayers({ zones, isDarkMode, onSelect }) {
         />
       </CommittedGeoJsonSource>
 
-      {zones.labels.map((label) => (showCard
-        ? <ZoneCard key={label.id} label={label} onSelect={onSelect} />
-        : <ZonePin key={label.id} label={label} onSelect={onSelect} />
-      ))}
+      {zones.labels.map((label) =>
+        showCard ? (
+          <ZoneCard key={label.id} label={label} onSelect={onSelect} />
+        ) : (
+          <ZonePin key={label.id} label={label} onSelect={onSelect} />
+        ),
+      )}
     </>
   );
 }

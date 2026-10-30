@@ -30,7 +30,8 @@ const SOURCE_ID = 'lantern-dots-source';
 const holdsCommittedFeatures = (source, current) => {
   const held = source?._data?.features;
   const committed = current?.features;
-  if (!Array.isArray(held) || !Array.isArray(committed) || held.length !== committed.length) return false;
+  if (!Array.isArray(held) || !Array.isArray(committed) || held.length !== committed.length)
+    return false;
   for (let index = 0; index < held.length; index += 1) {
     if (held[index] !== committed[index]) return false;
   }
@@ -81,8 +82,8 @@ export default function useStrayLanternRepair(data) {
       if (!strays) return;
 
       console.warn(
-        `[map] ${strays} of ${drawn.length} lanterns on screen are not in the current data `
-        + `(${expected.size} expected); reloading the lantern source`
+        `[map] ${strays} of ${drawn.length} lanterns on screen are not in the current data ` +
+          `(${expected.size} expected); reloading the lantern source`,
       );
       source.setData(current);
     };

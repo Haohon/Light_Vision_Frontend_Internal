@@ -36,7 +36,10 @@ export default function useMapWindowEvents({
     clearIncidentNightSelection,
     clearIssueAreaHover,
     isIncidentMode,
-    selectedNode, setHoveredNode, setIsLanternDetailExpanded, setSelectedNode,
+    selectedNode,
+    setHoveredNode,
+    setIsLanternDetailExpanded,
+    setSelectedNode,
   ]);
 
   useEffect(() => {
@@ -55,7 +58,5 @@ export default function useMapWindowEvents({
     };
   }, [setManualLanternBearings]);
 
-  return {
-
-  };
+  return {};
 }

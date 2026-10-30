@@ -1,14 +1,6 @@
 /* eslint-disable react/prop-types */
 // src/components/MapView.jsx
-import {
-  lazy,
-  memo,
-  useState,
-  useEffect,
-  useMemo,
-  useRef,
-  useCallback,
-} from 'react';
+import { lazy, memo, useState, useEffect, useMemo, useRef, useCallback } from 'react';
 import { useQueryClient } from '@tanstack/react-query';
 import Map, { NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
@@ -65,7 +57,10 @@ import {
   getStateTextClass,
 } from '../features/map/lanternStateInfo';
 import { getParliamentName, normalizeName } from '../features/map/lanternAreas';
-import { getInitialHistoricalNightSelection, HISTORICAL_LANTERN_MIN_ZOOM } from '../features/map/historicalMapView';
+import {
+  getInitialHistoricalNightSelection,
+  HISTORICAL_LANTERN_MIN_ZOOM,
+} from '../features/map/historicalMapView';
 import {
   emptyFeatureCollection,
   FULL_MAP_CAMERA_OPTIONS,
@@ -121,7 +116,11 @@ import HistoricalTimeControls from '../features/map/components/HistoricalTimeCon
 import MapDrawers from '../features/map/components/MapDrawers';
 
 const HistoricalCoverageNavigator = lazy(() => import('./map/HistoricalCoverageNavigator'));
-const HistoricalTrendSection = lazy(() => import('./map/HistoricalCoverageNavigator').then((module) => ({ default: module.HistoricalTrendSection })));
+const HistoricalTrendSection = lazy(() =>
+  import('./map/HistoricalCoverageNavigator').then((module) => ({
+    default: module.HistoricalTrendSection,
+  })),
+);
 const IncidentNightNavigator = lazy(() => import('./map/IncidentNightNavigator'));
 const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsPanel'));
 
@@ -178,16 +177,16 @@ function MapView() {
   const heartbeatBridgeReady = useDeferredUntilIdle(backgroundFeedsActive);
   const selmosBridgeReady = useDeferredUntilIdle(backgroundFeedsActive, 1_000);
   const [isFullMapLanternZoom, setIsFullMapLanternZoom] = useState(
-    KL_CENTER.zoom >= FULL_MAP_LANTERN_ZOOM
+    KL_CENTER.zoom >= FULL_MAP_LANTERN_ZOOM,
   );
   const [isLive3dLanternZoom, setIsLive3dLanternZoom] = useState(
-    KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM
+    KL_CENTER.zoom >= LIVE_3D_LANTERN_MIN_ZOOM,
   );
   // The historical timeline draws the same physical lantern models as the live
   // map. It needs its own zoom gate because `isFullMapLanternZoom` is only
   // maintained for the live camera.
   const [isHistoricalLanternZoom, setIsHistoricalLanternZoom] = useState(
-    KL_CENTER.zoom >= HISTORICAL_LANTERN_MIN_ZOOM
+    KL_CENTER.zoom >= HISTORICAL_LANTERN_MIN_ZOOM,
   );
   const [isResetSourceHold, setIsResetSourceHold] = useState(false);
   const queryClient = useQueryClient();
@@ -231,14 +230,16 @@ function MapView() {
   // -- hex bars, panel, lantern view, list and drawer all come from the
   // historical endpoints -- yet an area click there still pulled the area's
   // ~3.5 MB live snapshot and spent ~300 ms building live lanterns nobody saw.
-  const shouldLoadDetailPoints = mapTimelineMode === 'live' && Boolean(
-    selectedParliament
-    || parliamentVisualTarget
-    || searchQuery.trim()
-    || mapFocus
-    || openDataSections.lanterns
-    || (isFullMapLanternZoom && fullMapLanternDisplayMode === 'all')
-  );
+  const shouldLoadDetailPoints =
+    mapTimelineMode === 'live' &&
+    Boolean(
+      selectedParliament ||
+        parliamentVisualTarget ||
+        searchQuery.trim() ||
+        mapFocus ||
+        openDataSections.lanterns ||
+        (isFullMapLanternZoom && fullMapLanternDisplayMode === 'all'),
+    );
   const {
     bootstrapOverview,
     geoJsonData,
@@ -273,8 +274,10 @@ function MapView() {
     detailParliament: parliamentVisualTarget || selectedParliament,
     loadDetailPoints: shouldLoadDetailPoints,
     loadOverview: true,
-    loadRoads: (mapTimelineMode === 'live' && isFullMapLanternZoom)
-      || (mapTimelineMode === 'history' && (isHistoricalLanternZoom || Boolean(selectedHistoricalGroup))),
+    loadRoads:
+      (mapTimelineMode === 'live' && isFullMapLanternZoom) ||
+      (mapTimelineMode === 'history' &&
+        (isHistoricalLanternZoom || Boolean(selectedHistoricalGroup))),
   });
 
   // Parliament and full-map detail snapshots are prefetched on hover/pointer
@@ -317,7 +320,6 @@ function MapView() {
   // (see activeOffReason), and the panel clears it on any other status row.
   const [selectedOffReason, setSelectedOffReason] = useState(null);
 
-
   const [activeIssueFilter, setActiveIssueFilter] = useState('all');
   const [activeIssueColorFilter, setActiveIssueColorFilter] = useState(null);
   // One state per standardized slot, shared by all three modes:
@@ -342,7 +344,9 @@ function MapView() {
   const queueSelmosRawTelemetrySnapshot = useCallback((rows) => {
     const next = Object.create(null);
     for (const row of Array.isArray(rows?.telemetry) ? rows.telemetry : []) {
-      const key = String(row?.node_id || '').trim().toUpperCase();
+      const key = String(row?.node_id || '')
+        .trim()
+        .toUpperCase();
       if (key) next[key] = row;
     }
     selmosRawTelemetryMapRef.current = next;
@@ -363,7 +367,7 @@ function MapView() {
   // about which snapshot is actually on the map.
   const [historicalMinute, setHistoricalMinute] = useState(initialHistoricalSelection.minute);
   const [historicalStepMinutes, setHistoricalStepMinutes] = useState(
-    HISTORICAL_DEFAULT_STEP_MINUTES
+    HISTORICAL_DEFAULT_STEP_MINUTES,
   );
   const [selectedHistoricalFaultType, setSelectedHistoricalFaultType] = useState('ALL_FAULTS');
   // Inside an area the reviewed hour can be drawn as lanterns, the live map's
@@ -381,10 +385,7 @@ function MapView() {
   const [historicalViewport, setHistoricalViewport] = useState(null);
   const [detailedViewportBounds, setDetailedViewportBounds] = useState(null);
   const [manualLanternBearings, setManualLanternBearings] = useState(loadLanternBearings);
-  const {
-    selectedNodeIsSelmos,
-    selectedNodeWithRuleState,
-  } = useSelectedLanternState({
+  const { selectedNodeIsSelmos, selectedNodeWithRuleState } = useSelectedLanternState({
     mapTimelineMode,
     selectedNode,
     setControlPathOverlays,
@@ -438,10 +439,13 @@ function MapView() {
     }
   }, []);
 
-  const changeIssueFilter = useCallback((filterKey) => {
-    setActiveIssueFilter(filterKey);
-    clearIssueAreaHover();
-  }, [clearIssueAreaHover]);
+  const changeIssueFilter = useCallback(
+    (filterKey) => {
+      setActiveIssueFilter(filterKey);
+      clearIssueAreaHover();
+    },
+    [clearIssueAreaHover],
+  );
 
   const cancelPendingLanternNavigation = useCallback(() => {
     const abandonedArea = pendingLanternNavigationRef.current?.parliamentKey;
@@ -473,10 +477,7 @@ function MapView() {
   // basemap. Satellite is a genuinely different style and still swaps.
   const currentMapStyle = isSatelliteBasemap ? MAP_STYLES.satellite : MAP_STYLES.base;
 
-  const {
-    syncDetailedViewportBounds,
-    syncHistoricalViewport,
-  } = useMapViewportSync({
+  const { syncDetailedViewportBounds, syncHistoricalViewport } = useMapViewportSync({
     mapRef,
     setDetailedViewportBounds,
     setHistoricalViewport,
@@ -505,10 +506,7 @@ function MapView() {
   const showFullMapLanterns = Boolean(!visualSelectedParliament && isFullMapLanternZoom);
   // The columns are only interactive while they are the layer on screen --
   // above the handover the poles underneath own the clicks and the hover.
-  const showFullMapIssueBars = Boolean(
-    !visualSelectedParliament
-    && !isFullMapLanternZoom
-  );
+  const showFullMapIssueBars = Boolean(!visualSelectedParliament && !isFullMapLanternZoom);
   const isHistoricalMode = mapTimelineMode === 'history';
   const isIncidentMode = mapTimelineMode === 'incidents';
   const usesHistoricalSnapshot = isHistoricalMode || isIncidentMode;
@@ -518,12 +516,16 @@ function MapView() {
   // than the canvas, so a selection is centred on screen instead of under
   // whichever panels are open. Recomputed as the layout changes, which is what
   // lets a panel toggle re-centre the current view.
-  const cameraPadding = useMemo(() => getMapViewportPadding({
-    leftPanelOpen: showZonesPanel,
-    rightPanelOpen: showContextPanel,
-    hasTimelineRail: isHistoricalMode,
-    hasDateBar: isHistoricalMode,
-  }), [isHistoricalMode, showContextPanel, showZonesPanel]);
+  const cameraPadding = useMemo(
+    () =>
+      getMapViewportPadding({
+        leftPanelOpen: showZonesPanel,
+        rightPanelOpen: showContextPanel,
+        hasTimelineRail: isHistoricalMode,
+        hasDateBar: isHistoricalMode,
+      }),
+    [isHistoricalMode, showContextPanel, showZonesPanel],
+  );
   const cameraPaddingRef = useRef(cameraPadding);
   cameraPaddingRef.current = cameraPadding;
 
@@ -541,8 +543,7 @@ function MapView() {
   const bottomDrawerOffset = MAP_BOTTOM_GUTTER;
   const sidePanelBottomInset = 56;
   const usesDetailedHeartbeatRate = Boolean(
-    !usesHistoricalSnapshot
-    && (selectedParliament || isFullMapLanternZoom || selectedNode)
+    !usesHistoricalSnapshot && (selectedParliament || isFullMapLanternZoom || selectedNode),
   );
   const heartbeatCommitDelay = usesDetailedHeartbeatRate
     ? MAP_HEARTBEAT_DETAIL_COMMIT_DELAY_MS
@@ -558,17 +559,13 @@ function MapView() {
     queueHeartbeatSnapshot(latestHeartbeatSnapshotRef.current);
   }, [heartbeatCommitDelay, queueHeartbeatSnapshot]);
 
-  const showLiveOverviewZoomTransition = Boolean(
-    !usesHistoricalSnapshot
-  );
+  const showLiveOverviewZoomTransition = Boolean(!usesHistoricalSnapshot);
   // 3D issue columns are a city-overview aggregation. Once a parliament is
   // selected the map shows its individual lanterns, and the columns would be
   // rebuilt from a different point scope (full parliament snapshot instead of
   // the issue-only bootstrap), which reported different counts for the same
   // hexagons. Keep them exclusive to the full-map view.
-  const showLiveIssueColumns = Boolean(
-    showLiveOverviewZoomTransition && !visualSelectedParliament
-  );
+  const showLiveIssueColumns = Boolean(showLiveOverviewZoomTransition && !visualSelectedParliament);
   const {
     commitHistoricalHour,
     commitHistoricalPosition,
@@ -598,39 +595,39 @@ function MapView() {
   // The detail card and hover popup show the same status the map painted, so
   // OFFLINE never appears as an operational status anywhere. Both surfaces
   // state the real connectivity separately, beside last_seen.
-  const lanternDetailsHelpers = useMemo(() => ({
-    formatDetailValue,
-    formatLanternLastSeen,
-    formatMaybeNumber,
-    formatProfileStageBrightness,
-    formatProfileStageTime,
-    formatRelativeTime,
-    getDevicePower,
-    getExpectedNow,
-    getGroupName,
-    getIncidentAge,
-    getLanternAvailability,
-    getLanternDossierTitle,
-    getLanternDisplayId,
-    getLanternLastSeenRaw,
-    getLanternPosition,
-    getLanternStateInfo: getMapDisplayStateInfo,
-    getNodeZone,
-    getNumber,
-    getProfileId,
-    getProfilePayload,
-    getProfileStage,
-    getStateBadgeClass,
-    getStateDotClass,
-    getStateTextClass,
-    isProfileStageEnabled,
-    TIMETABLE_KEYS,
-  }), []);
+  const lanternDetailsHelpers = useMemo(
+    () => ({
+      formatDetailValue,
+      formatLanternLastSeen,
+      formatMaybeNumber,
+      formatProfileStageBrightness,
+      formatProfileStageTime,
+      formatRelativeTime,
+      getDevicePower,
+      getExpectedNow,
+      getGroupName,
+      getIncidentAge,
+      getLanternAvailability,
+      getLanternDossierTitle,
+      getLanternDisplayId,
+      getLanternLastSeenRaw,
+      getLanternPosition,
+      getLanternStateInfo: getMapDisplayStateInfo,
+      getNodeZone,
+      getNumber,
+      getProfileId,
+      getProfilePayload,
+      getProfileStage,
+      getStateBadgeClass,
+      getStateDotClass,
+      getStateTextClass,
+      isProfileStageEnabled,
+      TIMETABLE_KEYS,
+    }),
+    [],
+  );
 
-  const {
-    applyOverviewSnapshot,
-    commitOverviewSnapshotForScope,
-  } = useOverviewData({
+  const { applyOverviewSnapshot, commitOverviewSnapshotForScope } = useOverviewData({
     appliedOverviewPointsRef,
     hasDetailOverview,
     isDetailFromSessionSlot,
@@ -679,10 +676,7 @@ function MapView() {
     return () => map.off('styledata', handleStyleData);
   }, [isMapReady]);
 
-
-  const {
-    applyBasemapStyleOverrides,
-  } = useBasemapTheme({
+  const { applyBasemapStyleOverrides } = useBasemapTheme({
     isBasemapDark,
     isMapReady,
     mapRef,
@@ -693,8 +687,6 @@ function MapView() {
     hoveredIncidentFeatureKeyRef.current = '';
     incidentMapTooltipRef.current?.update(null, null);
   }, [isIncidentMode]);
-
-
 
   useMapWindowEvents({
     clearIncidentMapHover,
@@ -870,9 +862,7 @@ function MapView() {
     zoomModeRef,
   });
 
-  const {
-    resolvedMapFocus,
-  } = useMapFocusRequests({
+  const { resolvedMapFocus } = useMapFocusRequests({
     clearMapFocus,
     focusDevices,
     isMapReady,
@@ -991,52 +981,44 @@ function MapView() {
     setSelectedHistoricalLantern,
   });
 
-
-  const {
-    focusHistoricalGroup,
-    focusIncidentNight,
-  } = useModeCameraFocus({
+  const { focusHistoricalGroup, focusIncidentNight } = useModeCameraFocus({
     cameraPaddingRef,
     mapRef,
   });
 
-
-  const {
-    activeStatusFilterLabel,
-    blackoutZones,
-    lanternListRows,
-    stateCounts,
-  } = useMapPanelStats({
-    activeOffReason,
-    bootstrapOverview,
-    controlClock,
-    historicalBlackoutGroups,
-    historicalCursorFeatures,
-    isAreaNetworkPartial,
-    isHistoricalMode,
-    isIncidentMode,
-    lanterns,
-    liveGroupSnapshots,
-    mapVisibleLanterns,
-    matchesSelectedMapFilters,
-    openDataSections,
-    overviewSummary,
-    panelLanterns,
-    searchQuery,
-    selectedAffectedRoad,
-    selectedAffectedStatus,
-    selectedFreshness,
-    selectedGroup,
-    selectedGroupLanterns,
-    selectedMapStatuses,
-    selectedParliamentData,
-    selectedWarning,
-    showsSiteIssueMarkers,
-    stats,
-    usesHistoricalSnapshot,
-    visibleLanterns,
-    visualSelectedParliament,
-  });
+  const { activeStatusFilterLabel, blackoutZones, lanternListRows, stateCounts } = useMapPanelStats(
+    {
+      activeOffReason,
+      bootstrapOverview,
+      controlClock,
+      historicalBlackoutGroups,
+      historicalCursorFeatures,
+      isAreaNetworkPartial,
+      isHistoricalMode,
+      isIncidentMode,
+      lanterns,
+      liveGroupSnapshots,
+      mapVisibleLanterns,
+      matchesSelectedMapFilters,
+      openDataSections,
+      overviewSummary,
+      panelLanterns,
+      searchQuery,
+      selectedAffectedRoad,
+      selectedAffectedStatus,
+      selectedFreshness,
+      selectedGroup,
+      selectedGroupLanterns,
+      selectedMapStatuses,
+      selectedParliamentData,
+      selectedWarning,
+      showsSiteIssueMarkers,
+      stats,
+      usesHistoricalSnapshot,
+      visibleLanterns,
+      visualSelectedParliament,
+    },
+  );
 
   useSelectedLanternData({
     mapTimelineMode,
@@ -1098,58 +1080,52 @@ function MapView() {
     zoomModeRef,
   });
 
-  const {
-    commitPendingLanternNavigation,
-    focusBlackoutZone,
-    openLanternDetails,
-    selectGroup,
-  } = useLanternSelection({
-    cameraPaddingRef,
-    cancelCameraSettle,
-    cancelPendingGroupSelectionCommit,
-    cancelPendingLanternNavigation,
-    fitToAllLanterns,
-    groupSelectionCommitSequenceRef,
-    isHistoricalMode,
-    lanternNavigationSequenceRef,
-    lanternNavigationTimerRef,
-    lanterns,
-    mapMovingRef,
-    mapRef,
-    mapShellRef,
-    panelLanterns,
-    parliamentSelectionFrameRef,
-    parliamentTransitionLanternsRef,
-    parliaments,
-    pendingLanternNavigationRef,
-    pendingParliamentSelectionRef,
-    selectParliament,
-    selectedAffectedRoad,
-    selectedGroup,
-    selectedParliament,
-    selectedParliamentData,
-    setFocusedIssueArea,
-    setHoveredNode,
-    setIsFullMapLanternZoom,
-    setIsLanternDetailExpanded,
-    setOpenDataSections,
-    setParliamentFlightActive,
-    setParliamentVisualTarget,
-    setSelectedAffectedRoad,
-    setSelectedAffectedStatus,
-    setSelectedFreshness,
-    setSelectedGroup,
-    setSelectedMapStatuses,
-    setSelectedNode,
-    setSelectedParliament,
-    setSelectedWarning,
-    setShowContextPanel,
-    zoomModeRef,
-  });
+  const { commitPendingLanternNavigation, focusBlackoutZone, openLanternDetails, selectGroup } =
+    useLanternSelection({
+      cameraPaddingRef,
+      cancelCameraSettle,
+      cancelPendingGroupSelectionCommit,
+      cancelPendingLanternNavigation,
+      fitToAllLanterns,
+      groupSelectionCommitSequenceRef,
+      isHistoricalMode,
+      lanternNavigationSequenceRef,
+      lanternNavigationTimerRef,
+      lanterns,
+      mapMovingRef,
+      mapRef,
+      mapShellRef,
+      panelLanterns,
+      parliamentSelectionFrameRef,
+      parliamentTransitionLanternsRef,
+      parliaments,
+      pendingLanternNavigationRef,
+      pendingParliamentSelectionRef,
+      selectParliament,
+      selectedAffectedRoad,
+      selectedGroup,
+      selectedParliament,
+      selectedParliamentData,
+      setFocusedIssueArea,
+      setHoveredNode,
+      setIsFullMapLanternZoom,
+      setIsLanternDetailExpanded,
+      setOpenDataSections,
+      setParliamentFlightActive,
+      setParliamentVisualTarget,
+      setSelectedAffectedRoad,
+      setSelectedAffectedStatus,
+      setSelectedFreshness,
+      setSelectedGroup,
+      setSelectedMapStatuses,
+      setSelectedNode,
+      setSelectedParliament,
+      setSelectedWarning,
+      setShowContextPanel,
+      zoomModeRef,
+    });
 
-  const {
-    warmTimelineMode,
-  } = useTimelineWarmup({
+  const { warmTimelineMode } = useTimelineWarmup({
     detailStatus,
     historicalDate,
     historicalHour,
@@ -1161,9 +1137,7 @@ function MapView() {
     selectedParliamentData,
   });
 
-  const {
-    selectHistoricalGroup,
-  } = useHistoricalGroupSelection({
+  const { selectHistoricalGroup } = useHistoricalGroupSelection({
     fitToSelectedParliament,
     focusHistoricalGroup,
     historicalGroupHierarchy,
@@ -1175,11 +1149,7 @@ function MapView() {
     setSelectedHistoricalLantern,
   });
 
-  const {
-    resetSelection,
-    returnToAllAreas,
-    returnToParliamentView,
-  } = useSelectionReset({
+  const { resetSelection, returnToAllAreas, returnToParliamentView } = useSelectionReset({
     applyOverviewSnapshot,
     bootstrapOverview,
     cancelCameraSettle,
@@ -1266,55 +1236,50 @@ function MapView() {
     wheelActiveRef,
   });
 
-  const {
-    handleMove,
-    handleMoveEnd,
-    handleMoveStart,
-    syncFullMapZoomMode,
-    syncLive3dZoomMode,
-  } = useMapCamera({
-    cameraIdleListenerRef,
-    cameraLayerRestoreTimerRef,
-    cameraLayerVisibilityRef,
-    cameraMovedBeforeLoadRef,
-    cameraSettleTimerRef,
-    cancelCameraSettle,
-    cancelPendingGroupSelectionCommit,
-    clearIncidentMapHover,
-    clearIssueAreaHover,
-    commitOverviewSnapshotForScope,
-    commitPendingLanternNavigation,
-    heartbeatCommitTimerRef,
-    hoverFrameRef,
-    initialCameraAppliedRef,
-    isHistoricalMode,
-    lanternNavigationTimerRef,
-    latestHeartbeatSnapshotRef,
-    live3dZoomModeRef,
-    mapMovingRef,
-    mapRef,
-    mapShellRef,
-    parliamentLanternRevealTimerRef,
-    parliamentSelectionFrameRef,
-    pendingHeartbeatsRef,
-    pendingLanternNavigationRef,
-    pendingOverviewRef,
-    pendingParliamentCameraFallbackRef,
-    pendingParliamentSelectionRef,
-    queueHeartbeatSnapshot,
-    resetCommitFrameRef,
-    resetSourceCleanupRef,
-    rightClickMoveCleanupRef,
-    setIsFullMapLanternZoom,
-    setIsHistoricalLanternZoom,
-    setIsLive3dLanternZoom,
-    setParliamentFlightActive,
-    syncDetailedViewportBounds,
-    syncHistoricalViewport,
-    usesHistoricalSnapshot,
-    wheelTimeoutRef,
-    zoomModeRef,
-  });
+  const { handleMove, handleMoveEnd, handleMoveStart, syncFullMapZoomMode, syncLive3dZoomMode } =
+    useMapCamera({
+      cameraIdleListenerRef,
+      cameraLayerRestoreTimerRef,
+      cameraLayerVisibilityRef,
+      cameraMovedBeforeLoadRef,
+      cameraSettleTimerRef,
+      cancelCameraSettle,
+      cancelPendingGroupSelectionCommit,
+      clearIncidentMapHover,
+      clearIssueAreaHover,
+      commitOverviewSnapshotForScope,
+      commitPendingLanternNavigation,
+      heartbeatCommitTimerRef,
+      hoverFrameRef,
+      initialCameraAppliedRef,
+      isHistoricalMode,
+      lanternNavigationTimerRef,
+      latestHeartbeatSnapshotRef,
+      live3dZoomModeRef,
+      mapMovingRef,
+      mapRef,
+      mapShellRef,
+      parliamentLanternRevealTimerRef,
+      parliamentSelectionFrameRef,
+      pendingHeartbeatsRef,
+      pendingLanternNavigationRef,
+      pendingOverviewRef,
+      pendingParliamentCameraFallbackRef,
+      pendingParliamentSelectionRef,
+      queueHeartbeatSnapshot,
+      resetCommitFrameRef,
+      resetSourceCleanupRef,
+      rightClickMoveCleanupRef,
+      setIsFullMapLanternZoom,
+      setIsHistoricalLanternZoom,
+      setIsLive3dLanternZoom,
+      setParliamentFlightActive,
+      syncDetailedViewportBounds,
+      syncHistoricalViewport,
+      usesHistoricalSnapshot,
+      wheelTimeoutRef,
+      zoomModeRef,
+    });
 
   return (
     <div
@@ -1360,10 +1325,8 @@ function MapView() {
           fadeDuration={0}
           crossSourceCollisions={false}
           renderWorldCopies={false}
-
           minZoom={1}
           maxZoom={22}
-
           onMouseMove={onMouseMove}
           onMouseDown={prefetchParliamentAtPointer}
           onTouchStart={prefetchParliamentAtPointer}
@@ -1384,7 +1347,6 @@ function MapView() {
           touchZoomRotate
           maxPitch={85}
           style={MAP_STYLE}
-
           // ==============================================================
           // STRICT LA-STYLE MAP OVERRIDES
           // ==============================================================
@@ -1400,13 +1362,12 @@ function MapView() {
             if (!initialCameraAppliedRef.current) {
               initialCameraAppliedRef.current = true;
               const center = map.getCenter();
-              const needsDefaultCamera = (
-                Math.abs(center.lng - KL_CENTER.longitude) > 0.0001
-                || Math.abs(center.lat - KL_CENTER.latitude) > 0.0001
-                || Math.abs(map.getZoom() - KL_CENTER.zoom) > 0.01
-                || Math.abs(map.getPitch() - KL_CENTER.pitch) > 0.1
-                || Math.abs(map.getBearing() - KL_CENTER.bearing) > 0.1
-              );
+              const needsDefaultCamera =
+                Math.abs(center.lng - KL_CENTER.longitude) > 0.0001 ||
+                Math.abs(center.lat - KL_CENTER.latitude) > 0.0001 ||
+                Math.abs(map.getZoom() - KL_CENTER.zoom) > 0.01 ||
+                Math.abs(map.getPitch() - KL_CENTER.pitch) > 0.1 ||
+                Math.abs(map.getBearing() - KL_CENTER.bearing) > 0.1;
               // Only a camera nobody has moved since this page mounted: the
               // one a reused map instance brings back from the last visit.
               // The load event can land seconds after the sidebar is usable
@@ -1414,7 +1375,8 @@ function MapView() {
               // lantern the operator had already flown to from search --
               // the drawer stayed open over the whole city, and nothing on
               // screen was close enough to click (2026-10-12).
-              if (needsDefaultCamera && !cameraMovedBeforeLoadRef.current) map.jumpTo(FULL_MAP_CAMERA_OPTIONS);
+              if (needsDefaultCamera && !cameraMovedBeforeLoadRef.current)
+                map.jumpTo(FULL_MAP_CAMERA_OPTIONS);
             }
             setIsMapReady(true);
             mapRef.current?.resize?.();
@@ -1456,9 +1418,9 @@ function MapView() {
               return;
             }
 
-            const incidentNightFeature = isIncidentMode ? features.find((feature) => (
-              feature.properties?.marker_kind === 'incident_lantern'
-            )) : null;
+            const incidentNightFeature = isIncidentMode
+              ? features.find((feature) => feature.properties?.marker_kind === 'incident_lantern')
+              : null;
             if (incidentNightFeature) {
               const incidentId = incidentNightFeature.properties?.incident_id;
               const record = incidentNight.filteredRecords.find((item) => item.id === incidentId);
@@ -1480,7 +1442,7 @@ function MapView() {
                     center: clusterFeature.geometry.coordinates,
                     zoom: Math.min(
                       Math.max(Number(zoom), Number(mapRef.current.getZoom()) + 1),
-                      16
+                      16,
                     ),
                     duration: 700,
                     essential: true,
@@ -1497,7 +1459,9 @@ function MapView() {
             }
 
             if (showsHistoricalLanterns) {
-              const lantern = features.find((f) => LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id));
+              const lantern = features.find((f) =>
+                LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id),
+              );
               const record = lantern
                 ? historicalArea.recordByIdentity.get(String(lantern.properties?.identity || ''))
                 : null;
@@ -1505,25 +1469,27 @@ function MapView() {
               return;
             }
 
-            const historicalLanternFeature = features.find(f => String(f.layer.id || '').startsWith('historical-issue-lantern-'));
+            const historicalLanternFeature = features.find((f) =>
+              String(f.layer.id || '').startsWith('historical-issue-lantern-'),
+            );
             if (historicalLanternFeature) {
               const props = historicalLanternFeature.properties || {};
               // The clicked polygon only carries the map-facing subset; the
               // record already merges the hour snapshot's full telemetry.
               const identity = String(props.id || props.lantern_id || props.node_id || '');
-              openHistoricalLanternDetails(
-                historicalRecordByIdentity.get(identity) || props
-              );
+              openHistoricalLanternDetails(historicalRecordByIdentity.get(identity) || props);
               return;
             }
 
-            const historicalFeature = features.find(f => f.layer.id === 'historical-issue-area-column');
+            const historicalFeature = features.find(
+              (f) => f.layer.id === 'historical-issue-area-column',
+            );
             if (historicalFeature) {
               selectIssueArea(historicalFeature.properties);
               return;
             }
 
-            const issueAreaFeature = features.find(f => f.layer.id === 'issue-area-column');
+            const issueAreaFeature = features.find((f) => f.layer.id === 'issue-area-column');
             if (issueAreaFeature) {
               selectIssueArea(issueAreaFeature.properties);
               return;
@@ -1531,14 +1497,15 @@ function MapView() {
 
             const allowLanternSelection = isLanternPickZoom(e.target);
             const lanternFeature = allowLanternSelection
-              ? features.find(f => LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id))
+              ? features.find((f) => LANTERN_INTERACTION_LAYER_IDS.includes(f.layer.id))
               : null;
 
             if (lanternFeature) {
               const featureIdentity = String(lanternFeature.properties?.identity || '');
               const nodeIndex = lanternFeature.properties.array_index;
-              const node = displayedMapLanternByFeatureId.get(featureIdentity)
-                || displayedMapLanterns[nodeIndex];
+              const node =
+                displayedMapLanternByFeatureId.get(featureIdentity) ||
+                displayedMapLanterns[nodeIndex];
               // Already down at pole level, so the clicked lantern is on screen:
               // select it in place and leave the camera exactly where the
               // operator put it. Higher up the poles are still points/clusters,
@@ -1547,7 +1514,7 @@ function MapView() {
               return;
             }
 
-            const parliamentFeature = features.find(f => f.layer.id === 'parliament-fill');
+            const parliamentFeature = features.find((f) => f.layer.id === 'parliament-fill');
             if (isInsideLiveArea) {
               diveIntoArea();
               return;
@@ -1570,7 +1537,7 @@ function MapView() {
                 flyToLanternLevel(e.lngLat?.lng, e.lngLat?.lat);
                 return;
               }
-              const p = parliaments.find(item => item.key === key);
+              const p = parliaments.find((item) => item.key === key);
               if (p) selectParliament(p);
             }
           }}
@@ -1604,10 +1571,7 @@ function MapView() {
             visualSelectedParliament={visualSelectedParliament}
           />
 
-          <IncidentMapLayers
-            incidentNight={incidentNight}
-            isIncidentMode={isIncidentMode}
-          />
+          <IncidentMapLayers incidentNight={incidentNight} isIncidentMode={isIncidentMode} />
 
           <HistoricalMapLayers
             historicalArea={historicalArea}
@@ -1631,7 +1595,6 @@ function MapView() {
               showDetailedLanterns={shouldRenderDetailedLanterns}
             />
           )}
-
         </Map>
       </div>
 
@@ -1664,14 +1627,10 @@ function MapView() {
       )}
 
       {(showFullMapIssueBars || isHistoricalMode || focusedIssueArea) && (
-        <IssueAreaTooltip
-          ref={issueAreaTooltipRef}
-          variant={focusedIssueArea ? 'focus' : 'bar'}
-        />
+        <IssueAreaTooltip ref={issueAreaTooltipRef} variant={focusedIssueArea ? 'focus' : 'bar'} />
       )}
 
       {isIncidentMode && <IncidentMapTooltip ref={incidentMapTooltipRef} />}
-
 
       <MapSidePanels
         HistoricalCoverageNavigator={HistoricalCoverageNavigator}
@@ -1826,7 +1785,6 @@ function MapView() {
         refetchOverview={refetchOverview}
         usesHistoricalSnapshot={usesHistoricalSnapshot}
       />
-
     </div>
   );
 }

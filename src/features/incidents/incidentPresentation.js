@@ -63,11 +63,13 @@ export const TECHNICAL_STATE_HELP = {
 /** Spec v1.1 §3.1 — read-only rollup of the linked Maintenance tickets. */
 export const MAINTENANCE_STATUS_HELP = {
   [MAINTENANCE_STATUS.NOT_REQUIRED]: 'No field work is needed for this problem.',
-  [MAINTENANCE_STATUS.REQUESTED]: 'Work has been asked for; Maintenance has not opened a ticket yet.',
+  [MAINTENANCE_STATUS.REQUESTED]:
+    'Work has been asked for; Maintenance has not opened a ticket yet.',
   [MAINTENANCE_STATUS.TODO]: 'A ticket exists and is waiting in the Maintenance backlog.',
   [MAINTENANCE_STATUS.IN_PROGRESS]: 'A crew is working on it now.',
   [MAINTENANCE_STATUS.ON_HOLD]: 'Work is paused — open the ticket to see why.',
-  [MAINTENANCE_STATUS.RESOLVED]: 'The work is finished. This incident still needs healthy telemetry before it can resolve.',
+  [MAINTENANCE_STATUS.RESOLVED]:
+    'The work is finished. This incident still needs healthy telemetry before it can resolve.',
   [MAINTENANCE_STATUS.MIXED]: 'Several tickets are linked and they are in different states.',
 };
 
@@ -101,9 +103,8 @@ export const SEVERITY_TONE = {
   },
 };
 
-export const getSeverityTone = (severity) => (
-  SEVERITY_TONE[String(severity || '').toUpperCase()] || SEVERITY_TONE[INCIDENT_SEVERITY.LOW]
-);
+export const getSeverityTone = (severity) =>
+  SEVERITY_TONE[String(severity || '').toUpperCase()] || SEVERITY_TONE[INCIDENT_SEVERITY.LOW];
 
 /**
  * The single most useful thing the operator can do with this incident right
@@ -115,10 +116,18 @@ export const getPrimaryAction = (incident = {}) => {
   const hasTicket = Boolean(incident.maintenance?.ticket_ids?.length);
 
   if (status === INCIDENT_STATUS.OPEN) {
-    return { key: 'acknowledge', label: 'Acknowledge', hint: 'Confirm operations have seen this problem.' };
+    return {
+      key: 'acknowledge',
+      label: 'Acknowledge',
+      hint: 'Confirm operations have seen this problem.',
+    };
   }
   if (status === INCIDENT_STATUS.ACKNOWLEDGED && !hasTicket) {
-    return { key: 'request-maintenance', label: 'Request maintenance', hint: 'Create a work ticket and link it to this incident.' };
+    return {
+      key: 'request-maintenance',
+      label: 'Request maintenance',
+      hint: 'Create a work ticket and link it to this incident.',
+    };
   }
   return null;
 };
@@ -126,9 +135,10 @@ export const getPrimaryAction = (incident = {}) => {
 /** Human duration used for incident age and longest-active. */
 export const formatDuration = (msOrTimestamp) => {
   if (!msOrTimestamp) return '—';
-  const ms = typeof msOrTimestamp === 'string'
-    ? Date.now() - new Date(msOrTimestamp).getTime()
-    : msOrTimestamp;
+  const ms =
+    typeof msOrTimestamp === 'string'
+      ? Date.now() - new Date(msOrTimestamp).getTime()
+      : msOrTimestamp;
   if (!Number.isFinite(ms)) return '—';
   const minutes = Math.max(1, Math.round(ms / 60000));
   if (minutes < 60) return `${minutes} min`;
@@ -143,15 +153,22 @@ export const formatDateTime = (value) => {
   return Number.isNaN(date.getTime()) || date.getTime() === 0
     ? '—'
     : date.toLocaleString('en-MY', {
-      day: 'numeric', month: 'short', hour: '2-digit', minute: '2-digit',
-    });
+        day: 'numeric',
+        month: 'short',
+        hour: '2-digit',
+        minute: '2-digit',
+      });
 };
 
 /**
  * One sentence describing the whole board, shown under the page title so the
  * operator knows the situation before reading any number.
  */
-export const summariseBoard = ({ activeCount = 0, needsDecisionCount = 0, affectedLanterns = 0 } = {}) => {
+export const summariseBoard = ({
+  activeCount = 0,
+  needsDecisionCount = 0,
+  affectedLanterns = 0,
+} = {}) => {
   if (!activeCount) return 'No active incidents. Every monitored circuit is reporting normally.';
   const problems = `${activeCount} active ${activeCount === 1 ? 'incident' : 'incidents'}`;
   const lanterns = affectedLanterns

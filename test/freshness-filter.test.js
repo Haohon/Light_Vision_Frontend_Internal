@@ -52,10 +52,10 @@ test('the stale filter is the exact complement, and includes never-reported', ()
   const kept = FLEET.filter((device) => matchesFreshness(device, 'STALE')).map((d) => d.lantern_id);
   assert.deepEqual(kept, ['STALE-ON', 'STALE-FAULT', 'NEVER-SEEN']);
   assert.equal(
-    FLEET.filter((d) => matchesFreshness(d, 'FRESH')).length
-      + FLEET.filter((d) => matchesFreshness(d, 'STALE')).length,
+    FLEET.filter((d) => matchesFreshness(d, 'FRESH')).length +
+      FLEET.filter((d) => matchesFreshness(d, 'STALE')).length,
     FLEET.length,
-    'the two sides must partition the fleet with no lantern in both or neither'
+    'the two sides must partition the fleet with no lantern in both or neither',
   );
 });
 
@@ -65,14 +65,22 @@ test('no freshness filter keeps everything', () => {
 
 test('freshness composes with the status filter rather than replacing it', () => {
   const statuses = ['ON'];
-  const matchesStatus = (device) => statuses.includes(
-    toLiveMapStatusBucket(toOperationalStatus(String(device.status || '').toUpperCase() === 'FAULTY'
-      ? 'LANTERN_FAULT'
-      : String(device.status || '').toUpperCase()))
-  );
+  const matchesStatus = (device) =>
+    statuses.includes(
+      toLiveMapStatusBucket(
+        toOperationalStatus(
+          String(device.status || '').toUpperCase() === 'FAULTY'
+            ? 'LANTERN_FAULT'
+            : String(device.status || '').toUpperCase(),
+        ),
+      ),
+    );
 
   const both = FLEET.filter((d) => matchesStatus(d) && matchesFreshness(d, 'FRESH'));
-  assert.deepEqual(both.map((d) => d.lantern_id), ['FRESH-ON']);
+  assert.deepEqual(
+    both.map((d) => d.lantern_id),
+    ['FRESH-ON'],
+  );
 
   // Each axis alone is looser than the two together.
   assert.ok(FLEET.filter(matchesStatus).length > both.length);
@@ -88,20 +96,23 @@ test('MapView applies the freshness axis to the map and the sidebar list', () =>
   // lines, which is a formatting change, not a change to what it asserts.
   assert.match(
     mapView,
-    /matchesSelectedMapFilters = useCallback\(\(device\) => \(\s*matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)/
+    /matchesSelectedMapFilters = useCallback\(\s*\(device\) =>\s*\(?\s*matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)/,
   );
   // The lantern list runs the combined predicate; the map runs its display
   // twin, which composes freshness the same way and only lets a highlighted
   // Lantern fault / Node fault row keep the other lanterns drawn.
   assert.ok(
     mapView.split('filter(matchesSelectedMapFilters)').length - 1 >= 1,
-    'the lantern list should run the combined predicate'
+    'the lantern list should run the combined predicate',
   );
   assert.match(
     mapView,
-    /matchesMapDisplayFilters = useCallback\(\(device\) => \(\s*\(highlightsDeviceFaults \|\| matchesSelectedMapStatuses\(device\)\)\s*&&\s*matchesSelectedFreshness\(device\)/
+    /matchesMapDisplayFilters = useCallback\(\s*\(device\) =>\s*\(?\s*\(highlightsDeviceFaults \|\| matchesSelectedMapStatuses\(device\)\)\s*&&\s*matchesSelectedFreshness\(device\)/,
   );
-  assert.ok(mapView.includes('filter(matchesMapDisplayFilters)'), 'the map source should run the display predicate');
+  assert.ok(
+    mapView.includes('filter(matchesMapDisplayFilters)'),
+    'the map source should run the display predicate',
+  );
   // A short list has to say why it is short.
   assert.match(mapView, /Reporting < 1h/);
   assert.match(mapView, /Not reporting > 1h/);
@@ -117,7 +128,7 @@ test('clearing the filters clears both axes together', () => {
     assert.match(
       after.slice(0, 160),
       /setSelectedFreshness\(null\)/,
-      'a status-filter reset must clear the freshness filter too'
+      'a status-filter reset must clear the freshness filter too',
     );
   }
 });
@@ -126,7 +137,10 @@ test('the freshness tiles are the control, and show their own pressed state', ()
   const panel = read('src/components/map/MapDataPanel.jsx');
   assert.match(panel, /const applyFreshnessFilter = \(freshness\)/);
   // Pressing an active tile clears just that axis.
-  assert.match(panel, /setSelectedFreshness\(selectedFreshness === freshness \? null : freshness\)/);
+  assert.match(
+    panel,
+    /setSelectedFreshness\(selectedFreshness === freshness \? null : freshness\)/,
+  );
   assert.match(panel, /isActive=\{selectedFreshness === 'FRESH'\}/);
   // The "Not reporting > 1h" tile gave way to the UNKNOWN / OFFLINE row
   // (2026-10-13): the panel shows Registered assets and Fresh telemetry.

@@ -24,11 +24,17 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 const memoryStore = new Map();
 globalThis.window = {
   localStorage: {
-    get length() { return memoryStore.size; },
+    get length() {
+      return memoryStore.size;
+    },
     key: (index) => [...memoryStore.keys()][index] ?? null,
     getItem: (key) => (memoryStore.has(key) ? memoryStore.get(key) : null),
-    setItem: (key, value) => { memoryStore.set(key, String(value)); },
-    removeItem: (key) => { memoryStore.delete(key); },
+    setItem: (key, value) => {
+      memoryStore.set(key, String(value));
+    },
+    removeItem: (key) => {
+      memoryStore.delete(key);
+    },
   },
 };
 
@@ -54,19 +60,28 @@ test('a parliament round-trips through the index, both state axes intact', () =>
     { lat: 3.069628, lon: 101.692604, state: 'OFF', issueState: 'OFF' },
     // The ordinary daylight shape: OFF to look at, still faulted underneath.
     { lat: 3.070111, lon: 101.693222, state: 'OFF', issueState: 'LANTERN_FAULT' },
-    { lat: 3.071500, lon: 101.694000, state: 'ON', issueState: 'DAY_BURNER' },
+    { lat: 3.0715, lon: 101.694, state: 'ON', issueState: 'DAY_BURNER' },
   ]);
   const entries = readLanternPositions('SEPUTEH');
   assert.equal(entries.length, 3);
   assert.deepEqual(entries[0], {
-    lat: 3.069628, lon: 101.692604, state: 'OFF', issueState: 'OFF',
+    lat: 3.069628,
+    lon: 101.692604,
+    state: 'OFF',
+    issueState: 'OFF',
   });
   assert.deepEqual(entries[1], {
-    lat: 3.070111, lon: 101.693222, state: 'OFF', issueState: 'LANTERN_FAULT',
+    lat: 3.070111,
+    lon: 101.693222,
+    state: 'OFF',
+    issueState: 'LANTERN_FAULT',
   });
   // The fault survives on its own axis while the display axis stays lit.
   assert.deepEqual(entries[2], {
-    lat: 3.0715, lon: 101.694, state: 'ON', issueState: 'DAY_BURNER',
+    lat: 3.0715,
+    lon: 101.694,
+    state: 'ON',
+    issueState: 'DAY_BURNER',
   });
 });
 
@@ -87,9 +102,9 @@ test('every fault category the map can draw has a code of its own', () => {
 test('the index fills in only the poles the real snapshot has not supplied', () => {
   mock.timers.enable({ apis: ['Date'], now: NIGHT });
   const entries = [
-    { lat: 3.069628, lon: 101.692604, state: 'OFF' },   // a plain OFF pole
+    { lat: 3.069628, lon: 101.692604, state: 'OFF' }, // a plain OFF pole
     { lat: 3.070111, lon: 101.693222, state: 'OFF', issueState: 'LANTERN_FAULT' }, // in the bootstrap
-    { lat: 3.071500, lon: 101.694000, state: 'OFF' },
+    { lat: 3.0715, lon: 101.694, state: 'OFF' },
   ];
   // The bootstrap covers the fault pole, so the placeholder for it must go:
   // the real record has the live status and is the selectable hit target.
@@ -149,19 +164,25 @@ test('a placeholder paints ON or OFF only, with no fault sprite', () => {
   mock.timers.enable({ apis: ['Date'], now: MORNING });
   const features = buildProvisionalLanternGeoJson([
     { lat: 3.07, lon: 101.69, state: 'OFF', issueState: 'LANTERN_FAULT' },
-    { lat: 3.08, lon: 101.70, state: 'OFF', issueState: 'DAY_BURNER' },
+    { lat: 3.08, lon: 101.7, state: 'OFF', issueState: 'DAY_BURNER' },
     { lat: 3.09, lon: 101.71, state: 'OFF', issueState: 'OFF' },
-    { lat: 3.10, lon: 101.72, state: 'LANTERN_FAULT', issueState: 'LANTERN_FAULT' },
+    { lat: 3.1, lon: 101.72, state: 'LANTERN_FAULT', issueState: 'LANTERN_FAULT' },
   ]).features;
 
-  assert.deepEqual(features.map((f) => f.properties.issueState), ['OFF', 'OFF', 'OFF', 'OFF']);
-  assert.deepEqual(features.map((f) => f.properties.status), ['OFF', 'OFF', 'OFF', 'OFF']);
+  assert.deepEqual(
+    features.map((f) => f.properties.issueState),
+    ['OFF', 'OFF', 'OFF', 'OFF'],
+  );
+  assert.deepEqual(
+    features.map((f) => f.properties.status),
+    ['OFF', 'OFF', 'OFF', 'OFF'],
+  );
   features.forEach((f) => {
     assert.ok(!FAULT_ISSUE_STATES.includes(f.properties.issueState), 'no sprite');
   });
 });
 
-test("a stored ON hint does not outlive the night", () => {
+test('a stored ON hint does not outlive the night', () => {
   // Positions are static; lit state is not. Replaying last night's ON at
   // 11:14 would paint back exactly the daylight ON the morning reset removes.
   mock.timers.enable({ apis: ['Date'], now: MORNING });

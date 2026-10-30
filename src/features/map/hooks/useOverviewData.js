@@ -30,25 +30,37 @@ export default function useOverviewData({
   const hasRevealedOverviewRef = useRef(false);
   const revealedDetailScopeRef = useRef(null);
 
-  const applyOverviewSnapshot = useCallback((nextOverview) => {
-    if (!nextOverview) return;
-    const nextPoints = asArray(nextOverview.points);
-    if (appliedOverviewPointsRef.current !== nextPoints) {
-      appliedOverviewPointsRef.current = nextPoints;
-      setOverviewLanterns(withDisplayPositions(nextPoints));
-    }
-    const nextIncidents = asArray(nextOverview.incidents);
-    const nextZones = asArray(nextOverview.zones);
-    const nextSummary = nextOverview.summary || {};
-    setOverviewIncidents((current) => current === nextIncidents ? current : nextIncidents);
-    setOverviewZones((current) => current === nextZones ? current : nextZones);
-    setOverviewSummary((current) => current === nextSummary ? current : nextSummary);
-  }, [appliedOverviewPointsRef, setOverviewIncidents, setOverviewLanterns, setOverviewSummary, setOverviewZones]);
+  const applyOverviewSnapshot = useCallback(
+    (nextOverview) => {
+      if (!nextOverview) return;
+      const nextPoints = asArray(nextOverview.points);
+      if (appliedOverviewPointsRef.current !== nextPoints) {
+        appliedOverviewPointsRef.current = nextPoints;
+        setOverviewLanterns(withDisplayPositions(nextPoints));
+      }
+      const nextIncidents = asArray(nextOverview.incidents);
+      const nextZones = asArray(nextOverview.zones);
+      const nextSummary = nextOverview.summary || {};
+      setOverviewIncidents((current) => (current === nextIncidents ? current : nextIncidents));
+      setOverviewZones((current) => (current === nextZones ? current : nextZones));
+      setOverviewSummary((current) => (current === nextSummary ? current : nextSummary));
+    },
+    [
+      appliedOverviewPointsRef,
+      setOverviewIncidents,
+      setOverviewLanterns,
+      setOverviewSummary,
+      setOverviewZones,
+    ],
+  );
 
-  const commitOverviewSnapshot = useCallback((nextOverview) => {
-    if (!nextOverview) return;
-    startTransition(() => applyOverviewSnapshot(nextOverview));
-  }, [applyOverviewSnapshot]);
+  const commitOverviewSnapshot = useCallback(
+    (nextOverview) => {
+      if (!nextOverview) return;
+      startTransition(() => applyOverviewSnapshot(nextOverview));
+    },
+    [applyOverviewSnapshot],
+  );
 
   /*
   |--------------------------------------------------------------------------
@@ -79,31 +91,34 @@ export default function useOverviewData({
   | stays a transition on purpose. Deferring an incremental refresh under load
   | is the right trade once something correct is already on screen.
   */
-  const commitOverviewSnapshotForScope = useCallback((nextOverview) => {
-    if (!nextOverview) return;
-    const scopeKey = visualSelectedParliament || '__city__';
-    const isFirstPaint = !hasRevealedOverviewRef.current;
-    const isFirstDetailReveal = hasDetailOverview && revealedDetailScopeRef.current !== scopeKey;
-    if (!isFirstPaint && !isFirstDetailReveal) {
-      commitOverviewSnapshot(nextOverview);
-      return;
-    }
-    hasRevealedOverviewRef.current = true;
-    // Only claim the scope once its OWN detail snapshot is what is being
-    // committed. Marking it on the bootstrap would spend the area's one
-    // high-priority commit on the very fallback this exists to replace --
-    // and the session slot is such a fallback too: claimed on it, the live
-    // response could only commit as a transition, and a starved transition
-    // left the slot on screen (21 Oct).
-    if (hasDetailOverview && !isDetailFromSessionSlot) revealedDetailScopeRef.current = scopeKey;
-    applyOverviewSnapshot(nextOverview);
-  }, [
-    applyOverviewSnapshot,
-    commitOverviewSnapshot,
-    hasDetailOverview,
-    isDetailFromSessionSlot,
-    visualSelectedParliament,
-  ]);
+  const commitOverviewSnapshotForScope = useCallback(
+    (nextOverview) => {
+      if (!nextOverview) return;
+      const scopeKey = visualSelectedParliament || '__city__';
+      const isFirstPaint = !hasRevealedOverviewRef.current;
+      const isFirstDetailReveal = hasDetailOverview && revealedDetailScopeRef.current !== scopeKey;
+      if (!isFirstPaint && !isFirstDetailReveal) {
+        commitOverviewSnapshot(nextOverview);
+        return;
+      }
+      hasRevealedOverviewRef.current = true;
+      // Only claim the scope once its OWN detail snapshot is what is being
+      // committed. Marking it on the bootstrap would spend the area's one
+      // high-priority commit on the very fallback this exists to replace --
+      // and the session slot is such a fallback too: claimed on it, the live
+      // response could only commit as a transition, and a starved transition
+      // left the slot on screen (21 Oct).
+      if (hasDetailOverview && !isDetailFromSessionSlot) revealedDetailScopeRef.current = scopeKey;
+      applyOverviewSnapshot(nextOverview);
+    },
+    [
+      applyOverviewSnapshot,
+      commitOverviewSnapshot,
+      hasDetailOverview,
+      isDetailFromSessionSlot,
+      visualSelectedParliament,
+    ],
+  );
 
   useEffect(() => {
     if (!overview) return;
@@ -127,28 +142,33 @@ export default function useOverviewData({
     commitOverviewSnapshotForScope(overview);
   }, [commitOverviewSnapshotForScope, overview, mapMovingRef, pendingOverviewRef]);
 
-
   useEffect(() => {
     if (!parliamentVisualTarget) {
       parliamentTransitionLanternsRef.current = null;
       return undefined;
     }
     if (
-      selectedParliament !== parliamentVisualTarget
-      || !hasDetailOverview
-      || lanterns === parliamentTransitionLanternsRef.current
-    ) return undefined;
+      selectedParliament !== parliamentVisualTarget ||
+      !hasDetailOverview ||
+      lanterns === parliamentTransitionLanternsRef.current
+    )
+      return undefined;
 
     // Keep the neutral transition points until the scoped parliament snapshot
     // has actually reached the rendered lantern state. Clearing on query
     // completion alone can expose one frame of the old issue-only red points.
     const animationFrame = window.requestAnimationFrame(() => {
-      setParliamentVisualTarget((current) => (
-        current === selectedParliament ? null : current
-      ));
+      setParliamentVisualTarget((current) => (current === selectedParliament ? null : current));
     });
     return () => window.cancelAnimationFrame(animationFrame);
-  }, [hasDetailOverview, lanterns, parliamentVisualTarget, selectedParliament, parliamentTransitionLanternsRef, setParliamentVisualTarget]);
+  }, [
+    hasDetailOverview,
+    lanterns,
+    parliamentVisualTarget,
+    selectedParliament,
+    parliamentTransitionLanternsRef,
+    setParliamentVisualTarget,
+  ]);
 
   return {
     applyOverviewSnapshot,

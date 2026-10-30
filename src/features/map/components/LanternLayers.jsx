@@ -13,40 +13,59 @@ import {
   LANTERN_CORE_COLOR,
   LANTERN_SHADOW_COLOR,
 } from '../lanternPaint';
-import {
-  FAULT_OVERVIEW_ICON_IMAGE,
-  FAULT_OVERVIEW_MARKER_STATES,
-} from '../faultOverviewIcons';
+import { FAULT_OVERVIEW_ICON_IMAGE, FAULT_OVERVIEW_MARKER_STATES } from '../faultOverviewIcons';
 import { OUT_OF_SERVICE_ICON_ID } from '../outOfServiceIcon';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
 const SELECTION_RING_RADIUS = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 1,
-  14, 4,
-  16, 10,
-  18, 18,
-  20, 22,
-  22, 24,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  1,
+  14,
+  4,
+  16,
+  10,
+  18,
+  18,
+  20,
+  22,
+  22,
+  24,
 ];
 
 const AFFECTED_RING_RADIUS = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 1,
-  14, 5,
-  16, 12,
-  18, 21,
-  20, 25,
-  22, 28,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  1,
+  14,
+  5,
+  16,
+  12,
+  18,
+  21,
+  20,
+  25,
+  22,
+  28,
 ];
 
 const SELECTION_RING_STROKE_WIDTH = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 0.5,
-  14, 1.25,
-  18, 2,
-  22, 2.5,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  0.5,
+  14,
+  1.25,
+  18,
+  2,
+  22,
+  2.5,
 ];
 
 // A lantern renders as a circle shadow: one soft, bounded disc on the ground
@@ -103,36 +122,47 @@ const SELECTION_RING_STROKE_WIDTH = [
 // because the layer itself was failing to render (see the filter above). The
 // values below are set against what is actually on screen.
 const SHADOW_RADIUS = [
-  'interpolate', ['exponential', 1.5], ['zoom'],
-  8, 1.8,
-  10, 2.8,
-  12, 4.5,
-  14, 7,
-  16, 12,
-  18, 24,
-  20, 38,
-  22, 52,
+  'interpolate',
+  ['exponential', 1.5],
+  ['zoom'],
+  8,
+  1.8,
+  10,
+  2.8,
+  12,
+  4.5,
+  14,
+  7,
+  16,
+  12,
+  18,
+  24,
+  20,
+  38,
+  22,
+  52,
 ];
 
 // A soft halo around the core, not a body of its own. Enough falloff that the
 // edge is not a rim, not so much that it becomes a haze.
-const SHADOW_BLUR = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 0.5,
-  14, 0.45,
-  18, 0.4,
-  22, 0.36,
-];
+const SHADOW_BLUR = ['interpolate', ['linear'], ['zoom'], 10, 0.5, 14, 0.45, 18, 0.4, 22, 0.36];
 
 // Deliberately low. The shadow's job is to give the core a little weight and
 // let dense clusters bleed together; the core is what marks the lantern.
 const SHADOW_OPACITY = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 0.26,
-  13, 0.3,
-  16, 0.34,
-  18, 0.32,
-  20, 0.26,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  10,
+  0.26,
+  13,
+  0.3,
+  16,
+  0.34,
+  18,
+  0.32,
+  20,
+  0.26,
 ];
 
 // The wide ground pool, one scale up from the base disc and on the same
@@ -141,18 +171,19 @@ const SHADOW_OPACITY = [
 // zoom there is nothing for it to add.
 const POOL_MIN_ZOOM = 16.5;
 const POOL_RADIUS = [
-  'interpolate', ['exponential', 1.5], ['zoom'],
-  16.5, 6,
-  18.5, 20,
-  20, 40,
-  22, 60,
+  'interpolate',
+  ['exponential', 1.5],
+  ['zoom'],
+  16.5,
+  6,
+  18.5,
+  20,
+  20,
+  40,
+  22,
+  60,
 ];
-const POOL_OPACITY = [
-  'interpolate', ['linear'], ['zoom'],
-  17, 0.06,
-  18.5, 0.11,
-  20, 0.08,
-];
+const POOL_OPACITY = ['interpolate', ['linear'], ['zoom'], 17, 0.06, 18.5, 0.11, 20, 0.08];
 
 // The pole. Small and sharp against its own shadow, and the layer that has to
 // stay clickable.
@@ -160,33 +191,36 @@ const POOL_OPACITY = [
 // visible element of the previous stack, and at anything less it reads as a
 // pinprick in the middle of the widened disc rather than as the pole.
 const CORE_RADIUS = [
-  'interpolate', ['exponential', 1.5], ['zoom'],
+  'interpolate',
+  ['exponential', 1.5],
+  ['zoom'],
   // The overview stops carry a whole parliament at once -- 4-7k poles seen
   // from 11-12 -- and at 0.8-2.1px the network read as empty ground next to
   // the fault sprites, which are solid icons ten times that size. Lifted here
   // only; 14 and up are untouched, so the close-up look is unchanged.
-  8, 1.2,
-  10, 1.9,
-  12, 2.8,
-  14, 3.1,
-  16, 6,
-  18, 11,
-  20, 15,
-  22, 19,
+  8,
+  1.2,
+  10,
+  1.9,
+  12,
+  2.8,
+  14,
+  3.1,
+  16,
+  6,
+  18,
+  11,
+  20,
+  15,
+  22,
+  19,
 ];
 
 // Near-solid, as the user's palette draws it (2026-10-15), but just under
 // full strength so the fault sprites -- the one marker that never fades --
 // still stand out from the network around them; eased a little at pole zoom,
 // where the 3D model above it carries the lantern too.
-const CORE_OPACITY = [
-  'interpolate', ['linear'], ['zoom'],
-  10, 0.92,
-  17, 0.94,
-  20, 0.85,
-];
-
-
+const CORE_OPACITY = ['interpolate', ['linear'], ['zoom'], 10, 0.92, 17, 0.94, 20, 0.85];
 
 // OFF is by far the largest population -- an entire city of unlit lanterns in
 // daylight -- so its shadows are held back a little. Enough to keep a lit or
@@ -234,9 +268,15 @@ const ON_GLOW_BLUR_FACTOR = 1.15;
  * interpolate top-level and the zoom curve identical, and the per-stop values
  * are ordinary data expressions, which paint properties do allow.
  */
-const scaleStatusValue = (value, on, off) => (
-  ['match', ['get', 'status'], 'ON', value * on, 'OFF', value * off, value]
-);
+const scaleStatusValue = (value, on, off) => [
+  'match',
+  ['get', 'status'],
+  'ON',
+  value * on,
+  'OFF',
+  value * off,
+  value,
+];
 
 const statusShadowScale = (base, { on = 1, off = 1 } = {}) => {
   if (on === 1 && off === 1) return base;
@@ -254,10 +294,11 @@ const statusShadowScale = (base, { on = 1, off = 1 } = {}) => {
   return base;
 };
 
-const shadowOpacity = (base) => statusShadowScale(base, {
-  on: ON_GLOW_OPACITY_FACTOR,
-  off: OFF_SHADOW_OPACITY_FACTOR,
-});
+const shadowOpacity = (base) =>
+  statusShadowScale(base, {
+    on: ON_GLOW_OPACITY_FACTOR,
+    off: OFF_SHADOW_OPACITY_FACTOR,
+  });
 
 const shadowBlur = (base) => statusShadowScale(base, { on: ON_GLOW_BLUR_FACTOR });
 
@@ -274,11 +315,10 @@ const shadowBlur = (base) => statusShadowScale(base, { on: ON_GLOW_BLUR_FACTOR }
 // remains legible for a stale fault.
 const STALE_OPACITY_FACTOR = 0.7;
 
-const scaleStaleValue = (value) => (
+const scaleStaleValue = (value) =>
   typeof value === 'number'
     ? ['case', ['get', 'stale'], value * STALE_OPACITY_FACTOR, value]
-    : ['case', ['get', 'stale'], ['*', value, STALE_OPACITY_FACTOR], value]
-);
+    : ['case', ['get', 'stale'], ['*', value, STALE_OPACITY_FACTOR], value];
 
 const staleOpacity = (base) => {
   if (typeof base === 'number') return scaleStaleValue(base);
@@ -318,12 +358,19 @@ const HIDE_FAULT_OVERVIEW_STATES_FILTER = [
 // Solid overview fault icon, sized to stay legible in dense multi-fault
 // parliaments without burying the streets around it.
 const FAULT_OVERVIEW_ICON_SIZE = [
-  'interpolate', ['linear'], ['zoom'],
-  8, 0.34,
-  11, 0.41,
-  13, 0.48,
-  15, 0.55,
-  FAULT_OVERVIEW_MAX_ZOOM, 0.6,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  8,
+  0.34,
+  11,
+  0.41,
+  13,
+  0.48,
+  15,
+  0.55,
+  FAULT_OVERVIEW_MAX_ZOOM,
+  0.6,
 ];
 
 // The X on an out-of-service lantern. Unlike the fault sprites it is drawn at
@@ -333,12 +380,19 @@ const FAULT_OVERVIEW_ICON_SIZE = [
 // smaller"): the 34 px sprite is 12 px at zoom 15 (dots ~9 px) and 20 px at
 // 18 (dots 22 px); it was 19 and 25.
 const OUT_OF_SERVICE_ICON_SIZE = [
-  'interpolate', ['linear'], ['zoom'],
-  8, 0.2,
-  12, 0.27,
-  15, 0.36,
-  18, 0.58,
-  21, 0.72,
+  'interpolate',
+  ['linear'],
+  ['zoom'],
+  8,
+  0.2,
+  12,
+  0.27,
+  15,
+  0.36,
+  18,
+  0.58,
+  21,
+  0.72,
 ];
 
 /*
@@ -350,7 +404,8 @@ const NEWLY_INSTALLED_GREEN = '#22c55e';
 const NEWLY_INSTALLED_FILTER = ['==', ['get', 'newly_installed'], true];
 const scaleCurve = (curve, factor) => {
   const scaled = curve.slice(0, 3);
-  for (let index = 3; index < curve.length; index += 2) scaled.push(curve[index], curve[index + 1] * factor);
+  for (let index = 3; index < curve.length; index += 2)
+    scaled.push(curve[index], curve[index + 1] * factor);
   return scaled;
 };
 const NEW_RING_RADIUS = scaleCurve(CORE_RADIUS, 1.55);
@@ -384,12 +439,7 @@ const SELECTION_RING_STROKE_OPACITY = 0.95;
 // sources must not take their data through react-map-gl's render-time update.
 function DynamicLanternPointSource({ data, children }) {
   return (
-    <CommittedGeoJsonSource
-      id="lantern-dots-source"
-      data={data}
-      buffer={0}
-      dynamic
-    >
+    <CommittedGeoJsonSource id="lantern-dots-source" data={data} buffer={0} dynamic>
       {children}
     </CommittedGeoJsonSource>
   );
@@ -405,16 +455,16 @@ function LanternLayers({
   suppressLanternsDuringParliamentTransition = false,
 }) {
   const pointLayerMinZoom = Number.isFinite(pointMinZoom) ? Math.max(0, pointMinZoom - 0.3) : 0;
-  const lanternLayerVisibility = (visible = true) => (
-    visible && !suppressLanternsDuringParliamentTransition ? 'visible' : 'none'
-  );
+  const lanternLayerVisibility = (visible = true) =>
+    visible && !suppressLanternsDuringParliamentTransition ? 'visible' : 'none';
   useStrayLanternRepair(lanternsGeoJson);
   // A handful of features at most, so a source of their own is cheaper than
   // a filtered layer on the 40k-point one, and it can be drawn last, above
   // the 3D poles.
   const outOfServiceGeoJson = useMemo(() => {
-    const features = (lanternsGeoJson?.features || [])
-      .filter((feature) => feature?.properties?.out_of_service === true);
+    const features = (lanternsGeoJson?.features || []).filter(
+      (feature) => feature?.properties?.out_of_service === true,
+    );
     return features.length ? { type: 'FeatureCollection', features } : EMPTY_SELECTION_DATA;
   }, [lanternsGeoJson]);
 
@@ -606,18 +656,11 @@ function LanternLayers({
             'icon-rotation-alignment': 'viewport',
           }}
         />
-
-
       </DynamicLanternPointSource>
 
       {/* Selection sources stay tiny and independent from the main lantern
           source. Changing a group highlight no longer re-uploads every point. */}
-      <Source
-        id="lantern-selection-source"
-        type="geojson"
-        data={EMPTY_SELECTION_DATA}
-        buffer={0}
-      >
+      <Source id="lantern-selection-source" type="geojson" data={EMPTY_SELECTION_DATA} buffer={0}>
         <Layer
           id="lantern-selection-highlight"
           type="circle"
@@ -634,12 +677,7 @@ function LanternLayers({
         />
       </Source>
 
-      <Source
-        id="affected-selection-source"
-        type="geojson"
-        data={EMPTY_SELECTION_DATA}
-        buffer={0}
-      >
+      <Source id="affected-selection-source" type="geojson" data={EMPTY_SELECTION_DATA} buffer={0}>
         <Layer
           id="affected-selection-highlight"
           type="circle"

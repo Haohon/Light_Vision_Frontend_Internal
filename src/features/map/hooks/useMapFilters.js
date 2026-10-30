@@ -1,7 +1,27 @@
 import { OFF_REASON_FAULT, getLanternOffReason } from '../offReasons';
-import { SITE_ISSUE_STATE, isIssueStatusSelection, toLiveMapStatusBucket, toOperationalStatus } from '../mapConstants';
-import { STATE_FILTER, isControlFilter, isDeviceFilter, isMarkerFilter, isSiteFilter, isStateFilterToken, matchesStateFilter } from '../stateDimensions';
-import { getCachedLanternIssueState, getLanternOperatingState, getLanternStateInfo, getMapDisplayStateInfo, isFaultIssueState, toVisibleMapLanternState } from '../lanternStateInfo';
+import {
+  SITE_ISSUE_STATE,
+  isIssueStatusSelection,
+  toLiveMapStatusBucket,
+  toOperationalStatus,
+} from '../mapConstants';
+import {
+  STATE_FILTER,
+  isControlFilter,
+  isDeviceFilter,
+  isMarkerFilter,
+  isSiteFilter,
+  isStateFilterToken,
+  matchesStateFilter,
+} from '../stateDimensions';
+import {
+  getCachedLanternIssueState,
+  getLanternOperatingState,
+  getLanternStateInfo,
+  getMapDisplayStateInfo,
+  isFaultIssueState,
+  toVisibleMapLanternState,
+} from '../lanternStateInfo';
 import { getLanternFreshness, getLanternIssueState } from '../../../utils/lanternStatus';
 import { getLanternLiveStatusSignature, isSameLantern } from '../lanternIdentity';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
@@ -38,27 +58,26 @@ export default function useMapFilters({
       operating.set(device, getLanternOperatingState(device));
     });
     return { visible, raw, issue, operating };
-  // controlClock's tick re-runs the time-dependent operating states.
-  // eslint-disable-next-line react-hooks/exhaustive-deps
+    // controlClock's tick re-runs the time-dependent operating states.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [controlClock, mapVisibleLanterns]);
 
   const getVisibleMapLanternState = useCallback(
-    (device) => (
-      mapLanternStates.visible.get(device)
-      || toVisibleMapLanternState(getLanternStateInfo(device).state)
-    ),
-    [mapLanternStates]
+    (device) =>
+      mapLanternStates.visible.get(device) ||
+      toVisibleMapLanternState(getLanternStateInfo(device).state),
+    [mapLanternStates],
   );
 
   const getMapLanternIssueState = useCallback(
     (device) => mapLanternStates.issue.get(device) || getLanternIssueState(device),
-    [mapLanternStates]
+    [mapLanternStates],
   );
 
   // ON or OFF, a faulty lantern by whether it is lit (getLanternOperatingState).
   const getMapLanternOperatingState = useCallback(
     (device) => mapLanternStates.operating.get(device) || getLanternOperatingState(device),
-    [mapLanternStates]
+    [mapLanternStates],
   );
 
   /*
@@ -88,11 +107,14 @@ export default function useMapFilters({
   //
   // `state` is the operating state: the index paints an area's first layer,
   // which shows ON or OFF only (user rule 2026-10-13).
-  const getPositionIndexAxes = useCallback((device) => {
-    const state = getMapLanternOperatingState(device);
-    const issueState = getMapLanternIssueState(device);
-    return { state, issueState: isFaultIssueState(issueState) ? issueState : state };
-  }, [getMapLanternIssueState, getMapLanternOperatingState]);
+  const getPositionIndexAxes = useCallback(
+    (device) => {
+      const state = getMapLanternOperatingState(device);
+      const issueState = getMapLanternIssueState(device);
+      return { state, issueState: isFaultIssueState(issueState) ? issueState : state };
+    },
+    [getMapLanternIssueState, getMapLanternOperatingState],
+  );
 
   // The single rule for "does this lantern belong to the active filter".
   // The map layers and the right panel's lantern list both run it, so a filter
@@ -107,50 +129,61 @@ export default function useMapFilters({
   // The right panel's rows (stateDimensions.js) carry their own tokens, and
   // the panel counts its rows with the same matchesStateFilter, so a row's
   // number is the set of lanterns it leaves on the map.
-  const matchesSelectedMapStatuses = useCallback((device) => {
-    if (!selectedMapStatuses.length) return true;
-    if (selectedMapStatuses.every(isStateFilterToken)) {
-      // A Control Profile row is judged at its clock, so the map changes at
-      // the timetable's switching times with the row's count.
-      return selectedMapStatuses.some((token) => matchesStateFilter(
-        device,
-        token,
-        isControlFilter(token) ? Math.max(Date.now(), controlClock) : undefined,
-      ));
-    }
-    const state = isIssueStatusSelection(selectedMapStatuses)
-      ? getMapLanternIssueState(device)
-      : getMapLanternOperatingState(device);
-    // The sidebar offers one Site issue tile for the four infrastructure
-    // states, so match on the bucket rather than the raw state.
-    return selectedMapStatuses.includes(toLiveMapStatusBucket(state));
-  }, [controlClock, getMapLanternIssueState, getMapLanternOperatingState, selectedMapStatuses]);
+  const matchesSelectedMapStatuses = useCallback(
+    (device) => {
+      if (!selectedMapStatuses.length) return true;
+      if (selectedMapStatuses.every(isStateFilterToken)) {
+        // A Control Profile row is judged at its clock, so the map changes at
+        // the timetable's switching times with the row's count.
+        return selectedMapStatuses.some((token) =>
+          matchesStateFilter(
+            device,
+            token,
+            isControlFilter(token) ? Math.max(Date.now(), controlClock) : undefined,
+          ),
+        );
+      }
+      const state = isIssueStatusSelection(selectedMapStatuses)
+        ? getMapLanternIssueState(device)
+        : getMapLanternOperatingState(device);
+      // The sidebar offers one Site issue tile for the four infrastructure
+      // states, so match on the bucket rather than the raw state.
+      return selectedMapStatuses.includes(toLiveMapStatusBucket(state));
+    },
+    [controlClock, getMapLanternIssueState, getMapLanternOperatingState, selectedMapStatuses],
+  );
 
-  const matchesSelectedFreshness = useCallback((device) => {
-    if (!selectedFreshness) return true;
-    // MISSING (never reported) belongs with STALE here: the question the
-    // filter answers is "is this reading current?", and both answer no.
-    const isFresh = getLanternFreshness(device) === 'FRESH';
-    return selectedFreshness === 'FRESH' ? isFresh : !isFresh;
-  }, [selectedFreshness]);
+  const matchesSelectedFreshness = useCallback(
+    (device) => {
+      if (!selectedFreshness) return true;
+      // MISSING (never reported) belongs with STALE here: the question the
+      // filter answers is "is this reading current?", and both answer no.
+      const isFresh = getLanternFreshness(device) === 'FRESH';
+      return selectedFreshness === 'FRESH' ? isFresh : !isFresh;
+    },
+    [selectedFreshness],
+  );
 
   // Exactly the test the Under-voltage row counts with (see the stats loops:
   // `getStreetlightRuleWarning(lantern)?.ruleId === 'R10'`). One predicate, so
   // the number on the row and the lanterns the map leaves standing can never
   // be two different populations.
-  const matchesSelectedWarning = useCallback((device) => {
-    if (!selectedWarning) return true;
-    return getStreetlightRuleWarning(device)?.ruleId === selectedWarning;
-  }, [selectedWarning]);
+  const matchesSelectedWarning = useCallback(
+    (device) => {
+      if (!selectedWarning) return true;
+      return getStreetlightRuleWarning(device)?.ruleId === selectedWarning;
+    },
+    [selectedWarning],
+  );
 
   // The same getLanternOffReason the group counts use, for the same reason as
   // the warning filter above: the row's number and the map are one set.
-  const activeOffReason = selectedMapStatuses.length === 1 && selectedMapStatuses[0] === 'OFF'
-    ? selectedOffReason
-    : null;
-  const matchesSelectedOffReason = useCallback((device) => (
-    !activeOffReason || getLanternOffReason(device) === activeOffReason
-  ), [activeOffReason]);
+  const activeOffReason =
+    selectedMapStatuses.length === 1 && selectedMapStatuses[0] === 'OFF' ? selectedOffReason : null;
+  const matchesSelectedOffReason = useCallback(
+    (device) => !activeOffReason || getLanternOffReason(device) === activeOffReason,
+    [activeOffReason],
+  );
 
   /*
    * How a live area draws its lanterns (user rule 2026-10-13: operating state
@@ -163,13 +196,18 @@ export default function useMapFilters({
   // Late power ON is not a fault: its lanterns are lit or not like any other,
   // and a device fault some of them also have would put red markers on a view
   // about the supply's timing. Its row isolates them without markers.
-  const isFaultMarkerFilter = (token) => isMarkerFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON;
-  const showsFaultMarkers = isIssueStatusSelection(selectedMapStatuses)
-    || selectedMapStatuses.some(isFaultMarkerFilter)
-    || activeOffReason === OFF_REASON_FAULT;
-  const showsSiteIssueMarkers = selectedMapStatuses.includes(SITE_ISSUE_STATE)
-    || selectedMapStatuses.some((token) => isSiteFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON)
-    || activeOffReason === OFF_REASON_FAULT;
+  const isFaultMarkerFilter = (token) =>
+    isMarkerFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON;
+  const showsFaultMarkers =
+    isIssueStatusSelection(selectedMapStatuses) ||
+    selectedMapStatuses.some(isFaultMarkerFilter) ||
+    activeOffReason === OFF_REASON_FAULT;
+  const showsSiteIssueMarkers =
+    selectedMapStatuses.includes(SITE_ISSUE_STATE) ||
+    selectedMapStatuses.some(
+      (token) => isSiteFilter(token) && token !== STATE_FILTER.SITE_LATE_POWER_ON,
+    ) ||
+    activeOffReason === OFF_REASON_FAULT;
   /*
    * Lantern fault and Node fault highlight rather than filter (user rule
    * 2026-10-13): inside a live area every lantern stays on the map, drawn ON
@@ -179,40 +217,59 @@ export default function useMapFilters({
   // The Site issue rows do the same, except Group power loss / Blackout,
   // which still shows only its lanterns (user, 2026-10-16).
   const highlightsDeviceFaults = Boolean(
-    !usesHistoricalSnapshot
-    && visualSelectedParliament
-    && selectedMapStatuses.length
-    && selectedMapStatuses.every((token) => isDeviceFilter(token)
-      || (isSiteFilter(token) && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS))
+    !usesHistoricalSnapshot &&
+      visualSelectedParliament &&
+      selectedMapStatuses.length &&
+      selectedMapStatuses.every(
+        (token) =>
+          isDeviceFilter(token) ||
+          (isSiteFilter(token) && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS),
+      ),
   );
-  const isHighlightedLantern = useCallback((device) => (
-    selectedMapStatuses.some((token) => matchesStateFilter(device, token))
-  ), [selectedMapStatuses]);
+  const isHighlightedLantern = useCallback(
+    (device) => selectedMapStatuses.some((token) => matchesStateFilter(device, token)),
+    [selectedMapStatuses],
+  );
   // Group power loss / Blackout filters the map to its lanterns, but draws
   // them as the other rows do: operating colour with a red ring, not red
   // (user, 2026-10-16).
   const ringsSiteIssues = Boolean(
-    !usesHistoricalSnapshot
-    && visualSelectedParliament
-    && selectedMapStatuses.length
-    && selectedMapStatuses.every(isSiteFilter)
+    !usesHistoricalSnapshot &&
+      visualSelectedParliament &&
+      selectedMapStatuses.length &&
+      selectedMapStatuses.every(isSiteFilter),
   );
   // A Site issue row's lanterns carry the site-issue icon zoomed out, even
   // when their own issue state is not a fault (late power ON, under-voltage).
-  const highlightFallbackIssueState = (highlightsDeviceFaults || ringsSiteIssues)
-    && selectedMapStatuses.some(isSiteFilter)
-    ? SITE_ISSUE_STATE
-    : null;
-  const lanternPresentation = !usesHistoricalSnapshot && visualSelectedParliament
-    ? (highlightsDeviceFaults || ringsSiteIssues ? 'highlight' : (showsFaultMarkers ? 'faults' : 'operating'))
-    : undefined;
-  const getPresentedLanternStatus = useCallback((device) => {
-    // Under 'highlight' every lantern -- the ringed ones too -- is its
-    // operating state, so a pole's lamp head matches its disc.
-    if (lanternPresentation === 'operating' || lanternPresentation === 'highlight') return getMapLanternOperatingState(device);
-    if (lanternPresentation === 'faults' && isFaultIssueState(getMapLanternIssueState(device))) return 'FAULT';
-    return toOperationalStatus(getVisibleMapLanternState(device));
-  }, [getMapLanternIssueState, getMapLanternOperatingState, getVisibleMapLanternState, lanternPresentation]);
+  const highlightFallbackIssueState =
+    (highlightsDeviceFaults || ringsSiteIssues) && selectedMapStatuses.some(isSiteFilter)
+      ? SITE_ISSUE_STATE
+      : null;
+  const lanternPresentation =
+    !usesHistoricalSnapshot && visualSelectedParliament
+      ? highlightsDeviceFaults || ringsSiteIssues
+        ? 'highlight'
+        : showsFaultMarkers
+          ? 'faults'
+          : 'operating'
+      : undefined;
+  const getPresentedLanternStatus = useCallback(
+    (device) => {
+      // Under 'highlight' every lantern -- the ringed ones too -- is its
+      // operating state, so a pole's lamp head matches its disc.
+      if (lanternPresentation === 'operating' || lanternPresentation === 'highlight')
+        return getMapLanternOperatingState(device);
+      if (lanternPresentation === 'faults' && isFaultIssueState(getMapLanternIssueState(device)))
+        return 'FAULT';
+      return toOperationalStatus(getVisibleMapLanternState(device));
+    },
+    [
+      getMapLanternIssueState,
+      getMapLanternOperatingState,
+      getVisibleMapLanternState,
+      lanternPresentation,
+    ],
+  );
 
   // What the lantern lists -- the search results and the Lantern List -- say a
   // lantern is: exactly what the map draws for it, so a list chip, the dot
@@ -226,42 +283,62 @@ export default function useMapFilters({
     if (toOperationalStatus(info.state) === 'FAULT') return info;
     const stored = getLanternOperatingState(device);
     if (stored === 'LIFECYCLE') return { ...info, state: 'OFF', displayLabel: 'OUT OF SERVICE' };
-    if (['ON', 'OFF', 'UNKNOWN'].includes(stored)) return { ...info, state: stored, displayLabel: stored };
+    if (['ON', 'OFF', 'UNKNOWN'].includes(stored))
+      return { ...info, state: stored, displayLabel: stored };
     return info;
   }, []);
 
   // The three axes compose: ON + Fresh + Under-voltage shows lanterns that are
   // all three.
-  const hasMapFilters = Boolean(selectedMapStatuses.length)
-    || Boolean(selectedFreshness)
-    || Boolean(selectedWarning);
-  const matchesSelectedMapFilters = useCallback((device) => (
-    matchesSelectedMapStatuses(device)
-    && matchesSelectedFreshness(device)
-    && matchesSelectedWarning(device)
-    && matchesSelectedOffReason(device)
-  ), [matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedOffReason, matchesSelectedWarning]);
+  const hasMapFilters =
+    Boolean(selectedMapStatuses.length) || Boolean(selectedFreshness) || Boolean(selectedWarning);
+  const matchesSelectedMapFilters = useCallback(
+    (device) =>
+      matchesSelectedMapStatuses(device) &&
+      matchesSelectedFreshness(device) &&
+      matchesSelectedWarning(device) &&
+      matchesSelectedOffReason(device),
+    [
+      matchesSelectedFreshness,
+      matchesSelectedMapStatuses,
+      matchesSelectedOffReason,
+      matchesSelectedWarning,
+    ],
+  );
   // What the map leaves standing: a highlighted device fault hides nothing.
-  const matchesMapDisplayFilters = useCallback((device) => (
-    (highlightsDeviceFaults || matchesSelectedMapStatuses(device))
-    && matchesSelectedFreshness(device)
-    && matchesSelectedWarning(device)
-    && matchesSelectedOffReason(device)
-  ), [highlightsDeviceFaults, matchesSelectedFreshness, matchesSelectedMapStatuses, matchesSelectedOffReason, matchesSelectedWarning]);
+  const matchesMapDisplayFilters = useCallback(
+    (device) =>
+      (highlightsDeviceFaults || matchesSelectedMapStatuses(device)) &&
+      matchesSelectedFreshness(device) &&
+      matchesSelectedWarning(device) &&
+      matchesSelectedOffReason(device),
+    [
+      highlightsDeviceFaults,
+      matchesSelectedFreshness,
+      matchesSelectedMapStatuses,
+      matchesSelectedOffReason,
+      matchesSelectedWarning,
+    ],
+  );
 
   const getRawMapLanternState = useCallback(
     (device) => mapLanternStates.raw.get(device) || getLanternStateInfo(device).state,
-    [mapLanternStates]
+    [mapLanternStates],
   );
 
   useEffect(() => {
     if (!selectedNode) return;
-    const refreshedNode = mapVisibleLanterns.find((lantern) => isSameLantern(lantern, selectedNode));
+    const refreshedNode = mapVisibleLanterns.find((lantern) =>
+      isSameLantern(lantern, selectedNode),
+    );
     if (!refreshedNode || refreshedNode === selectedNode) return;
-    if (getLanternLiveStatusSignature(refreshedNode) === getLanternLiveStatusSignature(selectedNode)) return;
-    setSelectedNode((current) => (
-      current && isSameLantern(current, refreshedNode) ? refreshedNode : current
-    ));
+    if (
+      getLanternLiveStatusSignature(refreshedNode) === getLanternLiveStatusSignature(selectedNode)
+    )
+      return;
+    setSelectedNode((current) =>
+      current && isSameLantern(current, refreshedNode) ? refreshedNode : current,
+    );
   }, [mapVisibleLanterns, selectedNode, setSelectedNode]);
 
   return {

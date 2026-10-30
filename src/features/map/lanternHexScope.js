@@ -20,7 +20,8 @@ export function lanternHexScopeFor({
 }) {
   const scopeOf = (keys, radius) => {
     const scoped = new Set(keys);
-    if (affectedRoadKeys && radius === cityRadius) affectedRoadKeys.forEach((key) => scoped.add(key));
+    if (affectedRoadKeys && radius === cityRadius)
+      affectedRoadKeys.forEach((key) => scoped.add(key));
     return { keys: scoped, radius };
   };
   if (focusedBin) return scopeOf([focusedBin.key], focusedBin.radius);

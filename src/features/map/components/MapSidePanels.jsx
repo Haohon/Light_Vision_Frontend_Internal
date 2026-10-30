@@ -112,9 +112,7 @@ export default function MapSidePanels({
           fullMapLanternModeVisible={!usesHistoricalSnapshot && isFullMapLanternDetailScope}
           onFullMapLanternModeToggle={() => {
             startTransition(() => {
-              setFullMapLanternDisplayMode((current) => (
-                current === 'issues' ? 'all' : 'issues'
-              ));
+              setFullMapLanternDisplayMode((current) => (current === 'issues' ? 'all' : 'issues'));
               setSelectedMapStatuses([]);
               setSelectedFreshness(null);
               setSelectedWarning(null);
@@ -195,11 +193,17 @@ export default function MapSidePanels({
       )}
 
       {isHistoricalMode && (
-        <Suspense fallback={(
-          <>
-            <MapPanelSkeleton side="left" title="Select Area" bottomInset={sidePanelBottomInset} />
-          </>
-        )}>
+        <Suspense
+          fallback={
+            <>
+              <MapPanelSkeleton
+                side="left"
+                title="Select Area"
+                bottomInset={sidePanelBottomInset}
+              />
+            </>
+          }
+        >
           <HistoricalCoverageNavigator
             historicalHour={historicalHour}
             historicalWindowMinute={historicalWindow.minute || 0}
@@ -230,15 +234,24 @@ export default function MapSidePanels({
           getIncidentAge={(record) => {
             // On a 15- / 30-minute window, fresh is a reading in the hour up
             // to the window's close (the API's historicalSubHourWindow).
-            if (!historicalWindow.span) return record?.fresh ? `reported in the ${String(historicalHour).padStart(2, '0')}:00 hour` : 'no reading that hour';
+            if (!historicalWindow.span)
+              return record?.fresh
+                ? `reported in the ${String(historicalHour).padStart(2, '0')}:00 hour`
+                : 'no reading that hour';
             const closes = `${String(historicalHour).padStart(2, '0')}:${String(historicalWindow.minute + historicalWindow.span - 1).padStart(2, '0')}`;
-            return record?.fresh ? `reported in the hour to ${closes}` : `no reading in the hour to ${closes}`;
+            return record?.fresh
+              ? `reported in the hour to ${closes}`
+              : `no reading in the hour to ${closes}`;
           }}
-          getLanternDisplayId={(record) => record?.lantern_id || record?.identity_key || 'Unknown lantern'}
+          getLanternDisplayId={(record) =>
+            record?.lantern_id || record?.identity_key || 'Unknown lantern'
+          }
           getLanternStateInfo={historicalStateInfoOf}
           getStateBadgeClass={getStateBadgeClass}
           getStateDotClass={getStateDotClass}
-          activeStatusFilterLabel={historicalMapStatuses.length ? (STATE_FILTER_LABELS[historicalMapStatuses[0]] || '') : ''}
+          activeStatusFilterLabel={
+            historicalMapStatuses.length ? STATE_FILTER_LABELS[historicalMapStatuses[0]] || '' : ''
+          }
           onClearStatusFilter={() => setHistoricalMapStatuses([])}
           lanternListRows={historicalArea.listRows}
           onShowLanternList={() => {}}
@@ -259,16 +272,20 @@ export default function MapSidePanels({
           stateCounts={historicalArea.counts}
           subtitleOverride={`${selectedHistoricalGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · ${historicalPanelDateLabel} · ${String(historicalHour).padStart(2, '0')}:00`}
           latePowerEveningLabelOverride="that night"
-          filtersHint={historicalMapStatuses.length && !showsHistoricalLanterns
-            ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(', ')}. Press the row again for all faults.`
-            : null}
-          extraSection={(
+          filtersHint={
+            historicalMapStatuses.length && !showsHistoricalLanterns
+              ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(', ')}. Press the row again for all faults.`
+              : null
+          }
+          extraSection={
             <PanelSection
               label="Faults per hour"
               iconClassName="text-cyan-400"
               accentClass="bg-cyan-400"
               isOpen={openDataSections.trend}
-              onToggle={() => setOpenDataSections((current) => ({ ...current, trend: !current.trend }))}
+              onToggle={() =>
+                setOpenDataSections((current) => ({ ...current, trend: !current.trend }))
+              }
             >
               <Suspense fallback={<div className="h-[150px]" />}>
                 <HistoricalTrendSection
@@ -284,12 +301,16 @@ export default function MapSidePanels({
                   areaBars={historicalIssueAreaGeoJson.features.length}
                   snapshotMode={historicalMapQuery.data?.mode}
                   rowTokens={historicalMapStatuses}
-                  rowLabel={historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' + ') || null}
+                  rowLabel={
+                    historicalMapStatuses
+                      .map((token) => STATE_FILTER_LABELS[token] || token)
+                      .join(' + ') || null
+                  }
                   groupName={selectedParliamentData ? selectedHistoricalGroup : null}
                 />
               </Suspense>
             </PanelSection>
-          )}
+          }
         />
       )}
 
@@ -299,12 +320,16 @@ export default function MapSidePanels({
           type="button"
           onClick={() => setHistoricalLanternView((current) => !current)}
           aria-pressed={historicalLanternView}
-          title={historicalLanternView
-            ? 'Show the 3D fault bars again'
-            : 'Show every lantern as it was at this hour, and filter them from the right panel'}
-          className={`absolute left-1/2 top-[150px] z-30 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-black uppercase tracking-[0.08em] shadow-lg backdrop-blur-md transition active:scale-95 ${historicalLanternView
-            ? 'border-amber-300/60 bg-amber-400 text-slate-950'
-            : 'border-white/15 bg-slate-950/85 text-slate-100 hover:bg-slate-900'}`}
+          title={
+            historicalLanternView
+              ? 'Show the 3D fault bars again'
+              : 'Show every lantern as it was at this hour, and filter them from the right panel'
+          }
+          className={`absolute left-1/2 top-[150px] z-30 -translate-x-1/2 rounded-full border px-3.5 py-1.5 text-[11px] font-black uppercase tracking-[0.08em] shadow-lg backdrop-blur-md transition active:scale-95 ${
+            historicalLanternView
+              ? 'border-amber-300/60 bg-amber-400 text-slate-950'
+              : 'border-white/15 bg-slate-950/85 text-slate-100 hover:bg-slate-900'
+          }`}
         >
           {historicalLanternView ? 'Show fault bars' : 'Show lanterns'}
         </button>
@@ -312,7 +337,15 @@ export default function MapSidePanels({
 
       {isIncidentMode && (
         <>
-          <Suspense fallback={<MapPanelSkeleton side="left" title="Select Area" bottomInset={sidePanelBottomInset} />}>
+          <Suspense
+            fallback={
+              <MapPanelSkeleton
+                side="left"
+                title="Select Area"
+                bottomInset={sidePanelBottomInset}
+              />
+            }
+          >
             <IncidentNightNavigator
               date={incidentDate}
               hierarchy={incidentNight.hierarchy}
@@ -336,18 +369,21 @@ export default function MapSidePanels({
                   resetToDefaultCamera(650);
                   return;
                 }
-                focusIncidentNight(incidentNight.night.records.filter(
-                  (record) => record.parliament === parliament
-                ));
+                focusIncidentNight(
+                  incidentNight.night.records.filter((record) => record.parliament === parliament),
+                );
               }}
               onSelectGroup={(groupId) => {
                 startTransition(() => incidentNight.selectGroup(groupId));
                 clearIncidentMapHover();
                 if (!groupId) return;
-                focusIncidentNight(incidentNight.night.records.filter((record) => (
-                  record.group_id === groupId
-                  && record.parliament === incidentNight.selection.parliament
-                )));
+                focusIncidentNight(
+                  incidentNight.night.records.filter(
+                    (record) =>
+                      record.group_id === groupId &&
+                      record.parliament === incidentNight.selection.parliament,
+                  ),
+                );
               }}
               isLoading={incidentNight.isLoading}
               isOpen={showZonesPanel}

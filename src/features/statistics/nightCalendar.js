@@ -10,7 +10,8 @@
 const DATE_KEY = /^\d{4}-\d{2}-\d{2}$/;
 const MONTH_KEY = /^\d{4}-\d{2}$/;
 
-const parseKey = (key) => (DATE_KEY.test(String(key || '')) ? new Date(`${key}T00:00:00.000Z`) : null);
+const parseKey = (key) =>
+  DATE_KEY.test(String(key || '')) ? new Date(`${key}T00:00:00.000Z`) : null;
 
 export function addDaysToKey(key, days) {
   const date = parseKey(key);
@@ -23,11 +24,12 @@ export const eveningOfOperationDate = (operationDate) => addDaysToKey(operationD
 export const operationDateOfEvening = (evening) => addDaysToKey(evening, 1);
 
 // Stored operation dates -> the set of evenings the calendar can offer.
-export const eveningsWithReports = (operationDates = []) => new Set(
-  (Array.isArray(operationDates) ? operationDates : [])
-    .map(eveningOfOperationDate)
-    .filter(Boolean),
-);
+export const eveningsWithReports = (operationDates = []) =>
+  new Set(
+    (Array.isArray(operationDates) ? operationDates : [])
+      .map(eveningOfOperationDate)
+      .filter(Boolean),
+  );
 
 export const monthOfKey = (key) => (DATE_KEY.test(String(key || '')) ? key.slice(0, 7) : null);
 
@@ -48,7 +50,10 @@ export function monthGrid(monthKey) {
   const daysInMonth = Math.round((end - first) / 86_400_000);
   const cells = [
     ...Array(leading).fill(null),
-    ...Array.from({ length: daysInMonth }, (_, index) => `${monthKey}-${String(index + 1).padStart(2, '0')}`),
+    ...Array.from(
+      { length: daysInMonth },
+      (_, index) => `${monthKey}-${String(index + 1).padStart(2, '0')}`,
+    ),
   ];
   while (cells.length % 7) cells.push(null);
   return Array.from({ length: cells.length / 7 }, (_, week) => cells.slice(week * 7, week * 7 + 7));
@@ -59,7 +64,8 @@ const format = (key, options) => {
   return date ? new Intl.DateTimeFormat('en-GB', { timeZone: 'UTC', ...options }).format(date) : '';
 };
 
-export const monthTitle = (monthKey) => format(`${monthKey}-01`, { month: 'long', year: 'numeric' });
+export const monthTitle = (monthKey) =>
+  format(`${monthKey}-01`, { month: 'long', year: 'numeric' });
 
 const WEEKDAYS = ['Sun', 'Mon', 'Tue', 'Wed', 'Thu', 'Fri', 'Sat'];
 const MONTHS = ['Jan', 'Feb', 'Mar', 'Apr', 'May', 'Jun', 'Jul', 'Aug', 'Sep', 'Oct', 'Nov', 'Dec'];

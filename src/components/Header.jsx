@@ -24,7 +24,11 @@ import NotificationDrawer from './NotificationDrawer';
 import { preloadPageModule } from '../utils/pageModules';
 import { queryClient } from '../query/queryClient';
 import { loadNotifications } from '../services/notifications';
-import { hasPermission, PAGE_PERMISSIONS, roleDefinition } from '../features/account/accountPermissions';
+import {
+  hasPermission,
+  PAGE_PERMISSIONS,
+  roleDefinition,
+} from '../features/account/accountPermissions';
 import { signOut } from '../api/account';
 import { clearCachedLiveMapOverviews } from '../features/map/firstPaintCache';
 import BrandLogo from './common/BrandLogo';
@@ -76,7 +80,7 @@ export default function Header() {
   const activeTitle = useMemo(() => pageTitles[currentPage] || 'Statistic', [currentPage]);
   const visibleNavItems = useMemo(
     () => navItems.filter((item) => hasPermission(accountUser, PAGE_PERMISSIONS[item.id])),
-    [accountUser]
+    [accountUser],
   );
   const accountRole = roleDefinition(accountUser?.role);
 
@@ -161,7 +165,11 @@ export default function Header() {
   return (
     <header className="relative z-50 shrink-0 overflow-x-clip px-2 py-2 sm:px-4 sm:py-3">
       <div className="relative mx-auto flex w-full min-w-0 max-w-[2480px] min-h-[72px] items-center rounded-xl border border-slate-200/80 bg-white/80 px-4 shadow-sm backdrop-blur-2xl transition-all duration-200 2xl:min-h-[80px] dark:border-white/[0.08] dark:bg-[#070e1b]/85 sm:px-5">
-        <button type="button" onClick={() => navigate('map')} className="min-w-0 shrink-0 text-left lg:w-[160px] min-[1400px]:w-[224px] min-[1700px]:w-[262px]">
+        <button
+          type="button"
+          onClick={() => navigate('map')}
+          className="min-w-0 shrink-0 text-left lg:w-[160px] min-[1400px]:w-[224px] min-[1700px]:w-[262px]"
+        >
           <Brand />
         </button>
 
@@ -183,15 +191,19 @@ export default function Header() {
                   onPointerEnter={() => preloadPageModule(item.id)}
                   aria-current={isActive ? 'page' : undefined}
                   title={item.label}
-                  className={`group relative flex min-w-0 items-center justify-center gap-2 px-3 py-1.5 text-sm font-bold tracking-normal transition-colors duration-200 xl:gap-2.5 xl:px-4 xl:text-base min-[1500px]:px-5 ${isActive
+                  className={`group relative flex min-w-0 items-center justify-center gap-2 px-3 py-1.5 text-sm font-bold tracking-normal transition-colors duration-200 xl:gap-2.5 xl:px-4 xl:text-base min-[1500px]:px-5 ${
+                    isActive
                       ? 'text-amber-600 dark:text-amber-400'
                       : 'text-slate-500 hover:text-slate-900 dark:text-slate-400 dark:hover:text-white'
-                    }`}
+                  }`}
                 >
-                  <Icon className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-6 xl:w-6 ${isActive
-                    ? 'text-amber-600 dark:text-amber-400'
-                    : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-900 dark:group-hover:text-white'
-                    }`} />
+                  <Icon
+                    className={`h-5 w-5 shrink-0 transition-transform duration-200 group-hover:scale-110 xl:h-6 xl:w-6 ${
+                      isActive
+                        ? 'text-amber-600 dark:text-amber-400'
+                        : 'text-slate-400 dark:text-slate-500 group-hover:text-slate-900 dark:group-hover:text-white'
+                    }`}
+                  />
                   <span className="whitespace-nowrap">{item.label}</span>
                 </button>
               );
@@ -201,8 +213,12 @@ export default function Header() {
 
         <div className="ml-auto flex shrink-0 items-center gap-2">
           <div className="mr-2 hidden text-right min-[1780px]:block">
-            <div className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">Malaysia time</div>
-            <div className="text-sm font-extrabold text-slate-700 dark:text-slate-200">{timestamp}</div>
+            <div className="text-[11px] font-black uppercase tracking-[0.16em] text-slate-400">
+              Malaysia time
+            </div>
+            <div className="text-sm font-extrabold text-slate-700 dark:text-slate-200">
+              {timestamp}
+            </div>
           </div>
 
           <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.04] dark:border-white/[0.08]">
@@ -210,9 +226,17 @@ export default function Header() {
               type="button"
               onClick={toggleTheme}
               className="grid h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white"
-              title={themePreference === 'auto' ? `Theme: Auto (${theme} mode)` : `Theme: ${theme === 'dark' ? 'Dark' : 'Light'} mode`}
+              title={
+                themePreference === 'auto'
+                  ? `Theme: Auto (${theme} mode)`
+                  : `Theme: ${theme === 'dark' ? 'Dark' : 'Light'} mode`
+              }
             >
-              {isDarkMode ? <Sun className="h-5 w-5 text-amber-400" /> : <Moon className="h-5 w-5" />}
+              {isDarkMode ? (
+                <Sun className="h-5 w-5 text-amber-400" />
+              ) : (
+                <Moon className="h-5 w-5" />
+              )}
             </button>
 
             <button
@@ -236,7 +260,9 @@ export default function Header() {
               <Bell className="h-5 w-5" />
               {notificationSnapshot.stats.unreadAlerts > 0 && (
                 <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-gradient-to-r from-rose-500 to-rose-600 px-1 text-[10px] font-black text-white ring-2 ring-white dark:ring-[#070e1b] shadow-sm shadow-rose-500/30 animate-pulse">
-                  {notificationSnapshot.stats.unreadAlerts > 99 ? '99+' : notificationSnapshot.stats.unreadAlerts}
+                  {notificationSnapshot.stats.unreadAlerts > 99
+                    ? '99+'
+                    : notificationSnapshot.stats.unreadAlerts}
                 </span>
               )}
             </button>
@@ -254,22 +280,43 @@ export default function Header() {
                   <UserCircle className="h-5 w-5" />
                 </div>
                 <div className="hidden text-left min-[1840px]:block">
-                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
-                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">{accountRole.label}</div>
+                  <div className="text-sm font-extrabold text-slate-900 dark:text-white">
+                    {accountUser?.display_name || 'Account'}
+                  </div>
+                  <div className="text-[10px] font-bold uppercase tracking-wide text-slate-400">
+                    {accountRole.label}
+                  </div>
                 </div>
-                <ChevronDown className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`} />
+                <ChevronDown
+                  className={`h-4 w-4 text-slate-400 transition-transform duration-200 ${profileOpen ? 'rotate-180' : ''}`}
+                />
               </button>
 
-              <div className={`absolute right-0 top-[calc(100%+8px)] w-56 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-xl transition-all duration-200 dark:border-white/10 dark:bg-[#0b1728] ${profileOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'}`}>
+              <div
+                className={`absolute right-0 top-[calc(100%+8px)] w-56 origin-top-right rounded-xl border border-slate-200 bg-white p-2 shadow-xl transition-all duration-200 dark:border-white/10 dark:bg-[#0b1728] ${profileOpen ? 'scale-100 opacity-100' : 'pointer-events-none scale-95 opacity-0'}`}
+              >
                 <div className="border-b border-slate-100 px-3 py-1.5 dark:border-white/10">
-                  <div className="text-base font-black text-slate-900 dark:text-white">{accountUser?.display_name || 'Account'}</div>
-                  <div className="text-sm text-slate-500">{accountUser?.title || accountRole.label}</div>
+                  <div className="text-base font-black text-slate-900 dark:text-white">
+                    {accountUser?.display_name || 'Account'}
+                  </div>
+                  <div className="text-sm text-slate-500">
+                    {accountUser?.title || accountRole.label}
+                  </div>
                 </div>
-                <button type="button" onClick={() => navigate('account')} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10">
+                <button
+                  type="button"
+                  onClick={() => navigate('account')}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-slate-600 transition hover:bg-slate-100 dark:text-slate-300 dark:hover:bg-white/10"
+                >
                   <Settings className="h-4 w-4" />
                   Settings
                 </button>
-                <button type="button" onClick={handleSignOut} disabled={signingOut} className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/10">
+                <button
+                  type="button"
+                  onClick={handleSignOut}
+                  disabled={signingOut}
+                  className="mt-1 flex w-full items-center gap-2 rounded-lg px-3 py-1.5 text-left text-sm font-bold text-rose-600 transition hover:bg-rose-50 disabled:opacity-50 dark:text-rose-300 dark:hover:bg-rose-500/10"
+                >
                   <LogOut className="h-4 w-4" />
                   {signingOut ? 'Signing out…' : 'Sign out'}
                 </button>
@@ -288,10 +335,14 @@ export default function Header() {
           </button>
         </div>
 
-        <div className={`absolute left-0 right-0 top-[calc(100%+8px)] origin-top rounded-xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur-xl transition-all duration-200 dark:border-white/10 dark:bg-[#081322]/95 lg:hidden ${mobileOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-95 opacity-0'}`}>
+        <div
+          className={`absolute left-0 right-0 top-[calc(100%+8px)] origin-top rounded-xl border border-slate-200 bg-white/95 p-3 shadow-xl backdrop-blur-xl transition-all duration-200 dark:border-white/10 dark:bg-[#081322]/95 lg:hidden ${mobileOpen ? 'translate-y-0 scale-100 opacity-100' : 'pointer-events-none -translate-y-2 scale-95 opacity-0'}`}
+        >
           <div className="mb-2 flex items-center justify-between px-2 py-1">
             <div>
-              <div className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-400">Current view</div>
+              <div className="text-[9px] font-black uppercase tracking-[0.18em] text-slate-400">
+                Current view
+              </div>
               <div className="text-sm font-black text-slate-900 dark:text-white">{activeTitle}</div>
             </div>
             <div className="text-xs font-bold text-slate-500">{timestamp}</div>
@@ -307,10 +358,11 @@ export default function Header() {
                   onClick={() => navigate(item.id)}
                   onFocus={() => preloadPageModule(item.id)}
                   onPointerEnter={() => preloadPageModule(item.id)}
-                  className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-black transition ${isActive
-                    ? 'bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950'
-                    : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
-                    }`}
+                  className={`flex items-center gap-2 rounded-lg px-3 py-2.5 text-left text-xs font-black transition ${
+                    isActive
+                      ? 'bg-slate-950 text-white dark:bg-amber-400 dark:text-slate-950'
+                      : 'bg-slate-100 text-slate-600 hover:bg-slate-200 dark:bg-white/5 dark:text-slate-300 dark:hover:bg-white/10'
+                  }`}
                 >
                   <Icon className="h-4 w-4" />
                   {item.label}
@@ -319,15 +371,28 @@ export default function Header() {
             })}
           </nav>
           <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200 pt-2.5 dark:border-white/10">
-            <button type="button" onClick={handleRefresh} className="flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 dark:bg-white/5 dark:text-slate-200">
+            <button
+              type="button"
+              onClick={handleRefresh}
+              className="flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 dark:bg-white/5 dark:text-slate-200"
+            >
               <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
               Refresh
             </button>
-            <button type="button" onClick={() => navigate('account')} className="flex items-center justify-center gap-2 rounded-lg bg-amber-400 px-3 py-2 text-xs font-black text-slate-950">
+            <button
+              type="button"
+              onClick={() => navigate('account')}
+              className="flex items-center justify-center gap-2 rounded-lg bg-amber-400 px-3 py-2 text-xs font-black text-slate-950"
+            >
               <UserCircle className="h-4 w-4" />
               My account
             </button>
-            <button type="button" onClick={handleSignOut} disabled={signingOut} className="flex items-center justify-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-black text-rose-600 disabled:opacity-50 dark:bg-rose-500/10 dark:text-rose-300">
+            <button
+              type="button"
+              onClick={handleSignOut}
+              disabled={signingOut}
+              className="flex items-center justify-center gap-2 rounded-lg bg-rose-50 px-3 py-2 text-xs font-black text-rose-600 disabled:opacity-50 dark:bg-rose-500/10 dark:text-rose-300"
+            >
               <LogOut className="h-4 w-4" />
               Sign out
             </button>

@@ -5,12 +5,7 @@
  * Moved verbatim out of LanternDetailsDrawer.jsx.
  */
 import { Component } from 'react';
-import {
-  Ban,
-  CircleHelp,
-  Lightbulb,
-  LightbulbOff,
-} from 'lucide-react';
+import { Ban, CircleHelp, Lightbulb, LightbulbOff } from 'lucide-react';
 import {
   DEVICE_HEALTH,
   SEVERITY_CRITICAL,
@@ -84,14 +79,29 @@ const SEVERITY_TONE_CLASS = {
 };
 
 // One of the card's four headline cells.
-const CardFact = ({ label, labelExtra = null, icon: Icon, iconClass, value, valueClass, title, compact = false, children }) => (
-  <div className="min-w-0 rounded-lg border border-cyan-400/20 bg-white/55 px-2 py-1.5 dark:border-cyan-400/15 dark:bg-slate-950/35" title={title}>
+const CardFact = ({
+  label,
+  labelExtra = null,
+  icon: Icon,
+  iconClass,
+  value,
+  valueClass,
+  title,
+  compact = false,
+  children,
+}) => (
+  <div
+    className="min-w-0 rounded-lg border border-cyan-400/20 bg-white/55 px-2 py-1.5 dark:border-cyan-400/15 dark:bg-slate-950/35"
+    title={title}
+  >
     <div className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
       <Icon className={`h-3 w-3 shrink-0 ${iconClass || ''}`} aria-hidden="true" />
       <span className="truncate">{label}</span>
       {labelExtra}
     </div>
-    <div className={`mt-0.5 font-black leading-tight [overflow-wrap:anywhere] ${compact ? 'text-xs sm:text-[13px]' : 'text-sm sm:text-[15px]'} ${valueClass || 'text-slate-950 dark:text-white'}`}>
+    <div
+      className={`mt-0.5 font-black leading-tight [overflow-wrap:anywhere] ${compact ? 'text-xs sm:text-[13px]' : 'text-sm sm:text-[15px]'} ${valueClass || 'text-slate-950 dark:text-white'}`}
+    >
       {value}
     </div>
     {children}
@@ -103,9 +113,14 @@ const CardFact = ({ label, labelExtra = null, icon: Icon, iconClass, value, valu
 const DetailPanelHeader = ({ title, subtitle, subtitleTitle, children }) => (
   <div className="mb-1.5 flex flex-wrap items-start justify-between gap-x-3 gap-y-1">
     <div className="min-w-0 flex-1">
-      <h3 className="text-xs sm:text-sm font-black leading-tight text-slate-900 dark:text-white">{title}</h3>
+      <h3 className="text-xs sm:text-sm font-black leading-tight text-slate-900 dark:text-white">
+        {title}
+      </h3>
       {subtitle && (
-        <p className="mt-0.5 break-words text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400" title={subtitleTitle || subtitle}>
+        <p
+          className="mt-0.5 break-words text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400"
+          title={subtitleTitle || subtitle}
+        >
           {subtitle}
         </p>
       )}
@@ -127,11 +142,15 @@ const TELEMETRY_STATUS_TONE_CLASS = {
 const TelemetryTableRow = ({ row, known }) => (
   <tr className="text-[11px] leading-tight">
     <td className="px-2 py-[3px] align-top [overflow-wrap:anywhere]">
-      <span className={`font-black text-slate-800 dark:text-slate-100 ${known ? '' : 'font-mono text-[10px]'}`}>
+      <span
+        className={`font-black text-slate-800 dark:text-slate-100 ${known ? '' : 'font-mono text-[10px]'}`}
+      >
         {row.label}
       </span>
       {known && row.field !== row.label && (
-        <span className="ml-1.5 font-mono text-[9px] font-bold text-slate-400 dark:text-slate-500">{row.field}</span>
+        <span className="ml-1.5 font-mono text-[9px] font-bold text-slate-400 dark:text-slate-500">
+          {row.field}
+        </span>
       )}
     </td>
     <td
@@ -140,8 +159,12 @@ const TelemetryTableRow = ({ row, known }) => (
     >
       {row.empty ? <span className="text-slate-400 dark:text-slate-500">—</span> : row.value}
     </td>
-    <td className="px-2 py-[3px] align-top font-bold text-slate-500 dark:text-slate-400">{row.unit || '—'}</td>
-    <td className={`px-2 py-[3px] align-top font-black [overflow-wrap:anywhere] ${row.status ? (TELEMETRY_STATUS_TONE_CLASS[row.tone] || 'text-slate-700 dark:text-slate-200') : 'text-slate-400 dark:text-slate-500'}`}>
+    <td className="px-2 py-[3px] align-top font-bold text-slate-500 dark:text-slate-400">
+      {row.unit || '—'}
+    </td>
+    <td
+      className={`px-2 py-[3px] align-top font-black [overflow-wrap:anywhere] ${row.status ? TELEMETRY_STATUS_TONE_CLASS[row.tone] || 'text-slate-700 dark:text-slate-200' : 'text-slate-400 dark:text-slate-500'}`}
+    >
       {row.status || '—'}
     </td>
   </tr>

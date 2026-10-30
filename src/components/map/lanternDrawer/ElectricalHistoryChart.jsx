@@ -106,9 +106,8 @@ const ScheduleBandLabel = ({ viewBox, options = [], fill, align = 'start', glyph
 
   // Glyph and caption are placed as one block so `align` positions both.
   const blockWidth = glyphWidth + text.length * BAND_LABEL_CHAR_WIDTH;
-  const blockStart = align === 'end'
-    ? x + width - BAND_LABEL_PADDING - blockWidth
-    : x + BAND_LABEL_PADDING;
+  const blockStart =
+    align === 'end' ? x + width - BAND_LABEL_PADDING - blockWidth : x + BAND_LABEL_PADDING;
   /*
    * Above the plot, in the chart's top margin -- not inside the band. Power
    * sits pinned at its maximum for the whole scheduled-ON period on a healthy
@@ -160,8 +159,14 @@ function ElectricalHistoryChart({
 
   const windowStart = getNightWindowStart(selectedNight || chartRows[0].nightKey);
   const windowEnd = windowStart + NIGHT_WINDOW_MS;
-  const voltageDomain = getChartDomain(chartRows.map((row) => row.voltage), { floor: 0 });
-  const powerDomain = getChartDomain(chartRows.map((row) => row.power), { includeZero: true, floor: 0 });
+  const voltageDomain = getChartDomain(
+    chartRows.map((row) => row.voltage),
+    { floor: 0 },
+  );
+  const powerDomain = getChartDomain(
+    chartRows.map((row) => row.power),
+    { includeZero: true, floor: 0 },
+  );
   const voltageTickDecimals = axisTickDecimals(voltageDomain);
   const powerTickDecimals = axisTickDecimals(powerDomain);
   // Nine ticks, three hours apart: 18, 21, 00, 03, 06, 09, 12, 15, 18.
@@ -191,7 +196,9 @@ function ElectricalHistoryChart({
             <XAxis
               dataKey="timestampMs"
               type="number"
-              domain={Number.isFinite(windowStart) ? [windowStart, windowEnd] : ['dataMin', 'dataMax']}
+              domain={
+                Number.isFinite(windowStart) ? [windowStart, windowEnd] : ['dataMin', 'dataMax']
+              }
               ticks={timeTicks}
               tickFormatter={(value) => getMalaysiaDateParts(Number(value))?.timeLabel || ''}
               tick={{ fill: '#94a3b8', fontSize: 9, fontWeight: 700 }}
@@ -251,14 +258,14 @@ function ElectricalHistoryChart({
                 stroke="#22d3ee"
                 strokeOpacity={0.28}
                 strokeDasharray="3 3"
-                label={(
+                label={
                   <ScheduleBandLabel
                     options={['SCHEDULED ON PERIOD', 'SCHEDULED ON', 'ON']}
                     fill="#67e8f9"
                     align="start"
                     glyph="moon"
                   />
-                )}
+                }
               />
             )}
             {scheduleBands.off && (
@@ -268,14 +275,14 @@ function ElectricalHistoryChart({
                 x2={scheduleBands.off.x2}
                 fill="none"
                 stroke="none"
-                label={(
+                label={
                   <ScheduleBandLabel
                     options={['SCHEDULED OFF PERIOD', 'SCHEDULED OFF', 'OFF']}
                     fill="#94a3b8"
                     align="end"
                     glyph="sun"
                   />
-                )}
+                }
               />
             )}
             <Tooltip
@@ -283,20 +290,47 @@ function ElectricalHistoryChart({
               cursor={{ stroke: '#22d3ee', strokeDasharray: '4 4' }}
               wrapperStyle={{ outline: 'none', zIndex: 50 }}
             />
-            <Line yAxisId="voltage" type="monotone" dataKey="voltage" stroke="#38bdf8" strokeWidth={2} dot={{ r: 2.5, fill: '#0f172a', strokeWidth: 1.5 }} activeDot={{ r: 5, strokeWidth: 2 }} connectNulls name="Voltage" />
-            <Line yAxisId="power" type="monotone" dataKey="power" stroke="#f59e0b" strokeWidth={2} dot={{ r: 2.5, fill: '#0f172a', strokeWidth: 1.5 }} activeDot={{ r: 5, strokeWidth: 2 }} connectNulls name="Power" />
+            <Line
+              yAxisId="voltage"
+              type="monotone"
+              dataKey="voltage"
+              stroke="#38bdf8"
+              strokeWidth={2}
+              dot={{ r: 2.5, fill: '#0f172a', strokeWidth: 1.5 }}
+              activeDot={{ r: 5, strokeWidth: 2 }}
+              connectNulls
+              name="Voltage"
+            />
+            <Line
+              yAxisId="power"
+              type="monotone"
+              dataKey="power"
+              stroke="#f59e0b"
+              strokeWidth={2}
+              dot={{ r: 2.5, fill: '#0f172a', strokeWidth: 1.5 }}
+              activeDot={{ r: 5, strokeWidth: 2 }}
+              connectNulls
+              name="Power"
+            />
           </LineChart>
         </ResponsiveContainer>
       </div>
       <div className="flex shrink-0 flex-wrap items-center gap-x-3 gap-y-1 border-t border-slate-200/70 px-2 py-1 text-[9px] font-black uppercase tracking-[0.06em] text-slate-500 dark:border-slate-800 dark:text-slate-400">
-        {[['Voltage (V)', '#38bdf8'], ['Power (W)', '#f59e0b']].map(([label, color]) => (
+        {[
+          ['Voltage (V)', '#38bdf8'],
+          ['Power (W)', '#f59e0b'],
+        ].map(([label, color]) => (
           <span key={label} className="inline-flex items-center gap-1.5">
             <span className="h-2 w-2 rounded-full" style={{ backgroundColor: color }} />
             {label}
           </span>
         ))}
-        <span className="normal-case tracking-normal text-slate-400 dark:text-slate-500">Hover a point for current and power factor</span>
-        <span className="ml-auto normal-case tracking-normal text-slate-400 dark:text-slate-500">{chartRows.length} heartbeat{chartRows.length === 1 ? '' : 's'}</span>
+        <span className="normal-case tracking-normal text-slate-400 dark:text-slate-500">
+          Hover a point for current and power factor
+        </span>
+        <span className="ml-auto normal-case tracking-normal text-slate-400 dark:text-slate-500">
+          {chartRows.length} heartbeat{chartRows.length === 1 ? '' : 's'}
+        </span>
       </div>
     </div>
   );

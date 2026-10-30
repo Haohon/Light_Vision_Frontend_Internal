@@ -42,7 +42,7 @@ export const metersToLngLatByBearing = (center, distanceMetersValue = 0, bearing
   return metersToLngLat(
     center,
     Math.sin(angle) * distanceMetersValue,
-    Math.cos(angle) * distanceMetersValue
+    Math.cos(angle) * distanceMetersValue,
   );
 };
 
@@ -61,7 +61,12 @@ export const circlePolygonMeters = (center, radiusMeters = 0.25, points = 12) =>
 };
 
 /** Polygon ring for a rectangle centred on `center` and rotated to `bearingDeg`. */
-export const rectanglePolygonMeters = (center, lengthMeters = 1, widthMeters = 0.25, bearingDeg = 90) => {
+export const rectanglePolygonMeters = (
+  center,
+  lengthMeters = 1,
+  widthMeters = 0.25,
+  bearingDeg = 90,
+) => {
   const angle = toRadians(bearingDeg);
   const ux = Math.sin(angle);
   const uy = Math.cos(angle);

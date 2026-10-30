@@ -38,11 +38,10 @@ const RULE = JSON.stringify({
 const lintUseBeforeDefine = (file) => {
   let raw;
   try {
-    raw = execFileSync(
-      'npx',
-      ['eslint', file, '--format', 'json', '--rule', RULE],
-      { encoding: 'utf8', stdio: ['ignore', 'pipe', 'ignore'] }
-    );
+    raw = execFileSync('npx', ['eslint', file, '--format', 'json', '--rule', RULE], {
+      encoding: 'utf8',
+      stdio: ['ignore', 'pipe', 'ignore'],
+    });
   } catch (error) {
     // eslint exits non-zero when it reports problems; the JSON is still on stdout.
     raw = error.stdout;
@@ -74,14 +73,14 @@ for (const file of FILES) {
     const ranges = componentBodyRanges(readFileSync(file, 'utf8'));
     assert.ok(ranges.length > 0, `expected to find a component body in ${file}`);
 
-    const offenders = lintUseBeforeDefine(file).filter(
-      ({ line }) => ranges.some(([start, end]) => line >= start && line <= end)
+    const offenders = lintUseBeforeDefine(file).filter(({ line }) =>
+      ranges.some(([start, end]) => line >= start && line <= end),
     );
 
     assert.deepEqual(
       offenders.map((m) => `line ${m.line}: ${m.message}`),
       [],
-      'a render-time temporal dead zone will blank the page - move the declaration above its first use'
+      'a render-time temporal dead zone will blank the page - move the declaration above its first use',
     );
   });
 }

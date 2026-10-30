@@ -16,11 +16,7 @@
 */
 
 import { asArray } from '../../../api/client.js';
-import {
-  getBearingFromMeters,
-  getLocalMetersFrom,
-  normalizeBearing,
-} from './coordinates.js';
+import { getBearingFromMeters, getLocalMetersFrom, normalizeBearing } from './coordinates.js';
 
 const roadLineStringsCache = new WeakMap();
 const roadSegmentsByBoundsCache = new WeakMap();
@@ -38,23 +34,27 @@ export const getRoadLineStrings = (geoJson = {}) => {
     return roadLineStringsCache.get(geoJson);
   }
   const features = asArray(geoJson.features || geoJson);
-  const lines = features.flatMap((feature) => {
-    const geometry = feature?.geometry || feature;
-    if (geometry?.type === 'LineString') return [geometry.coordinates || []];
-    if (geometry?.type === 'MultiLineString') return geometry.coordinates || [];
-    return [];
-  }).filter((line) => line.length >= 2);
+  const lines = features
+    .flatMap((feature) => {
+      const geometry = feature?.geometry || feature;
+      if (geometry?.type === 'LineString') return [geometry.coordinates || []];
+      if (geometry?.type === 'MultiLineString') return geometry.coordinates || [];
+      return [];
+    })
+    .filter((line) => line.length >= 2);
   if (geoJson && typeof geoJson === 'object') {
     roadLineStringsCache.set(geoJson, lines);
   }
   return lines;
 };
 
-export const getRoadBoundsCacheKey = (bounds) => (
+export const getRoadBoundsCacheKey = (bounds) =>
   bounds
-    ? bounds.flat().map((value) => Number(value).toFixed(5)).join(':')
-    : 'all'
-);
+    ? bounds
+        .flat()
+        .map((value) => Number(value).toFixed(5))
+        .join(':')
+    : 'all';
 
 /** Bucket segments into the lookup grid, keyed on the segment array itself. */
 export const indexRoadSegments = (segments) => {
@@ -178,12 +178,13 @@ export const getRoadFacingBearing = (position, roadSegments = [], fallback = 90)
   for (let i = 0; i < candidateIndexes.length; i += 1) {
     const seg = roadSegments[candidateIndexes[i]];
     const bbox = seg.bbox;
-    if (bbox && (
-      pLng < bbox[0] - ROAD_SEGMENT_SEARCH_PADDING
-      || pLng > bbox[2] + ROAD_SEGMENT_SEARCH_PADDING
-      || pLat < bbox[1] - ROAD_SEGMENT_SEARCH_PADDING
-      || pLat > bbox[3] + ROAD_SEGMENT_SEARCH_PADDING
-    )) {
+    if (
+      bbox &&
+      (pLng < bbox[0] - ROAD_SEGMENT_SEARCH_PADDING ||
+        pLng > bbox[2] + ROAD_SEGMENT_SEARCH_PADDING ||
+        pLat < bbox[1] - ROAD_SEGMENT_SEARCH_PADDING ||
+        pLat > bbox[3] + ROAD_SEGMENT_SEARCH_PADDING)
+    ) {
       continue; // Skip distant road segments in O(1) time
     }
     const { start, end } = seg;

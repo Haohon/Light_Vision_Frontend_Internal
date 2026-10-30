@@ -24,16 +24,37 @@ export const ACK_CODE_OPTIONS = Object.freeze([
   { value: 'H4', label: 'H4 · Timetable override' },
 ]);
 
-const BIT = (off, on) => [{ value: 0, label: `0 · ${off}` }, { value: 1, label: `1 · ${on}` }];
+const BIT = (off, on) => [
+  { value: 0, label: `0 · ${off}` },
+  { value: 1, label: `1 · ${on}` },
+];
 
 // `key` is the form field; `path` is where it sits in the Kafka message.
 export const TELEMETRY_FIELDS = Object.freeze([
   { key: 'voltage_v', path: 'telemetry.voltage_v', label: 'Voltage', unit: 'V', step: '0.01' },
   { key: 'current_a', path: 'telemetry.current_a', label: 'Current', unit: 'A', step: '0.001' },
   { key: 'power_w', path: 'telemetry.power_w', label: 'Power', unit: 'W', step: '0.1' },
-  { key: 'power_factor', path: 'telemetry.power_factor', label: 'Power factor', unit: '', step: '0.001' },
-  { key: 'dc_voltage_v', path: 'telemetry.dc_voltage_v', label: 'Controller supply', unit: 'V', step: '0.001' },
-  { key: 'brightness_pct', path: 'telemetry.brightness_pct', label: 'Brightness', unit: '%', step: '1' },
+  {
+    key: 'power_factor',
+    path: 'telemetry.power_factor',
+    label: 'Power factor',
+    unit: '',
+    step: '0.001',
+  },
+  {
+    key: 'dc_voltage_v',
+    path: 'telemetry.dc_voltage_v',
+    label: 'Controller supply',
+    unit: 'V',
+    step: '0.001',
+  },
+  {
+    key: 'brightness_pct',
+    path: 'telemetry.brightness_pct',
+    label: 'Brightness',
+    unit: '%',
+    step: '1',
+  },
 ]);
 
 export const STATUS_FIELDS = Object.freeze([
@@ -47,10 +68,30 @@ export const STATUS_FIELDS = Object.freeze([
       { value: 2, label: '2 · Dim' },
     ],
   },
-  { key: 'on_ctrl', path: 'status.on_ctrl', label: 'On output', options: BIT('Not driven', 'Driven') },
-  { key: 'off_ctrl', path: 'status.off_ctrl', label: 'Off output', options: BIT('Not driven', 'Driven') },
-  { key: 'dim_ctrl', path: 'status.dim_ctrl', label: 'Dim output', options: BIT('Not driven', 'Driven') },
-  { key: 'ac_status', path: 'status.ac_status', label: 'Mains supply', options: BIT('Lost', 'Present') },
+  {
+    key: 'on_ctrl',
+    path: 'status.on_ctrl',
+    label: 'On output',
+    options: BIT('Not driven', 'Driven'),
+  },
+  {
+    key: 'off_ctrl',
+    path: 'status.off_ctrl',
+    label: 'Off output',
+    options: BIT('Not driven', 'Driven'),
+  },
+  {
+    key: 'dim_ctrl',
+    path: 'status.dim_ctrl',
+    label: 'Dim output',
+    options: BIT('Not driven', 'Driven'),
+  },
+  {
+    key: 'ac_status',
+    path: 'status.ac_status',
+    label: 'Mains supply',
+    options: BIT('Lost', 'Present'),
+  },
   { key: 'zcd', path: 'status.zcd', label: 'Mains wave seen', options: BIT('No', 'Yes') },
   { key: 'vsensor', path: 'status.vsensor', label: 'Voltage sensor', options: BIT('Fault', 'OK') },
   {
@@ -207,7 +248,7 @@ export const PRESETS = Object.freeze([
     group: 'device',
     label: 'Voltage sensor failed',
     panel: 'Device faults › Node degraded (warning)',
-    note: 'Layer 3: 0 V and 0 W while the mains wave is still seen. Not raised when the node\'s own Voltage sensor bit says OK (1).',
+    note: "Layer 3: 0 V and 0 W while the mains wave is still seen. Not raised when the node's own Voltage sensor bit says OK (1).",
     fields: { ...LIT, ...DARK, voltage_v: 0, vsensor: 0 },
   },
   {
@@ -216,7 +257,16 @@ export const PRESETS = Object.freeze([
     label: 'Power cut',
     panel: 'Site issues › Individual supply loss',
     note: 'An E2 during lit hours (7 PM-7 AM). Outside them it is the scheduled switch-off: not counted, but the drawer card still says "Power cut". Several power cuts on one street make a Group power loss.',
-    fields: { ...LIT, ack_code: 'E2', voltage_v: 0, current_a: 0.002, power_w: 0, power_factor: 0.766, dc_voltage_v: 4.604, ac_status: 0 },
+    fields: {
+      ...LIT,
+      ack_code: 'E2',
+      voltage_v: 0,
+      current_a: 0.002,
+      power_w: 0,
+      power_factor: 0.766,
+      dc_voltage_v: 4.604,
+      ac_status: 0,
+    },
   },
   {
     id: 'mains_lost',
@@ -233,7 +283,7 @@ export const PRESETS = Object.freeze([
     group: 'site',
     label: 'Power came back',
     panel: 'Site issues › Late power ON (if late)',
-    note: 'An E1 counts as Late power ON only as the lantern\'s first message after at least 4 hours of silence, more than 15 minutes after its timetable switch-on. The rule engine itself raises nothing on an E1.',
+    note: "An E1 counts as Late power ON only as the lantern's first message after at least 4 hours of silence, more than 15 minutes after its timetable switch-on. The rule engine itself raises nothing on an E1.",
     fields: { ...LIT, ack_code: 'E1' },
   },
   {
@@ -256,8 +306,13 @@ export const PRESETS = Object.freeze([
 
 // The preset the form's values still equal, or null once one was edited.
 export function matchingPreset(fields = {}) {
-  return PRESETS.find((preset) => Object.entries(preset.fields)
-    .every(([key, value]) => String(fields[key] ?? '') === String(value ?? ''))) || null;
+  return (
+    PRESETS.find((preset) =>
+      Object.entries(preset.fields).every(
+        ([key, value]) => String(fields[key] ?? '') === String(value ?? ''),
+      ),
+    ) || null
+  );
 }
 
 /*
@@ -291,13 +346,15 @@ export function panelRowFor(result = {}) {
   const verdict = result.verdict || {};
   if (verdict.quality?.status !== 'VALID') return 'Unchanged (reading ignored)';
   const after = verdict.lifecycle_after || {};
-  const ruleId = after.status === 'ACTIVE' && after.active_rule_id ? after.active_rule_id : verdict.rule_id;
+  const ruleId =
+    after.status === 'ACTIVE' && after.active_rule_id ? after.active_rule_id : verdict.rule_id;
   if (PANEL_ROW_BY_RULE[ruleId]) return PANEL_ROW_BY_RULE[ruleId];
   const ack = String(result.event?.ack_code || '').toUpperCase();
   if (ruleId === 'R01' && ack === 'E2') {
     return 'None: outside lit hours a power cut is the scheduled switch-off. The drawer card shows "Power cut".';
   }
-  if (!ruleId && ack === 'E1') return 'None from the rule engine. Late power ON is judged from the evening\'s first E1.';
+  if (!ruleId && ack === 'E1')
+    return "None from the rule engine. Late power ON is judged from the evening's first E1.";
   if (!ruleId) return 'None: no fault layer matched, so it shows as a normal OFF.';
   return 'None';
 }
@@ -309,7 +366,8 @@ const numberOrNull = (value) => {
   const parsed = Number(value);
   return Number.isFinite(parsed) ? parsed : null;
 };
-const textOrNull = (value) => (value === null || value === undefined || value === '' ? null : String(value));
+const textOrNull = (value) =>
+  value === null || value === undefined || value === '' ? null : String(value);
 const pad2 = (value) => String(value).padStart(2, '0');
 
 export function formatDeviceTimestamp(ms) {
@@ -325,11 +383,15 @@ export function buildPreviewEvent({
   msgId = '10001',
   clockLost = false,
 }) {
-  const node = String(nodeId || '').trim().toUpperCase();
+  const node = String(nodeId || '')
+    .trim()
+    .toUpperCase();
   const gateway = String(gatewayId || '').trim() || SIMULATION_GATEWAY_ID;
   const observedAt = new Date(readingMs).toISOString();
   const deviceTimestamp = clockLost ? '00-00:00:00' : formatDeviceTimestamp(readingMs);
-  const telemetry = Object.fromEntries(TELEMETRY_FIELDS.map(({ key }) => [key, numberOrNull(fields[key])]));
+  const telemetry = Object.fromEntries(
+    TELEMETRY_FIELDS.map(({ key }) => [key, numberOrNull(fields[key])]),
+  );
   const n = (key) => numberOrNull(fields[key]);
   const acStatus = n('ac_status');
   const status = {
@@ -422,7 +484,8 @@ const LIFECYCLE_NAMES = Object.freeze({
   UNKNOWN: 'Not recognised',
 });
 
-export const lifecycleName = (status) => LIFECYCLE_NAMES[String(status || '').toUpperCase()] || (status || '—');
+export const lifecycleName = (status) =>
+  LIFECYCLE_NAMES[String(status || '').toUpperCase()] || status || '—';
 
 const ACTION_NAMES = Object.freeze({
   activated: 'Problem raised',
@@ -447,7 +510,8 @@ export function confirmationProgress(verdict = {}) {
   const after = verdict.lifecycle_after || {};
   const needed = Number(verdict.confirm_count);
   const seen = Number(after.candidate_count);
-  if (!after.candidate_rule_id || !Number.isFinite(needed) || needed <= 1 || !(seen > 0)) return null;
+  if (!after.candidate_rule_id || !Number.isFinite(needed) || needed <= 1 || !(seen > 0))
+    return null;
   return { ruleId: after.candidate_rule_id, seen, needed };
 }
 
@@ -477,11 +541,12 @@ export function mapDisplayFor(result) {
     // A reading that did not clear the fault: under 20 W, or between the
     // layers. Say what does, or the result reads like a bug.
     const held = after.action === 'recovery_mismatch_held';
-    const note = held && ['R08', 'R09', 'R17'].includes(after.active_rule_id)
-      ? 'This problem clears only when the lamp draws more than 20 W, or a reading falls in the other lamp fault layer.'
-      : held && after.active_rule_id === 'R05'
-        ? 'This problem clears when the lantern reads a voltage again, or its Voltage sensor bit says OK (1).'
-        : pendingNote;
+    const note =
+      held && ['R08', 'R09', 'R17'].includes(after.active_rule_id)
+        ? 'This problem clears only when the lamp draws more than 20 W, or a reading falls in the other lamp fault layer.'
+        : held && after.active_rule_id === 'R05'
+          ? 'This problem clears when the lantern reads a voltage again, or its Voltage sensor bit says OK (1).'
+          : pendingNote;
     return { text: ruleDisplayName(after.active_rule_id) || 'Problem', note };
   }
   if (pendingNote) {
@@ -518,8 +583,12 @@ export function offReasonFor(result = {}) {
   const voltage = Number(result.event?.telemetry?.voltage_v);
   const timetableOn = verdict.expected?.expected_on;
   if (timetableOn === false) return 'Scheduled OFF';
-  if (Number(status.ctrl_mode) === 1 && Number(status.lamp_ctrl) === 0
-    && Number.isFinite(voltage) && voltage >= 120) {
+  if (
+    Number(status.ctrl_mode) === 1 &&
+    Number(status.lamp_ctrl) === 0 &&
+    Number.isFinite(voltage) &&
+    voltage >= 120
+  ) {
     return 'Manual override OFF';
   }
   return timetableOn === true ? 'Off during lit hours' : 'Scheduled OFF';
@@ -530,8 +599,12 @@ export function fieldsFromEvent(event = {}) {
   const telemetry = event.telemetry && typeof event.telemetry === 'object' ? event.telemetry : {};
   const status = event.status && typeof event.status === 'object' ? event.status : {};
   const fields = emptyFields();
-  TELEMETRY_FIELDS.forEach(({ key }) => { fields[key] = telemetry[key] ?? ''; });
-  STATUS_FIELDS.forEach(({ key }) => { fields[key] = status[key] ?? ''; });
+  TELEMETRY_FIELDS.forEach(({ key }) => {
+    fields[key] = telemetry[key] ?? '';
+  });
+  STATUS_FIELDS.forEach(({ key }) => {
+    fields[key] = status[key] ?? '';
+  });
   fields.ack_code = String(event.ack_code || 'H1').toUpperCase();
   return {
     fields,
@@ -540,6 +613,7 @@ export function fieldsFromEvent(event = {}) {
   };
 }
 
-export const ackLabel = (code) => (
-  ACK_CODE_OPTIONS.find((option) => option.value === String(code || '').toUpperCase())?.label || code || '—'
-);
+export const ackLabel = (code) =>
+  ACK_CODE_OPTIONS.find((option) => option.value === String(code || '').toUpperCase())?.label ||
+  code ||
+  '—';

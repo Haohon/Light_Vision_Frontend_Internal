@@ -41,7 +41,11 @@ test('a poll that changed nothing returns the data already held', () => {
 
 test('a row added or removed is a change, and the rest are still kept', () => {
   const previous = { 6208: row('6208'), 6209: row('6209') };
-  const added = shareUnchangedRows(previous, { 6208: row('6208'), 6209: row('6209'), 6300: row('6300') });
+  const added = shareUnchangedRows(previous, {
+    6208: row('6208'),
+    6209: row('6209'),
+    6300: row('6300'),
+  });
   assert.notEqual(added, previous);
   assert.equal(added['6208'], previous['6208']);
   const removed = shareUnchangedRows(previous, { 6208: row('6208') });
@@ -73,10 +77,16 @@ test('JSON equality: missing keys and null are not equal to present values', () 
 });
 
 test('2,414 heartbeat-sized rows compare in a few milliseconds', () => {
-  const build = () => Object.fromEntries(Array.from({ length: 2414 }, (_, index) => {
-    const id = String(6000 + index);
-    return [id, row(id, Object.fromEntries(Array.from({ length: 50 }, (__, f) => [`f${f}`, f])))];
-  }));
+  const build = () =>
+    Object.fromEntries(
+      Array.from({ length: 2414 }, (_, index) => {
+        const id = String(6000 + index);
+        return [
+          id,
+          row(id, Object.fromEntries(Array.from({ length: 50 }, (__, f) => [`f${f}`, f]))),
+        ];
+      }),
+    );
   const previous = build();
   const next = build();
   const started = performance.now();

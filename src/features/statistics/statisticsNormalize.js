@@ -23,25 +23,25 @@ const normalizeName = (value = '') => {
   const matched = KL_PARLIAMENTS.find((p) => cleaned === p || cleaned.startsWith(p));
   return matched || cleaned;
 };
-const normalizeToken = (value = '') => String(value || '')
-  .trim()
-  .toUpperCase()
-  .replace(/[\s-]+/g, '_');
-const normalizeDomain = (value = '') => String(value || '')
-  .trim()
-  .toLowerCase()
-  .replace(/[\s-]+/g, '_');
-const parseBooleanish = (value) => (
-  value === true
-  || value === 1
-  || value === '1'
-  || String(value).toLowerCase() === 'true'
-);
-const titleize = (value = '') => String(value || '')
-  .replace(/_/g, ' ')
-  .replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
+const normalizeToken = (value = '') =>
+  String(value || '')
+    .trim()
+    .toUpperCase()
+    .replace(/[\s-]+/g, '_');
+const normalizeDomain = (value = '') =>
+  String(value || '')
+    .trim()
+    .toLowerCase()
+    .replace(/[\s-]+/g, '_');
+const parseBooleanish = (value) =>
+  value === true || value === 1 || value === '1' || String(value).toLowerCase() === 'true';
+const titleize = (value = '') =>
+  String(value || '')
+    .replace(/_/g, ' ')
+    .replace(/\w\S*/g, (word) => word.charAt(0).toUpperCase() + word.slice(1).toLowerCase());
 
-const firstPresent = (...values) => values.find((value) => value !== undefined && value !== null && value !== '');
+const firstPresent = (...values) =>
+  values.find((value) => value !== undefined && value !== null && value !== '');
 
 const normalizeOverview = (payload = {}) => ({
   summary: payload.summary || {},
@@ -79,9 +79,7 @@ const stateKeyFromDisplayState = (state) => {
 
 const buildPeriodParams = (period, parliament) => {
   const selected = PERIODS.find((item) => item.value === period) || PERIODS[0];
-  const params = selected.range === 'night'
-    ? {}
-    : { range: selected.range };
+  const params = selected.range === 'night' ? {} : { range: selected.range };
   if (parliament) params.parlimen = parliament;
   return params;
 };
@@ -115,11 +113,13 @@ const buildContinuousNightRows = (rows, dayCount) => {
 
   return Array.from({ length: dayCount }, (_, index) => {
     const date = addDaysToDateKey(startDate, index);
-    return byDate.get(date) || {
-      date,
-      missing_stored_night: true,
-      source: 'missing_night_operation_lantern_daily',
-    };
+    return (
+      byDate.get(date) || {
+        date,
+        missing_stored_night: true,
+        source: 'missing_night_operation_lantern_daily',
+      }
+    );
   });
 };
 

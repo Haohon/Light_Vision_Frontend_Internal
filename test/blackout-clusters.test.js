@@ -18,7 +18,10 @@ const cluster = {
   gateway: 's3-gw-01',
   member_count: 9,
   member_ids: ['8F52', '8F53', '8F54', '8F58', '8F59', '8E9C', '8E9D', '8EA6', '8EA7'],
-  streets: [{ group_id: 'SP_JRB', count: 5 }, { group_id: 'SP_SJRB', count: 4 }],
+  streets: [
+    { group_id: 'SP_JRB', count: 5 },
+    { group_id: 'SP_SJRB', count: 4 },
+  ],
   started_at: '2026-10-01T21:59:48.000Z',
   center: { lat: 3.0686, lon: 101.6927 },
   recurring_days: 9,
@@ -47,24 +50,40 @@ test('a lantern in the group matches the group id like a street name, and keeps 
   const lantern = { node_id: '8F52', group_id: 'SP_JRB', blackout_cluster_id: cluster.id };
   assert.equal(isDeviceInGroup(lantern, cluster.id), true);
   assert.equal(isDeviceInGroup(lantern, 'SP_JRB'), true);
-  assert.equal(isDeviceInGroup({ node_id: '8F3E', group_id: 'SP_JRB' }, cluster.id), false, 'its lit neighbour');
+  assert.equal(
+    isDeviceInGroup({ node_id: '8F3E', group_id: 'SP_JRB' }, cluster.id),
+    false,
+    'its lit neighbour',
+  );
 });
 
 test('"repeats daily" counts today, with "+" when the look-back ran out first', async () => {
   const { clusterRepeatLabel } = await import('../src/features/map/blackoutClusters.js');
-  const [capped] = clusterBlackoutRows([{ ...cluster, recurring_days: 14, recurring_lookback_days: 14 }]);
+  const [capped] = clusterBlackoutRows([
+    { ...cluster, recurring_days: 14, recurring_lookback_days: 14 },
+  ]);
   assert.equal(clusterRepeatLabel(capped), 'repeats daily at 05:59 (15+ days)');
-  const [short] = clusterBlackoutRows([{ ...cluster, recurring_days: 2, recurring_lookback_days: 14 }]);
+  const [short] = clusterBlackoutRows([
+    { ...cluster, recurring_days: 2, recurring_lookback_days: 14 },
+  ]);
   assert.equal(clusterRepeatLabel(short), 'repeats daily at 05:59 (3 days)');
   const [first] = clusterBlackoutRows([{ ...cluster, recurring_days: 0 }]);
   assert.equal(clusterRepeatLabel(first), null);
 });
 
 test('a group across two gateways, with silent members, says so', async () => {
-  const { clusterEvidenceLabel, clusterGatewayLabel } = await import('../src/features/map/blackoutClusters.js');
-  const [row] = clusterBlackoutRows([{
-    ...cluster, gateways: ['s3-gw-01', 's3-gw-55'], member_count: 9, confirmed_count: 6, silent_count: 3,
-  }]);
+  const { clusterEvidenceLabel, clusterGatewayLabel } = await import(
+    '../src/features/map/blackoutClusters.js'
+  );
+  const [row] = clusterBlackoutRows([
+    {
+      ...cluster,
+      gateways: ['s3-gw-01', 's3-gw-55'],
+      member_count: 9,
+      confirmed_count: 6,
+      silent_count: 3,
+    },
+  ]);
   assert.equal(clusterGatewayLabel(row), 'gateways s3-gw-01 + s3-gw-55');
   assert.equal(clusterEvidenceLabel(row), '6 confirmed · 3 silent since 05:59');
   const [allE2] = clusterBlackoutRows([cluster]);

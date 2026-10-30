@@ -45,7 +45,11 @@ function problemName(ruleId) {
 
 function nightLabel(date) {
   if (!/^\d{4}-\d{2}-\d{2}$/.test(String(date || ''))) return String(date || '-');
-  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', { weekday: 'short', day: 'numeric', month: 'short' });
+  return new Date(`${date}T00:00:00`).toLocaleDateString('en-GB', {
+    weekday: 'short',
+    day: 'numeric',
+    month: 'short',
+  });
 }
 
 function nightsText(from, to) {
@@ -59,7 +63,16 @@ function csvCell(value) {
 }
 
 function downloadStreetList(streets, nightCount, stillBrokenMin, lastDate) {
-  const header = ['Street', 'Area', 'Light', `Nights broken (of ${nightCount})`, 'Status', 'Broken last night', 'Main problem', 'Last broken'];
+  const header = [
+    'Street',
+    'Area',
+    'Light',
+    `Nights broken (of ${nightCount})`,
+    'Status',
+    'Broken last night',
+    'Main problem',
+    'Last broken',
+  ];
   const lines = [header];
   streets.forEach((street) => {
     asArray(street.repeat_lanterns).forEach((lantern) => {
@@ -75,7 +88,9 @@ function downloadStreetList(streets, nightCount, stillBrokenMin, lastDate) {
       ]);
     });
   });
-  const blob = new Blob([lines.map((line) => line.map(csvCell).join(',')).join('\n')], { type: 'text/csv;charset=utf-8' });
+  const blob = new Blob([lines.map((line) => line.map(csvCell).join(',')).join('\n')], {
+    type: 'text/csv;charset=utf-8',
+  });
   const url = URL.createObjectURL(blob);
   const link = document.createElement('a');
   link.href = url;
@@ -101,11 +116,17 @@ function ResponsiveContainer(props) {
 
 function Panel({ title, subtitle, action, children, className = '' }) {
   return (
-    <div className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/50 ${className}`}>
+    <div
+      className={`rounded-xl border border-slate-200 bg-white p-5 shadow-sm dark:border-slate-800 dark:bg-slate-900/50 ${className}`}
+    >
       <div className="mb-4 flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h4 className="text-sm font-black text-slate-800 dark:text-slate-100">{title}</h4>
-          {subtitle && <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">{subtitle}</p>}
+          {subtitle && (
+            <p className="mt-1 text-xs font-semibold text-slate-500 dark:text-slate-400">
+              {subtitle}
+            </p>
+          )}
         </div>
         {action}
       </div>
@@ -137,8 +158,20 @@ function StackedBar({ still, keeps, max }) {
   return (
     <div className="h-2 overflow-hidden rounded-full bg-slate-100 dark:bg-slate-800">
       <div className="flex h-full" style={{ width: `${width}%` }}>
-        <div className="h-full" style={{ width: `${total ? (still / total) * 100 : 0}%`, backgroundColor: BUCKET_COLORS.still_broken }} />
-        <div className="h-full" style={{ width: `${total ? (keeps / total) * 100 : 0}%`, backgroundColor: BUCKET_COLORS.keeps_coming_back }} />
+        <div
+          className="h-full"
+          style={{
+            width: `${total ? (still / total) * 100 : 0}%`,
+            backgroundColor: BUCKET_COLORS.still_broken,
+          }}
+        />
+        <div
+          className="h-full"
+          style={{
+            width: `${total ? (keeps / total) * 100 : 0}%`,
+            backgroundColor: BUCKET_COLORS.keeps_coming_back,
+          }}
+        />
       </div>
     </div>
   );
@@ -160,7 +193,9 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
   const problems = asArray(persistence?.problems);
 
   const nightsBrokenData = useMemo(() => {
-    const byNights = new Map(asArray(persistence?.nights_broken).map((row) => [countFrom(row.nights), row]));
+    const byNights = new Map(
+      asArray(persistence?.nights_broken).map((row) => [countFrom(row.nights), row]),
+    );
     return Array.from({ length: nightCount }, (_, index) => {
       const nights = index + 1;
       const row = byNights.get(nights);
@@ -168,17 +203,26 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
         name: String(nights),
         nights,
         lanterns: countFrom(row?.lanterns),
-        bucket: nights >= stillBrokenMin ? 'still_broken' : nights >= 2 ? 'keeps_coming_back' : 'one_night',
+        bucket:
+          nights >= stillBrokenMin
+            ? 'still_broken'
+            : nights >= 2
+              ? 'keeps_coming_back'
+              : 'one_night',
       };
     });
   }, [nightCount, persistence?.nights_broken, stillBrokenMin]);
 
-  const flowData = useMemo(() => asArray(persistence?.nightly_flow).map((row) => ({
-    name: nightLabel(row.date),
-    fixed: countFrom(row.fixed),
-    newly_broken: countFrom(row.newly_broken),
-    stopped_reporting: countFrom(row.stopped_reporting),
-  })), [persistence?.nightly_flow]);
+  const flowData = useMemo(
+    () =>
+      asArray(persistence?.nightly_flow).map((row) => ({
+        name: nightLabel(row.date),
+        fixed: countFrom(row.fixed),
+        newly_broken: countFrom(row.newly_broken),
+        stopped_reporting: countFrom(row.stopped_reporting),
+      })),
+    [persistence?.nightly_flow],
+  );
 
   const problemRows = useMemo(() => {
     // Several rule ids share one plain name (R05/R07 are both "Sensor problem").
@@ -192,7 +236,7 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
     });
     return [...byName.values()]
       .filter((row) => row.still + row.keeps > 0)
-      .sort((a, b) => (b.still + b.keeps) - (a.still + a.keeps));
+      .sort((a, b) => b.still + b.keeps - (a.still + a.keeps));
   }, [problems]);
 
   const brokenEveryNight = nightsBrokenData.at(-1)?.lanterns || 0;
@@ -201,13 +245,21 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
   const stoppedReporting = countFrom(summary.stopped_reporting);
   const fixingFaster = fixed >= newlyBroken;
   const periodText = nightCount ? `last ${nightCount} nights` : 'selected nights';
-  const maxStreet = streets.reduce((max, row) => Math.max(max, countFrom(row.still_broken) + countFrom(row.keeps_coming_back)), 0);
-  const maxArea = parliaments.reduce((max, row) => Math.max(max, countFrom(row.still_broken) + countFrom(row.keeps_coming_back)), 0);
+  const maxStreet = streets.reduce(
+    (max, row) => Math.max(max, countFrom(row.still_broken) + countFrom(row.keeps_coming_back)),
+    0,
+  );
+  const maxArea = parliaments.reduce(
+    (max, row) => Math.max(max, countFrom(row.still_broken) + countFrom(row.keeps_coming_back)),
+    0,
+  );
   const maxProblem = problemRows[0] ? problemRows[0].still + problemRows[0].keeps : 0;
 
   let body;
   if (!persistence && failed && !loading) {
-    body = <EmptyNote>Could not load this section. Please refresh the page to try again.</EmptyNote>;
+    body = (
+      <EmptyNote>Could not load this section. Please refresh the page to try again.</EmptyNote>
+    );
   } else if (!persistence) {
     body = <EmptyNote>Loading the {periodText}…</EmptyNote>;
   } else if (!nightCount) {
@@ -245,25 +297,51 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
         <div className="grid gap-6 xl:grid-cols-2">
           <Panel
             title="How many nights was each light broken?"
-            subtitle={brokenEveryNight
-              ? `${formatNumber(brokenEveryNight)} lights were broken every night`
-              : `Out of the ${periodText}`}
+            subtitle={
+              brokenEveryNight
+                ? `${formatNumber(brokenEveryNight)} lights were broken every night`
+                : `Out of the ${periodText}`
+            }
           >
             <div className="h-[220px]">
               <ResponsiveContainer width="100%" height="100%">
-                <BarChart data={nightsBrokenData} margin={{ top: 10, right: 10, left: -10, bottom: 18 }}>
-                  <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.2} />
+                <BarChart
+                  data={nightsBrokenData}
+                  margin={{ top: 10, right: 10, left: -10, bottom: 18 }}
+                >
+                  <CartesianGrid
+                    strokeDasharray="3 3"
+                    vertical={false}
+                    stroke="#334155"
+                    opacity={0.2}
+                  />
                   <XAxis
                     dataKey="name"
                     tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }}
                     axisLine={false}
                     tickLine={false}
                     interval={nightCount > 14 ? 1 : 0}
-                    label={{ value: 'Nights broken', position: 'insideBottom', offset: -12, fill: '#94a3b8', fontSize: 11, fontWeight: 700 }}
+                    label={{
+                      value: 'Nights broken',
+                      position: 'insideBottom',
+                      offset: -12,
+                      fill: '#94a3b8',
+                      fontSize: 11,
+                      fontWeight: 700,
+                    }}
                   />
-                  <YAxis tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
+                  <YAxis
+                    tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }}
+                    axisLine={false}
+                    tickLine={false}
+                  />
                   <Tooltip
-                    content={(props) => <CustomTooltip {...props} label={`Broken ${props.label} night${String(props.label) === '1' ? '' : 's'}`} />}
+                    content={(props) => (
+                      <CustomTooltip
+                        {...props}
+                        label={`Broken ${props.label} night${String(props.label) === '1' ? '' : 's'}`}
+                      />
+                    )}
                     cursor={{ fill: '#1e293b', opacity: 0.25 }}
                   />
                   <Bar dataKey="lanterns" name="Lights" radius={[4, 4, 0, 0]} maxBarSize={40}>
@@ -276,8 +354,12 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
             </div>
             <div className="mt-3 flex flex-wrap gap-x-4 gap-y-1.5 text-[11px] font-bold text-slate-500 dark:text-slate-400">
               <LegendDot color={BUCKET_COLORS.one_night}>1 night: just watch</LegendDot>
-              <LegendDot color={BUCKET_COLORS.keeps_coming_back}>{nightsText(2, keepsMax)}: check soon</LegendDot>
-              <LegendDot color={BUCKET_COLORS.still_broken}>{nightsText(stillBrokenMin, nightCount)}: needs repair</LegendDot>
+              <LegendDot color={BUCKET_COLORS.keeps_coming_back}>
+                {nightsText(2, keepsMax)}: check soon
+              </LegendDot>
+              <LegendDot color={BUCKET_COLORS.still_broken}>
+                {nightsText(stillBrokenMin, nightCount)}: needs repair
+              </LegendDot>
             </div>
           </Panel>
 
@@ -289,8 +371,16 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
               <>
                 <div className="h-[220px]">
                   <ResponsiveContainer width="100%" height="100%">
-                    <BarChart data={flowData} margin={{ top: 10, right: 10, left: -10, bottom: 18 }}>
-                      <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#334155" opacity={0.2} />
+                    <BarChart
+                      data={flowData}
+                      margin={{ top: 10, right: 10, left: -10, bottom: 18 }}
+                    >
+                      <CartesianGrid
+                        strokeDasharray="3 3"
+                        vertical={false}
+                        stroke="#334155"
+                        opacity={0.2}
+                      />
                       <XAxis
                         dataKey="name"
                         tick={{ fill: '#94a3b8', fontSize: 10, fontWeight: 700 }}
@@ -298,11 +388,36 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
                         tickLine={false}
                         interval={flowData.length > 10 ? 'preserveStartEnd' : 0}
                       />
-                      <YAxis tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }} axisLine={false} tickLine={false} />
-                      <Tooltip content={<CustomTooltip />} cursor={{ fill: '#1e293b', opacity: 0.25 }} />
-                      <Bar dataKey="fixed" name="Fixed" fill={FLOW_COLORS.fixed} radius={[4, 4, 0, 0]} maxBarSize={22} />
-                      <Bar dataKey="newly_broken" name="Newly broken" fill={FLOW_COLORS.newly_broken} radius={[4, 4, 0, 0]} maxBarSize={22} />
-                      <Bar dataKey="stopped_reporting" name="Stopped reporting" fill={FLOW_COLORS.stopped_reporting} radius={[4, 4, 0, 0]} maxBarSize={22} />
+                      <YAxis
+                        tick={{ fill: '#94a3b8', fontSize: 11, fontWeight: 700 }}
+                        axisLine={false}
+                        tickLine={false}
+                      />
+                      <Tooltip
+                        content={<CustomTooltip />}
+                        cursor={{ fill: '#1e293b', opacity: 0.25 }}
+                      />
+                      <Bar
+                        dataKey="fixed"
+                        name="Fixed"
+                        fill={FLOW_COLORS.fixed}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
+                      <Bar
+                        dataKey="newly_broken"
+                        name="Newly broken"
+                        fill={FLOW_COLORS.newly_broken}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
+                      <Bar
+                        dataKey="stopped_reporting"
+                        name="Stopped reporting"
+                        fill={FLOW_COLORS.stopped_reporting}
+                        radius={[4, 4, 0, 0]}
+                        maxBarSize={22}
+                      />
                     </BarChart>
                   </ResponsiveContainer>
                 </div>
@@ -323,16 +438,18 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
         <Panel
           title="Streets to visit first"
           subtitle="Streets with the most lights that are still broken or keep coming back. Click a street to see its lights."
-          action={streets.length > 0 && (
-            <button
-              type="button"
-              onClick={() => downloadStreetList(streets, nightCount, stillBrokenMin, lastDate)}
-              className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-white/[0.06]"
-            >
-              <Download className="h-3.5 w-3.5" />
-              Download list
-            </button>
-          )}
+          action={
+            streets.length > 0 && (
+              <button
+                type="button"
+                onClick={() => downloadStreetList(streets, nightCount, stillBrokenMin, lastDate)}
+                className="inline-flex shrink-0 items-center gap-1.5 rounded-lg border border-slate-200 bg-white px-3 py-1.5 text-xs font-black text-slate-700 transition-colors hover:bg-slate-50 dark:border-slate-700 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-white/[0.06]"
+              >
+                <Download className="h-3.5 w-3.5" />
+                Download list
+              </button>
+            )
+          }
         >
           {streets.length ? (
             <>
@@ -363,18 +480,27 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
                           >
                             <td className="py-3 pr-3 font-black text-slate-900 dark:text-slate-100">
                               <span className="inline-flex items-center gap-1.5">
-                                {expanded ? <ChevronDown className="h-4 w-4 text-slate-400" /> : <ChevronRight className="h-4 w-4 text-slate-400" />}
+                                {expanded ? (
+                                  <ChevronDown className="h-4 w-4 text-slate-400" />
+                                ) : (
+                                  <ChevronRight className="h-4 w-4 text-slate-400" />
+                                )}
                                 {street.group_id}
                               </span>
                             </td>
-                            <td className="px-3 py-3 font-semibold text-slate-600 dark:text-slate-300">{street.parlimen || '-'}</td>
+                            <td className="px-3 py-3 font-semibold text-slate-600 dark:text-slate-300">
+                              {street.parlimen || '-'}
+                            </td>
                             <td className="px-3 py-3">
                               <div className="flex items-center gap-3">
-                                <span className="w-10 shrink-0 text-base font-black text-slate-900 dark:text-white">{formatNumber(still + keeps)}</span>
+                                <span className="w-10 shrink-0 text-base font-black text-slate-900 dark:text-white">
+                                  {formatNumber(still + keeps)}
+                                </span>
                                 <div className="min-w-[120px] flex-1">
                                   <StackedBar still={still} keeps={keeps} max={maxStreet} />
                                   <div className="mt-1 text-[11px] font-bold text-slate-500 dark:text-slate-400">
-                                    {formatNumber(still)} still broken · {formatNumber(keeps)} keep coming back
+                                    {formatNumber(still)} still broken · {formatNumber(keeps)} keep
+                                    coming back
                                   </div>
                                 </div>
                               </div>
@@ -382,31 +508,47 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
                             <td className="px-3 py-3 text-right font-semibold text-slate-600 dark:text-slate-300">
                               {formatNumber(lanterns)} lights
                               <div className="text-[11px] font-bold text-slate-400">
-                                {lanterns ? `${formatNumber(((still + keeps) / lanterns) * 100, 0)}% broken` : ''}
+                                {lanterns
+                                  ? `${formatNumber(((still + keeps) / lanterns) * 100, 0)}% broken`
+                                  : ''}
                               </div>
                             </td>
-                            <td className="px-3 py-3 font-semibold text-slate-600 dark:text-slate-300">{problemName(street.main_rule)}</td>
-                            <td className="py-3 pl-3 text-right font-semibold text-slate-500 dark:text-slate-400">{nightLabel(street.last_broken_date)}</td>
+                            <td className="px-3 py-3 font-semibold text-slate-600 dark:text-slate-300">
+                              {problemName(street.main_rule)}
+                            </td>
+                            <td className="py-3 pl-3 text-right font-semibold text-slate-500 dark:text-slate-400">
+                              {nightLabel(street.last_broken_date)}
+                            </td>
                           </tr>
                           {expanded && (
                             <tr>
-                              <td colSpan="6" className="bg-slate-50 px-4 py-4 dark:bg-slate-950/40">
+                              <td
+                                colSpan="6"
+                                className="bg-slate-50 px-4 py-4 dark:bg-slate-950/40"
+                              >
                                 <div className="mb-2 text-xs font-bold text-slate-500 dark:text-slate-400">
-                                  {formatNumber(repeatLanterns.length)} lights on {street.group_id} broken on 2 or more nights. The number is how many nights out of {nightCount}.
+                                  {formatNumber(repeatLanterns.length)} lights on {street.group_id}{' '}
+                                  broken on 2 or more nights. The number is how many nights out of{' '}
+                                  {nightCount}.
                                 </div>
                                 <div className="flex flex-wrap gap-1.5">
                                   {repeatLanterns.map((lantern) => {
-                                    const isStill = countFrom(lantern.broken_nights) >= stillBrokenMin;
+                                    const isStill =
+                                      countFrom(lantern.broken_nights) >= stillBrokenMin;
                                     return (
                                       <span
                                         key={lantern.lantern_id}
                                         title={`${problemName(lantern.main_rule)} · last broken ${nightLabel(lantern.last_broken_date)}${lantern.broken_last_night ? ' · broken last night' : ''}`}
-                                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-black ring-1 ring-inset ${isStill
-                                          ? 'bg-rose-50 text-rose-700 ring-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300'
-                                          : 'bg-amber-50 text-amber-700 ring-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300'}`}
+                                        className={`inline-flex items-center gap-1 rounded-md px-2 py-1 text-xs font-black ring-1 ring-inset ${
+                                          isStill
+                                            ? 'bg-rose-50 text-rose-700 ring-rose-500/25 dark:bg-rose-500/10 dark:text-rose-300'
+                                            : 'bg-amber-50 text-amber-700 ring-amber-500/25 dark:bg-amber-500/10 dark:text-amber-300'
+                                        }`}
                                       >
                                         {lantern.lantern_id}
-                                        <span className="font-bold opacity-70">{lantern.broken_nights}/{nightCount}</span>
+                                        <span className="font-bold opacity-70">
+                                          {lantern.broken_nights}/{nightCount}
+                                        </span>
                                       </span>
                                     );
                                   })}
@@ -436,7 +578,10 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
         </Panel>
 
         <div className="grid gap-6 lg:grid-cols-2">
-          <Panel title="Areas with the most broken lights" subtitle="Still broken and keeps coming back, by parliament area">
+          <Panel
+            title="Areas with the most broken lights"
+            subtitle="Still broken and keeps coming back, by parliament area"
+          >
             {parliaments.length ? (
               <div className="space-y-3">
                 {parliaments.slice(0, 11).map((row) => {
@@ -445,9 +590,14 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
                   return (
                     <div key={row.parlimen}>
                       <div className="mb-1 flex items-center justify-between gap-3 text-xs">
-                        <span className="truncate font-black text-slate-700 dark:text-slate-200">{row.parlimen}</span>
+                        <span className="truncate font-black text-slate-700 dark:text-slate-200">
+                          {row.parlimen}
+                        </span>
                         <span className="shrink-0 font-bold text-slate-500 dark:text-slate-400">
-                          <span className="font-black text-slate-900 dark:text-white">{formatNumber(still + keeps)}</span> of {formatNumber(row.lanterns)} lights
+                          <span className="font-black text-slate-900 dark:text-white">
+                            {formatNumber(still + keeps)}
+                          </span>{' '}
+                          of {formatNumber(row.lanterns)} lights
                         </span>
                       </div>
                       <StackedBar still={still} keeps={keeps} max={maxArea} />
@@ -460,14 +610,21 @@ export default function RecurringHotspotsSection({ persistence, loading, failed,
             )}
           </Panel>
 
-          <Panel title="What is wrong with them" subtitle="Main problem of lights that are still broken or keep coming back">
+          <Panel
+            title="What is wrong with them"
+            subtitle="Main problem of lights that are still broken or keep coming back"
+          >
             {problemRows.length ? (
               <div className="space-y-3">
                 {problemRows.map((row) => (
                   <div key={row.name}>
                     <div className="mb-1 flex items-center justify-between gap-3 text-xs">
-                      <span className="truncate font-black text-slate-700 dark:text-slate-200">{row.name}</span>
-                      <span className="shrink-0 font-black text-slate-900 dark:text-white">{formatNumber(row.still + row.keeps)}</span>
+                      <span className="truncate font-black text-slate-700 dark:text-slate-200">
+                        {row.name}
+                      </span>
+                      <span className="shrink-0 font-black text-slate-900 dark:text-white">
+                        {formatNumber(row.still + row.keeps)}
+                      </span>
                     </div>
                     <StackedBar still={row.still} keeps={row.keeps} max={maxProblem} />
                   </div>

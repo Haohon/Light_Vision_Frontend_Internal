@@ -4,7 +4,10 @@ import { readdirSync, readFileSync, statSync } from 'node:fs';
 import { join } from 'node:path';
 
 import {
-  LAMP_DARK_BELOW_W, LAMP_LIT_ABOVE_W, isDarkByPower, isLitByPower,
+  LAMP_DARK_BELOW_W,
+  LAMP_LIT_ABOVE_W,
+  isDarkByPower,
+  isLitByPower,
 } from '../src/utils/engineLampBand.js';
 
 /*
@@ -16,7 +19,7 @@ import {
 | 15 W for a fault's ON / OFF, 30 W in the Active Timetable.
 */
 
-test('the band mirrors the engine\'s, which the API pins to the same numbers', () => {
+test("the band mirrors the engine's, which the API pins to the same numbers", () => {
   // s5-api test/engine-lamp-band.test.js pins the engine's settings to these.
   // Change the band and both fail until both say the same.
   assert.deepEqual([LAMP_DARK_BELOW_W, LAMP_LIT_ABOVE_W], [15, 20]);
@@ -33,8 +36,10 @@ test('lit and dark as the engine reads a lamp', () => {
 
 // Formatting a figure for display is not a lamp line.
 const ALLOWED = new Set(['utils/formatters.js', 'utils/engineLampBand.js']);
-const LAMP_LINE = /\b(pwr|power|power_w|active_power|powerW|watts|actualPower|directPower|activePower|rawPower)\b[\w.)\]?]{0,4}\s*(<=|>=|<|>)\s*[1-9]\d*(\.\d+)?\b/;
-const NAMED_LINE = /\b[A-Z_]*(POWER_ON_WATTS|LAMP_ON_POWER|LIT_MIN_POWER|LANTERN_ON_WATTS|LAMP_ON_CURRENT|FAULT_MAX_POWER|POWER_OFF_MAX)[A-Z_]*\b/;
+const LAMP_LINE =
+  /\b(pwr|power|power_w|active_power|powerW|watts|actualPower|directPower|activePower|rawPower)\b[\w.)\]?]{0,4}\s*(<=|>=|<|>)\s*[1-9]\d*(\.\d+)?\b/;
+const NAMED_LINE =
+  /\b[A-Z_]*(POWER_ON_WATTS|LAMP_ON_POWER|LIT_MIN_POWER|LANTERN_ON_WATTS|LAMP_ON_CURRENT|FAULT_MAX_POWER|POWER_OFF_MAX)[A-Z_]*\b/;
 
 function sources(dir, base = dir) {
   return readdirSync(dir).flatMap((name) => {
@@ -49,20 +54,35 @@ test('no browser code draws a lit / dark line of its own', () => {
   const found = [];
   for (const file of sources(root)) {
     if (ALLOWED.has(file)) continue;
-    readFileSync(join(root, file), 'utf8').split('\n').forEach((line, index) => {
-      if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
-      if (LAMP_LINE.test(line) || NAMED_LINE.test(line)) found.push(`${file}:${index + 1}: ${line.trim().slice(0, 100)}`);
-    });
+    readFileSync(join(root, file), 'utf8')
+      .split('\n')
+      .forEach((line, index) => {
+        if (/^\s*(\/\/|\*|\/\*)/.test(line)) return;
+        if (LAMP_LINE.test(line) || NAMED_LINE.test(line))
+          found.push(`${file}:${index + 1}: ${line.trim().slice(0, 100)}`);
+      });
   }
-  assert.deepEqual(found, [], 'use src/utils/engineLampBand.js (the engine\'s band) instead');
+  assert.deepEqual(found, [], "use src/utils/engineLampBand.js (the engine's band) instead");
 });
 
 test('the browser judges no fault from a reading', () => {
-  const presentation = readFileSync(new URL('../src/utils/streetlightRulePresentation.js', import.meta.url), 'utf8');
-  for (const copy of ['hasDayBurnerEvidence', 'offCommandFailed', 'getSupplyVoltageProjection', 'SELMOS_LAMP_ON_POWER_WATTS', 'V2_VOLTAGE']) {
+  const presentation = readFileSync(
+    new URL('../src/utils/streetlightRulePresentation.js', import.meta.url),
+    'utf8',
+  );
+  for (const copy of [
+    'hasDayBurnerEvidence',
+    'offCommandFailed',
+    'getSupplyVoltageProjection',
+    'SELMOS_LAMP_ON_POWER_WATTS',
+    'V2_VOLTAGE',
+  ]) {
     assert.ok(!presentation.includes(copy), `${copy} is back in the browser`);
   }
   const status = readFileSync(new URL('../src/utils/lanternStatus.js', import.meta.url), 'utf8');
-  const dayBurner = status.slice(status.indexOf('export const isDayBurnerCondition'), status.indexOf('const MAX_SNAPSHOT_CLOCK_GRACE_MS'));
-  assert.ok(!/vrms|irms|pwr/.test(dayBurner), 'a day burner is the engine\'s R04 alone');
+  const dayBurner = status.slice(
+    status.indexOf('export const isDayBurnerCondition'),
+    status.indexOf('const MAX_SNAPSHOT_CLOCK_GRACE_MS'),
+  );
+  assert.ok(!/vrms|irms|pwr/.test(dayBurner), "a day burner is the engine's R04 alone");
 });

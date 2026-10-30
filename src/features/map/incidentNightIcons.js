@@ -12,10 +12,7 @@
 |--------------------------------------------------------------------------
 */
 
-import {
-  INCIDENT_NIGHT_TYPES,
-  INCIDENT_NIGHT_TYPE_ORDER,
-} from '../incidents/incidentNightMap';
+import { INCIDENT_NIGHT_TYPES, INCIDENT_NIGHT_TYPE_ORDER } from '../incidents/incidentNightMap';
 
 const PIN_WIDTH = 44;
 const PIN_HEIGHT = 56;
@@ -243,10 +240,12 @@ const buildSprites = () => {
     ]),
     [INCIDENT_NIGHT_ICON_IDS.recovered, drawDisc('#16a34a', { glyph: 'check' })],
     [INCIDENT_NIGHT_ICON_IDS.repeated, drawDisc('#7c3aed', { label: '3+' })],
-  ].map(([name, canvas]) => {
-    const ctx = canvas.getContext('2d', { willReadFrequently: true });
-    return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
-  }).filter(Boolean);
+  ]
+    .map(([name, canvas]) => {
+      const ctx = canvas.getContext('2d', { willReadFrequently: true });
+      return ctx ? [name, ctx.getImageData(0, 0, canvas.width, canvas.height)] : null;
+    })
+    .filter(Boolean);
   return spriteCache;
 };
 
@@ -261,7 +260,8 @@ export const registerIncidentNightIcons = (map) => {
   // the list above is stale by the time this loop reaches them ("An image with
   // the name ... already exists").
   buildSprites().forEach(([name, image]) => {
-    if (missing.has(name) && !map.hasImage?.(name)) map.addImage(name, image, { pixelRatio: SCALE });
+    if (missing.has(name) && !map.hasImage?.(name))
+      map.addImage(name, image, { pixelRatio: SCALE });
   });
 };
 

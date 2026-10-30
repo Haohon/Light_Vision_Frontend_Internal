@@ -10,11 +10,8 @@ export default function useAccountSession() {
     queryKey: ['account', 'session'],
     queryFn: ({ signal }) => getAccountSession({ signal }),
     staleTime: 60_000,
-    refetchInterval: (currentQuery) => (
-      currentQuery.state.data?.user?.role === 'control_room'
-        ? 6 * 60 * 60 * 1_000
-        : false
-    ),
+    refetchInterval: (currentQuery) =>
+      currentQuery.state.data?.user?.role === 'control_room' ? 6 * 60 * 60 * 1_000 : false,
     refetchIntervalInBackground: true,
     retry: (failureCount, error) => error?.status !== 401 && failureCount < 1,
   });
@@ -47,10 +44,12 @@ export default function useAccountSession() {
       // Named only when one account replaced another, not on a sign-in after
       // this tab had already lost its session.
       if (current && ownerId && owner?.name) {
-        useUiStore.getState().addToast?.(
-          `You signed in as ${owner.name} in another tab. This tab now uses that account.`,
-          'info',
-        );
+        useUiStore
+          .getState()
+          .addToast?.(
+            `You signed in as ${owner.name} in another tab. This tab now uses that account.`,
+            'info',
+          );
       }
       void refetch();
     };

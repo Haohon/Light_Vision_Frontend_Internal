@@ -31,11 +31,9 @@ export const isLitByMeasuredPower = (power) => Number.isFinite(power) && isLitBy
 
 // Hours the series actually has stored readings for. The synthetic live point
 // is a reading, but it is not history, so it buys no coverage.
-export const countReportedHistoryHours = (reportedPoints = []) => (
-  (Array.isArray(reportedPoints) ? reportedPoints : [])
-    .filter((point) => point && !point.synthetic)
-    .length
-);
+export const countReportedHistoryHours = (reportedPoints = []) =>
+  (Array.isArray(reportedPoints) ? reportedPoints : []).filter((point) => point && !point.synthetic)
+    .length;
 
 /*
  * The derived track stands in whenever it covers more of the night than the
@@ -66,9 +64,10 @@ export const shouldUseDerivedDutySeries = (reportedPoints = [], derivedPoints = 
  * clock cannot hold both, and minutes-of-day alone cannot tell them apart.
  */
 export const resolveTimetableNightKey = ({ rowNightKeys = [], liveNightKey = null } = {}) => {
-  const nights = [...new Set((Array.isArray(rowNightKeys) ? rowNightKeys : []).filter(Boolean))]
-    .sort();
-  return nights.length ? nights[nights.length - 1] : (liveNightKey || null);
+  const nights = [
+    ...new Set((Array.isArray(rowNightKeys) ? rowNightKeys : []).filter(Boolean)),
+  ].sort();
+  return nights.length ? nights[nights.length - 1] : liveNightKey || null;
 };
 
 /*

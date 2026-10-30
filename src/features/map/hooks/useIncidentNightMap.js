@@ -34,9 +34,12 @@ const EMPTY_NIGHT = Object.freeze({
  * views. Filtering stays client-side so switching a group or incident type is
  * instant on an already-loaded night.
  */
-const incidentNightQueryKey = (date) => (
-  ['analytics', 'incident-night-map', date, INCIDENT_NIGHT_WINDOW_DAYS]
-);
+const incidentNightQueryKey = (date) => [
+  'analytics',
+  'incident-night-map',
+  date,
+  INCIDENT_NIGHT_WINDOW_DAYS,
+];
 
 /**
  * Warm the operation night before the Incidents tab is opened. The tab cannot
@@ -47,11 +50,12 @@ export const prefetchIncidentNightMap = (queryClient, date) => {
   if (!queryClient || !date) return Promise.resolve();
   return queryClient.prefetchQuery({
     queryKey: incidentNightQueryKey(date),
-    queryFn: ({ signal }) => getIncidentNightMap({
-      date,
-      window_days: INCIDENT_NIGHT_WINDOW_DAYS,
-      signal,
-    }),
+    queryFn: ({ signal }) =>
+      getIncidentNightMap({
+        date,
+        window_days: INCIDENT_NIGHT_WINDOW_DAYS,
+        signal,
+      }),
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
     structuralSharing: false,
@@ -66,11 +70,12 @@ export function useIncidentNightMap({ enabled, date }) {
 
   const query = useQuery({
     queryKey: incidentNightQueryKey(date),
-    queryFn: ({ signal }) => getIncidentNightMap({
-      date,
-      window_days: INCIDENT_NIGHT_WINDOW_DAYS,
-      signal,
-    }),
+    queryFn: ({ signal }) =>
+      getIncidentNightMap({
+        date,
+        window_days: INCIDENT_NIGHT_WINDOW_DAYS,
+        signal,
+      }),
     enabled: Boolean(enabled && date),
     staleTime: 10 * 60_000,
     gcTime: 30 * 60_000,
@@ -82,31 +87,37 @@ export function useIncidentNightMap({ enabled, date }) {
 
   const night = useMemo(
     () => (query.data ? normalizeIncidentNightResponse(query.data) : EMPTY_NIGHT),
-    [query.data]
+    [query.data],
   );
 
   // The recurring lens keeps only lanterns that faulted repeatedly in the
   // 7-day window, which is the whole point of that tab.
-  const lensRecords = useMemo(() => (
-    lens === 'recurring' ? night.records.filter((record) => record.repeated) : night.records
-  ), [lens, night.records]);
+  const lensRecords = useMemo(
+    () =>
+      lens === 'recurring' ? night.records.filter((record) => record.repeated) : night.records,
+    [lens, night.records],
+  );
 
-  const filteredRecords = useMemo(() => filterIncidentNightRecords(lensRecords, {
-    ...filters,
-    parliament: selection.parliament,
-    groupId: selection.groupId,
-  }), [filters, lensRecords, selection.groupId, selection.parliament]);
+  const filteredRecords = useMemo(
+    () =>
+      filterIncidentNightRecords(lensRecords, {
+        ...filters,
+        parliament: selection.parliament,
+        groupId: selection.groupId,
+      }),
+    [filters, lensRecords, selection.groupId, selection.parliament],
+  );
 
   // The hierarchy ignores the parliament/group selection so operators can still
   // see and jump between siblings while one is selected.
-  const hierarchyRecords = useMemo(() => filterIncidentNightRecords(lensRecords, filters), [
-    filters,
-    lensRecords,
-  ]);
+  const hierarchyRecords = useMemo(
+    () => filterIncidentNightRecords(lensRecords, filters),
+    [filters, lensRecords],
+  );
 
   const hierarchy = useMemo(
     () => buildIncidentNightHierarchy(hierarchyRecords),
-    [hierarchyRecords]
+    [hierarchyRecords],
   );
 
   const summary = useMemo(() => {
@@ -125,33 +136,39 @@ export function useIncidentNightMap({ enabled, date }) {
   // facet ignores its own filter so a row never zeroes itself out once picked.
   const typeTotals = useMemo(() => {
     const scoped = filterIncidentNightRecords(lensRecords, { ...filters, type: 'all' });
-    return scoped.reduce((totals, record) => {
-      const key = record.incident_type || 'other';
-      totals[key] = (totals[key] || 0) + 1;
-      totals.all += 1;
-      return totals;
-    }, { all: 0 });
+    return scoped.reduce(
+      (totals, record) => {
+        const key = record.incident_type || 'other';
+        totals[key] = (totals[key] || 0) + 1;
+        totals.all += 1;
+        return totals;
+      },
+      { all: 0 },
+    );
   }, [filters, lensRecords]);
 
   const stateTotals = useMemo(() => {
     const scoped = filterIncidentNightRecords(lensRecords, { ...filters, state: 'all' });
-    return scoped.reduce((totals, record) => {
-      totals.all += 1;
-      if (record.status === 'affected') totals.affected += 1;
-      else totals.recovered += 1;
-      if (record.repeated) totals.repeated += 1;
-      return totals;
-    }, { all: 0, affected: 0, recovered: 0, repeated: 0 });
+    return scoped.reduce(
+      (totals, record) => {
+        totals.all += 1;
+        if (record.status === 'affected') totals.affected += 1;
+        else totals.recovered += 1;
+        if (record.repeated) totals.repeated += 1;
+        return totals;
+      },
+      { all: 0, affected: 0, recovered: 0, repeated: 0 },
+    );
   }, [filters, lensRecords]);
 
   const geoJson = useMemo(
     () => incidentNightGeoJson(filteredRecords, selectedId),
-    [filteredRecords, selectedId]
+    [filteredRecords, selectedId],
   );
 
   const selectedIncident = useMemo(
     () => night.records.find((record) => record.id === selectedId) || null,
-    [night.records, selectedId]
+    [night.records, selectedId],
   );
 
   const selectParliament = useCallback((parliament) => {

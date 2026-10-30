@@ -52,10 +52,10 @@ test('an area with no mapped position yields no bounds, so the camera stays put'
 test('a real area still frames its own incidents', () => {
   const bounds = incidentNightBounds([
     ...unknownAreaRecords,
-    { lon: 101.70, lat: 3.16 },
-    { lon: 101.74, lat: 3.20 },
+    { lon: 101.7, lat: 3.16 },
+    { lon: 101.74, lat: 3.2 },
   ]);
-  assert.deepEqual(bounds, { west: 101.70, east: 101.74, south: 3.16, north: 3.20 });
+  assert.deepEqual(bounds, { west: 101.7, east: 101.74, south: 3.16, north: 3.2 });
 });
 
 test('the incident camera asks the shared test rather than its own', () => {
@@ -63,7 +63,7 @@ test('the incident camera asks the shared test rather than its own', () => {
     mapView.indexOf('const focusIncidentNight ='),
     mapView.indexOf('const focusIncidentNight =') + 1400,
   );
-  assert.match(focus, /\.filter\(hasUsableIncidentCoordinates\)/);
+  assert.match(focus, /\.filter\(\s*hasUsableIncidentCoordinates,?\s*\)/);
   // The weaker test is what let null island through.
   assert.doesNotMatch(focus, /Number\.isFinite\(record\?\.lon\)/);
 });

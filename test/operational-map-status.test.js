@@ -27,15 +27,24 @@ const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf
 
 test('every lantern state resolves to one of exactly three statuses', () => {
   const states = [
-    'ON', 'DIM', 'OFF', 'OFFLINE', 'UNKNOWN', 'PENDING_CONFIRMATION',
-    'INCOMPLETE_TELEMETRY', ...FAULT_ISSUE_STATES,
+    'ON',
+    'DIM',
+    'OFF',
+    'OFFLINE',
+    'UNKNOWN',
+    'PENDING_CONFIRMATION',
+    'INCOMPLETE_TELEMETRY',
+    ...FAULT_ISSUE_STATES,
     // A token from a snapshot older than the current taxonomy.
-    'SOMETHING_UNRECOGNISED', '', null, undefined,
+    'SOMETHING_UNRECOGNISED',
+    '',
+    null,
+    undefined,
   ];
   states.forEach((state) => {
     assert.ok(
       OPERATIONAL_STATUSES.includes(toOperationalStatus(state)),
-      `${String(state)} resolved outside ON/OFF/FAULT`
+      `${String(state)} resolved outside ON/OFF/FAULT`,
     );
   });
 });
@@ -107,7 +116,7 @@ test('lantern point features carry the three-status projection', () => {
   });
   assert.deepEqual(
     collection.features.map((feature) => feature.properties.status),
-    ['OFF', 'FAULT', 'ON']
+    ['OFF', 'FAULT', 'ON'],
   );
   // The raw state stays on the feature: the fault sprite and hex-column
   // filters still need the category the single FAULT colour collapses.
@@ -142,7 +151,10 @@ test('point features retain a fault issue state when daytime display is OFF', ()
 test('no lantern paint expression carries an OFFLINE branch', () => {
   const paint = read('src/features/map/lanternPaint.js');
   const layers = read('src/features/map/components/LanternLayers.jsx');
-  [['lanternPaint.js', paint], ['LanternLayers.jsx', layers]].forEach(([name, source]) => {
+  [
+    ['lanternPaint.js', paint],
+    ['LanternLayers.jsx', layers],
+  ].forEach(([name, source]) => {
     // Comments explain why OFFLINE is gone; no expression may still branch on it.
     const code = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.ok(!code.includes('OFFLINE'), `${name} still branches on OFFLINE`);
@@ -169,8 +181,8 @@ test('lantern colour is driven by status, and status has three branches', () => 
   const paint = read('src/features/map/lanternPaint.js');
   // One helper builds every expression, so there is a single place where a
   // fourth colour could be introduced.
-  assert.ok(paint.includes("'match', ['get', 'status']"));
-  assert.ok(!paint.includes("'match', ['get', 'state']"));
+  assert.match(paint, /'match',\s*\['get', 'status'\]/);
+  assert.doesNotMatch(paint, /'match',\s*\['get', 'state'\]/);
 });
 
 test('the status panel offers four operating states, each with its own map colour', () => {
@@ -184,8 +196,8 @@ test('the status panel offers four operating states, each with its own map colou
   assert.ok(panel.includes('rowFilterProps(STATE_FILTER.UNKNOWN'));
   assert.ok(panel.includes('rowFilterProps(STATE_FILTER.OUT_OF_SERVICE'));
   const paint = read('src/features/map/lanternPaint.js');
-  assert.ok(paint.includes("'UNKNOWN', unknown"), 'UNKNOWN has its own colour');
-  assert.ok(paint.includes("'LIFECYCLE', lifecycle"), 'out of service has its own colour');
+  assert.match(paint, /'UNKNOWN',\s*unknown/, 'UNKNOWN has its own colour');
+  assert.match(paint, /'LIFECYCLE',\s*lifecycle/, 'out of service has its own colour');
 });
 
 test('the detail surfaces still state real connectivity next to last_seen', () => {
@@ -209,8 +221,14 @@ test('a lantern is a bounded shadow plus a core, with no glow layers left', () =
   // and the stacked halo tiers. Comments stripped -- they explain the history
   // on purpose; it is the code that must carry none of it.
   const code = layers.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
-  ['heatmap', 'lantern-bloom', 'lantern-light-field', 'lantern-light-pool',
-    'lantern-glow-outer', 'lantern-glow-inner', 'lantern-dense-overview-glow',
+  [
+    'heatmap',
+    'lantern-bloom',
+    'lantern-light-field',
+    'lantern-light-pool',
+    'lantern-glow-outer',
+    'lantern-glow-inner',
+    'lantern-dense-overview-glow',
   ].forEach((token) => {
     assert.ok(!code.includes(token), `${token} still present`);
   });
@@ -220,8 +238,9 @@ test('a lantern is a bounded shadow plus a core, with no glow layers left', () =
   // the file is checked, whether it is a literal or an interpolation stop.
   const blurs = [
     ...[...layers.matchAll(/'circle-blur':\s*([\d.]+)/g)].map((m) => Number(m[1])),
-    ...[...(/const SHADOW_BLUR = \[([\s\S]*?)\];/.exec(layers)?.[1] || '')
-      .matchAll(/,\s*(0\.\d+),/g)].map((m) => Number(m[1])),
+    ...[
+      ...(/const SHADOW_BLUR = \[([\s\S]*?)\];/.exec(layers)?.[1] || '').matchAll(/,\s*(0\.\d+),/g),
+    ].map((m) => Number(m[1])),
   ];
   assert.ok(blurs.length >= 4, 'expected to find the blur values');
   blurs.forEach((blur) => assert.ok(blur < 0.8, `circle-blur ${blur} is bloom territory`));
@@ -269,8 +288,9 @@ test('the shadow scales with the camera and never shrinks on the way in', () => 
   const layers = read('src/features/map/components/LanternLayers.jsx');
   const stopsOf = (name) => {
     const block = new RegExp(`const ${name} = \\[([\\s\\S]*?)\\];`).exec(layers);
-    return [...block[1].matchAll(/^\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),$/gm)]
-      .map(([, zoom, value]) => [Number(zoom), Number(value)]);
+    return [...block[1].matchAll(/^\s*(\d+(?:\.\d+)?),\s*(\d+(?:\.\d+)?),$/gm)].map(
+      ([, zoom, value]) => [Number(zoom), Number(value)],
+    );
   };
 
   const shadow = stopsOf('SHADOW_RADIUS');
@@ -278,9 +298,12 @@ test('the shadow scales with the camera and never shrinks on the way in', () => 
   assert.ok(shadow.length >= 6 && core.length >= 6);
 
   // Exponential, because each zoom level halves how many metres a pixel covers.
-  assert.match(layers, /const SHADOW_RADIUS = \[\s*\n\s*'interpolate', \['exponential', 1\.5\]/);
+  assert.match(layers, /const SHADOW_RADIUS = \[\s*'interpolate',\s*\['exponential', 1\.5\]/);
 
-  [['shadow', shadow], ['core', core]].forEach(([name, stops]) => {
+  [
+    ['shadow', shadow],
+    ['core', core],
+  ].forEach(([name, stops]) => {
     stops.forEach(([zoom, radius], index) => {
       if (index === 0) return;
       assert.ok(zoom > stops[index - 1][0], `${name} zoom stops out of order at ${zoom}`);
@@ -304,7 +327,7 @@ test('hit testing targets the core, never the shadow', () => {
   const constants = read('src/features/map/mapConstants.js');
   const list = constants.slice(
     constants.indexOf('LANTERN_INTERACTION_LAYER_IDS'),
-    constants.indexOf('];', constants.indexOf('LANTERN_INTERACTION_LAYER_IDS'))
+    constants.indexOf('];', constants.indexOf('LANTERN_INTERACTION_LAYER_IDS')),
   );
   assert.ok(list.includes('lantern-core'));
   // At shadow radius a click would land on whichever disc overlapped the

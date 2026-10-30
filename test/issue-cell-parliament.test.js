@@ -41,12 +41,23 @@ test('lanterns outside the clicked cell do not count', () => {
 });
 
 test('with no fault in the cell, every lantern standing in it decides; with none, the boundary does', () => {
-  assert.equal(issueCellParliamentKey(options([
-    { position: near(0, 0), area: 'LEMBAH PANTAI', fault: false },
-    { position: near(5, 5), area: 'LEMBAH PANTAI', fault: false },
-    { position: near(-5, 5), area: 'SEPUTEH', fault: false },
-  ])), 'LEMBAH PANTAI');
+  assert.equal(
+    issueCellParliamentKey(
+      options([
+        { position: near(0, 0), area: 'LEMBAH PANTAI', fault: false },
+        { position: near(5, 5), area: 'LEMBAH PANTAI', fault: false },
+        { position: near(-5, 5), area: 'SEPUTEH', fault: false },
+      ]),
+    ),
+    'LEMBAH PANTAI',
+  );
   assert.equal(issueCellParliamentKey(options([])), null);
-  assert.equal(issueCellParliamentKey(options([{ position: null, area: 'SEPUTEH', fault: true }])), null);
-  assert.equal(issueCellParliamentKey(options([{ position: near(0, 0), area: '', fault: true }])), null);
+  assert.equal(
+    issueCellParliamentKey(options([{ position: null, area: 'SEPUTEH', fault: true }])),
+    null,
+  );
+  assert.equal(
+    issueCellParliamentKey(options([{ position: near(0, 0), area: '', fault: true }])),
+    null,
+  );
 });

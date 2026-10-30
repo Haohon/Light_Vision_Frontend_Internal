@@ -11,11 +11,14 @@ import {
   shiftIsoDate,
 } from './historicalNight.js';
 
-const getMalaysiaHour = (date = new Date()) => Number(new Intl.DateTimeFormat('en-GB', {
-  timeZone: 'Asia/Kuala_Lumpur',
-  hour: '2-digit',
-  hour12: false,
-}).format(date));
+const getMalaysiaHour = (date = new Date()) =>
+  Number(
+    new Intl.DateTimeFormat('en-GB', {
+      timeZone: 'Asia/Kuala_Lumpur',
+      hour: '2-digit',
+      hour12: false,
+    }).format(date),
+  );
 
 // The view always opens on 18:00, the start of an operational day. Before
 // 18:00 has struck locally, today's rail has not begun, so the most recent
@@ -68,7 +71,9 @@ export const normalizeHistoricalSnapshot = (snapshot) => {
   const features = snapshot.data.features
     .filter((feature) => feature?.properties?.kind !== 'aggregate')
     .map((feature) => {
-      const rawStatus = String(feature?.properties?.status || '').trim().toUpperCase();
+      const rawStatus = String(feature?.properties?.status || '')
+        .trim()
+        .toUpperCase();
       const state = historicalStatusToLanternState(rawStatus);
       return {
         ...feature,
@@ -114,9 +119,10 @@ export const quantizeHistoricalViewport = (viewport) => {
   const latPad = spanLat * HISTORICAL_VIEWPORT_PADDING_RATIO;
   const lngPad = spanLng * HISTORICAL_VIEWPORT_PADDING_RATIO;
   const grid = HISTORICAL_VIEWPORT_GRID_DEGREES;
-  const roundOut = (value, direction) => (
-    Number((direction === 'up' ? Math.ceil(value / grid) : Math.floor(value / grid)) * grid).toFixed(6)
-  );
+  const roundOut = (value, direction) =>
+    Number(
+      (direction === 'up' ? Math.ceil(value / grid) : Math.floor(value / grid)) * grid,
+    ).toFixed(6);
   return {
     north: Math.min(90, Number(roundOut(Number(viewport.north) + latPad, 'up'))),
     south: Math.max(-90, Number(roundOut(Number(viewport.south) - latPad, 'down'))),

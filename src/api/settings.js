@@ -9,4 +9,5 @@ import { apiGet, apiPut } from './client.js';
  */
 export const getAssetLifecycleSettings = (options) => apiGet('/settings/asset-lifecycle', options);
 
-export const updateAssetLifecycleSettings = (settings, options) => apiPut('/settings/asset-lifecycle', settings, options);
+export const updateAssetLifecycleSettings = (settings, options) =>
+  apiPut('/settings/asset-lifecycle', settings, options);

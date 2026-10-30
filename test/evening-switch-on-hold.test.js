@@ -61,7 +61,9 @@ test('a lantern lit at 18:53 reads OFF before 19:00 and ON from 19:00', () => {
 test('DIM is held like ON', () => {
   at(MYT(18, 30));
   assert.equal(
-    getLanternDisplayState(lit8F1B({ status: 'dim', rule_id: 'R03', last_seen: new Date(MYT(18, 25)).toISOString() })).state,
+    getLanternDisplayState(
+      lit8F1B({ status: 'dim', rule_id: 'R03', last_seen: new Date(MYT(18, 25)).toISOString() }),
+    ).state,
     'OFF',
   );
 });
@@ -99,10 +101,12 @@ test('a fault before 19:00 still shows as a fault', () => {
 test('the switch-on carry-over is not held', () => {
   at(MYT(18, 40));
   assert.equal(
-    getLanternDisplayState(lit8F1B({
-      power_up_carry: new Date(MYT(18, 35)).toISOString(),
-      last_seen: new Date(MYT(18, 35)).toISOString(),
-    })).state,
+    getLanternDisplayState(
+      lit8F1B({
+        power_up_carry: new Date(MYT(18, 35)).toISOString(),
+        last_seen: new Date(MYT(18, 35)).toISOString(),
+      }),
+    ).state,
     'ON',
   );
 });

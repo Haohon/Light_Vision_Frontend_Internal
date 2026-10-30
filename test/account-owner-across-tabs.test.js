@@ -16,12 +16,8 @@ beforeEach(() => {
   globalThis.localStorage = storage();
 });
 
-const {
-  readAccountOwner,
-  readCachedAccountSession,
-  writeAccountOwner,
-  writeCachedAccountSession,
-} = await import('../src/features/account/accountSessionCache.js');
+const { readAccountOwner, readCachedAccountSession, writeAccountOwner, writeCachedAccountSession } =
+  await import('../src/features/account/accountSessionCache.js');
 
 const admin = { id: 1, username: 'admin', role: 'admin' };
 const dbkl = { id: 7, username: 'dbkl', display_name: 'DBKL Viewer', role: 'dbkl' };

@@ -39,7 +39,7 @@ function HistoricalStepNav({
   const move = (direction) => {
     const target = Math.max(
       0,
-      Math.min(maxOffset, HISTORICAL_RAIL_MINUTES, offset + direction * stepMinutes)
+      Math.min(maxOffset, HISTORICAL_RAIL_MINUTES, offset + direction * stepMinutes),
     );
     if (target === offset) return;
     const { hour, minute } = getHistoricalPositionAtOffset(target);
@@ -50,7 +50,8 @@ function HistoricalStepNav({
   const atStart = offset <= 0;
   const atEnd = offset >= Math.min(maxOffset, HISTORICAL_RAIL_MINUTES);
 
-  const button = 'flex h-9 w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white/90 text-[10px] font-black uppercase tracking-wide text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.12]';
+  const button =
+    'flex h-9 w-full items-center justify-center gap-1 rounded-lg border border-slate-200 bg-white/90 text-[10px] font-black uppercase tracking-wide text-slate-700 transition hover:bg-slate-100 active:scale-95 disabled:cursor-not-allowed disabled:opacity-40 dark:border-white/10 dark:bg-white/[0.06] dark:text-slate-200 dark:hover:bg-white/[0.12]';
 
   return (
     <div
@@ -96,9 +97,11 @@ function HistoricalStepNav({
                 aria-pressed={isOn}
                 onClick={() => onStepMinutesChange?.(option.minutes)}
                 title={`Move ${option.label} per step`}
-                className={`h-7 w-full rounded-lg text-[10px] font-black uppercase tracking-wide transition ${isOn
-                  ? 'bg-sky-500 text-white shadow-[inset_0_0_0_1px_rgba(56,189,248,0.45)] dark:bg-sky-400/25 dark:text-sky-100'
-                  : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white'}`}
+                className={`h-7 w-full rounded-lg text-[10px] font-black uppercase tracking-wide transition ${
+                  isOn
+                    ? 'bg-sky-500 text-white shadow-[inset_0_0_0_1px_rgba(56,189,248,0.45)] dark:bg-sky-400/25 dark:text-sky-100'
+                    : 'text-slate-500 hover:bg-slate-100 hover:text-slate-900 dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white'
+                }`}
               >
                 {option.label}
               </button>

@@ -43,7 +43,10 @@ test('only an open report id makes a lantern out of service', () => {
 // OFF anyway, so the comparison is made on the axis that keeps it.
 test('an out-of-service lantern is OFF over its retained fault', () => {
   const keepIssue = { preserveDaytimeIssue: true };
-  assert.equal(getLastKnownLanternDisplayState(retainedLanternFault, keepIssue).state, 'LANTERN_FAULT');
+  assert.equal(
+    getLastKnownLanternDisplayState(retainedLanternFault, keepIssue).state,
+    'LANTERN_FAULT',
+  );
   const marked = { ...retainedLanternFault, field_report_id: 7 };
   const shown = getLastKnownLanternDisplayState(marked, keepIssue);
   assert.equal(shown.state, 'OFF');

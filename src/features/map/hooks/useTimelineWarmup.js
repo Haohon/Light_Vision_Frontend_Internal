@@ -25,50 +25,57 @@ export default function useTimelineWarmup({
   // `sequential` is the background (idle) warm-up: one request at a time, so
   // it never holds more than one of the browser's connections. Intent (hover,
   // focus) stays parallel -- the operator is about to open that tab.
-  const warmTimelineMode = useCallback((mode, { sequential = false } = {}) => {
-    if (mode === 'history') {
-      import('../../../components/map/HistoricalCoverageNavigator');
-      import('../../../components/map/HistoricalTrendChart');
-      // The trend lives inside the panel, so without this it cannot start
-      // until that panel's chunk has mounted -- two ~1.5s requests serialised
-      // behind a download.
-      const warmTrend = () => prefetchHistoricalTrend(queryClient, {
-        date: historicalDate,
-        parliamentName: selectedParliamentData?.name || null,
-        sequential,
-      });
-      // Switching tab clears the parliament, so hours and trend warmed for a
-      // selected parliament are keys the Historical tab will never ask for.
-      if (selectedParliamentData) return Promise.resolve();
-      // Only the hour the tab opens on and its neighbour: the tab warms its own
-      // twelve either side once open. From Live the whole radius was 13 night
-      // hours of ~400 KB JSON each, parsed while the operator worked the map.
-      if (sequential) return prefetchHistoricalHours(historicalHour, 1).then(warmTrend);
-      prefetchHistoricalHours(historicalHour, 1);
-      warmTrend();
+  const warmTimelineMode = useCallback(
+    (mode, { sequential = false } = {}) => {
+      if (mode === 'history') {
+        import('../../../components/map/HistoricalCoverageNavigator');
+        import('../../../components/map/HistoricalTrendChart');
+        // The trend lives inside the panel, so without this it cannot start
+        // until that panel's chunk has mounted -- two ~1.5s requests serialised
+        // behind a download.
+        const warmTrend = () =>
+          prefetchHistoricalTrend(queryClient, {
+            date: historicalDate,
+            parliamentName: selectedParliamentData?.name || null,
+            sequential,
+          });
+        // Switching tab clears the parliament, so hours and trend warmed for a
+        // selected parliament are keys the Historical tab will never ask for.
+        if (selectedParliamentData) return Promise.resolve();
+        // Only the hour the tab opens on and its neighbour: the tab warms its own
+        // twelve either side once open. From Live the whole radius was 13 night
+        // hours of ~400 KB JSON each, parsed while the operator worked the map.
+        if (sequential) return prefetchHistoricalHours(historicalHour, 1).then(warmTrend);
+        prefetchHistoricalHours(historicalHour, 1);
+        warmTrend();
+        return Promise.resolve();
+      }
+      if (mode === 'incidents') {
+        import('../../../components/map/IncidentNightNavigator');
+        import('../../../components/map/IncidentNightDetailsPanel');
+        const incidents = prefetchIncidentNightMap(queryClient, incidentDate);
+        return sequential ? incidents : Promise.resolve();
+      }
       return Promise.resolve();
-    }
-    if (mode === 'incidents') {
-      import('../../../components/map/IncidentNightNavigator');
-      import('../../../components/map/IncidentNightDetailsPanel');
-      const incidents = prefetchIncidentNightMap(queryClient, incidentDate);
-      return sequential ? incidents : Promise.resolve();
-    }
-    return Promise.resolve();
-  }, [
-    historicalDate,
-    historicalHour,
-    incidentDate,
-    prefetchHistoricalHours,
-    queryClient,
-    selectedParliamentData,
-  ]);
+    },
+    [
+      historicalDate,
+      historicalHour,
+      incidentDate,
+      prefetchHistoricalHours,
+      queryClient,
+      selectedParliamentData,
+    ],
+  );
 
-  const warmTimelineModeOnce = useCallback((mode, options) => {
-    if (warmedTimelineModesRef.current.has(mode)) return Promise.resolve();
-    warmedTimelineModesRef.current.add(mode);
-    return warmTimelineMode(mode, options);
-  }, [warmTimelineMode]);
+  const warmTimelineModeOnce = useCallback(
+    (mode, options) => {
+      if (warmedTimelineModesRef.current.has(mode)) return Promise.resolve();
+      warmedTimelineModesRef.current.add(mode);
+      return warmTimelineMode(mode, options);
+    },
+    [warmTimelineMode],
+  );
 
   // A cold click with no hover (touch, keyboard) should still be fast, so warm
   // both other modes once the browser is idle rather than only on intent.
@@ -79,8 +86,9 @@ export default function useTimelineWarmup({
   // area request, and the operator watched "scoped request in flight" for 20s+
   // (2026-09-23). The ceiling keeps a live fetch that never resolves from
   // suppressing the warm-up for good.
-  const isLiveMapReadyForWarmup = !isLiveOverviewPending
-    && (!detailStatus?.isEnabled || detailStatus.hasData || Boolean(detailStatus.error));
+  const isLiveMapReadyForWarmup =
+    !isLiveOverviewPending &&
+    (!detailStatus?.isEnabled || detailStatus.hasData || Boolean(detailStatus.error));
   const warmupWaitStartedAtRef = useRef(null);
   const idleWarmupStartedRef = useRef(false);
   useEffect(() => {
@@ -91,8 +99,9 @@ export default function useTimelineWarmup({
       // incidents beside a history chain that is still running.
       if (idleWarmupStartedRef.current) return;
       idleWarmupStartedRef.current = true;
-      warmTimelineModeOnce('history', { sequential: true })
-        .then(() => warmTimelineModeOnce('incidents', { sequential: true }));
+      warmTimelineModeOnce('history', { sequential: true }).then(() =>
+        warmTimelineModeOnce('incidents', { sequential: true }),
+      );
     };
     const waitMs = isLiveMapReadyForWarmup
       ? 0

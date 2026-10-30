@@ -18,15 +18,27 @@ const fresh = (extra) => ({
 });
 
 // R17 "controller won't switch lamp on": commanded ON, dark.
-const r18 = () => fresh({
-  active_rule_id: 'R17', rule_id: 'R17', lamp_state: 'off', pwr: 0.5,
-  status: 'node_fault', current_state: 'node_fault', health_status: 'NODE_FAULT',
-});
+const r18 = () =>
+  fresh({
+    active_rule_id: 'R17',
+    rule_id: 'R17',
+    lamp_state: 'off',
+    pwr: 0.5,
+    status: 'node_fault',
+    current_state: 'node_fault',
+    health_status: 'NODE_FAULT',
+  });
 // R05 AC voltage sensor fault on a lit lantern.
-const r05 = () => fresh({
-  active_rule_id: 'R05', rule_id: 'R05', lamp_state: 'on', pwr: 172,
-  status: 'sensor_fault', current_state: 'sensor_fault', health_status: 'SENSOR_FAULT',
-});
+const r05 = () =>
+  fresh({
+    active_rule_id: 'R05',
+    rule_id: 'R05',
+    lamp_state: 'on',
+    pwr: 172,
+    status: 'sensor_fault',
+    current_state: 'sensor_fault',
+    health_status: 'SENSOR_FAULT',
+  });
 
 test('everyone but DBKL still sees controller and sensor faults', () => {
   assert.equal(getLanternDisplayState(r18()).state, 'NODE_FAULT');
@@ -71,8 +83,14 @@ test('DBKL incident pages keep only site issues and lantern faults', async () =>
     controller: { event_code: 'R17', type: 'node_fault' },
     sensor: { event_code: 'R05', type: 'sensor_fault' },
   };
-  assert.equal(Object.values(alerts).some((alert) => isIncidentHiddenForAudience(alert)), false, 'others see everything');
+  assert.equal(
+    Object.values(alerts).some((alert) => isIncidentHiddenForAudience(alert)),
+    false,
+    'others see everything',
+  );
   setMapDiagnosticsVisible(false);
-  const shown = Object.entries(alerts).filter(([, alert]) => !isIncidentHiddenForAudience(alert)).map(([name]) => name);
+  const shown = Object.entries(alerts)
+    .filter(([, alert]) => !isIncidentHiddenForAudience(alert))
+    .map(([name]) => name);
   assert.deepEqual(shown, ['lampOut', 'powerLoss', 'highVoltage']);
 });

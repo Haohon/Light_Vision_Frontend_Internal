@@ -1,5 +1,22 @@
-import { HISTORICAL_CACHE_GC_MS, HISTORICAL_CACHE_STALE_MS, HISTORICAL_PREFETCH_RADIUS_HOURS, normalizeHistoricalSnapshot, quantizeHistoricalViewport } from '../historicalMapView';
-import { HISTORICAL_DEFAULT_STEP_MINUTES, HISTORICAL_HOURS, HISTORICAL_ISSUE_CACHE_VERSION, HISTORICAL_OPERATION_START_HOUR, buildHistoricalTimeSteps, getHistoricalHourIndex, getHistoricalMaxStepIndex, historicalWindowParams, resolveHistoricalCalendarDate, resolveHistoricalRequestDate } from '../historicalNight';
+import {
+  HISTORICAL_CACHE_GC_MS,
+  HISTORICAL_CACHE_STALE_MS,
+  HISTORICAL_PREFETCH_RADIUS_HOURS,
+  normalizeHistoricalSnapshot,
+  quantizeHistoricalViewport,
+} from '../historicalMapView';
+import {
+  HISTORICAL_DEFAULT_STEP_MINUTES,
+  HISTORICAL_HOURS,
+  HISTORICAL_ISSUE_CACHE_VERSION,
+  HISTORICAL_OPERATION_START_HOUR,
+  buildHistoricalTimeSteps,
+  getHistoricalHourIndex,
+  getHistoricalMaxStepIndex,
+  historicalWindowParams,
+  resolveHistoricalCalendarDate,
+  resolveHistoricalRequestDate,
+} from '../historicalNight';
 import { KL_DEFAULT_BOUNDS } from '../mapViewSettings';
 import { calculateBBox, getParliamentName, normalizeName } from '../lanternAreas';
 import { getHistoricalIssueMap, getHistoricalLanternSnapshot } from '../../../api/analytics';
@@ -34,7 +51,7 @@ export default function useHistoricalMode({
   const historicalAreaBounds = useMemo(() => {
     if (!selectedParliament || !geoJsonData?.features) return null;
     const feature = geoJsonData.features.find(
-      (candidate) => normalizeName(getParliamentName(candidate)) === selectedParliament
+      (candidate) => normalizeName(getParliamentName(candidate)) === selectedParliament,
     );
     if (!feature) return null;
     const bbox = feature._bbox || calculateBBox(feature);
@@ -59,11 +76,11 @@ export default function useHistoricalMode({
     // 3D geometry.
     const source = historicalAreaBounds
       ? {
-        west: historicalAreaBounds[0][0],
-        south: historicalAreaBounds[0][1],
-        east: historicalAreaBounds[1][0],
-        north: historicalAreaBounds[1][1],
-      }
+          west: historicalAreaBounds[0][0],
+          south: historicalAreaBounds[0][1],
+          east: historicalAreaBounds[1][0],
+          north: historicalAreaBounds[1][1],
+        }
       : KL_DEFAULT_BOUNDS;
     const queryViewport = quantizeHistoricalViewport(source);
     if (!queryViewport) return null;
@@ -87,7 +104,7 @@ export default function useHistoricalMode({
   // inside it (user, 23 Oct). Every Historical request carries it.
   const historicalWindow = useMemo(
     () => historicalWindowParams(historicalStepMinutes, historicalMinute),
-    [historicalMinute, historicalStepMinutes]
+    [historicalMinute, historicalStepMinutes],
   );
   const historicalMapParams = useMemo(() => {
     if (!historicalMapBaseParams) return null;
@@ -124,7 +141,14 @@ export default function useHistoricalMode({
       east,
       west,
     };
-  }, [historicalDate, historicalHour, historicalViewport, historicalWindow, isHistoricalLanternZoom, isHistoricalMode]);
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalViewport,
+    historicalWindow,
+    isHistoricalLanternZoom,
+    isHistoricalMode,
+  ]);
 
   const historicalLanternQuery = useQuery({
     queryKey: ['analytics', 'historical-lantern-snapshot', historicalLanternParams],
@@ -138,7 +162,12 @@ export default function useHistoricalMode({
   });
 
   const historicalMapQuery = useQuery({
-    queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, historicalMapParams],
+    queryKey: [
+      'analytics',
+      'historical-issue-map',
+      HISTORICAL_ISSUE_CACHE_VERSION,
+      historicalMapParams,
+    ],
     enabled: isHistoricalMode && Boolean(historicalMapParams),
     // No abort signal. Moving off an hour used to abort its request, the
     // server finished it anyway, and the next step or prefetch asked for the
@@ -161,42 +190,48 @@ export default function useHistoricalMode({
   // The single entry point for moving the historical cursor. Everything --
   // the rail, prev/next, a trend-chart click -- goes through here, so the map,
   // the panels and the stamp can never describe different instants.
-  const commitHistoricalPosition = useCallback((hour, minute = 0) => {
-    const nextHour = Number(hour);
-    if (!HISTORICAL_HOURS.includes(nextHour)) return;
-    const nextMinute = Math.max(0, Math.min(59, Number(minute) || 0));
+  const commitHistoricalPosition = useCallback(
+    (hour, minute = 0) => {
+      const nextHour = Number(hour);
+      if (!HISTORICAL_HOURS.includes(nextHour)) return;
+      const nextMinute = Math.max(0, Math.min(59, Number(minute) || 0));
 
-    // A position that has not happened yet has no snapshot to show.
-    const calendarDate = resolveHistoricalCalendarDate(historicalDate, nextHour);
-    const startsAt = new Date(
-      `${calendarDate}T${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}:00.000+08:00`
-    );
-    if (startsAt > new Date()) return;
+      // A position that has not happened yet has no snapshot to show.
+      const calendarDate = resolveHistoricalCalendarDate(historicalDate, nextHour);
+      const startsAt = new Date(
+        `${calendarDate}T${String(nextHour).padStart(2, '0')}:${String(nextMinute).padStart(2, '0')}:00.000+08:00`,
+      );
+      if (startsAt > new Date()) return;
 
-    startTransition(() => {
-      setHistoricalHour(nextHour);
-      setHistoricalMinute(nextMinute);
-    });
-  }, [historicalDate, setHistoricalHour, setHistoricalMinute]);
+      startTransition(() => {
+        setHistoricalHour(nextHour);
+        setHistoricalMinute(nextMinute);
+      });
+    },
+    [historicalDate, setHistoricalHour, setHistoricalMinute],
+  );
 
   // Kept for callers that only know an hour, such as a trend-chart click.
   const commitHistoricalHour = useCallback(
     (hour) => commitHistoricalPosition(hour, 0),
-    [commitHistoricalPosition]
+    [commitHistoricalPosition],
   );
 
   // Selecting a date restarts the review at the beginning of that operational
   // day, on hourly steps -- the requirement's default, and the only position
   // guaranteed to exist on every rail.
-  const selectHistoricalDate = useCallback((nextDate) => {
-    if (!nextDate) return;
-    startTransition(() => {
-      setHistoricalDate(nextDate);
-      setHistoricalHour(HISTORICAL_OPERATION_START_HOUR);
-      setHistoricalMinute(0);
-      setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
-    });
-  }, [setHistoricalDate, setHistoricalHour, setHistoricalMinute, setHistoricalStepMinutes]);
+  const selectHistoricalDate = useCallback(
+    (nextDate) => {
+      if (!nextDate) return;
+      startTransition(() => {
+        setHistoricalDate(nextDate);
+        setHistoricalHour(HISTORICAL_OPERATION_START_HOUR);
+        setHistoricalMinute(0);
+        setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
+      });
+    },
+    [setHistoricalDate, setHistoricalHour, setHistoricalMinute, setHistoricalStepMinutes],
+  );
 
   // Deliberately not gated on the current mode: this is also used to warm the
   // Historical tab from Live, before the operator has switched.
@@ -208,60 +243,75 @@ export default function useHistoricalMode({
   // would stack them. A superseded chain only finishes the hour already in
   // flight.
   const historicalPrefetchGenerationRef = useRef(0);
-  const prefetchHistoricalHours = useCallback((centerHour = historicalHour, radius = HISTORICAL_PREFETCH_RADIUS_HOURS) => {
-    if (!historicalMapBaseParams) return Promise.resolve();
-    const now = new Date();
+  const prefetchHistoricalHours = useCallback(
+    (centerHour = historicalHour, radius = HISTORICAL_PREFETCH_RADIUS_HOURS) => {
+      if (!historicalMapBaseParams) return Promise.resolve();
+      const now = new Date();
 
-    const centerIndex = getHistoricalHourIndex(centerHour);
-    const hours = HISTORICAL_HOURS
-      .filter((hour, index) => {
+      const centerIndex = getHistoricalHourIndex(centerHour);
+      const hours = HISTORICAL_HOURS.filter((hour, index) => {
         const hDate = resolveHistoricalCalendarDate(historicalDate, hour);
         const hStart = new Date(`${hDate}T${String(hour).padStart(2, '0')}:00:00.000+08:00`);
-        return hStart <= now
-          && Math.abs(index - centerIndex) <= radius;
-      })
-      .sort((hourA, hourB) => (
-        Math.abs(getHistoricalHourIndex(hourA) - centerIndex)
-        - Math.abs(getHistoricalHourIndex(hourB) - centerIndex)
-      ));
+        return hStart <= now && Math.abs(index - centerIndex) <= radius;
+      }).sort(
+        (hourA, hourB) =>
+          Math.abs(getHistoricalHourIndex(hourA) - centerIndex) -
+          Math.abs(getHistoricalHourIndex(hourB) - centerIndex),
+      );
 
-    const prefetchHour = (hour) => {
-      const params = {
-        ...historicalMapBaseParams,
-        date: resolveHistoricalRequestDate(historicalDate, hour),
-        hour,
+      const prefetchHour = (hour) => {
+        const params = {
+          ...historicalMapBaseParams,
+          date: resolveHistoricalRequestDate(historicalDate, hour),
+          hour,
+        };
+        return queryClient.prefetchQuery({
+          queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
+          queryFn: () => getHistoricalIssueMap(params),
+          staleTime: HISTORICAL_CACHE_STALE_MS,
+          gcTime: HISTORICAL_CACHE_GC_MS,
+          structuralSharing: false,
+        });
       };
-      return queryClient.prefetchQuery({
-        queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
-        queryFn: () => getHistoricalIssueMap(params),
-        staleTime: HISTORICAL_CACHE_STALE_MS,
-        gcTime: HISTORICAL_CACHE_GC_MS,
-        structuralSharing: false,
-      });
-    };
 
-    const generation = historicalPrefetchGenerationRef.current + 1;
-    historicalPrefetchGenerationRef.current = generation;
-    return hours.reduce((chain, hour) => chain.then(() => (
-      generation === historicalPrefetchGenerationRef.current ? prefetchHour(hour) : undefined
-    )), Promise.resolve());
-  }, [historicalDate, historicalHour, historicalMapBaseParams, queryClient]);
+      const generation = historicalPrefetchGenerationRef.current + 1;
+      historicalPrefetchGenerationRef.current = generation;
+      return hours.reduce(
+        (chain, hour) =>
+          chain.then(() =>
+            generation === historicalPrefetchGenerationRef.current ? prefetchHour(hour) : undefined,
+          ),
+        Promise.resolve(),
+      );
+    },
+    [historicalDate, historicalHour, historicalMapBaseParams, queryClient],
+  );
 
   // On 15- and 30-minute steps, the windows either side of the one on screen,
   // once it has landed and one at a time: each is its own query on the API
   // (about 2 s cold), so a step finds the next one ready.
   const historicalMapLanded = historicalMapQuery.isSuccess && !historicalMapQuery.isPlaceholderData;
   useEffect(() => {
-    if (!isHistoricalMode || !historicalMapBaseParams || !historicalWindow.span || !historicalMapLanded) return undefined;
+    if (
+      !isHistoricalMode ||
+      !historicalMapBaseParams ||
+      !historicalWindow.span ||
+      !historicalMapLanded
+    )
+      return undefined;
     const steps = buildHistoricalTimeSteps(historicalDate, historicalStepMinutes);
-    const index = steps.findIndex((step) => step.hour === historicalHour && step.minute === historicalWindow.minute);
+    const index = steps.findIndex(
+      (step) => step.hour === historicalHour && step.minute === historicalWindow.minute,
+    );
     if (index < 0) return undefined;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
       for (const offset of [1, -1]) {
         const step = steps[index + offset];
         if (cancelled || !step) continue;
-        const startsAt = Date.parse(`${resolveHistoricalCalendarDate(historicalDate, step.hour)}T${String(step.hour).padStart(2, '0')}:${String(step.minute).padStart(2, '0')}:00+08:00`);
+        const startsAt = Date.parse(
+          `${resolveHistoricalCalendarDate(historicalDate, step.hour)}T${String(step.hour).padStart(2, '0')}:${String(step.minute).padStart(2, '0')}:00+08:00`,
+        );
         if (!Number.isFinite(startsAt) || startsAt > Date.now()) continue;
         const params = {
           ...historicalMapBaseParams,
@@ -269,13 +319,15 @@ export default function useHistoricalMode({
           hour: step.hour,
           ...historicalWindowParams(historicalStepMinutes, step.minute),
         };
-        await queryClient.prefetchQuery({
-          queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
-          queryFn: () => getHistoricalIssueMap(params),
-          staleTime: HISTORICAL_CACHE_STALE_MS,
-          gcTime: HISTORICAL_CACHE_GC_MS,
-          structuralSharing: false,
-        }).catch(() => {});
+        await queryClient
+          .prefetchQuery({
+            queryKey: ['analytics', 'historical-issue-map', HISTORICAL_ISSUE_CACHE_VERSION, params],
+            queryFn: () => getHistoricalIssueMap(params),
+            staleTime: HISTORICAL_CACHE_STALE_MS,
+            gcTime: HISTORICAL_CACHE_GC_MS,
+            structuralSharing: false,
+          })
+          .catch(() => {});
       }
     }, 400);
     return () => {
@@ -300,7 +352,7 @@ export default function useHistoricalMode({
     const now = new Date();
     const calendarDate = resolveHistoricalCalendarDate(historicalDate, historicalHour);
     const cursorStart = new Date(
-      `${calendarDate}T${String(historicalHour).padStart(2, '0')}:${String(historicalMinute).padStart(2, '0')}:00.000+08:00`
+      `${calendarDate}T${String(historicalHour).padStart(2, '0')}:${String(historicalMinute).padStart(2, '0')}:00.000+08:00`,
     );
     if (cursorStart <= now) return;
 
@@ -311,7 +363,14 @@ export default function useHistoricalMode({
       setHistoricalHour(latest.snapshotHour);
       setHistoricalMinute(latest.minute);
     });
-  }, [historicalDate, historicalHour, historicalMinute, historicalStepMinutes, setHistoricalHour, setHistoricalMinute]);
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalMinute,
+    historicalStepMinutes,
+    setHistoricalHour,
+    setHistoricalMinute,
+  ]);
 
   /*
    * Warm the neighbouring hours as soon as the cursor lands.

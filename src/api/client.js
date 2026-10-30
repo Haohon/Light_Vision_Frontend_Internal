@@ -1,9 +1,10 @@
 const DEFAULT_API_BASE = '/api';
 
 export const getApiBase = () => {
-  const base = (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE)
-    || (typeof globalThis !== 'undefined' && globalThis.process?.env?.VITE_API_BASE)
-    || DEFAULT_API_BASE;
+  const base =
+    (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE) ||
+    (typeof globalThis !== 'undefined' && globalThis.process?.env?.VITE_API_BASE) ||
+    DEFAULT_API_BASE;
   return base.replace(/\/$/, '');
 };
 
@@ -32,10 +33,7 @@ export class ApiError extends Error {
  *    failing locally without ever retrying the network, and the only recovery
  *    was a manual page reload.
  */
-const UNIMPLEMENTED_ROUTES = new Set([
-  '/incidents',
-  '/parlimens',
-]);
+const UNIMPLEMENTED_ROUTES = new Set(['/incidents', '/parlimens']);
 
 export const ROUTE_COOLDOWN_MS = 60_000;
 
@@ -69,24 +67,15 @@ export const isRouteKnownUnavailable = (path) => {
 // Exposed for tests and for an explicit "retry now" affordance in the UI.
 export const clearRouteCooldowns = () => routeCooldowns.clear();
 
-export const isRouteUnavailableError = (error) => (
-  error instanceof ApiError
-  && (
-    error.status === 404
-    || error.status === 501
-    || error.status === 0
-    || (typeof error.message === 'string' && error.message.startsWith('API route is unavailable:'))
-  )
-);
+export const isRouteUnavailableError = (error) =>
+  error instanceof ApiError &&
+  (error.status === 404 ||
+    error.status === 501 ||
+    error.status === 0 ||
+    (typeof error.message === 'string' && error.message.startsWith('API route is unavailable:')));
 
 export async function apiFetch(path, options = {}) {
-  const {
-    timeout = 10000,
-    headers,
-    body,
-    signal: externalSignal,
-    ...fetchOptions
-  } = options;
+  const { timeout = 10000, headers, body, signal: externalSignal, ...fetchOptions } = options;
 
   if (isRouteKnownUnavailable(path)) {
     throw new ApiError(`API route is unavailable: ${path}`, { path, status: 404 });
@@ -140,7 +129,7 @@ export async function apiFetch(path, options = {}) {
           body: looksLikeHtml
             ? { error: 'The server returned an HTML page instead of API JSON.' }
             : data,
-        }
+        },
       );
     }
 
@@ -171,8 +160,10 @@ export async function apiFetch(path, options = {}) {
 }
 
 export const apiGet = (path, options) => apiFetch(path, { ...options, method: 'GET' });
-export const apiPost = (path, body, options) => apiFetch(path, { ...options, method: 'POST', body });
-export const apiPatch = (path, body, options) => apiFetch(path, { ...options, method: 'PATCH', body });
+export const apiPost = (path, body, options) =>
+  apiFetch(path, { ...options, method: 'POST', body });
+export const apiPatch = (path, body, options) =>
+  apiFetch(path, { ...options, method: 'PATCH', body });
 export const apiPut = (path, body, options) => apiFetch(path, { ...options, method: 'PUT', body });
 export const apiDelete = (path, options) => apiFetch(path, { ...options, method: 'DELETE' });
 

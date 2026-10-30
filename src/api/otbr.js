@@ -7,10 +7,13 @@ export const updateOtbr = (id, data) => apiPatch(`/otbr/${encodeURIComponent(id)
 export const deleteOtbr = (id) => apiDelete(`/otbr/${encodeURIComponent(id)}`);
 export const getOtbrLocations = () => apiGet('/otbr/locations');
 export const pingOtbr = (ip) => apiGet(`/otbr/ping/${encodeURIComponent(ip)}`);
-export const updateOtbrStatus = (id, data) => apiPost(`/otbr/${encodeURIComponent(id)}/status`, data);
-export const pollOtbrHeartbeat = (id) => apiPost(`/otbr/${encodeURIComponent(id)}/poll-heartbeat`, {});
+export const updateOtbrStatus = (id, data) =>
+  apiPost(`/otbr/${encodeURIComponent(id)}/status`, data);
+export const pollOtbrHeartbeat = (id) =>
+  apiPost(`/otbr/${encodeURIComponent(id)}/poll-heartbeat`, {});
 export const pollOtbrFtdAll = (id) => apiPost(`/otbr/${encodeURIComponent(id)}/poll-ftd-all`, {});
-export const updateOtbrDataset = (id, data) => apiPost(`/otbr/${encodeURIComponent(id)}/dataset`, data);
+export const updateOtbrDataset = (id, data) =>
+  apiPost(`/otbr/${encodeURIComponent(id)}/dataset`, data);
 
 export default {
   listOtbrs,
@@ -25,4 +28,3 @@ export default {
   pollOtbrFtdAll,
   updateOtbrDataset,
 };
-

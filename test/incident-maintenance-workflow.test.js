@@ -118,11 +118,15 @@ const MOCK_BLACKOUT_GROUPS = [
 // browser.
 const fakeTickets = new Map();
 let nextFakeTicketId = 1;
-const fakeTicketJson = (ticket) => ({ ...ticket, ticket_no: `MT-${String(ticket.id).padStart(5, '0')}` });
-const jsonResponse = (body, status = 200) => new Response(JSON.stringify(body), {
-  status,
-  headers: { 'Content-Type': 'application/json' },
+const fakeTicketJson = (ticket) => ({
+  ...ticket,
+  ticket_no: `MT-${String(ticket.id).padStart(5, '0')}`,
 });
+const jsonResponse = (body, status = 200) =>
+  new Response(JSON.stringify(body), {
+    status,
+    headers: { 'Content-Type': 'application/json' },
+  });
 function fakeMaintenanceApi(urlStr, options) {
   const path = new URL(urlStr).pathname.replace(/^\/api/, '');
   const method = String(options.method || 'GET').toUpperCase();
@@ -130,8 +134,17 @@ function fakeMaintenanceApi(urlStr, options) {
   const now = new Date().toISOString();
   if (path === '/maintenance/tickets' && method === 'POST') {
     const ticket = {
-      id: nextFakeTicketId++, status: 'todo', source: 'manual', title: body.title, priority: body.priority,
-      parlimen: body.parlimen, group_id: body.group_id, crew: null, members: [], incident_ref: body.incident_ref, opened_at: now,
+      id: nextFakeTicketId++,
+      status: 'todo',
+      source: 'manual',
+      title: body.title,
+      priority: body.priority,
+      parlimen: body.parlimen,
+      group_id: body.group_id,
+      crew: null,
+      members: [],
+      incident_ref: body.incident_ref,
+      opened_at: now,
     };
     fakeTickets.set(ticket.id, ticket);
     return jsonResponse({ ticket: fakeTicketJson(ticket), events: [] }, 201);
@@ -143,9 +156,19 @@ function fakeMaintenanceApi(urlStr, options) {
   if (action) {
     const ticket = fakeTickets.get(Number(action[1]));
     if (!ticket) return jsonResponse({ error: 'Ticket not found' }, 404);
-    if (action[2] === 'start' || action[2] === 'resume') { ticket.status = 'in_progress'; ticket.started_at ||= now; }
-    if (action[2] === 'hold') { ticket.status = 'on_hold'; ticket.hold_reason = body.reason; }
-    if (action[2] === 'resolve') { ticket.status = 'resolved'; ticket.resolution = body.outcome; ticket.resolved_at = now; }
+    if (action[2] === 'start' || action[2] === 'resume') {
+      ticket.status = 'in_progress';
+      ticket.started_at ||= now;
+    }
+    if (action[2] === 'hold') {
+      ticket.status = 'on_hold';
+      ticket.hold_reason = body.reason;
+    }
+    if (action[2] === 'resolve') {
+      ticket.status = 'resolved';
+      ticket.resolution = body.outcome;
+      ticket.resolved_at = now;
+    }
     return jsonResponse({ ticket: fakeTicketJson(ticket), events: [] });
   }
   return jsonResponse({ error: 'Not found' }, 404);
@@ -222,7 +245,10 @@ test('IM11-001 & IM11-002: Incident and member domain structures from real API d
   assert.ok(inc.incident_id, 'Incident must have incident_id');
   assert.ok(Object.values(INCIDENT_STATUS).includes(inc.incident_status), 'Valid incident_status');
   assert.ok(Object.values(TECHNICAL_STATE).includes(inc.technical_state), 'Valid technical_state');
-  assert.ok(Object.values(MAINTENANCE_STATUS).includes(inc.maintenance_status), 'Valid maintenance_status');
+  assert.ok(
+    Object.values(MAINTENANCE_STATUS).includes(inc.maintenance_status),
+    'Valid maintenance_status',
+  );
 });
 
 test('IM11 active incidents require confirmation in the current Live Map snapshot', async () => {
@@ -254,7 +280,11 @@ test('IM11-006 & MO-001: Request maintenance creates and links ticket (M:N)', as
     note: 'Lantern failure needs physical inspection',
   });
   assert.ok(result.ticket_id, 'Ticket ID must be returned');
-  assert.equal(result.ticket.incident_ref, 'INC-AL-1042', 'The ticket records the incident it came from');
+  assert.equal(
+    result.ticket.incident_ref,
+    'INC-AL-1042',
+    'The ticket records the incident it came from',
+  );
   assert.equal(result.incident.maintenance_required, true);
   assert.ok(result.incident.maintenance.ticket_ids.includes(result.ticket_id));
 });
@@ -268,7 +298,9 @@ test('IM11-007, MO-005, MO-006, MO-007: Maintenance ticket Kanban lifecycle (TOD
   });
   assert.equal(ticket.status, TICKET_STATUS.TODO);
 
-  const { ticket: started } = await startMaintenanceTicket(ticket.id, { note: 'Technician started inspection' });
+  const { ticket: started } = await startMaintenanceTicket(ticket.id, {
+    note: 'Technician started inspection',
+  });
   assert.equal(started.status, TICKET_STATUS.IN_PROGRESS);
   assert.ok(started.work_started_at);
 
@@ -296,7 +328,11 @@ test('IM11-008, IM11-009, IM11-010 & MO-009: Maintenance ticket RESOLVED trigger
 
   // 3. Verify linked incident INC-AL-1042 has moved to MONITORING (not immediately RESOLVED)
   const inc = await getIncident('INC-AL-1042');
-  assert.equal(inc.incident_status, INCIDENT_STATUS.MONITORING, 'Incident must be in MONITORING after maintenance resolved');
+  assert.equal(
+    inc.incident_status,
+    INCIDENT_STATUS.MONITORING,
+    'Incident must be in MONITORING after maintenance resolved',
+  );
   assert.equal(inc.maintenance_status, MAINTENANCE_STATUS.RESOLVED);
 
   // 4. Complete verification passes -> Incident RESOLVED
@@ -323,14 +359,18 @@ test('IM11-018: Privileged Force-Resolve sets OPERATOR_OVERRIDE with audit reaso
 // server opens them from the rule engine (pole events are R14, P1 there).
 test('Pole Leaning (R15 / Structural) is categorized as CRITICAL in Incidents', async () => {
   const incRes = await listIncidents();
-  const poleInc = incRes.items.find((i) => i.primary_rule_id === 'R15' || i.fault_code === 'POLE_LEANING');
+  const poleInc = incRes.items.find(
+    (i) => i.primary_rule_id === 'R15' || i.fault_code === 'POLE_LEANING',
+  );
   assert.ok(poleInc, 'Must have R15 Pole Leaning incident');
   assert.equal(poleInc.severity, 'CRITICAL', 'Pole leaning incident severity must be CRITICAL');
   assert.equal(poleInc.primary_rule_id, 'R15');
 });
 
 test('Parliament resolution: Never displays generic "Kuala Lumpur" and accurately maps group prefixes to 11 official parliaments', async () => {
-  const { resolveParliament, isRealParliament, OFFICIAL_PARLIAMENTS } = await import('../src/utils/parliamentResolver.js');
+  const { resolveParliament, isRealParliament, OFFICIAL_PARLIAMENTS } = await import(
+    '../src/utils/parliamentResolver.js'
+  );
 
   // Test individual group names from user's screenshot
   assert.equal(resolveParliament({ group_name: 'SG_DMR' }).parlimen_name, 'Segambut');
@@ -352,8 +392,15 @@ test('Parliament resolution: Never displays generic "Kuala Lumpur" and accuratel
   // Check that all current incidents in the store have valid parliament names and NOT 'Kuala Lumpur'
   const incRes = await listIncidents();
   incRes.items.forEach((inc) => {
-    assert.notEqual(inc.parlimen_name, 'Kuala Lumpur', `Incident ${inc.incident_id} should not have parlimen_name 'Kuala Lumpur'`);
+    assert.notEqual(
+      inc.parlimen_name,
+      'Kuala Lumpur',
+      `Incident ${inc.incident_id} should not have parlimen_name 'Kuala Lumpur'`,
+    );
     assert.notEqual(inc.parlimen_name, 'Federal Territory');
-    assert.ok(isRealParliament(inc.parlimen_name), `Incident ${inc.incident_id} has invalid parliament '${inc.parlimen_name}'`);
+    assert.ok(
+      isRealParliament(inc.parlimen_name),
+      `Incident ${inc.incident_id} has invalid parliament '${inc.parlimen_name}'`,
+    );
   });
 });

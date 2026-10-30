@@ -87,19 +87,21 @@ export const SHARED_MARK_RAMP_END_ZOOM = 19.6;
 // so the ramp is sampled at both ends and in the middle.
 const SHARED_MARK_RAMP_STOPS = 6;
 const SHARED_MARK_EXTRA_STOPS = [
-  ...Array.from({ length: SHARED_MARK_RAMP_STOPS + 1 }, (_, step) => (
-    SHARED_MARK_RAMP_START_ZOOM
-    + ((SHARED_MARK_RAMP_END_ZOOM - SHARED_MARK_RAMP_START_ZOOM) * (step / SHARED_MARK_RAMP_STOPS))
-  )),
-  19, 20, 21, 22,
+  ...Array.from(
+    { length: SHARED_MARK_RAMP_STOPS + 1 },
+    (_, step) =>
+      SHARED_MARK_RAMP_START_ZOOM +
+      (SHARED_MARK_RAMP_END_ZOOM - SHARED_MARK_RAMP_START_ZOOM) * (step / SHARED_MARK_RAMP_STOPS),
+  ),
+  19,
+  20,
+  21,
+  22,
 ];
 
 export const sharedMarkRadiusAt = (anchor, zoom) => {
   const clamped = Math.min(Math.max(zoom, SHARED_MARK_ANCHOR_ZOOM), SHARED_MARK_TOP_ZOOM);
-  return Math.max(
-    SHARED_MARK_MIN_RADIUS,
-    anchor * (2 ** (clamped - SHARED_MARK_ANCHOR_ZOOM)),
-  );
+  return Math.max(SHARED_MARK_MIN_RADIUS, anchor * 2 ** (clamped - SHARED_MARK_ANCHOR_ZOOM));
 };
 
 // 0 below the ramp (the mark is drawn exactly as a lone mark is), 1 from the
@@ -107,8 +109,9 @@ export const sharedMarkRadiusAt = (anchor, zoom) => {
 export const sharedMarkRampAt = (zoom) => {
   if (!(zoom > SHARED_MARK_RAMP_START_ZOOM)) return 0;
   if (zoom >= SHARED_MARK_RAMP_END_ZOOM) return 1;
-  return (zoom - SHARED_MARK_RAMP_START_ZOOM)
-    / (SHARED_MARK_RAMP_END_ZOOM - SHARED_MARK_RAMP_START_ZOOM);
+  return (
+    (zoom - SHARED_MARK_RAMP_START_ZOOM) / (SHARED_MARK_RAMP_END_ZOOM - SHARED_MARK_RAMP_START_ZOOM)
+  );
 };
 
 // Evaluate ['interpolate', ['exponential', b] | ['linear'], ['zoom'], z, v, …]
@@ -126,10 +129,9 @@ export const evaluateZoomCurve = (curve, zoom) => {
     const [z0, v0] = stops[index];
     const [z1, v1] = stops[index + 1];
     if (zoom < z0 || zoom > z1) continue;
-    const t = base === 1
-      ? (zoom - z0) / (z1 - z0)
-      : ((base ** (zoom - z0)) - 1) / ((base ** (z1 - z0)) - 1);
-    return v0 + (t * (v1 - v0));
+    const t =
+      base === 1 ? (zoom - z0) / (z1 - z0) : (base ** (zoom - z0) - 1) / (base ** (z1 - z0) - 1);
+    return v0 + t * (v1 - v0);
   }
   return stops[stops.length - 1][1];
 };
@@ -152,39 +154,40 @@ export const sharedAwareRadius = (normalCurve, sharedAnchor, statusFactors = nul
   for (let index = 3; index < normalCurve.length; index += 2) zooms.add(normalCurve[index]);
 
   const expression = ['interpolate', normalCurve[1], ['zoom']];
-  [...zooms].sort((a, b) => a - b).forEach((zoom) => {
-    const normal = evaluateZoomCurve(normalCurve, zoom);
-    const grounded = sharedMarkRadiusAt(sharedAnchor, zoom);
-    const ramp = sharedMarkRampAt(zoom);
-    const { on = 1, off = 1 } = statusFactors || {};
-    /*
-     * Both branches are plain numbers by the time they reach the expression,
-     * so the ONE zoom interpolate stays outermost -- see the note above.
-     *
-     * The ramp is GEOMETRIC, not linear. The two ends are ~10x apart, and a
-     * linear blend spends most of the range near the top and then drops the
-     * remaining difference in the last fraction of a zoom level -- which is
-     * the snap again, just narrower (measured: 1.24x between z18.10 and
-     * z18.15, against 1.08x here). Interpolating the RATIO gives the same
-     * proportional change per zoom level all the way down, which is what
-     * reads as one continuous movement while the camera descends.
-     */
-    const sharedAt = (factor) => {
-      const from = normal * factor;
-      if (!(from > 0) || !(grounded > 0)) return grounded;
-      return from * ((grounded / from) ** ramp);
-    };
-    const byStatus = (pick) => (
-      (on === 1 && off === 1)
-        ? pick(1)
-        : ['match', ['get', 'status'], 'ON', pick(on), 'OFF', pick(off), pick(1)]
-    );
-    expression.push(zoom, [
-      'case',
-      ['boolean', ['get', 'shared_pole'], false],
-      byStatus(sharedAt),
-      byStatus((factor) => normal * factor),
-    ]);
-  });
+  [...zooms]
+    .sort((a, b) => a - b)
+    .forEach((zoom) => {
+      const normal = evaluateZoomCurve(normalCurve, zoom);
+      const grounded = sharedMarkRadiusAt(sharedAnchor, zoom);
+      const ramp = sharedMarkRampAt(zoom);
+      const { on = 1, off = 1 } = statusFactors || {};
+      /*
+       * Both branches are plain numbers by the time they reach the expression,
+       * so the ONE zoom interpolate stays outermost -- see the note above.
+       *
+       * The ramp is GEOMETRIC, not linear. The two ends are ~10x apart, and a
+       * linear blend spends most of the range near the top and then drops the
+       * remaining difference in the last fraction of a zoom level -- which is
+       * the snap again, just narrower (measured: 1.24x between z18.10 and
+       * z18.15, against 1.08x here). Interpolating the RATIO gives the same
+       * proportional change per zoom level all the way down, which is what
+       * reads as one continuous movement while the camera descends.
+       */
+      const sharedAt = (factor) => {
+        const from = normal * factor;
+        if (!(from > 0) || !(grounded > 0)) return grounded;
+        return from * (grounded / from) ** ramp;
+      };
+      const byStatus = (pick) =>
+        on === 1 && off === 1
+          ? pick(1)
+          : ['match', ['get', 'status'], 'ON', pick(on), 'OFF', pick(off), pick(1)];
+      expression.push(zoom, [
+        'case',
+        ['boolean', ['get', 'shared_pole'], false],
+        byStatus(sharedAt),
+        byStatus((factor) => normal * factor),
+      ]);
+    });
   return expression;
 };

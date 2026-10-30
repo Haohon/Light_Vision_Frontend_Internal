@@ -65,7 +65,8 @@ const OUTCOME_SEGMENTS = [
 const count = (value) => Number(value || 0).toLocaleString();
 const pct = (value) => `${Number(value || 0).toFixed(1)}%`;
 
-const PANEL = 'rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4';
+const PANEL =
+  'rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-4';
 const PANEL_TITLE = 'text-sm font-black text-slate-900 dark:text-white';
 const PANEL_NOTE = 'mt-0.5 text-xs font-semibold text-slate-500';
 
@@ -113,9 +114,9 @@ export default function NightOutcomeByParliament({
   }
 
   // An outcome nobody has any lanterns in is noise in the legend.
-  const segments = OUTCOME_SEGMENTS.filter((segment) => (
-    (fleet?.[segment.key] || 0) > 0 || rows.some((row) => (row[segment.key] || 0) > 0)
-  ));
+  const segments = OUTCOME_SEGMENTS.filter(
+    (segment) => (fleet?.[segment.key] || 0) > 0 || rows.some((row) => (row[segment.key] || 0) > 0),
+  );
 
   return (
     <div className="space-y-4">
@@ -127,15 +128,19 @@ export default function NightOutcomeByParliament({
               <div
                 key={segment.key}
                 title={segment.note}
-                className={isHealthy
-                  ? 'rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-3'
-                  : 'rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3'}
+                className={
+                  isHealthy
+                    ? 'rounded-lg border border-emerald-400/40 bg-emerald-500/10 p-3'
+                    : 'rounded-lg border border-slate-200 dark:border-slate-800 bg-slate-50 dark:bg-slate-900/50 p-3'
+                }
               >
                 <div className="flex items-center gap-1.5 text-[10px] font-black uppercase tracking-[0.12em] text-slate-500 dark:text-slate-400">
                   <span className={`h-2 w-2 rounded-full ${segment.dot}`} />
                   {segment.label}
                 </div>
-                <div className={`mt-0.5 font-black leading-none ${isHealthy ? 'text-3xl' : 'text-2xl'} ${segment.text}`}>
+                <div
+                  className={`mt-0.5 font-black leading-none ${isHealthy ? 'text-3xl' : 'text-2xl'} ${segment.text}`}
+                >
                   {pct(fleet[`${segment.key}Pct`])}
                 </div>
                 <div className="mt-1 text-[11px] font-bold text-slate-600 dark:text-slate-300">
@@ -201,9 +206,9 @@ export default function NightOutcomeByParliament({
             <div className={PANEL}>
               <div className={PANEL_TITLE}>Where to send a crew first</div>
               <div className={PANEL_NOTE}>
-                Road groups with the most faulty lanterns {nightPhrase} — {count(roads.faultyTotal)} faulty
-                lanterns across {count(roads.groupCount)} road groups in total. Ranked by how many lamps
-                are broken, not by percentage.
+                Road groups with the most faulty lanterns {nightPhrase} — {count(roads.faultyTotal)}{' '}
+                faulty lanterns across {count(roads.groupCount)} road groups in total. Ranked by how
+                many lamps are broken, not by percentage.
               </div>
               <div className="mt-2">
                 {roads.faulty.map((road) => (
@@ -234,9 +239,9 @@ export default function NightOutcomeByParliament({
             <div className={PANEL}>
               <div className={PANEL_TITLE}>Whole roads with no signal</div>
               <div className={PANEL_NOTE}>
-                Every lantern on these roads went quiet all night. That is usually one shared
-                cause — a feeder, a gateway or a comms link — so it is one thing to check, not one
-                per lamp. {count(roads.silentGroupCount)} road groups like this, covering{' '}
+                Every lantern on these roads went quiet all night. That is usually one shared cause
+                — a feeder, a gateway or a comms link — so it is one thing to check, not one per
+                lamp. {count(roads.silentGroupCount)} road groups like this, covering{' '}
                 {count(roads.silentLanternCount)} lanterns.
               </div>
               <div className="mt-2">

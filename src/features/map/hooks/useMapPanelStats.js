@@ -1,7 +1,11 @@
 import { EMPTY_ARRAY } from '../mapViewSettings';
 import { OFF_REASON_LABELS } from '../offReasons';
 import { STATE_FILTER_LABELS, countStateDimensions, lifecycleOfReport } from '../stateDimensions';
-import { blackoutZoneSignature, buildBlackoutZones, collectMemberPositions } from '../blackoutZones';
+import {
+  blackoutZoneSignature,
+  buildBlackoutZones,
+  collectMemberPositions,
+} from '../blackoutZones';
 import { clusterBlackoutRows, clusterStartClock, getBlackoutClusters } from '../blackoutClusters';
 import { describeDefaultProfile } from '../controlProfile';
 import { getGroupName, getLanternDisplayId, isDeviceInGroup } from '../lanternIdentity';
@@ -53,11 +57,16 @@ export default function useMapPanelStats({
   const blackoutGroups = useMemo(() => {
     const selectedParlimenName = selectedParliamentData?.name || null;
     const streetBlackouts = liveGroupSnapshots
-      .filter((group) => (
-        group.blackout > 0
-        && (!selectedParlimenName || normalizeName(group.parlimen || '') === normalizeName(selectedParlimenName))
-      ))
-      .sort((a, b) => b.blackout - a.blackout || b.powerLoss - a.powerLoss || a.name.localeCompare(b.name));
+      .filter(
+        (group) =>
+          group.blackout > 0 &&
+          (!selectedParlimenName ||
+            normalizeName(group.parlimen || '') === normalizeName(selectedParlimenName)),
+      )
+      .sort(
+        (a, b) =>
+          b.blackout - a.blackout || b.powerLoss - a.powerLoss || a.name.localeCompare(b.name),
+      );
     return [...clusterBlackoutRows(blackoutClusters, selectedParlimenName), ...streetBlackouts];
   }, [blackoutClusters, liveGroupSnapshots, selectedParliamentData]);
 
@@ -75,25 +84,33 @@ export default function useMapPanelStats({
       groups = historicalBlackoutGroups.map((group) => ({
         id: group.id,
         name: group.name || 'Blackout',
-        count: Number(group.critical_count ?? group.critical_lanterns?.length ?? group.member_count ?? 0),
+        count: Number(
+          group.critical_count ?? group.critical_lanterns?.length ?? group.member_count ?? 0,
+        ),
         clock: clusterStartClock({ startedAt: group.started_at }),
         parlimen: group.parlimen || null,
         center: null,
       }));
-      positions = collectMemberPositions(groups.map((group) => group.id), [historicalCursorFeatures], {
-        groupOf: (feature) => feature.properties?.blackout_group_id,
-        positionOf: (feature) => feature.geometry?.coordinates,
-        keyOf: (feature) => feature.properties?.identity_key || feature.properties?.lantern_id,
-      });
+      positions = collectMemberPositions(
+        groups.map((group) => group.id),
+        [historicalCursorFeatures],
+        {
+          groupOf: (feature) => feature.properties?.blackout_group_id,
+          positionOf: (feature) => feature.geometry?.coordinates,
+          keyOf: (feature) => feature.properties?.identity_key || feature.properties?.lantern_id,
+        },
+      );
     } else if (!isIncidentMode) {
-      groups = blackoutGroups.filter((group) => group.kind === 'cluster').map((group) => ({
-        id: group.name,
-        name: group.label,
-        count: group.memberCount,
-        clock: clusterStartClock(group),
-        parlimen: group.parlimen,
-        center: group.center,
-      }));
+      groups = blackoutGroups
+        .filter((group) => group.kind === 'cluster')
+        .map((group) => ({
+          id: group.name,
+          name: group.label,
+          count: group.memberCount,
+          clock: clusterStartClock(group),
+          parlimen: group.parlimen,
+          center: group.center,
+        }));
       // Inside an area a blackout outline is a fault marker, so the first
       // layer leaves it out (user rule 2026-10-13: ON/OFF only until a fault
       // filter is picked). It comes back with Fault or Site issue -- a
@@ -102,11 +119,15 @@ export default function useMapPanelStats({
       if (visualSelectedParliament && !showsSiteIssueMarkers) {
         groups = groups.filter((group) => group.id === selectedAffectedRoad);
       }
-      positions = collectMemberPositions(groups.map((group) => group.id), [lanterns, bootstrapOverview?.points], {
-        groupOf: (point) => point.blackout_cluster_id,
-        positionOf: getLanternPosition,
-        keyOf: (point) => point.identity_key || point.node_id || point.lantern_id,
-      });
+      positions = collectMemberPositions(
+        groups.map((group) => group.id),
+        [lanterns, bootstrapOverview?.points],
+        {
+          groupOf: (point) => point.blackout_cluster_id,
+          positionOf: getLanternPosition,
+          keyOf: (point) => point.identity_key || point.node_id || point.lantern_id,
+        },
+      );
       selectedId = selectedAffectedRoad;
     }
     // A heartbeat that moves nothing keeps the same objects, so the sources
@@ -141,7 +162,6 @@ export default function useMapPanelStats({
     return mapVisibleLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
   }, [mapVisibleLanterns, selectedGroup]);
 
-
   // Open field reports, for the city view's lifecycle rows: the city view
   // holds only fault points, and a lantern out of service is not one.
   const openFieldReportsQuery = useQuery({
@@ -168,7 +188,10 @@ export default function useMapPanelStats({
    */
   const stateCounts = useMemo(() => {
     if (usesHistoricalSnapshot) return null;
-    const counts = countStateDimensions(panelMapLanterns, { blackoutGroups, at: Math.max(Date.now(), controlClock) });
+    const counts = countStateDimensions(panelMapLanterns, {
+      blackoutGroups,
+      at: Math.max(Date.now(), controlClock),
+    });
     // The Control Profile line under its title: "P0 · ON 100% since 19:05 ·
     // next: OFF at 07:00".
     counts.controlLine = describeDefaultProfile(Math.max(Date.now(), controlClock));
@@ -182,7 +205,9 @@ export default function useMapPanelStats({
     }
     if (selectedParliamentData || visualSelectedParliament) {
       if (isAreaNetworkPartial) return { ...counts, loading: true };
-      counts.fresh = panelMapLanterns.filter((device) => getLanternFreshness(device) === 'FRESH').length;
+      counts.fresh = panelMapLanterns.filter(
+        (device) => getLanternFreshness(device) === 'FRESH',
+      ).length;
       return counts;
     }
     // The city view holds no late lantern (they are not fault points), so it
@@ -219,34 +244,47 @@ export default function useMapPanelStats({
         ON: displayedInferredOn,
         OFF: Number(stored.inferred_off || 0) + Math.max(0, inferredOn - displayedInferredOn),
       };
-      counts.newlyInstalled = Number.isFinite(Number(stored.newly_installed)) ? Number(stored.newly_installed) : null;
+      counts.newlyInstalled = Number.isFinite(Number(stored.newly_installed))
+        ? Number(stored.newly_installed)
+        : null;
       // Decommissioned lanterns hidden from the map are in no operating row,
       // so not in Registered either: the rows still add up to it.
       counts.hiddenFromMap = Number(stored.hidden_from_map || 0);
       counts.total = Math.max(0, counts.total - counts.hiddenFromMap);
       // The highlight period in force (set under Settings › Asset conditions).
       const highlightDays = Number(overviewSummary?.newly_installed_days);
-      counts.newlyInstalledDays = Number.isFinite(highlightDays) && highlightDays > 0 ? highlightDays : null;
+      counts.newlyInstalledDays =
+        Number.isFinite(highlightDays) && highlightDays > 0 ? highlightDays : null;
     } else {
-      counts.operating = { ON: on, OFF: Math.max(0, total - on - unknown), LIFECYCLE: 0, UNKNOWN: unknown };
+      counts.operating = {
+        ON: on,
+        OFF: Math.max(0, total - on - unknown),
+        LIFECYCLE: 0,
+        UNKNOWN: unknown,
+      };
     }
     const underVoltage = Number(overviewSummary?.warning_counts?.under_voltage);
     if (Number.isFinite(underVoltage)) counts.site.UNDER_VOLTAGE = underVoltage;
     // The city view holds only fault points: the Control Profile counts are
     // the API's, over every lantern, as of its response (a dash without them).
     const control = overviewSummary?.control_counts;
-    counts.control = control && Number.isFinite(Number(control.ON))
-      ? {
-        ON: Number(control.ON || 0),
-        DIM: Number(control.DIM || 0),
-        OFF: Number(control.OFF || 0),
-        TIMETABLE: Number(control.TIMETABLE || 0),
-        MANUAL: Number(control.MANUAL || 0),
-      }
-      : { ON: null, DIM: null, OFF: null, TIMETABLE: null, MANUAL: null };
+    counts.control =
+      control && Number.isFinite(Number(control.ON))
+        ? {
+            ON: Number(control.ON || 0),
+            DIM: Number(control.DIM || 0),
+            OFF: Number(control.OFF || 0),
+            TIMETABLE: Number(control.TIMETABLE || 0),
+            MANUAL: Number(control.MANUAL || 0),
+          }
+        : { ON: null, DIM: null, OFF: null, TIMETABLE: null, MANUAL: null };
     // Unread (still loading, or refused for this account) is a dash, never 0.
-    const reports = Array.isArray(openFieldReportsQuery.data?.rows) ? openFieldReportsQuery.data.rows : null;
-    Object.keys(counts.lifecycle).forEach((key) => { counts.lifecycle[key] = reports ? 0 : null; });
+    const reports = Array.isArray(openFieldReportsQuery.data?.rows)
+      ? openFieldReportsQuery.data.rows
+      : null;
+    Object.keys(counts.lifecycle).forEach((key) => {
+      counts.lifecycle[key] = reports ? 0 : null;
+    });
     // Project / construction / accident whose lifecycle period has ended:
     // the operator is asked to extend it or decommission the lantern.
     counts.lifecycleReviewDue = reports ? 0 : null;
@@ -279,11 +317,11 @@ export default function useMapPanelStats({
       ON: 'On',
       OFF: 'Off',
     };
-    const parts = selectedMapStatuses.map((status) => (
+    const parts = selectedMapStatuses.map((status) =>
       status === 'OFF' && activeOffReason
         ? OFF_REASON_LABELS[activeOffReason]
-        : STATE_FILTER_LABELS[status] || labels[status] || status.replaceAll('_', ' ')
-    ));
+        : STATE_FILTER_LABELS[status] || labels[status] || status.replaceAll('_', ' '),
+    );
     // Named too, so a list shortened by the freshness filter says so rather
     // than looking like the status filter alone did it.
     if (selectedFreshness === 'FRESH') parts.push('Reporting < 1h');
@@ -296,9 +334,7 @@ export default function useMapPanelStats({
     if (!selectedParliamentData || !openDataSections.lanterns) return [];
 
     // First, apply group filter if a group is selected
-    let listToDisplay = selectedGroup
-      ? selectedGroupLanterns
-      : visibleLanterns;
+    let listToDisplay = selectedGroup ? selectedGroupLanterns : visibleLanterns;
 
     if (selectedAffectedRoad) {
       listToDisplay = panelLanterns.filter((device) => {
@@ -324,9 +360,21 @@ export default function useMapPanelStats({
       });
     }
 
-    return [...listToDisplay]
-      .sort((a, b) => String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b))));
-  }, [matchesSelectedMapFilters, openDataSections.lanterns, panelLanterns, selectedGroup, selectedAffectedRoad, selectedAffectedStatus, searchQuery, selectedGroupLanterns, selectedParliamentData, visibleLanterns]);
+    return [...listToDisplay].sort((a, b) =>
+      String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b))),
+    );
+  }, [
+    matchesSelectedMapFilters,
+    openDataSections.lanterns,
+    panelLanterns,
+    selectedGroup,
+    selectedAffectedRoad,
+    selectedAffectedStatus,
+    searchQuery,
+    selectedGroupLanterns,
+    selectedParliamentData,
+    visibleLanterns,
+  ]);
 
   return {
     activeStatusFilterLabel,

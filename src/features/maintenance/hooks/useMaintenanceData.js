@@ -79,7 +79,8 @@ function useCrewMutation(mutationFn) {
   return useMutation({
     mutationFn,
     onSuccess: (result) => {
-      if (Array.isArray(result?.crews)) queryClient.setQueryData(queryKeys.maintenance.crews, result.crews);
+      if (Array.isArray(result?.crews))
+        queryClient.setQueryData(queryKeys.maintenance.crews, result.crews);
       return queryClient.invalidateQueries({ queryKey: queryKeys.maintenance.all });
     },
   });
@@ -89,21 +90,29 @@ function useCrewMutation(mutationFn) {
 // the crew list, since a change to one shows in the others.
 export function useMaintenanceActions() {
   return {
-    create: useTicketMutation((data) => createMaintenanceTicket(data).then((ticket) => ({ ticket }))),
+    create: useTicketMutation((data) =>
+      createMaintenanceTicket(data).then((ticket) => ({ ticket })),
+    ),
     update: useTicketMutation(({ id, data }) => updateMaintenanceTicket(id, data)),
-    assign: useTicketMutation(({ id, crew_id, member_ids }) => assignMaintenanceTicket(id, { crew_id, member_ids })),
+    assign: useTicketMutation(({ id, crew_id, member_ids }) =>
+      assignMaintenanceTicket(id, { crew_id, member_ids }),
+    ),
     start: useTicketMutation(({ id, note }) => startMaintenanceTicket(id, { note })),
     toTodo: useTicketMutation(({ id, note }) => returnMaintenanceTicketToTodo(id, { note })),
     hold: useTicketMutation(({ id, reason, note }) => holdMaintenanceTicket(id, { reason, note })),
     resume: useTicketMutation(({ id, note }) => resumeMaintenanceTicket(id, { note })),
-    resolve: useTicketMutation(({ id, outcome, note }) => resolveMaintenanceTicket(id, { outcome, note })),
+    resolve: useTicketMutation(({ id, outcome, note }) =>
+      resolveMaintenanceTicket(id, { outcome, note }),
+    ),
     reopen: useTicketMutation(({ id, note }) => reopenMaintenanceTicket(id, { note })),
     note: useTicketMutation(({ id, note }) => addTicketNote(id, { note })),
     createCrew: useCrewMutation((data) => createCrew(data)),
     updateCrew: useCrewMutation(({ id, data }) => updateCrew(id, data)),
     removeCrew: useCrewMutation((id) => removeCrew(id)),
     addMember: useCrewMutation(({ crewId, data }) => addCrewMember(crewId, data)),
-    updateMember: useCrewMutation(({ crewId, memberId, data }) => updateCrewMember(crewId, memberId, data)),
+    updateMember: useCrewMutation(({ crewId, memberId, data }) =>
+      updateCrewMember(crewId, memberId, data),
+    ),
     removeMember: useCrewMutation(({ crewId, memberId }) => removeCrewMember(crewId, memberId)),
   };
 }

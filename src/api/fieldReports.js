@@ -43,51 +43,43 @@ export const FIELD_REPORT_CLOSED_LABELS = Object.freeze({
 export const isReviewedReportType = (type) => REVIEWED_REPORT_TYPES.includes(String(type || ''));
 
 // Every open report, for the city view's lifecycle counts.
-export const listOpenFieldReports = (options) => apiGet('/field-reports?status=open&limit=500', options);
+export const listOpenFieldReports = (options) =>
+  apiGet('/field-reports?status=open&limit=500', options);
 
-export const listLanternFieldReports = (nodeId, options) => apiGet(
-  `/field-reports?status=all&limit=20&node_id=${encodeURIComponent(nodeId)}`,
-  options,
-);
+export const listLanternFieldReports = (nodeId, options) =>
+  apiGet(`/field-reports?status=all&limit=20&node_id=${encodeURIComponent(nodeId)}`, options);
 
 export const createFieldReport = (payload) => apiPost('/field-reports', payload);
 
-export const closeFieldReport = (id, { outcome, note }) => apiPatch(
-  `/field-reports/${encodeURIComponent(id)}/close`,
-  { outcome, note },
-);
+export const closeFieldReport = (id, { outcome, note }) =>
+  apiPatch(`/field-reports/${encodeURIComponent(id)}/close`, { outcome, note });
 
 // The lifecycle review: { action: 'restore', status, note },
 // { action: 'extend', days, note }, { action: 'decommission', note } or
 // { action: 'replace', replacement_node_id?, note }.
-export const updateFieldReportLifecycle = (id, payload) => apiPatch(
-  `/field-reports/${encodeURIComponent(id)}/lifecycle`,
-  payload,
-);
+export const updateFieldReportLifecycle = (id, payload) =>
+  apiPatch(`/field-reports/${encodeURIComponent(id)}/lifecycle`, payload);
 
 // Hide a decommissioned lantern from the live map, or show it again.
-export const setFieldReportMapVisibility = (id, hidden) => apiPatch(
-  `/field-reports/${encodeURIComponent(id)}/visibility`,
-  { hidden: Boolean(hidden) },
-);
+export const setFieldReportMapVisibility = (id, hidden) =>
+  apiPatch(`/field-reports/${encodeURIComponent(id)}/visibility`, { hidden: Boolean(hidden) });
 
 // One photo per request, so a report with three never has to fit one body.
-export const uploadFieldReportPhoto = (id, { data, kind = 'report' }) => apiPost(
-  `/field-reports/${encodeURIComponent(id)}/photos`,
-  { data, kind },
-  { timeout: 30000 },
-);
+export const uploadFieldReportPhoto = (id, { data, kind = 'report' }) =>
+  apiPost(`/field-reports/${encodeURIComponent(id)}/photos`, { data, kind }, { timeout: 30000 });
 
-export const fieldReportPhotoUrl = (reportId, photoId) => (
-  `${getApiBase()}/field-reports/${encodeURIComponent(reportId)}/photos/${encodeURIComponent(photoId)}`
-);
+export const fieldReportPhotoUrl = (reportId, photoId) =>
+  `${getApiBase()}/field-reports/${encodeURIComponent(reportId)}/photos/${encodeURIComponent(photoId)}`;
 
 // Phone photos are several MB; the report needs a legible picture, not the
 // original. Longest side 1600 px as JPEG lands at a few hundred KB, which
 // keeps each upload well under the API's 2 MB body limit.
 const MAX_PHOTO_EDGE = 1600;
 
-export async function shrinkPhotoForUpload(file, { maxEdge = MAX_PHOTO_EDGE, quality = 0.82 } = {}) {
+export async function shrinkPhotoForUpload(
+  file,
+  { maxEdge = MAX_PHOTO_EDGE, quality = 0.82 } = {},
+) {
   const bitmap = await createImageBitmap(file, { imageOrientation: 'from-image' });
   try {
     const scale = Math.min(1, maxEdge / Math.max(bitmap.width, bitmap.height));

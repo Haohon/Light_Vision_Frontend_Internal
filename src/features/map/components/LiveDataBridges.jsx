@@ -9,7 +9,10 @@ import { shareUnchangedRows } from '../../../utils/shareUnchangedRows';
 // Keep TanStack Query notifications in a tiny child. Live heartbeat messages
 // can arrive many times per second; they should not reconcile the 5k-line map
 // tree until the parent explicitly accepts a coalesced snapshot.
-export const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ enabled = true, onSnapshot }) {
+export const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({
+  enabled = true,
+  onSnapshot,
+}) {
   const { data } = useQuery({
     queryKey: queryKeys.devices.latestHeartbeats,
     queryFn: getLatestHeartbeats,
@@ -40,7 +43,10 @@ export const LatestHeartbeatBridge = memo(function LatestHeartbeatBridge({ enabl
 // polling the backend's continuously-synced table (no live SELMOS upstream
 // call per request), so opening any lantern's drawer already has real data
 // on screen instead of waiting on that lantern's own live fetch.
-export const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({ enabled = true, onSnapshot }) {
+export const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({
+  enabled = true,
+  onSnapshot,
+}) {
   const { data } = useQuery({
     queryKey: queryKeys.selmos.rawTelemetryBulk,
     queryFn: () => getStoredSelmosRawTelemetryBulk(),

@@ -100,7 +100,8 @@ export default function App() {
   // before map.diagnostics existed lacks it for every role. (Extra per-user
   // permissions only ever add, so only a DBKL account can lack it; an admin
   // granting it to one shows it the diagnostics again.) Idempotent.
-  const diagnosticsVisible = accountUser?.role !== 'dbkl' || hasPermission(accountUser, 'map.diagnostics');
+  const diagnosticsVisible =
+    accountUser?.role !== 'dbkl' || hasPermission(accountUser, 'map.diagnostics');
   setMapDiagnosticsVisible(diagnosticsVisible);
   // DBKL sees no "not yet confirmed" ring or counts (user, 26 Oct).
   setInferredStatusVisible(accountUser?.role !== 'dbkl');
@@ -145,9 +146,8 @@ export default function App() {
 
   useEffect(() => {
     const keepMapChromeDark = isMapPage && (!accountReady || Boolean(accountUser));
-    document.documentElement.dataset.bootTheme = keepMapChromeDark || theme === 'dark'
-      ? 'dark'
-      : 'light';
+    document.documentElement.dataset.bootTheme =
+      keepMapChromeDark || theme === 'dark' ? 'dark' : 'light';
   }, [accountReady, accountUser, isMapPage, theme]);
 
   useEffect(() => {
@@ -205,9 +205,7 @@ export default function App() {
   };
 
   const canAccessCurrentPage = hasPermission(accountUser, PAGE_PERMISSIONS[currentPage]);
-  const appThemeClass = isMapPage || theme === 'dark'
-    ? 'dark theme-dark'
-    : 'theme-light';
+  const appThemeClass = isMapPage || theme === 'dark' ? 'dark theme-dark' : 'theme-light';
 
   return (
     // Live Map always keeps dark application chrome. Its basemap reads the
@@ -216,19 +214,33 @@ export default function App() {
       <div className="app-shell flex h-screen flex-col bg-slate-50 text-slate-900 transition-colors duration-300 dark:bg-[#070d18] dark:text-slate-100">
         <Header />
 
-        <main className={`relative min-h-0 flex-1 overflow-hidden ${isMapPage ? 'p-0' : 'p-3 sm:p-4'}`}>
-          <div className={`relative h-full min-h-[640px] overflow-hidden transition-colors duration-300 ${
-            isMapPage
-              ? 'border-0 bg-transparent shadow-none'
-              : 'border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]'
-          }`}>
+        <main
+          className={`relative min-h-0 flex-1 overflow-hidden ${isMapPage ? 'p-0' : 'p-3 sm:p-4'}`}
+        >
+          <div
+            className={`relative h-full min-h-[640px] overflow-hidden transition-colors duration-300 ${
+              isMapPage
+                ? 'border-0 bg-transparent shadow-none'
+                : 'border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]'
+            }`}
+          >
             <Suspense fallback={<PageLoadingState />}>
-              {canAccessCurrentPage ? renderPage() : (
+              {canAccessCurrentPage ? (
+                renderPage()
+              ) : (
                 <div className="grid h-full place-items-center bg-slate-50 p-6 text-center dark:bg-[#080f1b]">
                   <div className="max-w-md rounded-2xl border border-rose-200 bg-white p-7 shadow-sm dark:border-rose-500/20 dark:bg-white/5">
-                    <div className="text-lg font-black text-slate-950 dark:text-white">Access restricted</div>
-                    <p className="mt-2 text-sm leading-6 text-slate-500">Your assigned role does not permit access to this module.</p>
-                    <button type="button" onClick={() => setPage('map')} className="mt-5 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-black text-white dark:bg-amber-400 dark:text-slate-950">
+                    <div className="text-lg font-black text-slate-950 dark:text-white">
+                      Access restricted
+                    </div>
+                    <p className="mt-2 text-sm leading-6 text-slate-500">
+                      Your assigned role does not permit access to this module.
+                    </p>
+                    <button
+                      type="button"
+                      onClick={() => setPage('map')}
+                      className="mt-5 rounded-xl bg-slate-950 px-4 py-2.5 text-sm font-black text-white dark:bg-amber-400 dark:text-slate-950"
+                    >
                       Return to Live Map
                     </button>
                   </div>
@@ -253,8 +265,8 @@ export default function App() {
                 toast.type === 'success'
                   ? 'bg-green-500'
                   : toast.type === 'error'
-                  ? 'bg-red-500'
-                  : 'bg-blue-500'
+                    ? 'bg-red-500'
+                    : 'bg-blue-500'
               }`}
             >
               <div className="flex items-center justify-between gap-4">

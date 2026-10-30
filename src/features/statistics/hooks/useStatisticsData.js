@@ -75,7 +75,8 @@ const storeNightSummary = (area, night, data) => {
       // Storage full or blocked: the next visit fetches, as before.
     }
   };
-  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(write, { timeout: 2000 });
+  if (typeof window.requestIdleCallback === 'function')
+    window.requestIdleCallback(write, { timeout: 2000 });
   else window.setTimeout(write, 0);
 };
 export const nightSummaryQueryOptions = (area = '', night = null) => ({
@@ -155,7 +156,8 @@ const storeNightTrend = (area, days, data) => {
       // Storage full or blocked: the next visit fetches, as before.
     }
   };
-  if (typeof window.requestIdleCallback === 'function') window.requestIdleCallback(write, { timeout: 2000 });
+  if (typeof window.requestIdleCallback === 'function')
+    window.requestIdleCallback(write, { timeout: 2000 });
   else window.setTimeout(write, 0);
 };
 const HISTORICAL_PERIOD_DAYS = Object.freeze({ '7days': 7, '30days': 30 });
@@ -166,7 +168,11 @@ let fetchedCityOverview = { at: 0, overview: null };
 export const nightTrendQueryOptions = (area = '', days = 7) => ({
   queryKey: [...queryKeys.analytics.statistics(days === 30 ? '30days' : '7days', area), 'trend'],
   queryFn: async ({ signal }) => {
-    const data = await getNightOperationTrend({ ...(area ? { parlimen: area } : {}), days, signal });
+    const data = await getNightOperationTrend({
+      ...(area ? { parlimen: area } : {}),
+      days,
+      signal,
+    });
     if (asArray(data?.rows).length) storeNightTrend(area, days, data);
     return data || { rows: [] };
   },
@@ -277,8 +283,11 @@ export default function useStatisticsData({
        * already holds is reused; otherwise it is fetched once (cached
        * server-side, ~0.6 s warm).
        */
-      const cachedCityOverview = queryClient.getQueryData(queryKeys.analytics.statistics('today', ''))?.overview
-        || (Date.now() - fetchedCityOverview.at < CITY_OVERVIEW_REUSE_MS ? fetchedCityOverview.overview : null);
+      const cachedCityOverview =
+        queryClient.getQueryData(queryKeys.analytics.statistics('today', ''))?.overview ||
+        (Date.now() - fetchedCityOverview.at < CITY_OVERVIEW_REUSE_MS
+          ? fetchedCityOverview.overview
+          : null);
       const needsCityOverview = (isNight || isHistoricalNightPeriod) && !cachedCityOverview;
       /*
        * Not awaited: under load the city overview took minutes (28 Oct), and
@@ -292,15 +301,17 @@ export default function useStatisticsData({
             if (!cityOverview) return;
             const overview = normalizeOverview(cityOverview);
             fetchedCityOverview = { at: Date.now(), overview };
-            queryClient.setQueryData(primaryKey, (current) => (
-              current ? { ...current, navigationOverview: overview } : current
-            ));
+            queryClient.setQueryData(primaryKey, (current) =>
+              current ? { ...current, navigationOverview: overview } : current,
+            );
           })
           .catch(() => {});
       }
 
       const results = await Promise.allSettled([
-        isNight || isHistoricalNightPeriod ? Promise.resolve({}) : getLanternOverview({ ...overviewParams, include_points: false, signal }),
+        isNight || isHistoricalNightPeriod
+          ? Promise.resolve({})
+          : getLanternOverview({ ...overviewParams, include_points: false, signal }),
         Promise.resolve({}),
         Promise.resolve({}),
         // The night itself is nightSummaryQuery's (below).
@@ -325,7 +336,9 @@ export default function useStatisticsData({
       const failures = results.filter((result) => result.status === 'rejected');
       if (failures.length >= 3) {
         throw new Error(
-          failures.map((failure) => failure.reason?.message || 'Analytics request failed').join('; ')
+          failures
+            .map((failure) => failure.reason?.message || 'Analytics request failed')
+            .join('; '),
         );
       }
 
@@ -343,17 +356,18 @@ export default function useStatisticsData({
         cityOverviewResult,
       ] = results;
 
-      const scopedOverview = overviewResult.status === 'fulfilled'
-        ? normalizeOverview(overviewResult.value)
-        : normalizeOverview();
+      const scopedOverview =
+        overviewResult.status === 'fulfilled'
+          ? normalizeOverview(overviewResult.value)
+          : normalizeOverview();
 
       let navigationOverview = scopedOverview;
       if (isNight || isHistoricalNightPeriod) {
-        navigationOverview = cachedCityOverview || (
-          cityOverviewResult.status === 'fulfilled' && cityOverviewResult.value
+        navigationOverview =
+          cachedCityOverview ||
+          (cityOverviewResult.status === 'fulfilled' && cityOverviewResult.value
             ? normalizeOverview(cityOverviewResult.value)
-            : scopedOverview
-        );
+            : scopedOverview);
       } else if (selectedParliament) {
         const unscopedCacheKey = queryKeys.analytics.statistics(period, '');
         const unscopedData = queryClient.getQueryData(unscopedCacheKey);
@@ -370,11 +384,11 @@ export default function useStatisticsData({
 
       let nightFaultAudit = null;
       if (
-        (isNight || isHistoricalNightPeriod)
-        && nightSummaryResult.status === 'fulfilled'
-        && nightSummaryResult.value?.window
-        && heatmapReplayResult.status === 'fulfilled'
-        && heatmapReplayResult.value
+        (isNight || isHistoricalNightPeriod) &&
+        nightSummaryResult.status === 'fulfilled' &&
+        nightSummaryResult.value?.window &&
+        heatmapReplayResult.status === 'fulfilled' &&
+        heatmapReplayResult.value
       ) {
         try {
           nightFaultAudit = auditNightFaultCodes(
@@ -382,8 +396,10 @@ export default function useStatisticsData({
             nightSummaryResult.value.window,
             [
               ...scopedOverview.points,
-              ...asArray(operationsResult.status === 'fulfilled' ? operationsResult.value?.rows : []),
-            ]
+              ...asArray(
+                operationsResult.status === 'fulfilled' ? operationsResult.value?.rows : [],
+              ),
+            ],
           );
         } catch {
           nightFaultAudit = null;
@@ -398,11 +414,20 @@ export default function useStatisticsData({
         navigationOverview,
         dashboard: dashboardResult.status === 'fulfilled' ? dashboardResult.value || {} : {},
         operations: operationsResult.status === 'fulfilled' ? operationsResult.value || {} : {},
-        nightSummary: nightSummaryResult.status === 'fulfilled' ? nightSummaryResult.value || {} : {},
-        nightWarnings: nightWarningsResult.status === 'fulfilled' ? nightWarningsResult.value || {} : { items: [] },
-        nightTrend: nightTrendResult.status === 'fulfilled' ? nightTrendResult.value || {} : { rows: [] },
-        warningZones: warningZonesResult.status === 'fulfilled' ? warningZonesResult.value || {} : { rows: [] },
-        repeatedFaults: repeatedFaultsResult.status === 'fulfilled' ? repeatedFaultsResult.value || {} : { rows: [] },
+        nightSummary:
+          nightSummaryResult.status === 'fulfilled' ? nightSummaryResult.value || {} : {},
+        nightWarnings:
+          nightWarningsResult.status === 'fulfilled'
+            ? nightWarningsResult.value || {}
+            : { items: [] },
+        nightTrend:
+          nightTrendResult.status === 'fulfilled' ? nightTrendResult.value || {} : { rows: [] },
+        warningZones:
+          warningZonesResult.status === 'fulfilled' ? warningZonesResult.value || {} : { rows: [] },
+        repeatedFaults:
+          repeatedFaultsResult.status === 'fulfilled'
+            ? repeatedFaultsResult.value || {}
+            : { rows: [] },
         nightEnergyPattern: buildNightEnergyPattern(
           nightTrendResult.status === 'fulfilled' ? nightTrendResult.value : null,
           nightEnergyPatternResult.status === 'fulfilled' ? nightEnergyPatternResult.value : null,
@@ -421,9 +446,10 @@ export default function useStatisticsData({
     // never does -- its energy and operation figures would read as this one's.
     // Nor in a period that has no extras at all (Last Night): Today's devices
     // dashboard was being carried into the night view this way.
-    placeholderData: (previousData, previousQuery) => (
-      (isToday || isHistoricalNightPeriod) && keyParliament(previousQuery) === area ? previousData : undefined
-    ),
+    placeholderData: (previousData, previousQuery) =>
+      (isToday || isHistoricalNightPeriod) && keyParliament(previousQuery) === area
+        ? previousData
+        : undefined,
     // Not until the pick has settled (AREA_SETTLE_MS). An area seen before
     // still shows its cached answer at once.
     enabled: (isToday || isHistoricalNightPeriod) && areaSettled,
@@ -433,8 +459,12 @@ export default function useStatisticsData({
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
 
       const results = await Promise.allSettled([
-        isHistoricalNightPeriod ? getLanternOverview({ ...overviewParams, include_points: false, signal }) : Promise.resolve(null),
-        (isToday || isHistoricalNightPeriod) ? getDashboardSummary({ ...params, signal }) : Promise.resolve(null),
+        isHistoricalNightPeriod
+          ? getLanternOverview({ ...overviewParams, include_points: false, signal })
+          : Promise.resolve(null),
+        isToday || isHistoricalNightPeriod
+          ? getDashboardSummary({ ...params, signal })
+          : Promise.resolve(null),
         getLanternOperations({ ...operationParams, signal }),
         // Not fetched (28 Oct): the page lists warnings per lantern of a stored
         // night, and the 7/30-day views have none, so the answer was never
@@ -457,11 +487,14 @@ export default function useStatisticsData({
         heatmapReplayResult,
       ] = results;
 
-      const extraOverview = overviewResult.status === 'fulfilled' && overviewResult.value
-        ? normalizeOverview(overviewResult.value)
-        : null;
-      const operations = operationsResult.status === 'fulfilled' ? operationsResult.value || {} : {};
-      const heatmapReplay = heatmapReplayResult.status === 'fulfilled' ? heatmapReplayResult.value : null;
+      const extraOverview =
+        overviewResult.status === 'fulfilled' && overviewResult.value
+          ? normalizeOverview(overviewResult.value)
+          : null;
+      const operations =
+        operationsResult.status === 'fulfilled' ? operationsResult.value || {} : {};
+      const heatmapReplay =
+        heatmapReplayResult.status === 'fulfilled' ? heatmapReplayResult.value : null;
       let nightFaultAudit = null;
 
       if (isHistoricalNightPeriod && heatmapReplay && primaryQuery.data?.nightSummary?.window) {
@@ -472,7 +505,7 @@ export default function useStatisticsData({
             [
               ...(extraOverview?.points || primaryQuery.data?.overview?.points || []),
               ...asArray(operations?.rows),
-            ]
+            ],
           );
         } catch {
           nightFaultAudit = null;
@@ -481,9 +514,15 @@ export default function useStatisticsData({
 
       return {
         overview: extraOverview,
-        dashboard: dashboardResult.status === 'fulfilled' && dashboardResult.value ? dashboardResult.value : null,
+        dashboard:
+          dashboardResult.status === 'fulfilled' && dashboardResult.value
+            ? dashboardResult.value
+            : null,
         operations,
-        nightWarnings: nightWarningsResult.status === 'fulfilled' ? nightWarningsResult.value || { items: [] } : { items: [] },
+        nightWarnings:
+          nightWarningsResult.status === 'fulfilled'
+            ? nightWarningsResult.value || { items: [] }
+            : { items: [] },
         nightFaultAudit,
       };
     },
@@ -505,11 +544,12 @@ export default function useStatisticsData({
     // computing. Past nights do not change on a window focus either.
     retry: false,
     refetchOnWindowFocus: false,
-    queryFn: ({ signal }) => getFaultPersistence({
-      ...(selectedParliament ? { parlimen: selectedParliament } : {}),
-      days: historicalNightDays,
-      signal,
-    }),
+    queryFn: ({ signal }) =>
+      getFaultPersistence({
+        ...(selectedParliament ? { parlimen: selectedParliament } : {}),
+        days: historicalNightDays,
+        signal,
+      }),
   });
 
   // The 7/30-day charts' nights (nightTrendQueryOptions). Another area's
@@ -523,13 +563,15 @@ export default function useStatisticsData({
   useEffect(() => {
     const timer = window.setTimeout(() => {
       Object.entries(HISTORICAL_PERIOD_DAYS).forEach(([forPeriod, days]) => {
-        if (forPeriod !== period) queryClient.prefetchQuery(nightTrendQueryOptions(settledArea, days));
+        if (forPeriod !== period)
+          queryClient.prefetchQuery(nightTrendQueryOptions(settledArea, days));
       });
     }, NIGHT_PREFETCH_IDLE_MS);
     return () => window.clearTimeout(timer);
   }, [period, queryClient, settledArea]);
-  const nightTrend = isHistoricalNightPeriod ? (nightTrendQuery.data || { rows: [] }) : null;
-  const nightTrendLoading = isHistoricalNightPeriod && !nightTrendQuery.data && !nightTrendQuery.isError;
+  const nightTrend = isHistoricalNightPeriod ? nightTrendQuery.data || { rows: [] } : null;
+  const nightTrendLoading =
+    isHistoricalNightPeriod && !nightTrendQuery.data && !nightTrendQuery.isError;
 
   /*
    * Last Night: the summary straight from the cache when it was fetched ahead
@@ -554,9 +596,12 @@ export default function useStatisticsData({
    * -- and again when the Last Night tab is pointed at. A cached, fresh night
    * costs nothing.
    */
-  const prefetchNight = useCallback((forArea = settledArea) => {
-    queryClient.prefetchQuery(nightSummaryQueryOptions(forArea || '', null));
-  }, [queryClient, settledArea]);
+  const prefetchNight = useCallback(
+    (forArea = settledArea) => {
+      queryClient.prefetchQuery(nightSummaryQueryOptions(forArea || '', null));
+    },
+    [queryClient, settledArea],
+  );
   useEffect(() => {
     if (isNight) return undefined;
     const timer = window.setTimeout(() => prefetchNight(settledArea), NIGHT_PREFETCH_IDLE_MS);
@@ -565,14 +610,15 @@ export default function useStatisticsData({
 
   const nightSummaryData = nightSummaryQuery.data;
   const nightLanterns = nightLanternsQuery.data || NIGHT_LANTERNS_EMPTY;
-  const nightSummary = isNight && nightSummaryData
-    ? {
-      ...nightSummaryData,
-      turn_on_analysis: nightSummaryData.turn_on_analysis
-        ? { ...nightSummaryData.turn_on_analysis, lanterns: nightLanterns }
-        : nightSummaryData.turn_on_analysis,
-    }
-    : null;
+  const nightSummary =
+    isNight && nightSummaryData
+      ? {
+          ...nightSummaryData,
+          turn_on_analysis: nightSummaryData.turn_on_analysis
+            ? { ...nightSummaryData.turn_on_analysis, lanterns: nightLanterns }
+            : nightSummaryData.turn_on_analysis,
+        }
+      : null;
   // The rows are on their way (they are not while the summary is another
   // area's: those rows wait for this area's summary).
   const nightLanternsLoading = isNight && !nightLanternsQuery.data && !nightLanternsQuery.isError;
@@ -580,24 +626,38 @@ export default function useStatisticsData({
 
   const primaryData = primaryQuery.data;
   const extrasData = extrasQuery.data;
-  const mergedData = primaryData ? {
-    ...primaryData,
-    overview: extrasData?.overview || primaryData.overview,
-    // Night and 7/30-day views carry the city overview for the area list
-    // (above); the extras overview there is scoped to the picked area.
-    navigationOverview: isNight || isHistoricalNightPeriod
-      ? primaryData.navigationOverview
-      : extrasData?.overview || primaryData.navigationOverview,
-    dashboard: extrasData?.dashboard || primaryData.dashboard,
-    operations: extrasData?.operations && Object.keys(extrasData.operations).length ? extrasData.operations : primaryData.operations,
-    nightWarnings: extrasData?.nightWarnings || primaryData.nightWarnings,
-    faultPersistence: faultPersistenceQuery.data || null,
-    faultPersistenceFailed: faultPersistenceQuery.isError || (faultPersistenceQuery.isFetched && !faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
-    faultPersistenceLoading: faultPersistenceQuery.isPending || (faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
-    nightFaultAudit: extrasData?.nightFaultAudit || primaryData.nightFaultAudit,
-    ...(isNight ? { nightSummary: nightSummary || {} } : {}),
-    ...(nightTrend ? { nightTrend, nightEnergyPattern: buildNightEnergyPattern(nightTrend, null) } : {}),
-  } : primaryData;
+  const mergedData = primaryData
+    ? {
+        ...primaryData,
+        overview: extrasData?.overview || primaryData.overview,
+        // Night and 7/30-day views carry the city overview for the area list
+        // (above); the extras overview there is scoped to the picked area.
+        navigationOverview:
+          isNight || isHistoricalNightPeriod
+            ? primaryData.navigationOverview
+            : extrasData?.overview || primaryData.navigationOverview,
+        dashboard: extrasData?.dashboard || primaryData.dashboard,
+        operations:
+          extrasData?.operations && Object.keys(extrasData.operations).length
+            ? extrasData.operations
+            : primaryData.operations,
+        nightWarnings: extrasData?.nightWarnings || primaryData.nightWarnings,
+        faultPersistence: faultPersistenceQuery.data || null,
+        faultPersistenceFailed:
+          faultPersistenceQuery.isError ||
+          (faultPersistenceQuery.isFetched &&
+            !faultPersistenceQuery.isFetching &&
+            !faultPersistenceQuery.data),
+        faultPersistenceLoading:
+          faultPersistenceQuery.isPending ||
+          (faultPersistenceQuery.isFetching && !faultPersistenceQuery.data),
+        nightFaultAudit: extrasData?.nightFaultAudit || primaryData.nightFaultAudit,
+        ...(isNight ? { nightSummary: nightSummary || {} } : {}),
+        ...(nightTrend
+          ? { nightTrend, nightEnergyPattern: buildNightEnergyPattern(nightTrend, null) }
+          : {}),
+      }
+    : primaryData;
 
   /*
    * What the page is still waiting for, so it can say so instead of showing
@@ -610,12 +670,18 @@ export default function useStatisticsData({
   const shownScope = isNight ? (nightSummaryData?.shown_scope ?? '') : (primaryData?.scope ?? '');
   const extrasExpected = isToday || isHistoricalNightPeriod;
   const pending = isNight
-    ? (nightSummaryQuery.isPlaceholderData ? (shownScope === area ? 'refresh' : 'area') : null)
+    ? nightSummaryQuery.isPlaceholderData
+      ? shownScope === area
+        ? 'refresh'
+        : 'area'
+      : null
     : primaryQuery.isPlaceholderData
-    ? (shownScope === area ? 'refresh' : 'area')
-    : extrasExpected && !extrasQuery.data && (!areaSettled || extrasQuery.isFetching)
-      ? 'details'
-      : null;
+      ? shownScope === area
+        ? 'refresh'
+        : 'area'
+      : extrasExpected && !extrasQuery.data && (!areaSettled || extrasQuery.isFetching)
+        ? 'details'
+        : null;
 
   return {
     ...primaryQuery,
@@ -625,11 +691,18 @@ export default function useStatisticsData({
     nightLoading,
     nightLanternsLoading,
     nightTrendLoading,
-    nightTrendError: isHistoricalNightPeriod && nightTrendQuery.isError && !nightTrendQuery.data ? nightTrendQuery.error : null,
-    nightError: isNight && nightSummaryQuery.isError && !nightSummaryData ? nightSummaryQuery.error : null,
+    nightTrendError:
+      isHistoricalNightPeriod && nightTrendQuery.isError && !nightTrendQuery.data
+        ? nightTrendQuery.error
+        : null,
+    nightError:
+      isNight && nightSummaryQuery.isError && !nightSummaryData ? nightSummaryQuery.error : null,
     prefetchNight,
-    isFetching: primaryQuery.isFetching || extrasQuery.isFetching || (isNight && nightSummaryQuery.isFetching)
-      || (isHistoricalNightPeriod && nightTrendQuery.isFetching),
+    isFetching:
+      primaryQuery.isFetching ||
+      extrasQuery.isFetching ||
+      (isNight && nightSummaryQuery.isFetching) ||
+      (isHistoricalNightPeriod && nightTrendQuery.isFetching),
     refetch: async (...args) => {
       const result = await primaryQuery.refetch(...args);
       extrasQuery.refetch();

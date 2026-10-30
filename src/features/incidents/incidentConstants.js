@@ -112,17 +112,24 @@ export const TECHNICAL_STATE_COLORS = {
 };
 
 export const MAINTENANCE_STATUS_COLORS = {
-  [MAINTENANCE_STATUS.NOT_REQUIRED]: 'border-slate-300 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
-  [MAINTENANCE_STATUS.REQUESTED]: 'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300',
+  [MAINTENANCE_STATUS.NOT_REQUIRED]:
+    'border-slate-300 bg-slate-100 text-slate-600 dark:border-white/10 dark:bg-white/5 dark:text-slate-400',
+  [MAINTENANCE_STATUS.REQUESTED]:
+    'border-amber-500/30 bg-amber-500/10 text-amber-600 dark:text-amber-300',
   [MAINTENANCE_STATUS.TODO]: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300',
-  [MAINTENANCE_STATUS.IN_PROGRESS]: 'border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300',
-  [MAINTENANCE_STATUS.ON_HOLD]: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  [MAINTENANCE_STATUS.RESOLVED]: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
-  [MAINTENANCE_STATUS.MIXED]: 'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-300',
+  [MAINTENANCE_STATUS.IN_PROGRESS]:
+    'border-cyan-500/30 bg-cyan-500/10 text-cyan-600 dark:text-cyan-300',
+  [MAINTENANCE_STATUS.ON_HOLD]:
+    'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
+  [MAINTENANCE_STATUS.RESOLVED]:
+    'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  [MAINTENANCE_STATUS.MIXED]:
+    'border-violet-500/30 bg-violet-500/10 text-violet-600 dark:text-violet-300',
 };
 
 export const SLA_STATUS_COLORS = {
-  [SLA_STATUS.ON_TRACK]: 'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
+  [SLA_STATUS.ON_TRACK]:
+    'border-emerald-500/30 bg-emerald-500/10 text-emerald-600 dark:text-emerald-300',
   [SLA_STATUS.DUE_SOON]: 'border-amber-500/30 bg-amber-500/10 text-amber-700 dark:text-amber-300',
   [SLA_STATUS.BREACHED]: 'border-rose-500/30 bg-rose-500/10 text-rose-600 dark:text-rose-300',
 };

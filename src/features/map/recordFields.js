@@ -6,4 +6,5 @@
  */
 export const normalizeIdentifier = (value) => String(value ?? '').trim();
 
-export const firstPresent = (...values) => values.find((value) => value !== null && value !== undefined && value !== '');
+export const firstPresent = (...values) =>
+  values.find((value) => value !== null && value !== undefined && value !== '');

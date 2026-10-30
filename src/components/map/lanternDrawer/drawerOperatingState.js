@@ -4,7 +4,6 @@
  * Moved verbatim out of LanternDetailsDrawer.jsx.
  */
 
-
 /*
  * The stored operating state in a sentence (lanternStateService), or null for
  * a point without one. Inferred states say they wait for a heartbeat.
@@ -14,7 +13,13 @@
 // confirmed within SWITCH_ON_CONFIRM_MS of the switch-on is shown OFF.
 const SWITCH_ON_EVIDENCE_MS = 60 * 60 * 1000;
 const SWITCH_ON_CONFIRM_MS = 30 * 60 * 1000;
-const clockTime = (ms) => new Date(ms).toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hour12: false, timeZone: 'Asia/Kuala_Lumpur' });
+const clockTime = (ms) =>
+  new Date(ms).toLocaleTimeString('en-GB', {
+    hour: '2-digit',
+    minute: '2-digit',
+    hour12: false,
+    timeZone: 'Asia/Kuala_Lumpur',
+  });
 
 // Node Fault Matrix 7/8 (user, 19 Oct): its lighting cannot be verified.
 // Judged as UNKNOWN; shown Unverified. The packed map payload carries the
@@ -31,8 +36,9 @@ const withoutFieldReport = (node = {}) => ({
   __mapLastKnownState: undefined,
 });
 
-const isLightingUnverified = (node = {}) => node?.lighting_unverified === true
-  || String(node?.display_state || '').toUpperCase() === 'UNVERIFIED';
+const isLightingUnverified = (node = {}) =>
+  node?.lighting_unverified === true ||
+  String(node?.display_state || '').toUpperCase() === 'UNVERIFIED';
 
 const describeStoredOperatingState = (node = {}, formatTime = (value) => String(value)) => {
   const operating = String(node?.operating_state || '').toUpperCase();
@@ -62,38 +68,70 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
   if (inferred) {
     const kept = faulty ? ' Its fault is kept open.' : '';
     if (reason === 'cycle_start' || reason === 'cycle_start_faulty') {
-      const deadline = Number.isFinite(sinceMs) ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.` : '';
-      return { inferred, text: `ON from its switch-on at ${at(node.state_since)}, from its heartbeat at ${at(node.health_validated_at)}${faulty ? ', which was faulty' : ''}. Not yet confirmed by a heartbeat since.${deadline}` };
+      const deadline = Number.isFinite(sinceMs)
+        ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.`
+        : '';
+      return {
+        inferred,
+        text: `ON from its switch-on at ${at(node.state_since)}, from its heartbeat at ${at(node.health_validated_at)}${faulty ? ', which was faulty' : ''}. Not yet confirmed by a heartbeat since.${deadline}`,
+      };
     }
     if (reason === 'cycle_start_last_state') {
       // User rule 2026-10-16: no heartbeat 18:00-19:00, so the state it ended
       // last night's cycle in, until 19:30.
-      const window = Number.isFinite(sinceMs) ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}` : ' in the hour before it';
-      const deadline = Number.isFinite(sinceMs) ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.` : '';
-      return { inferred, text: `ON from its switch-on at ${at(node.state_since)}, as it ended last night's cycle: no heartbeat${window} (last valid heartbeat ${at(node.health_validated_at)}). Not yet confirmed.${deadline}${kept}` };
+      const window = Number.isFinite(sinceMs)
+        ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}`
+        : ' in the hour before it';
+      const deadline = Number.isFinite(sinceMs)
+        ? ` If no heartbeat arrives by ${clockTime(sinceMs + SWITCH_ON_CONFIRM_MS)} it is shown OFF.`
+        : '';
+      return {
+        inferred,
+        text: `ON from its switch-on at ${at(node.state_since)}, as it ended last night's cycle: no heartbeat${window} (last valid heartbeat ${at(node.health_validated_at)}). Not yet confirmed.${deadline}${kept}`,
+      };
     }
     if (reason === 'switch_on_not_confirmed' && Number.isFinite(sinceMs)) {
-      return { inferred, text: `OFF since ${clockTime(sinceMs)}: it was set ON at its switch-on (${clockTime(sinceMs - SWITCH_ON_CONFIRM_MS)}), but no heartbeat confirmed it within 30 minutes (last valid heartbeat ${at(node.health_validated_at)}). Its next heartbeat will set it.${kept}` };
+      return {
+        inferred,
+        text: `OFF since ${clockTime(sinceMs)}: it was set ON at its switch-on (${clockTime(sinceMs - SWITCH_ON_CONFIRM_MS)}), but no heartbeat confirmed it within 30 minutes (last valid heartbeat ${at(node.health_validated_at)}). Its next heartbeat will set it.${kept}`,
+      };
     }
     if (reason === 'cycle_start_not_lighting') {
       // User, 22 Oct: a lamp with an open "not lighting" fault is not assumed
       // lit at its switch-on.
-      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): its lamp was not lighting when last checked and the fault is still open. A reading showing it lit will set it ON.` };
+      return {
+        inferred,
+        text: `OFF at its switch-on (${at(node.state_since)}): its lamp was not lighting when last checked and the fault is still open. A reading showing it lit will set it ON.`,
+      };
     }
     if (reason === 'cycle_start_power_loss') {
       // User, 28 Oct: power loss is never ON.
-      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): its power loss is still open. A reading with the supply back will set it.` };
+      return {
+        inferred,
+        text: `OFF at its switch-on (${at(node.state_since)}): its power loss is still open. A reading with the supply back will set it.`,
+      };
     }
     if (reason === 'cycle_start_no_recent_reading') {
       // User rule 2026-10-16: no heartbeat in the 30 minutes before its
       // switch-on, so OFF until its first heartbeat of the cycle.
-      const window = Number.isFinite(sinceMs) ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}` : ' in the hour before it';
-      return { inferred, text: `OFF at its switch-on (${at(node.state_since)}): no heartbeat${window}, and it ended last night's cycle OFF (last valid heartbeat ${at(node.health_validated_at)}). Its first heartbeat will set it.${kept}` };
+      const window = Number.isFinite(sinceMs)
+        ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}`
+        : ' in the hour before it';
+      return {
+        inferred,
+        text: `OFF at its switch-on (${at(node.state_since)}): no heartbeat${window}, and it ended last night's cycle OFF (last valid heartbeat ${at(node.health_validated_at)}). Its first heartbeat will set it.${kept}`,
+      };
     }
     if (reason === 'day_on_not_reconfirmed') {
-      return { inferred, text: `Shown OFF from ${at(node.state_since)}: it was last seen lit after its switch-off and no reading has confirmed it since.${kept}` };
+      return {
+        inferred,
+        text: `Shown OFF from ${at(node.state_since)}: it was last seen lit after its switch-off and no reading has confirmed it since.${kept}`,
+      };
     }
-    return { inferred, text: `Switched OFF at ${at(node.state_since)} by its timetable. Not yet confirmed by a heartbeat.${kept}` };
+    return {
+      inferred,
+      text: `Switched OFF at ${at(node.state_since)} by its timetable. Not yet confirmed by a heartbeat.${kept}`,
+    };
   }
   // User rule, 22 Oct: ON is the lantern switched on; an open fault overrides
   // the command -- not operating is OFF, will not switch off is ON.
@@ -146,7 +184,10 @@ const describeFaultFreshness = (node = {}, formatTime = (value) => String(value)
   const parts = [`Fault ${FAULT_FRESHNESS_WORDS[freshness]}`];
   if (node.fault_since) parts.push(`since ${formatTime(node.fault_since)}`);
   if (node.fault_checked_at) parts.push(`last confirmed ${formatTime(node.fault_checked_at)}`);
-  return { stale: freshness === 'CARRIED_OVER' || freshness === 'UNVERIFIED', text: `${parts.join(' · ')}.` };
+  return {
+    stale: freshness === 'CARRIED_OVER' || freshness === 'UNVERIFIED',
+    text: `${parts.join(' · ')}.`,
+  };
 };
 
 export {

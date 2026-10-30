@@ -41,10 +41,12 @@ const getMytIsoDate = (date = new Date()) => {
     year: 'numeric',
     month: '2-digit',
     day: '2-digit',
-  }).formatToParts(date).reduce((acc, part) => {
-    if (part.type !== 'literal') acc[part.type] = part.value;
-    return acc;
-  }, {});
+  })
+    .formatToParts(date)
+    .reduce((acc, part) => {
+      if (part.type !== 'literal') acc[part.type] = part.value;
+      return acc;
+    }, {});
   return `${parts.year}-${parts.month}-${parts.day}`;
 };
 
@@ -56,21 +58,20 @@ const shiftIsoDate = (isoDate, days) => {
 
 const getDefaultOperationDate = () => shiftIsoDate(getMytIsoDate(), -1);
 
-const titleize = (value) => String(value || '')
-  .replace(/[_-]+/g, ' ')
-  .replace(/\s+/g, ' ')
-  .trim()
-  .replace(/\b\w/g, (char) => char.toUpperCase());
+const titleize = (value) =>
+  String(value || '')
+    .replace(/[_-]+/g, ' ')
+    .replace(/\s+/g, ' ')
+    .trim()
+    .replace(/\b\w/g, (char) => char.toUpperCase());
 
 const safeRows = (value) => asArray(value).filter(Boolean);
 
-const formatValue = (value, digits = 0) => (
-  value === null || value === undefined || value === '' ? '--' : formatNumber(value, digits)
-);
+const formatValue = (value, digits = 0) =>
+  value === null || value === undefined || value === '' ? '--' : formatNumber(value, digits);
 
-const formatPctValue = (value) => (
-  value === null || value === undefined || value === '' ? '--' : `${formatNumber(value, 1)}%`
-);
+const formatPctValue = (value) =>
+  value === null || value === undefined || value === '' ? '--' : `${formatNumber(value, 1)}%`;
 
 const csvEscape = (value) => {
   const text = value == null ? '' : String(Array.isArray(value) ? value.join(' | ') : value);
@@ -85,9 +86,13 @@ const downloadCsv = (filename, sections) => {
     lines.push(section.columns.map((column) => csvEscape(column.label)).join(','));
     const rows = section.rows?.length ? section.rows : [{ __empty: 'No rows returned' }];
     rows.forEach((row) => {
-      lines.push(section.columns.map((column, index) => (
-        csvEscape(row.__empty ? (index === 0 ? row.__empty : '') : row[column.key])
-      )).join(','));
+      lines.push(
+        section.columns
+          .map((column, index) =>
+            csvEscape(row.__empty ? (index === 0 ? row.__empty : '') : row[column.key]),
+          )
+          .join(','),
+      );
     });
   });
 
@@ -138,14 +143,14 @@ const buildReportSections = (report, includeEvidence = false) => {
   // The denominator comes from the report's own window, not a fixed 12 hours.
   const uptimeByParliament = combineParliamentUptimeRows(
     parliamentUptimeRows,
-    report?.window || report?.accumulator
+    report?.window || report?.accumulator,
   );
   // An exported figure outlives the screen it came from, so a column that is
   // really reporting availability has to say so in the export too.
   const uptimeIsEvidenceBased = hasEvidenceBasedUptime(parliamentUptimeRows);
-  const uptimeIsReportingOnly = !uptimeIsEvidenceBased
-    && (isUptimeAliasedToReporting(parliamentUptimeRows)
-      || isUptimeAliasedToReporting(uptimeByJalan));
+  const uptimeIsReportingOnly =
+    !uptimeIsEvidenceBased &&
+    (isUptimeAliasedToReporting(parliamentUptimeRows) || isUptimeAliasedToReporting(uptimeByJalan));
   const uptimeColumnLabel = uptimeIsReportingOnly
     ? 'Operational Uptime % (reporting availability — see note)'
     : 'Operational Uptime %';
@@ -153,32 +158,34 @@ const buildReportSections = (report, includeEvidence = false) => {
   // evidence-based uptime has to be exported alongside it, not left on screen.
   const evidenceColumns = uptimeIsEvidenceBased
     ? [
-      { key: 'lit_uptime_pct', label: 'Lit Uptime % (of observed time)' },
-      { key: 'observation_coverage_pct', label: 'Observation Coverage %' },
-      { key: 'silent_lantern_pct', label: 'Lanterns With No Telemetry %' },
-      { key: 'heartbeat_count', label: 'Heartbeats' },
-    ]
+        { key: 'lit_uptime_pct', label: 'Lit Uptime % (of observed time)' },
+        { key: 'observation_coverage_pct', label: 'Observation Coverage %' },
+        { key: 'silent_lantern_pct', label: 'Lanterns With No Telemetry %' },
+        { key: 'heartbeat_count', label: 'Heartbeats' },
+      ]
     : [];
   const lanterns = includeEvidence
     ? safeRows(
-      report?.lanterns
-      || report?.details
-      || report?.items
-      || report?.rows
-      || turnOn?.lanterns
-    )
+        report?.lanterns || report?.details || report?.items || report?.rows || turnOn?.lanterns,
+      )
     : [];
 
   const sections = [
     {
       title: 'DAILY LAST NIGHT REPORT',
-      columns: [{ key: 'field', label: 'Metric' }, { key: 'value', label: 'Value' }],
+      columns: [
+        { key: 'field', label: 'Metric' },
+        { key: 'value', label: 'Value' },
+      ],
       rows: [
         { field: 'Operation Date', value: report?.operation_date || '--' },
         { field: 'Night Window', value: getNightWindowLabel(report) },
         { field: 'Report Source', value: report?.source || 'stored night_operation_lantern_daily' },
         { field: 'Reviewed Lanterns', value: counts.total },
-        { field: 'Operational Uptime %', value: summary.operational_uptime_pct ?? summary.uptime_pct },
+        {
+          field: 'Operational Uptime %',
+          value: summary.operational_uptime_pct ?? summary.uptime_pct,
+        },
         { field: 'Operation Compliance %', value: summary.operation_compliance_pct },
         { field: 'Heartbeat Reporting %', value: summary.heartbeat_reporting_rate_pct },
         { field: 'Night Energy kWh', value: summary.total_night_kwh },
@@ -278,13 +285,17 @@ const buildReportSections = (report, includeEvidence = false) => {
           lantern: row.lanternId || row.lantern_id || row.node_id,
           eui64: row.eui64 || row.node_id,
           outcome: row.outcome || titleize(row.worst_state),
-          statuses: safeRows(row.types || row.observed_statuses || row.statuses).map(titleize).join(' | '),
+          statuses: safeRows(row.types || row.observed_statuses || row.statuses)
+            .map(titleize)
+            .join(' | '),
           evidence: [
             evidence.confirmedAt || evidence.confirmed_at,
             evidence.confirmedPower ?? evidence.confirmed_power,
             evidence.confirmedVoltage ?? evidence.confirmed_voltage,
             evidence.turnOffDelayMinutes ?? evidence.turn_off_delay_minutes,
-          ].filter((value) => value !== null && value !== undefined && value !== '').join(' | '),
+          ]
+            .filter((value) => value !== null && value !== undefined && value !== '')
+            .join(' | '),
         };
       }),
     });
@@ -295,11 +306,14 @@ const buildReportSections = (report, includeEvidence = false) => {
 
 function MetricCard({ icon: Icon, label, value, detail, tone = 'slate' }) {
   const tones = {
-    emerald: 'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200',
-    amber: 'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200',
+    emerald:
+      'border-emerald-200 bg-emerald-50 text-emerald-700 dark:border-emerald-900/60 dark:bg-emerald-950/30 dark:text-emerald-200',
+    amber:
+      'border-amber-200 bg-amber-50 text-amber-700 dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-200',
     rose: 'border-rose-200 bg-rose-50 text-rose-700 dark:border-rose-900/60 dark:bg-rose-950/30 dark:text-rose-200',
     blue: 'border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/30 dark:text-blue-200',
-    slate: 'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200',
+    slate:
+      'border-slate-200 bg-white text-slate-700 dark:border-slate-800 dark:bg-slate-900/70 dark:text-slate-200',
   };
 
   return (
@@ -325,24 +339,38 @@ function DataTable({ title, rows, columns, emptyText }) {
           <thead className="text-xs font-bold uppercase tracking-[0.16em] text-slate-500 dark:text-slate-400">
             <tr>
               {columns.map((column) => (
-                <th key={column.key} className={`whitespace-nowrap border-b border-slate-200 px-3 py-2 dark:border-slate-800 ${column.align === 'right' ? 'text-right' : ''}`}>
+                <th
+                  key={column.key}
+                  className={`whitespace-nowrap border-b border-slate-200 px-3 py-2 dark:border-slate-800 ${column.align === 'right' ? 'text-right' : ''}`}
+                >
                   {column.label}
                 </th>
               ))}
             </tr>
           </thead>
           <tbody>
-            {rows.length ? rows.map((row, index) => (
-              <tr key={`${row.name || row.date || index}-${index}`} className="border-b border-slate-100 last:border-0 dark:border-slate-800/70">
-                {columns.map((column) => (
-                  <td key={column.key} className={`whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200 ${column.align === 'right' ? 'text-right font-bold' : ''}`}>
-                    {column.render ? column.render(row) : (row[column.key] ?? '--')}
-                  </td>
-                ))}
-              </tr>
-            )) : (
+            {rows.length ? (
+              rows.map((row, index) => (
+                <tr
+                  key={`${row.name || row.date || index}-${index}`}
+                  className="border-b border-slate-100 last:border-0 dark:border-slate-800/70"
+                >
+                  {columns.map((column) => (
+                    <td
+                      key={column.key}
+                      className={`whitespace-nowrap px-3 py-2.5 text-slate-700 dark:text-slate-200 ${column.align === 'right' ? 'text-right font-bold' : ''}`}
+                    >
+                      {column.render ? column.render(row) : (row[column.key] ?? '--')}
+                    </td>
+                  ))}
+                </tr>
+              ))
+            ) : (
               <tr>
-                <td className="px-3 py-8 text-center text-sm font-semibold text-slate-500" colSpan={columns.length}>
+                <td
+                  className="px-3 py-8 text-center text-sm font-semibold text-slate-500"
+                  colSpan={columns.length}
+                >
                   {emptyText}
                 </td>
               </tr>
@@ -362,11 +390,12 @@ export default function ReportsPage() {
 
   const reportQuery = useQuery({
     queryKey: ['reports', 'night-operation-summary', operationDate],
-    queryFn: ({ signal }) => getNightOperationSummary({
-      operation_date: operationDate,
-      summary_only: 'true',
-      signal,
-    }),
+    queryFn: ({ signal }) =>
+      getNightOperationSummary({
+        operation_date: operationDate,
+        summary_only: 'true',
+        signal,
+      }),
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
   });
@@ -405,14 +434,15 @@ export default function ReportsPage() {
   const parliamentUptimeRows = safeRows(report.uptime_by_parlimen || report.uptime_by_parliament);
   const uptimeByParliament = combineParliamentUptimeRows(
     parliamentUptimeRows,
-    report.window || report.accumulator
+    report.window || report.accumulator,
   )
     .map((row) => ({ ...row, name: row.name || row.parlimen || row.parliament }))
     .slice(0, 12);
   // Detected, not assumed: the stored report currently returns one figure
   // under both names, and a table headed "Uptime" must not imply otherwise.
-  const uptimeIsReportingOnly = isUptimeAliasedToReporting(parliamentUptimeRows)
-    || isUptimeAliasedToReporting(safeRows(report.uptime_by_jalan));
+  const uptimeIsReportingOnly =
+    isUptimeAliasedToReporting(parliamentUptimeRows) ||
+    isUptimeAliasedToReporting(safeRows(report.uptime_by_jalan));
   const uptimeByJalan = safeRows(report.uptime_by_jalan)
     .map((row) => ({ ...row, name: row.name || row.group_id || row.jalan }))
     .slice(0, 15);
@@ -449,7 +479,10 @@ export default function ReportsPage() {
     setExporting(type);
     try {
       const fullReport = await getNightOperationSummary({ operation_date: operationDate });
-      const safeDate = String(fullReport.operation_date || operationDate).replace(/[^0-9A-Za-z-]/g, '-');
+      const safeDate = String(fullReport.operation_date || operationDate).replace(
+        /[^0-9A-Za-z-]/g,
+        '-',
+      );
       const sections = buildReportSections(fullReport, true);
       if (type === 'csv') {
         downloadCsv(`daily-last-night-report-${safeDate}.csv`, sections);
@@ -471,7 +504,9 @@ export default function ReportsPage() {
                 <BarChart3 className="h-6 w-6" />
               </div>
               <div>
-                <h1 className="text-3xl font-black tracking-normal text-slate-950 dark:text-white">Reports & Analytics</h1>
+                <h1 className="text-3xl font-black tracking-normal text-slate-950 dark:text-white">
+                  Reports & Analytics
+                </h1>
                 <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-400">
                   Daily last-night reports from completed stored analytics
                 </p>
@@ -504,7 +539,11 @@ export default function ReportsPage() {
               disabled={!hasReport || exporting}
               className="inline-flex items-center gap-2 rounded-lg bg-slate-950 px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-slate-800 disabled:cursor-not-allowed disabled:opacity-50 dark:bg-white dark:text-slate-950 dark:hover:bg-slate-200"
             >
-              {exporting === 'csv' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Download className="h-4 w-4" />}
+              {exporting === 'csv' ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Download className="h-4 w-4" />
+              )}
               CSV
             </button>
             <button
@@ -513,7 +552,11 @@ export default function ReportsPage() {
               disabled={!hasReport || exporting}
               className="inline-flex items-center gap-2 rounded-lg bg-blue-600 px-4 py-2 text-sm font-black text-white shadow-sm transition hover:bg-blue-700 disabled:cursor-not-allowed disabled:opacity-50"
             >
-              {exporting === 'xlsx' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <FileText className="h-4 w-4" />}
+              {exporting === 'xlsx' ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <FileText className="h-4 w-4" />
+              )}
               XLSX
             </button>
             <button
@@ -523,7 +566,11 @@ export default function ReportsPage() {
               title="Download the night report as a PDF document"
               className="inline-flex items-center gap-2 rounded-lg border border-slate-200 bg-white px-4 py-2 text-sm font-black text-slate-700 shadow-sm transition hover:bg-slate-100 disabled:cursor-not-allowed disabled:opacity-50 dark:border-slate-800 dark:bg-slate-900 dark:text-slate-200 dark:hover:bg-slate-800"
             >
-              {exporting === 'pdf' ? <LoaderCircle className="h-4 w-4 animate-spin" /> : <Printer className="h-4 w-4" />}
+              {exporting === 'pdf' ? (
+                <LoaderCircle className="h-4 w-4 animate-spin" />
+              ) : (
+                <Printer className="h-4 w-4" />
+              )}
               PDF
             </button>
           </div>
@@ -536,7 +583,10 @@ export default function ReportsPage() {
         ) : null}
 
         {reportQuery.isError ? (
-          <ErrorState message={reportQuery.error?.message || 'Unable to load daily report'} onRetry={() => reportQuery.refetch()} />
+          <ErrorState
+            message={reportQuery.error?.message || 'Unable to load daily report'}
+            onRetry={() => reportQuery.refetch()}
+          />
         ) : null}
 
         <section className="rounded-lg border border-amber-200 bg-amber-50 p-4 text-amber-950 shadow-sm dark:border-amber-900/60 dark:bg-amber-950/30 dark:text-amber-100">
@@ -547,7 +597,8 @@ export default function ReportsPage() {
                 Scheduled Daily Report
               </div>
               <p className="mt-2 text-sm font-semibold">
-                Report date {operationDate} is based on the completed night window and is available after {completionDate} 07:00 MYT.
+                Report date {operationDate} is based on the completed night window and is available
+                after {completionDate} 07:00 MYT.
               </p>
             </div>
             <div className="text-sm font-bold">
@@ -566,20 +617,72 @@ export default function ReportsPage() {
         ) : (
           <>
             <section className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-              <MetricCard icon={ShieldCheck} label="Reviewed" value={formatValue(counts.total)} detail={`Operation date ${report.operation_date || operationDate}`} tone="slate" />
-              <MetricCard icon={CheckCircle2} label="Normal" value={formatValue(counts.normal)} detail={formatPercent(counts.normal, counts.total)} tone="emerald" />
-              <MetricCard icon={AlertTriangle} label="Critical Fault" value={formatValue(counts.critical)} detail={formatPercent(counts.critical, counts.total)} tone="rose" />
-              <MetricCard icon={AlertTriangle} label="Supply Fault" value={formatValue(counts.supplyFault)} detail={formatPercent(counts.supplyFault, counts.total)} tone="blue" />
-              <MetricCard icon={Activity} label="Operational Uptime" value={formatPctValue(summary.operational_uptime_pct ?? summary.uptime_pct)} detail={`${formatValue(summary.failed_on_duration_minutes, 1)} issue minutes`} tone="emerald" />
-              <MetricCard icon={ShieldCheck} label="Compliance" value={formatPctValue(summary.operation_compliance_pct)} detail={`${formatValue(summary.normal)} lanterns completed normally`} tone="amber" />
-              <MetricCard icon={Activity} label="Heartbeat Reporting" value={formatPctValue(summary.heartbeat_reporting_rate_pct)} detail={`${formatValue(summary.missing_heartbeat)} missing reports`} tone="blue" />
-              <MetricCard icon={BatteryCharging} label="Night Energy" value={`${formatValue(summary.total_night_kwh, 3)} kWh`} detail={`${formatValue(summary.missing_kwh_report)} kWh reports missing`} tone="slate" />
+              <MetricCard
+                icon={ShieldCheck}
+                label="Reviewed"
+                value={formatValue(counts.total)}
+                detail={`Operation date ${report.operation_date || operationDate}`}
+                tone="slate"
+              />
+              <MetricCard
+                icon={CheckCircle2}
+                label="Normal"
+                value={formatValue(counts.normal)}
+                detail={formatPercent(counts.normal, counts.total)}
+                tone="emerald"
+              />
+              <MetricCard
+                icon={AlertTriangle}
+                label="Critical Fault"
+                value={formatValue(counts.critical)}
+                detail={formatPercent(counts.critical, counts.total)}
+                tone="rose"
+              />
+              <MetricCard
+                icon={AlertTriangle}
+                label="Supply Fault"
+                value={formatValue(counts.supplyFault)}
+                detail={formatPercent(counts.supplyFault, counts.total)}
+                tone="blue"
+              />
+              <MetricCard
+                icon={Activity}
+                label="Operational Uptime"
+                value={formatPctValue(summary.operational_uptime_pct ?? summary.uptime_pct)}
+                detail={`${formatValue(summary.failed_on_duration_minutes, 1)} issue minutes`}
+                tone="emerald"
+              />
+              <MetricCard
+                icon={ShieldCheck}
+                label="Compliance"
+                value={formatPctValue(summary.operation_compliance_pct)}
+                detail={`${formatValue(summary.normal)} lanterns completed normally`}
+                tone="amber"
+              />
+              <MetricCard
+                icon={Activity}
+                label="Heartbeat Reporting"
+                value={formatPctValue(summary.heartbeat_reporting_rate_pct)}
+                detail={`${formatValue(summary.missing_heartbeat)} missing reports`}
+                tone="blue"
+              />
+              <MetricCard
+                icon={BatteryCharging}
+                label="Night Energy"
+                value={`${formatValue(summary.total_night_kwh, 3)} kWh`}
+                detail={`${formatValue(summary.missing_kwh_report)} kWh reports missing`}
+                tone="slate"
+              />
             </section>
 
             <section className="grid gap-4 xl:grid-cols-[1fr_1.25fr]">
               <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
-                <h2 className="text-base font-black text-slate-950 dark:text-white">Night Outcome</h2>
-                <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">{getNightWindowLabel(report)}</p>
+                <h2 className="text-base font-black text-slate-950 dark:text-white">
+                  Night Outcome
+                </h2>
+                <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">
+                  {getNightWindowLabel(report)}
+                </p>
                 <div className="mt-4 grid gap-2 sm:grid-cols-2">
                   {[
                     ['Normal', counts.normal, 'text-emerald-600'],
@@ -592,28 +695,58 @@ export default function ReportsPage() {
                     ['Lantern Fault', counts.lanternFault, 'text-red-600'],
                     ['No Data', counts.noData, 'text-slate-500'],
                   ].map(([label, value, color]) => (
-                    <div key={label} className="rounded-lg border border-slate-200 p-3 dark:border-slate-800">
+                    <div
+                      key={label}
+                      className="rounded-lg border border-slate-200 p-3 dark:border-slate-800"
+                    >
                       <div className="flex items-center justify-between gap-3">
-                        <span className="text-sm font-bold text-slate-600 dark:text-slate-300">{label}</span>
+                        <span className="text-sm font-bold text-slate-600 dark:text-slate-300">
+                          {label}
+                        </span>
                         <span className={`text-lg font-black ${color}`}>{formatValue(value)}</span>
                       </div>
-                      <div className="mt-1 text-xs font-semibold text-slate-500">{formatPercent(value, counts.total)} of reviewed</div>
+                      <div className="mt-1 text-xs font-semibold text-slate-500">
+                        {formatPercent(value, counts.total)} of reviewed
+                      </div>
                     </div>
                   ))}
                 </div>
               </section>
 
               <section className="rounded-lg border border-slate-200 bg-white p-4 shadow-sm dark:border-slate-800 dark:bg-slate-900/60">
-                <h2 className="text-base font-black text-slate-950 dark:text-white">Switch-On Summary</h2>
-                <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">Classified against each lantern expected-on timetable.</p>
+                <h2 className="text-base font-black text-slate-950 dark:text-white">
+                  Switch-On Summary
+                </h2>
+                <p className="mt-1 text-sm font-semibold text-slate-500 dark:text-slate-400">
+                  Classified against each lantern expected-on timetable.
+                </p>
                 <div className="mt-4 grid gap-3 sm:grid-cols-2">
                   {[
-                    ['On In Expected Window', turnOn.on_time, turnOn.on_time_pct, CheckCircle2, 'emerald'],
+                    [
+                      'On In Expected Window',
+                      turnOn.on_time,
+                      turnOn.on_time_pct,
+                      CheckCircle2,
+                      'emerald',
+                    ],
                     ['Late On', turnOn.late_on, turnOn.late_on_pct, Clock3, 'amber'],
-                    ['Never On By Cutoff', turnOn.never_on, turnOn.never_on_pct, AlertTriangle, 'rose'],
+                    [
+                      'Never On By Cutoff',
+                      turnOn.never_on,
+                      turnOn.never_on_pct,
+                      AlertTriangle,
+                      'rose',
+                    ],
                     ['No Data', turnOn.no_data, turnOn.no_data_pct, Activity, 'slate'],
                   ].map(([label, value, pct, Icon, tone]) => (
-                    <MetricCard key={label} icon={Icon} label={label} value={formatValue(value)} detail={formatPctValue(pct)} tone={tone} />
+                    <MetricCard
+                      key={label}
+                      icon={Icon}
+                      label={label}
+                      value={formatValue(value)}
+                      detail={formatPctValue(pct)}
+                      tone={tone}
+                    />
                   ))}
                 </div>
               </section>
@@ -621,31 +754,62 @@ export default function ReportsPage() {
 
             <section className="grid gap-4 2xl:grid-cols-2">
               <DataTable
-                title={uptimeIsReportingOnly
-                  ? 'Reporting Availability by Parliament'
-                  : 'Operational Uptime by Parliament'}
+                title={
+                  uptimeIsReportingOnly
+                    ? 'Reporting Availability by Parliament'
+                    : 'Operational Uptime by Parliament'
+                }
                 rows={uptimeByParliament}
                 emptyText="No Parliament uptime rows returned."
                 columns={[
                   { key: 'name', label: 'Parliament' },
-                  { key: 'total_lanterns', label: 'Lanterns', align: 'right', render: (row) => formatValue(row.total_lanterns) },
-                  { key: 'operational_uptime_pct', label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
-                  ...(uptimeIsReportingOnly ? [] : [
-                    { key: 'reporting_availability_pct', label: 'Reporting', align: 'right', render: (row) => formatPctValue(row.reporting_availability_pct) },
-                  ]),
+                  {
+                    key: 'total_lanterns',
+                    label: 'Lanterns',
+                    align: 'right',
+                    render: (row) => formatValue(row.total_lanterns),
+                  },
+                  {
+                    key: 'operational_uptime_pct',
+                    label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime',
+                    align: 'right',
+                    render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct),
+                  },
+                  ...(uptimeIsReportingOnly
+                    ? []
+                    : [
+                        {
+                          key: 'reporting_availability_pct',
+                          label: 'Reporting',
+                          align: 'right',
+                          render: (row) => formatPctValue(row.reporting_availability_pct),
+                        },
+                      ]),
                 ]}
               />
               <DataTable
-                title={uptimeIsReportingOnly
-                  ? 'Weakest Jalan / Group Reporting'
-                  : 'Weakest Jalan / Group Uptime'}
+                title={
+                  uptimeIsReportingOnly
+                    ? 'Weakest Jalan / Group Reporting'
+                    : 'Weakest Jalan / Group Uptime'
+                }
                 rows={uptimeByJalan}
                 emptyText="No Jalan uptime rows returned."
                 columns={[
                   { key: 'name', label: 'Jalan / Group' },
                   { key: 'parlimen', label: 'Parliament' },
-                  { key: 'total_lanterns', label: 'Lanterns', align: 'right', render: (row) => formatValue(row.total_lanterns) },
-                  { key: 'operational_uptime_pct', label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime', align: 'right', render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct) },
+                  {
+                    key: 'total_lanterns',
+                    label: 'Lanterns',
+                    align: 'right',
+                    render: (row) => formatValue(row.total_lanterns),
+                  },
+                  {
+                    key: 'operational_uptime_pct',
+                    label: uptimeIsReportingOnly ? 'Reporting' : 'Uptime',
+                    align: 'right',
+                    render: (row) => formatPctValue(row.operational_uptime_pct ?? row.uptime_pct),
+                  },
                 ]}
               />
             </section>
@@ -655,19 +819,49 @@ export default function ReportsPage() {
         <DataTable
           title="Available Daily Last-Night Reports"
           rows={historyRows}
-          emptyText={historyQuery.isLoading ? 'Loading stored report history...' : 'No stored daily reports returned.'}
+          emptyText={
+            historyQuery.isLoading
+              ? 'Loading stored report history...'
+              : 'No stored daily reports returned.'
+          }
           columns={[
             { key: 'date', label: 'Report Date' },
-            { key: 'normal', label: 'Normal', align: 'right', render: (row) => formatValue(row.normal) },
-            { key: 'faultTotal', label: 'Faults', align: 'right', render: (row) => formatValue(row.faultTotal || row.fault) },
-            { key: 'no_data', label: 'No Data', align: 'right', render: (row) => formatValue(row.no_data) },
-            { key: 'uptime', label: 'Uptime', align: 'right', render: (row) => formatPctValue(row.uptime) },
-            { key: 'lateOn', label: 'Late On', align: 'right', render: (row) => row.lateOn == null ? '--' : formatValue(row.lateOn) },
+            {
+              key: 'normal',
+              label: 'Normal',
+              align: 'right',
+              render: (row) => formatValue(row.normal),
+            },
+            {
+              key: 'faultTotal',
+              label: 'Faults',
+              align: 'right',
+              render: (row) => formatValue(row.faultTotal || row.fault),
+            },
+            {
+              key: 'no_data',
+              label: 'No Data',
+              align: 'right',
+              render: (row) => formatValue(row.no_data),
+            },
+            {
+              key: 'uptime',
+              label: 'Uptime',
+              align: 'right',
+              render: (row) => formatPctValue(row.uptime),
+            },
+            {
+              key: 'lateOn',
+              label: 'Late On',
+              align: 'right',
+              render: (row) => (row.lateOn == null ? '--' : formatValue(row.lateOn)),
+            },
           ]}
         />
 
         <footer className="pb-4 text-xs font-semibold text-slate-500 print:hidden">
-          Full lantern classification evidence is included in CSV/XLSX exports. Times display in Malaysia time where available, for example {formatMalaysiaTime(new Date().toISOString())}.
+          Full lantern classification evidence is included in CSV/XLSX exports. Times display in
+          Malaysia time where available, for example {formatMalaysiaTime(new Date().toISOString())}.
         </footer>
       </div>
     </div>

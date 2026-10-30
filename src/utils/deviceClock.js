@@ -13,7 +13,7 @@
 export const DEVICE_CLOCK_AHEAD_TOLERANCE_MS = 120_000;
 
 // A timestamp too far ahead of `nowMs` to be a reading of now.
-export const isAheadOfClock = (stampMs, nowMs = Date.now()) => (
-  Number.isFinite(stampMs) && Number.isFinite(nowMs)
-  && stampMs > nowMs + DEVICE_CLOCK_AHEAD_TOLERANCE_MS
-);
+export const isAheadOfClock = (stampMs, nowMs = Date.now()) =>
+  Number.isFinite(stampMs) &&
+  Number.isFinite(nowMs) &&
+  stampMs > nowMs + DEVICE_CLOCK_AHEAD_TOLERANCE_MS;

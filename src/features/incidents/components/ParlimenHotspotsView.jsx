@@ -1,9 +1,7 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
-import {
-  ChevronRight, Info, MapPin, ShieldAlert,
-} from 'lucide-react';
+import { ChevronRight, Info, MapPin, ShieldAlert } from 'lucide-react';
 import InfoHint from './InfoHint';
 import { getParlimenHotspotGroups } from '../../../api/incidents';
 import { queryKeys } from '../../../query/queryKeys';
@@ -38,7 +36,11 @@ function Metric({ label, value, help, tone = '', align = 'right' }) {
     <div>
       <span className="flex items-center gap-1 text-[10px] font-bold text-slate-400">
         {label}
-        {help && <InfoHint label={label} align={align}>{help}</InfoHint>}
+        {help && (
+          <InfoHint label={label} align={align}>
+            {help}
+          </InfoHint>
+        )}
       </span>
       <div className={`font-black ${tone}`}>{value}</div>
     </div>
@@ -70,9 +72,13 @@ function HotspotGroups({ parlimen, period }) {
         )}
       </div>
 
-      {isPending && <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">Loading streets…</p>}
+      {isPending && (
+        <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">Loading streets…</p>
+      )}
       {error && (
-        <p className="text-xs font-bold text-rose-500">Could not load street-level detail for this constituency.</p>
+        <p className="text-xs font-bold text-rose-500">
+          Could not load street-level detail for this constituency.
+        </p>
       )}
       {!isPending && !error && !groups.length && (
         <p className="text-xs font-semibold text-slate-500 dark:text-slate-400">
@@ -135,12 +141,14 @@ export default function ParlimenHotspotsView({ parlimenData = {}, period, loadin
     <div className="space-y-5 p-5">
       <div className="flex flex-col gap-2 sm:flex-row sm:items-start sm:justify-between">
         <div>
-          <h3 className="text-sm font-black text-slate-900 dark:text-white">Where faults concentrate</h3>
+          <h3 className="text-sm font-black text-slate-900 dark:text-white">
+            Where faults concentrate
+          </h3>
           <p className="flex items-start gap-2 text-xs font-semibold text-slate-500 dark:text-slate-400">
             <Info className="mt-0.5 h-3.5 w-3.5 shrink-0 text-cyan-500" />
             <span>
-              All eleven Kuala Lumpur constituencies, worst first. Select one to see the individual streets and feeders
-              behind its numbers.
+              All eleven Kuala Lumpur constituencies, worst first. Select one to see the individual
+              streets and feeders behind its numbers.
               {window.date_from ? ` Faults started ${window.date_from} to ${window.date_to}.` : ''}
             </span>
           </p>
@@ -157,7 +165,9 @@ export default function ParlimenHotspotsView({ parlimenData = {}, period, loadin
       </div>
 
       {loading && (
-        <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">Loading {activePeriod.label} of history…</p>
+        <p className="text-xs font-bold text-cyan-600 dark:text-cyan-400">
+          Loading {activePeriod.label} of history…
+        </p>
       )}
 
       <div className="grid gap-4 sm:grid-cols-2 xl:grid-cols-4">
@@ -192,12 +202,16 @@ export default function ParlimenHotspotsView({ parlimenData = {}, period, loadin
                 )}
               </div>
 
-              <h4 className="mt-2 text-base font-black text-slate-900 dark:text-white">{row.parlimen_name}</h4>
+              <h4 className="mt-2 text-base font-black text-slate-900 dark:text-white">
+                {row.parlimen_name}
+              </h4>
               {row.unattributed && (
                 <span className="inline-flex items-center gap-1 text-[10px] font-bold text-amber-600 dark:text-amber-400">
                   Not a constituency
                   <InfoHint label={row.parlimen_name}>
-                    {isTestbedLabel(row.parlimen_name) ? METRIC_HELP.testbed : METRIC_HELP.unattributed}
+                    {isTestbedLabel(row.parlimen_name)
+                      ? METRIC_HELP.testbed
+                      : METRIC_HELP.unattributed}
                   </InfoHint>
                 </span>
               )}
@@ -244,7 +258,9 @@ export default function ParlimenHotspotsView({ parlimenData = {}, period, loadin
 
               <div className="mt-4 flex items-center justify-between border-t border-slate-100 pt-3 text-[11px] font-black text-cyan-600 dark:border-white/5 dark:text-cyan-400">
                 <span>{isSelected ? 'Hide streets' : 'View streets'}</span>
-                <ChevronRight className={`h-4 w-4 transition-transform ${isSelected ? 'rotate-90' : ''}`} />
+                <ChevronRight
+                  className={`h-4 w-4 transition-transform ${isSelected ? 'rotate-90' : ''}`}
+                />
               </div>
             </button>
           );

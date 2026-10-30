@@ -13,18 +13,33 @@ import { distanceMeters, metersToLngLat } from '../src/features/map/geometry/coo
 // The 8 Oct 06:53 group on SP_4/109F + SP_1/109F + SP_2/109F, as the 06:00
 // historical hour placed its 20 lanterns.
 const MEMBERS = [
-  ['B5ED', 101.6869167, 3.098018333], ['B5F4', 101.6873067, 3.098178333],
-  ['B603', 101.6862467, 3.099713333], ['B604', 101.6863767, 3.099366667],
-  ['B609', 101.686405, 3.098561667], ['B60D', 101.6871817, 3.098236667],
-  ['B60F', 101.6875317, 3.098531667], ['B612', 101.686645, 3.098806667],
-  ['B613', 101.6870233, 3.098818333], ['B615', 101.68754, 3.098833333],
-  ['B619', 101.6870733, 3.099721667], ['B61E', 101.6864083, 3.098896667],
-  ['B620', 101.6864133, 3.099425], ['B621', 101.68644, 3.099715],
-  ['B62A', 101.68705, 3.099418333], ['B62B', 101.6869417, 3.099035],
-  ['B62C', 101.6872817, 3.099096667], ['B62D', 101.687305, 3.099446667],
-  ['B62E', 101.68672, 3.099478333], ['B62F', 101.6866983, 3.099115],
+  ['B5ED', 101.6869167, 3.098018333],
+  ['B5F4', 101.6873067, 3.098178333],
+  ['B603', 101.6862467, 3.099713333],
+  ['B604', 101.6863767, 3.099366667],
+  ['B609', 101.686405, 3.098561667],
+  ['B60D', 101.6871817, 3.098236667],
+  ['B60F', 101.6875317, 3.098531667],
+  ['B612', 101.686645, 3.098806667],
+  ['B613', 101.6870233, 3.098818333],
+  ['B615', 101.68754, 3.098833333],
+  ['B619', 101.6870733, 3.099721667],
+  ['B61E', 101.6864083, 3.098896667],
+  ['B620', 101.6864133, 3.099425],
+  ['B621', 101.68644, 3.099715],
+  ['B62A', 101.68705, 3.099418333],
+  ['B62B', 101.6869417, 3.099035],
+  ['B62C', 101.6872817, 3.099096667],
+  ['B62D', 101.687305, 3.099446667],
+  ['B62E', 101.68672, 3.099478333],
+  ['B62F', 101.6866983, 3.099115],
 ];
-const GROUP = { id: 'BG-20261009-0653-B60D', name: 'SP_4/109F + SP_1/109F + SP_2/109F', count: 20, clock: '06:53' };
+const GROUP = {
+  id: 'BG-20261009-0653-B60D',
+  name: 'SP_4/109F + SP_1/109F + SP_2/109F',
+  count: 20,
+  clock: '06:53',
+};
 const positions = new Map([[GROUP.id, MEMBERS.map(([, lng, lat]) => [lng, lat])]]);
 
 // Ray casting, so the test does not lean on the module's own convex check.
@@ -33,11 +48,12 @@ const inside = ([x, y], ring) => {
   for (let i = 0, j = ring.length - 1; i < ring.length; j = i, i += 1) {
     const [xi, yi] = ring[i];
     const [xj, yj] = ring[j];
-    if ((yi > y) !== (yj > y) && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
+    if (yi > y !== yj > y && x < ((xj - xi) * (y - yi)) / (yj - yi) + xi) hit = !hit;
   }
   return hit;
 };
-const distanceToRing = (point, ring) => Math.min(...ring.map((corner) => distanceMeters(point, corner)));
+const distanceToRing = (point, ring) =>
+  Math.min(...ring.map((corner) => distanceMeters(point, corner)));
 
 test('one outline encloses every member, clear of its lantern mark', () => {
   const { zones, members, labels } = buildBlackoutZones([GROUP], positions);
@@ -55,7 +71,7 @@ test('one outline encloses every member, clear of its lantern mark', () => {
   assert.equal(labels[0].count, 20);
 });
 
-test('the card stands on the outline\'s north-most point, and bounds frame it', () => {
+test("the card stands on the outline's north-most point, and bounds frame it", () => {
   const { zones, labels } = buildBlackoutZones([GROUP], positions);
   const ring = zones.features[0].geometry.coordinates[0];
   const [label] = labels;
@@ -63,7 +79,9 @@ test('the card stands on the outline\'s north-most point, and bounds frame it', 
   assert.ok(Math.abs(label.top[1] - north) < 1e-9);
   const [[west, south], [east, northBound]] = label.bounds;
   for (const [lng, lat] of ring) {
-    assert.ok(lng >= west - 1e-9 && lng <= east + 1e-9 && lat >= south - 1e-9 && lat <= northBound + 1e-9);
+    assert.ok(
+      lng >= west - 1e-9 && lng <= east + 1e-9 && lat >= south - 1e-9 && lat <= northBound + 1e-9,
+    );
   }
 });
 
@@ -88,13 +106,19 @@ test('members in two places get two outlines, not one hull across the gap', () =
   );
   assert.equal(zones.features.length, 2);
   const gap = metersToLngLat(origin, 230, 0);
-  assert.ok(!zones.features.some((zone) => inside(gap, zone.geometry.coordinates[0])), 'the street between is not inside');
+  assert.ok(
+    !zones.features.some((zone) => inside(gap, zone.geometry.coordinates[0])),
+    'the street between is not inside',
+  );
   // The card goes on the larger run.
   assert.ok(labels[0].top[0] < metersToLngLat(origin, 200, 0)[0]);
 });
 
 test('a group none of whose lanterns can be placed is drawn round its centre; with neither, not at all', () => {
-  const centred = buildBlackoutZones([{ id: 'C', name: 'C', count: 9, center: { lat: 3.0686, lng: 101.6927 } }], new Map());
+  const centred = buildBlackoutZones(
+    [{ id: 'C', name: 'C', count: 9, center: { lat: 3.0686, lng: 101.6927 } }],
+    new Map(),
+  );
   assert.equal(centred.zones.features.length, 1);
   assert.equal(centred.members.features.length, 0);
   assert.ok(inside([101.6927, 3.0686], centred.zones.features[0].geometry.coordinates[0]));
@@ -108,13 +132,27 @@ test('the picked group is marked selected; the others are not', () => {
   const other = { id: 'OTHER', name: 'Other', count: 3 };
   const { zones, labels } = buildBlackoutZones(
     [GROUP, other],
-    new Map([...positions, ['OTHER', [[101.70, 3.10], [101.7002, 3.10], [101.7004, 3.10]]]]),
+    new Map([
+      ...positions,
+      [
+        'OTHER',
+        [
+          [101.7, 3.1],
+          [101.7002, 3.1],
+          [101.7004, 3.1],
+        ],
+      ],
+    ]),
     { selectedId: GROUP.id },
   );
-  const selectedOf = (id) => zones.features.find((zone) => zone.properties.group_id === id).properties.selected;
+  const selectedOf = (id) =>
+    zones.features.find((zone) => zone.properties.group_id === id).properties.selected;
   assert.equal(selectedOf(GROUP.id), true);
   assert.equal(selectedOf('OTHER'), false);
-  assert.deepEqual(labels.map((label) => label.selected), [true, false]);
+  assert.deepEqual(
+    labels.map((label) => label.selected),
+    [true, false],
+  );
 });
 
 test('members are collected by group, once each, ignoring other groups and unplaced records', () => {
@@ -144,6 +182,12 @@ test('the signature ignores member order and changes when a member moves or the 
 });
 
 test('the hull of a square is its four corners', () => {
-  const hull = convexHull([[0, 0], [1, 0], [1, 1], [0, 1], [0.5, 0.5]]);
+  const hull = convexHull([
+    [0, 0],
+    [1, 0],
+    [1, 1],
+    [0, 1],
+    [0.5, 0.5],
+  ]);
   assert.equal(hull.length, 4);
 });

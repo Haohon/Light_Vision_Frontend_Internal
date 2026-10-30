@@ -16,9 +16,17 @@ test('a pressed issue column gives a Set the map can filter with', () => {
 
 test('a picked street joins a scope on the same grid, never one of another radius', () => {
   const affectedRoadKeys = new Set(['street-1']);
-  const sameGrid = lanternHexScopeFor({ focusedBin: { key: 'a', radius: CITY }, affectedRoadKeys, cityRadius: CITY });
+  const sameGrid = lanternHexScopeFor({
+    focusedBin: { key: 'a', radius: CITY },
+    affectedRoadKeys,
+    cityRadius: CITY,
+  });
   assert.deepEqual([...sameGrid.keys].sort(), ['a', 'street-1']);
-  const otherGrid = lanternHexScopeFor({ focusedBin: { key: 'b', radius: 60 }, affectedRoadKeys, cityRadius: CITY });
+  const otherGrid = lanternHexScopeFor({
+    focusedBin: { key: 'b', radius: 60 },
+    affectedRoadKeys,
+    cityRadius: CITY,
+  });
   assert.deepEqual([...otherGrid.keys], ['b']);
 });
 
@@ -27,7 +35,11 @@ test('the city view scopes on the columns plus the picked street', () => {
   const plain = lanternHexScopeFor({ columnKeys, cityRadius: CITY });
   assert.ok(plain.keys instanceof Set);
   assert.deepEqual([...plain.keys].sort(), ['c1', 'c2']);
-  const withStreet = lanternHexScopeFor({ columnKeys, affectedRoadKeys: new Set(['s']), cityRadius: CITY });
+  const withStreet = lanternHexScopeFor({
+    columnKeys,
+    affectedRoadKeys: new Set(['s']),
+    cityRadius: CITY,
+  });
   assert.deepEqual([...withStreet.keys].sort(), ['c1', 'c2', 's']);
   assert.deepEqual([...columnKeys].sort(), ['c1', 'c2'], 'the column set itself is not modified');
 });

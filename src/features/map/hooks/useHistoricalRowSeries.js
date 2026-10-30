@@ -12,13 +12,20 @@ const addDays = (date, days) => {
 };
 
 const seriesQuery = (date, parliament, group, enabled) => ({
-  queryKey: ['analytics', 'historical-area-series', date, parliament || null, (parliament && group) || null],
-  queryFn: ({ signal }) => getHistoricalAreaSeries({
+  queryKey: [
+    'analytics',
+    'historical-area-series',
     date,
-    ...(parliament ? { parlimen: parliament } : {}),
-    ...(parliament && group ? { group } : {}),
-    signal,
-  }),
+    parliament || null,
+    (parliament && group) || null,
+  ],
+  queryFn: ({ signal }) =>
+    getHistoricalAreaSeries({
+      date,
+      ...(parliament ? { parlimen: parliament } : {}),
+      ...(parliament && group ? { group } : {}),
+      signal,
+    }),
   enabled: Boolean(enabled && date),
   staleTime: STALE_MS,
   gcTime: GC_MS,
@@ -31,17 +38,26 @@ const seriesQuery = (date, parliament, group, enabled) => ({
  * follows the row). Points are { hour, time, value } in night order, the
  * shape the trend chart draws; an hour not reached yet is null.
  */
-export default function useHistoricalRowSeries({ enabled = false, date = null, parliament = null, group = null, tokens = [] }) {
+export default function useHistoricalRowSeries({
+  enabled = false,
+  date = null,
+  parliament = null,
+  group = null,
+  tokens = [],
+}) {
   const active = enabled && tokens.length > 0;
   const current = useQuery(seriesQuery(date, parliament, group, active));
-  const previous = useQuery(seriesQuery(date ? addDays(date, -1) : null, parliament, group, active));
-  const toPoints = (data) => (Array.isArray(data?.hours)
-    ? data.hours.map(({ hour, counts }) => ({
-      hour,
-      time: `${String(hour).padStart(2, '0')}:00`,
-      value: counts ? countForTokens(counts, tokens) : null,
-    }))
-    : []);
+  const previous = useQuery(
+    seriesQuery(date ? addDays(date, -1) : null, parliament, group, active),
+  );
+  const toPoints = (data) =>
+    Array.isArray(data?.hours)
+      ? data.hours.map(({ hour, counts }) => ({
+          hour,
+          time: `${String(hour).padStart(2, '0')}:00`,
+          value: counts ? countForTokens(counts, tokens) : null,
+        }))
+      : [];
   const tokenKey = tokens.join(',');
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const trendData = useMemo(() => toPoints(current.data), [current.data, tokenKey]);

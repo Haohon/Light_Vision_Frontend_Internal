@@ -12,4 +12,5 @@ export const listAccountUsers = ({ search = '', signal } = {}) => {
   return apiGet(`/account/users${query.size ? `?${query}` : ''}`, { signal });
 };
 export const createAccountUser = (payload) => apiPost('/account/users', payload);
-export const updateAccountUser = (id, payload) => apiPatch(`/account/users/${encodeURIComponent(id)}`, payload);
+export const updateAccountUser = (id, payload) =>
+  apiPatch(`/account/users/${encodeURIComponent(id)}`, payload);

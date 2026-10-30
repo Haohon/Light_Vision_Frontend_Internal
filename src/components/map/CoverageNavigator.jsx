@@ -1,9 +1,6 @@
 /* eslint-disable react/prop-types */
 import { memo, useEffect, useRef, useState } from 'react';
-import {
-  RotateCcw,
-  Settings,
-} from 'lucide-react';
+import { RotateCcw, Settings } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
 import {
@@ -69,7 +66,9 @@ function CoverageNavigator({
   // Until the live data is in, an area's counts are unknown, never 0.
   const countsUnknown = isLiveDataUnavailable
     ? 'Lantern count unavailable'
-    : (isLiveDataLoading ? 'Loading lantern count…' : false);
+    : isLiveDataLoading
+      ? 'Loading lantern count…'
+      : false;
   const [showMapSettings, setShowMapSettings] = useState(false);
 
   useEffect(() => {
@@ -77,16 +76,16 @@ function CoverageNavigator({
       listScrollRef.current.scrollTop = 0;
     }
   }, [selectedParliament]);
-  const snapshotTime = liveSnapshotAt && !Number.isNaN(new Date(liveSnapshotAt).getTime())
-    ? new Intl.DateTimeFormat('en-GB', {
-      timeZone: 'Asia/Kuala_Lumpur',
-      hour: '2-digit',
-      minute: '2-digit',
-      second: '2-digit',
-      hour12: false,
-    }).format(new Date(liveSnapshotAt))
-    : null;
-
+  const snapshotTime =
+    liveSnapshotAt && !Number.isNaN(new Date(liveSnapshotAt).getTime())
+      ? new Intl.DateTimeFormat('en-GB', {
+          timeZone: 'Asia/Kuala_Lumpur',
+          hour: '2-digit',
+          minute: '2-digit',
+          second: '2-digit',
+          hour12: false,
+        }).format(new Date(liveSnapshotAt))
+      : null;
 
   return (
     <MapSidePanel
@@ -97,11 +96,13 @@ function CoverageNavigator({
       bottomInset={bottomInset}
       onBack={selectedParliamentData ? onBackToAreas : null}
       title={selectedParliamentData ? selectedParliamentData.name : 'Coverage Navigator'}
-      subtitle={isLiveDataUnavailable
-        ? 'Live data unavailable · retrying'
-        : isLiveDataLoading
-        ? 'Loading trusted live snapshot…'
-        : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`}
+      subtitle={
+        isLiveDataUnavailable
+          ? 'Live data unavailable · retrying'
+          : isLiveDataLoading
+            ? 'Loading trusted live snapshot…'
+            : `${parliaments.length} areas · Live ${snapshotTime || 'snapshot'}${isLiveDataRefreshing ? ' · updating' : ''}`
+      }
       openLabel="Show Coverage Navigator"
       closeLabel="Hide Coverage Navigator"
     >
@@ -115,59 +116,102 @@ function CoverageNavigator({
         {/* The Operational Map's three statuses, in the order the row's
             counts are printed. Off is blue and includes lanterns that are not
             reporting; there is no separate Offline status. */}
-        <CountLegend items={[['On', 'on'], ['Off', 'off'], ['Fault', 'affected']]} />
+        <CountLegend
+          items={[
+            ['On', 'on'],
+            ['Off', 'off'],
+            ['Fault', 'affected'],
+          ]}
+        />
 
-          {searchQuery.trim() && (
-            <div className={`custom-scrollbar mt-2 max-h-[220px] overflow-y-auto p-1.5 ${WELL}`}>
-              {[
-                ['Areas', searchResults.areas],
-                ['Groups', searchResults.groups],
-                ['Lanterns', searchResults.lanterns],
-              ].map(([label, rows]) => (
-                <div key={label} className="mb-2 last:mb-0">
-                  <div className={`mb-1 px-1 ${PANEL_HEADING}`}>{label}</div>
-                  {rows.length ? rows.map((row) => {
+        {searchQuery.trim() && (
+          <div className={`custom-scrollbar mt-2 max-h-[220px] overflow-y-auto p-1.5 ${WELL}`}>
+            {[
+              ['Areas', searchResults.areas],
+              ['Groups', searchResults.groups],
+              ['Lanterns', searchResults.lanterns],
+            ].map(([label, rows]) => (
+              <div key={label} className="mb-2 last:mb-0">
+                <div className={`mb-1 px-1 ${PANEL_HEADING}`}>{label}</div>
+                {rows.length ? (
+                  rows.map((row) => {
                     if (label === 'Areas') {
                       return (
-                        <button key={row.key} onPointerEnter={() => prefetchParliament?.(row.key)} onFocus={() => prefetchParliament?.(row.key)} onClick={() => selectParliament(row)} className={`mb-1 flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}>
+                        <button
+                          key={row.key}
+                          onPointerEnter={() => prefetchParliament?.(row.key)}
+                          onFocus={() => prefetchParliament?.(row.key)}
+                          onClick={() => selectParliament(row)}
+                          className={`mb-1 flex w-full items-center justify-between gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}
+                        >
                           <span className="break-words [overflow-wrap:anywhere]">{row.name}</span>
-                          <span className={`shrink-0 tabular-nums ${TEXT_MUTED}`}>{row.nodeCount}</span>
+                          <span className={`shrink-0 tabular-nums ${TEXT_MUTED}`}>
+                            {row.nodeCount}
+                          </span>
                         </button>
                       );
                     }
                     if (label === 'Groups') {
                       return (
-                        <button key={`${row.parliamentName}-${row.name}`} onClick={() => selectGroup(row)} className={`mb-1 grid w-full grid-cols-[1fr_auto] gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}>
+                        <button
+                          key={`${row.parliamentName}-${row.name}`}
+                          onClick={() => selectGroup(row)}
+                          className={`mb-1 grid w-full grid-cols-[1fr_auto] gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}
+                        >
                           <span className="min-w-0">
-                            <span className="block break-words [overflow-wrap:anywhere]">{row.name}</span>
-                            <span className={`block break-words text-[10px] font-medium [overflow-wrap:anywhere] ${TEXT_MUTED}`}>{row.parliamentName}</span>
+                            <span className="block break-words [overflow-wrap:anywhere]">
+                              {row.name}
+                            </span>
+                            <span
+                              className={`block break-words text-[10px] font-medium [overflow-wrap:anywhere] ${TEXT_MUTED}`}
+                            >
+                              {row.parliamentName}
+                            </span>
                           </span>
-                          <span className="self-center tabular-nums font-black text-rose-600 dark:text-rose-400">{row.issues}</span>
+                          <span className="self-center tabular-nums font-black text-rose-600 dark:text-rose-400">
+                            {row.issues}
+                          </span>
                         </button>
                       );
                     }
 
                     const stateInfo = getLanternStateInfo(row);
                     return (
-                      <button key={getLanternDisplayId(row)} onClick={() => onOpenLanternDetails(row)} className={`mb-1 grid w-full grid-cols-[1fr_auto] gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}>
+                      <button
+                        key={getLanternDisplayId(row)}
+                        onClick={() => onOpenLanternDetails(row)}
+                        className={`mb-1 grid w-full grid-cols-[1fr_auto] gap-2 rounded-lg px-2 py-1.5 text-left text-[12px] font-bold transition hover:bg-slate-100 dark:hover:bg-white/[0.06] ${TEXT_STRONG}`}
+                      >
                         <span className="min-w-0">
-                          <span className="block break-words [overflow-wrap:anywhere]">{getLanternDisplayId(row)}</span>
-                          <span className={`block break-words text-[10px] font-medium [overflow-wrap:anywhere] ${TEXT_MUTED}`}>{getGroupName(row)}</span>
+                          <span className="block break-words [overflow-wrap:anywhere]">
+                            {getLanternDisplayId(row)}
+                          </span>
+                          <span
+                            className={`block break-words text-[10px] font-medium [overflow-wrap:anywhere] ${TEXT_MUTED}`}
+                          >
+                            {getGroupName(row)}
+                          </span>
                         </span>
-                        <span className={`self-center rounded px-1.5 py-0.5 text-[10px] font-normal uppercase ${getStateBadgeClass(stateInfo.state)}`}>{stateInfo.displayLabel}</span>
+                        <span
+                          className={`self-center rounded px-1.5 py-0.5 text-[10px] font-normal uppercase ${getStateBadgeClass(stateInfo.state)}`}
+                        >
+                          {stateInfo.displayLabel}
+                        </span>
                       </button>
                     );
-                  }) : (
-                    <div className={`px-2 py-1.5 text-[12px] ${TEXT_MUTED}`}>No matches</div>
-                  )}
-                </div>
-              ))}
-            </div>
-          )}
-        </div>
+                  })
+                ) : (
+                  <div className={`px-2 py-1.5 text-[12px] ${TEXT_MUTED}`}>No matches</div>
+                )}
+              </div>
+            ))}
+          </div>
+        )}
+      </div>
 
-        <div ref={listScrollRef} className={`${PANEL_BODY} p-2`}>
-          {!selectedParliamentData && filteredParliaments.map((parliament) => (
+      <div ref={listScrollRef} className={`${PANEL_BODY} p-2`}>
+        {!selectedParliamentData &&
+          filteredParliaments.map((parliament) => (
             <ParliamentListRow
               key={parliament.key}
               parliament={parliament}
@@ -176,21 +220,26 @@ function CoverageNavigator({
               onSelect={() => selectParliament(parliament)}
               onPrefetch={() => prefetchParliament?.(parliament.key)}
               countsUnavailable={countsUnknown}
-              meta={(
+              meta={
                 <CountTriplet
-                  values={countsUnknown ? ['—', '—', '—'] : [
-                    parliament.online ?? parliament.operationalStats?.on ?? 0,
-                    parliament.off ?? parliament.operationalStats?.off ?? 0,
-                    parliament.issues ?? 0,
-                  ]}
+                  values={
+                    countsUnknown
+                      ? ['—', '—', '—']
+                      : [
+                          parliament.online ?? parliament.operationalStats?.on ?? 0,
+                          parliament.off ?? parliament.operationalStats?.off ?? 0,
+                          parliament.issues ?? 0,
+                        ]
+                  }
                   tones={['on', 'off', 'affected']}
                   title="On · Off · Fault"
                 />
-              )}
+              }
             />
           ))}
 
-          {selectedParliamentData && selectedParliamentGroups.map((group) => {
+        {selectedParliamentData &&
+          selectedParliamentGroups.map((group) => {
             const isActive = selectedGroup === group.name;
             const health = group.total ? Math.round((group.on / group.total) * 100) : 0;
             return (
@@ -201,29 +250,33 @@ function CoverageNavigator({
                 label={`${group.name}${isActive ? ', selected' : ''}`}
                 hint={`${group.name} — ${group.total} lanterns, ${health}% active, ${group.on} on, ${group.off} off, ${group.issues} ${group.issues === 1 ? 'issue' : 'issues'}`}
                 // The group's dominant status, in the map's three colours.
-                lead={(
-                  <StatusDot className={group.issues > 0
-                    ? 'bg-rose-500'
-                    : group.on > 0
-                      ? 'bg-[#eab308]'
-                      : 'bg-blue-500'} />
-                )}
+                lead={
+                  <StatusDot
+                    className={
+                      group.issues > 0
+                        ? 'bg-rose-500'
+                        : group.on > 0
+                          ? 'bg-[#eab308]'
+                          : 'bg-blue-500'
+                    }
+                  />
+                }
                 title={group.name}
                 subtitle={`${group.total} lanterns · ${health}% active`}
-                trailing={(
+                trailing={
                   <CountTriplet
                     values={[group.on, group.off, group.issues]}
                     tones={['on', 'off', 'affected']}
                     title="On · Off · Fault"
                   />
-                )}
+                }
               />
             );
           })}
 
-          {selectedParliamentData && !selectedParliamentGroups.length && (
-            <PanelEmptyState>No groups found in this area.</PanelEmptyState>
-          )}
+        {selectedParliamentData && !selectedParliamentGroups.length && (
+          <PanelEmptyState>No groups found in this area.</PanelEmptyState>
+        )}
       </div>
 
       {/* Map controls, moved here when the right-click quick tab was removed.
@@ -231,11 +284,7 @@ function CoverageNavigator({
           rest sits behind the settings toggle so the list keeps its height. */}
       <div className={`${PANEL_STRIP} border-t p-2.5`}>
         <div className="grid grid-cols-2 gap-2">
-          <button
-            type="button"
-            onClick={() => resetSelection?.()}
-            className={PANEL_BUTTON}
-          >
+          <button type="button" onClick={() => resetSelection?.()} className={PANEL_BUTTON}>
             <RotateCcw className="h-3.5 w-3.5 text-sky-500 dark:text-sky-400" />
             Reset view
           </button>
@@ -294,17 +343,26 @@ function CoverageNavigator({
                   const isActive = activeIssueColorFilter === band.color;
                   const isFaded = activeIssueColorFilter && !isActive;
                   return (
-                    <div key={band.color} className="flex flex-1 flex-col items-center justify-end gap-1">
+                    <div
+                      key={band.color}
+                      className="flex flex-1 flex-col items-center justify-end gap-1"
+                    >
                       <button
                         type="button"
                         onClick={() => setActiveIssueColorFilter?.(isActive ? null : band.color)}
                         aria-pressed={isActive}
                         title={`Filter issue areas at ${band.label} density`}
-                        className={`w-full rounded transition-all duration-300 hover:brightness-110 ${isFaded ? 'opacity-30 grayscale-[50%]' : 'opacity-100'
-                          } ${isActive ? 'ring-2 ring-sky-400' : ''}`}
-                        style={{ backgroundColor: band.color, height: `${Math.round(band.legendHeight * 0.7)}px` }}
+                        className={`w-full rounded transition-all duration-300 hover:brightness-110 ${
+                          isFaded ? 'opacity-30 grayscale-[50%]' : 'opacity-100'
+                        } ${isActive ? 'ring-2 ring-sky-400' : ''}`}
+                        style={{
+                          backgroundColor: band.color,
+                          height: `${Math.round(band.legendHeight * 0.7)}px`,
+                        }}
                       />
-                      <span className={`text-[9px] font-bold tracking-wide ${isActive ? TEXT_STRONG : TEXT_MUTED}`}>
+                      <span
+                        className={`text-[9px] font-bold tracking-wide ${isActive ? TEXT_STRONG : TEXT_MUTED}`}
+                      >
                         {band.label}
                       </span>
                     </div>

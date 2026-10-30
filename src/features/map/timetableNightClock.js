@@ -59,17 +59,14 @@ const shiftDateKey = (dateKey, days) => {
 };
 
 // A reading before 18:00 belongs to the window that opened the previous evening.
-export const getNightKey = (dateParts) => (
+export const getNightKey = (dateParts) =>
   dateParts.hour < NIGHT_WINDOW_START_HOUR
     ? shiftDateKey(dateParts.dateKey, -1)
-    : dateParts.dateKey
-);
+    : dateParts.dateKey;
 
 export const toTimetableWindowMinutes = (minutes) => {
   const normalized = ((minutes % MINUTES_PER_DAY) + MINUTES_PER_DAY) % MINUTES_PER_DAY;
-  return normalized < TIMETABLE_WINDOW_START_MIN
-    ? normalized + MINUTES_PER_DAY
-    : normalized;
+  return normalized < TIMETABLE_WINDOW_START_MIN ? normalized + MINUTES_PER_DAY : normalized;
 };
 
 /*
@@ -93,7 +90,7 @@ export const getTimetableClock = (value) => {
   return {
     timestampMs,
     nightKey: getNightKey(dateParts),
-    minutes: toTimetableWindowMinutes((dateParts.hour * 60) + dateParts.minute),
+    minutes: toTimetableWindowMinutes(dateParts.hour * 60 + dateParts.minute),
     // Carried onto every point so the legend and the tooltip can name the day
     // a reading is from, and be read straight against the Last Seen line.
     dateLabel: dateParts.dateLabel.replace(/\s\d{4}$/, ''),
@@ -126,4 +123,3 @@ export const bucketTimetablePointsByHour = (points = [], keyPrefix) => {
       key: `${keyPrefix}-${hour}-${point.key}`,
     }));
 };
-

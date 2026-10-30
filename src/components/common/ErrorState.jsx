@@ -20,4 +20,3 @@ export default function ErrorState({ title = 'Unable to load data', message, onR
     </div>
   );
 }
-

@@ -37,7 +37,11 @@ test('SETIAWANGSA: a filter that matches nothing paints nothing', () => {
     issueFallback,
     hasFilters: true,
   });
-  assert.equal(result.features.length, 0, 'the issue bootstrap must not stand in for a filtered-out set');
+  assert.equal(
+    result.features.length,
+    0,
+    'the issue bootstrap must not stand in for a filtered-out set',
+  );
 });
 
 test('the provisional placeholders are held back under a filter too', () => {
@@ -114,7 +118,7 @@ test('the issue feature wins when a placeholder has the same pole coordinate', (
       type: 'FeatureCollection',
       features: [
         positioned('provisional-same-pole', 101.69, 3.07),
-        positioned('provisional-other-pole', 101.70, 3.08),
+        positioned('provisional-other-pole', 101.7, 3.08),
       ],
     },
   });
@@ -128,10 +132,17 @@ test('an empty result is a stable reference, so the source is not re-uploaded', 
   assert.equal(first, EMPTY_LANTERN_COLLECTION);
   // The caller's own constant is honoured when it passes one.
   const shared = { type: 'FeatureCollection', features: [] };
-  assert.equal(selectLiveLanternCollection({ scoped: empty, hasFilters: true, empty: shared }), shared);
+  assert.equal(
+    selectLiveLanternCollection({ scoped: empty, hasFilters: true, empty: shared }),
+    shared,
+  );
 });
 
 test('missing collections are tolerated rather than thrown on', () => {
   assert.equal(selectLiveLanternCollection({}).features.length, 0);
-  assert.deepEqual(ids(selectLiveLanternCollection({ issueFallback })), ['fault-1', 'fault-2', 'fault-3']);
+  assert.deepEqual(ids(selectLiveLanternCollection({ issueFallback })), [
+    'fault-1',
+    'fault-2',
+    'fault-3',
+  ]);
 });

@@ -17,9 +17,7 @@ const firstValue = (properties, keys, fallback = null) => {
 const readable = (value, fallback) => {
   const text = String(value ?? '').trim();
   if (!text) return fallback;
-  return text
-    .replace(/[_-]+/g, ' ')
-    .replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return text.replace(/[_-]+/g, ' ').replace(/\b\w/g, (letter) => letter.toUpperCase());
 };
 
 const formatDateTime = (value) => {
@@ -45,7 +43,9 @@ const isTrue = (value) => value === true || value === 1 || value === '1' || valu
 
 const featureKind = (properties) => {
   if (isTrue(properties?.cluster)) return 'cluster';
-  const kind = String(properties?.kind || properties?.marker_kind || '').toLowerCase().replace(/-/g, '_');
+  const kind = String(properties?.kind || properties?.marker_kind || '')
+    .toLowerCase()
+    .replace(/-/g, '_');
   if (kind === 'cluster' || kind === 'incident_group' || kind === 'incident_lantern') return kind;
   if (properties?.asset_id || properties?.lantern_id) return 'incident_lantern';
   if (properties?.incident_id || properties?.group_id) return 'incident_group';
@@ -102,28 +102,42 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
             </div>
           </div>
           <div className="rounded-md bg-cyan-500/10 px-2 py-1 text-right">
-            <strong className="block text-lg leading-none text-cyan-700 dark:text-cyan-200">{groupTotal}</strong>
+            <strong className="block text-lg leading-none text-cyan-700 dark:text-cyan-200">
+              {groupTotal}
+            </strong>
             <span className="text-[10px] font-bold text-cyan-800/70 dark:text-cyan-100/70">
               {groupTotal === 1 ? 'group' : 'groups'}
             </span>
           </div>
         </div>
-        {!isRecurringCluster && <div className="mt-2 grid grid-cols-2 gap-1.5">
-          <div className="rounded-md bg-rose-500/[0.08] px-2 py-1.5">
-            <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">Affected groups</span>
-            <strong className="mt-0.5 block text-sm tabular-nums text-rose-700 dark:text-rose-300">{openGroupTotal}</strong>
+        {!isRecurringCluster && (
+          <div className="mt-2 grid grid-cols-2 gap-1.5">
+            <div className="rounded-md bg-rose-500/[0.08] px-2 py-1.5">
+              <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Affected groups
+              </span>
+              <strong className="mt-0.5 block text-sm tabular-nums text-rose-700 dark:text-rose-300">
+                {openGroupTotal}
+              </strong>
+            </div>
+            <div className="rounded-md bg-emerald-500/[0.08] px-2 py-1.5">
+              <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                Recovered groups
+              </span>
+              <strong className="mt-0.5 block text-sm tabular-nums text-emerald-700 dark:text-emerald-300">
+                {recoveredGroupTotal}
+              </strong>
+            </div>
           </div>
-          <div className="rounded-md bg-emerald-500/[0.08] px-2 py-1.5">
-            <span className="block text-[10px] font-semibold text-slate-500 dark:text-slate-400">Recovered groups</span>
-            <strong className="mt-0.5 block text-sm tabular-nums text-emerald-700 dark:text-emerald-300">{recoveredGroupTotal}</strong>
-          </div>
-        </div>}
+        )}
         <div className="mt-2 text-[10px] font-semibold text-slate-600 dark:text-slate-300">
           {openGroupTotal > 0
             ? `${openGroupTotal} of ${groupTotal} ${groupTotal === 1 ? 'group is' : 'groups are'} still affected`
             : `All ${groupTotal} ${groupTotal === 1 ? 'group is' : 'groups are'} recovered now`}
         </div>
-        <div className={`text-[10px] font-semibold text-slate-600 dark:text-slate-300 ${isRecurringCluster ? 'mt-2 rounded-md bg-violet-500/[0.08] px-2 py-1.5' : 'mt-1'}`}>
+        <div
+          className={`text-[10px] font-semibold text-slate-600 dark:text-slate-300 ${isRecurringCluster ? 'mt-2 rounded-md bg-violet-500/[0.08] px-2 py-1.5' : 'mt-1'}`}
+        >
           {recurrenceTotal > 0
             ? `${recurrenceTotal} fault ${recurrenceTotal === 1 ? 'cycle' : 'cycles'} in this cluster`
             : 'No repeat fault cycles recorded'}
@@ -138,32 +152,38 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
   if (kind === 'incident_group') {
     const parliament = firstValue(properties, ['parliament', 'parlimen'], 'Unknown parliament');
     const group = firstValue(properties, ['group', 'group_id'], 'Ungrouped');
-    const type = readable(firstValue(properties, ['type_label', 'type', 'warning_type']), 'Incident group');
+    const type = readable(
+      firstValue(properties, ['type_label', 'type', 'warning_type']),
+      'Incident group',
+    );
     const affected = asNumber(firstValue(properties, ['affected', 'affected_count']));
     const recovered = asNumber(firstValue(properties, ['recovered', 'recovered_count']));
     const remaining = asNumber(
       firstValue(properties, ['remaining', 'remaining_count']),
-      Math.max(0, affected - recovered)
+      Math.max(0, affected - recovered),
     );
     const latest = firstValue(properties, ['latest', 'latest_at', 'sampled_at']);
     const ruleIds = firstValue(properties, ['rule_ids']);
-    const recurrentCycles = asNumber(firstValue(properties, [
-      'recurrent_cycles',
-      'recurrence_cycles',
-      'recurrence_total',
-      'recurrence_count',
-    ]));
+    const recurrentCycles = asNumber(
+      firstValue(properties, [
+        'recurrent_cycles',
+        'recurrence_cycles',
+        'recurrence_total',
+        'recurrence_count',
+      ]),
+    );
     const recurrent = isTrue(properties.recurrent) || recurrentCycles >= 2;
     const rawState = firstValue(properties, ['state', 'status', 'map_status'], 'Affected');
     const normalizedState = String(rawState).toLowerCase();
     const partial = normalizedState.includes('partial') || normalizedState.includes('monitor');
-    const openGroup = isTrue(properties.open_group)
-      || properties.map_status === 'affected'
-      || ['new', 'continuing', 'active', 'acknowledged', 'open', 'fault'].includes(normalizedState);
-    const recoveredNow = !openGroup && (
-      properties.map_status === 'recovered'
-      || ['recovered', 'resolved', 'closed'].includes(normalizedState)
-    );
+    const openGroup =
+      isTrue(properties.open_group) ||
+      properties.map_status === 'affected' ||
+      ['new', 'continuing', 'active', 'acknowledged', 'open', 'fault'].includes(normalizedState);
+    const recoveredNow =
+      !openGroup &&
+      (properties.map_status === 'recovered' ||
+        ['recovered', 'resolved', 'closed'].includes(normalizedState));
     const stateLabel = partial
       ? 'Partial recovery'
       : openGroup
@@ -182,33 +202,53 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
           <div className="text-[10px] font-black uppercase tracking-[0.15em] text-cyan-700 dark:text-cyan-300">
             {recurrent ? 'Recurring hotspot' : 'Incident group'}
           </div>
-          <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-black ${statusClasses(partial ? 'partial' : openGroup ? 'active' : recoveredNow ? 'recovered' : rawState)}`}>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-black ${statusClasses(partial ? 'partial' : openGroup ? 'active' : recoveredNow ? 'recovered' : rawState)}`}
+          >
             {stateLabel}
           </span>
         </div>
-        <div className="mt-1 break-words text-sm font-black leading-snug text-slate-950 dark:text-white">{type}</div>
+        <div className="mt-1 break-words text-sm font-black leading-snug text-slate-950 dark:text-white">
+          {type}
+        </div>
         <div className="mt-0.5 break-words text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400">
           {parliament} · {group}
         </div>
         <div className="mt-1 text-[10px] font-bold text-slate-500 dark:text-slate-400">
           {ruleIds ? `Rule Engine V2 · ${ruleIds}` : 'Rule Engine V2'}
         </div>
-        {!recurrent && <div className="mt-2 grid grid-cols-3 gap-1 text-center">
-          <div className="rounded-md bg-rose-500/[0.08] px-1 py-1.5">
-            <strong className="block text-sm tabular-nums text-rose-700 dark:text-rose-300">{affectedDisplay}</strong>
-            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">affected</span>
+        {!recurrent && (
+          <div className="mt-2 grid grid-cols-3 gap-1 text-center">
+            <div className="rounded-md bg-rose-500/[0.08] px-1 py-1.5">
+              <strong className="block text-sm tabular-nums text-rose-700 dark:text-rose-300">
+                {affectedDisplay}
+              </strong>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                affected
+              </span>
+            </div>
+            <div className="rounded-md bg-emerald-500/[0.08] px-1 py-1.5">
+              <strong className="block text-sm tabular-nums text-emerald-700 dark:text-emerald-300">
+                {recoveredDisplay}
+              </strong>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                recovered
+              </span>
+            </div>
+            <div className="rounded-md bg-amber-500/[0.08] px-1 py-1.5">
+              <strong className="block text-sm tabular-nums text-amber-700 dark:text-amber-300">
+                {remainingDisplay}
+              </strong>
+              <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">
+                remaining
+              </span>
+            </div>
           </div>
-          <div className="rounded-md bg-emerald-500/[0.08] px-1 py-1.5">
-            <strong className="block text-sm tabular-nums text-emerald-700 dark:text-emerald-300">{recoveredDisplay}</strong>
-            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">recovered</span>
-          </div>
-          <div className="rounded-md bg-amber-500/[0.08] px-1 py-1.5">
-            <strong className="block text-sm tabular-nums text-amber-700 dark:text-amber-300">{remainingDisplay}</strong>
-            <span className="text-[10px] font-semibold text-slate-500 dark:text-slate-400">remaining</span>
-          </div>
-        </div>}
+        )}
         {!recurrent && hasNoImpactCount && (
-          <div className={`mt-1.5 text-[10px] font-semibold ${openGroup ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}>
+          <div
+            className={`mt-1.5 text-[10px] font-semibold ${openGroup ? 'text-amber-700 dark:text-amber-300' : 'text-slate-500 dark:text-slate-400'}`}
+          >
             {openGroup
               ? 'Group is active; affected-lantern count is not reported'
               : 'Current lantern impact count is not reported'}
@@ -217,11 +257,15 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
         <dl className="mt-2 space-y-1 text-[10px]">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500 dark:text-slate-400">Latest evidence</dt>
-            <dd className="truncate text-right font-bold text-slate-700 dark:text-slate-200">{formatDateTime(latest)}</dd>
+            <dd className="truncate text-right font-bold text-slate-700 dark:text-slate-200">
+              {formatDateTime(latest)}
+            </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500 dark:text-slate-400">Fault cycles</dt>
-            <dd className={`font-black ${recurrentCycles > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200'}`}>
+            <dd
+              className={`font-black ${recurrentCycles > 0 ? 'text-amber-700 dark:text-amber-300' : 'text-slate-700 dark:text-slate-200'}`}
+            >
               {recurrentCycles}
             </dd>
           </div>
@@ -234,8 +278,15 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
   }
 
   if (kind === 'incident_lantern') {
-    const assetId = firstValue(properties, ['asset_id', 'lantern_id', 'node_id', 'eui64', 'id'], 'Unknown lantern');
-    const warning = readable(firstValue(properties, ['warning', 'warning_type', 'type_label', 'type']), 'Operational warning');
+    const assetId = firstValue(
+      properties,
+      ['asset_id', 'lantern_id', 'node_id', 'eui64', 'id'],
+      'Unknown lantern',
+    );
+    const warning = readable(
+      firstValue(properties, ['warning', 'warning_type', 'type_label', 'type']),
+      'Operational warning',
+    );
     const state = firstValue(properties, ['state', 'status'], 'Affected');
     const voltage = firstValue(properties, ['voltage', 'vrms']);
     const sampledAt = firstValue(properties, ['sampled_at', 'sampled', 'latest_at', 'latest']);
@@ -248,9 +299,13 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
             <div className="text-[10px] font-black uppercase tracking-[0.15em] text-cyan-700 dark:text-cyan-300">
               Incident lantern
             </div>
-            <div className="mt-1 truncate font-mono text-sm font-black text-slate-950 dark:text-white">{assetId}</div>
+            <div className="mt-1 truncate font-mono text-sm font-black text-slate-950 dark:text-white">
+              {assetId}
+            </div>
           </div>
-          <span className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-black ${statusClasses(state)}`}>
+          <span
+            className={`shrink-0 rounded-full border px-2 py-1 text-[10px] font-black ${statusClasses(state)}`}
+          >
             {readable(state, 'Affected')}
           </span>
         </div>
@@ -263,11 +318,15 @@ const IncidentMapTooltip = forwardRef(({ offset = 18 }, ref) => {
         <dl className="mt-2 space-y-1 text-[10px]">
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500 dark:text-slate-400">Voltage</dt>
-            <dd className="font-black text-slate-800 dark:text-slate-100">{formatVoltage(voltage)}</dd>
+            <dd className="font-black text-slate-800 dark:text-slate-100">
+              {formatVoltage(voltage)}
+            </dd>
           </div>
           <div className="flex items-center justify-between gap-3">
             <dt className="text-slate-500 dark:text-slate-400">Sampled</dt>
-            <dd className="truncate text-right font-bold text-slate-700 dark:text-slate-200">{formatDateTime(sampledAt)}</dd>
+            <dd className="truncate text-right font-bold text-slate-700 dark:text-slate-200">
+              {formatDateTime(sampledAt)}
+            </dd>
           </div>
         </dl>
         <div className="mt-2 border-t border-slate-200 pt-1.5 text-[10px] font-black uppercase tracking-wide text-cyan-700 dark:border-white/10 dark:text-cyan-300">

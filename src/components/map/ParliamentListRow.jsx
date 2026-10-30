@@ -28,17 +28,19 @@ function ParliamentListRow({
       onSelect={onSelect}
       onPrefetch={onPrefetch}
       label={`${parliament.name}${isActive ? ', selected' : ''}`}
-      hint={countsUnavailable
-        ? `${parliament.name} — ${String(countsUnavailable).toLowerCase()}`
-        : `${parliament.name} — ${lanternCount.toLocaleString()} lanterns${issues > 0 ? `, ${issues} ${issues === 1 ? 'issue' : 'issues'}` : ''}`}
-      lead={(
+      hint={
+        countsUnavailable
+          ? `${parliament.name} — ${String(countsUnavailable).toLowerCase()}`
+          : `${parliament.name} — ${lanternCount.toLocaleString()} lanterns${issues > 0 ? `, ${issues} ${issues === 1 ? 'issue' : 'issues'}` : ''}`
+      }
+      lead={
         <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
           <Landmark className="h-4 w-4 text-sky-500 dark:text-sky-400" />
           {issues > 0 && !countsUnavailable && (
             <StatusDot className="absolute -right-1 -top-1 h-1.5 w-1.5 bg-rose-500 ring-2 ring-white dark:ring-slate-950" />
           )}
         </span>
-      )}
+      }
       title={parliament.name}
       subtitle={countText}
       trailing={meta}
