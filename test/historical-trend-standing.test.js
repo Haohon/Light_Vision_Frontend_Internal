@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
+import { readdirSync, readFileSync } from 'node:fs';
 
 import {
   getHistoricalPointFaultCount,
@@ -9,6 +9,19 @@ import {
 } from '../src/features/map/historicalNight.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
+
+// The API's analytics controller and, since its split on 30 Oct 2026, the
+// feature modules in analytics/ beside it, as one text.
+const readApiController = (path) => {
+  const dir = path.replace(/[^/]*$/, 'analytics/');
+  let modules = [];
+  try {
+    modules = readdirSync(dir).filter((name) => name.endsWith('.js')).sort().map((name) => `${dir}${name}`);
+  } catch {
+    modules = [];
+  }
+  return [path, ...modules].map((file) => readFileSync(file, 'utf8')).join('\n');
+};
 
 /*
 | The trend chart plots the same measure the hourly map draws.
@@ -107,7 +120,7 @@ test('the map and the trend series declare the same semantics', (t) => {
     || '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
   let controller;
   try {
-    controller = readFileSync(apiController, 'utf8');
+    controller = readApiController(apiController);
   } catch {
     return t.skip(`API source not available at ${apiController}`);
   }
@@ -141,7 +154,7 @@ test('an hour counts faults still standing in it, not only the ones that started
     || '/opt/s5/source/s5_main_server/s5-api/src/controllers/analyticsController.js';
   let controller;
   try {
-    controller = readFileSync(apiController, 'utf8');
+    controller = readApiController(apiController);
   } catch {
     return t.skip(`API source not available at ${apiController}`);
   }

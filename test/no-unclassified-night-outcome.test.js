@@ -1,6 +1,6 @@
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 import test from 'node:test';
+import { readSplitSource } from './helpers/splitSource.js';
 
 /*
  * There is no "Unclassified Telemetry" night outcome (user, 27 Oct). Checked
@@ -9,7 +9,7 @@ import test from 'node:test';
  * now files such a night as normal (s5-api nightOperationV2ReplayService), and
  * the stored nights were corrected the same way.
  */
-const statistics = readFileSync(new URL('../src/components/StatisticsPage.jsx', import.meta.url), 'utf8');
+const statistics = readSplitSource('src/components/StatisticsPage.jsx');
 
 test('Statistics offers no Unclassified Telemetry outcome', () => {
   assert.doesNotMatch(statistics, /name: 'Unclassified Telemetry'/);

@@ -1,12 +1,12 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readFileSync } from 'node:fs';
 
 import {
   getStreetlightRulePresentation,
   hasStreetlightV2Authority,
   STREETLIGHT_RULES,
 } from '../src/utils/streetlightRulePresentation.js';
+import { readSplitSource } from './helpers/splitSource.js';
 
 /*
  * The Night Overview reported 15,972 lanterns as "No Data = zero heartbeat"
@@ -142,10 +142,7 @@ test('No Data is only ever claimed for a lantern that reported nothing', () => {
 });
 
 test('the copy above still matches StatisticsPage', () => {
-  const source = readFileSync(
-    new URL('../src/components/StatisticsPage.jsx', import.meta.url),
-    'utf8'
-  );
+  const source = readSplitSource('src/components/StatisticsPage.jsx');
   assert.match(
     source,
     /if \(nightOutcomeRuleId && STREETLIGHT_RULES\[nightOutcomeRuleId\]\?\.isWarning\) \{\s+return \{ outcome: 'WARNING', rule \};/

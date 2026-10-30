@@ -27,6 +27,8 @@ const FILES = [
   'src/components/map/IncidentNightDetailsPanel.jsx',
   'src/components/map/MapDataPanel.jsx',
   'src/components/map/LanternDetailsDrawer.jsx',
+  'src/components/map/lanternDrawer/ElectricalHistoryChart.jsx',
+  'src/components/map/lanternDrawer/TimetableChart.jsx',
 ];
 
 const RULE = JSON.stringify({
