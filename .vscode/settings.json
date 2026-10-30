@@ -1,0 +1,22 @@
+{
+  // Generated folders, hidden from the explorer and from search. They still
+  // exist: dist/ is the live site (served by the s5-web-v2 container),
+  // .e2e-dist/ and .e2e-record-dist/ are the browser tests' builds, and
+  // test-results/ holds their failure reports.
+  "files.exclude": {
+    "**/node_modules": true,
+    "dist": true,
+    ".e2e-dist": true,
+    ".e2e-record-dist": true,
+    "test-results": true,
+    "playwright-report": true
+  },
+  "search.exclude": {
+    "**/node_modules": true,
+    "dist": true,
+    ".e2e-dist": true,
+    ".e2e-record-dist": true,
+    "test-results": true,
+    "playwright-report": true
+  }
+}

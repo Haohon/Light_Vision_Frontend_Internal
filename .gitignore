@@ -25,6 +25,8 @@ playwright-report
 # Editor directories and files
 .vscode/*
 !.vscode/extensions.json
+# Shared: hides the generated folders above from the explorer and search.
+!.vscode/settings.json
 .idea
 .DS_Store
 *.suo
@@ -32,6 +34,9 @@ playwright-report
 *.njsproj
 *.sln
 *.sw?
+
+# Personal Claude Code permissions (each person's own)
+.claude/settings.local.json
 
 # Local environment / secrets
 .env

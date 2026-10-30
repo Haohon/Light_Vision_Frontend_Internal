@@ -63,26 +63,28 @@ Compose files:
 start**. The bundle it serves is the one built at that moment. Editing source
 on the host changes nothing that a browser can see.
 
-After any change you want visible at `/v2/`:
+After any change you want visible at `/v2/`, deploy with the script:
 
 ```bash
 cd /opt/s5/my-react-project
-npm run build                       # rm -rf dist; vite build
-# then confirm the browser is actually being served the new bundle:
-curl -s http://127.0.0.1:4200/v2/ | grep -o 'assets/index-[A-Za-z0-9_-]*\.js'
-ls dist/assets/index-*.js
+scripts/deploy-v2.sh            # build into dist-next, swap it in, check the live site
+scripts/deploy-v2.sh rollback   # put the previous build back
 ```
 
-Those two hashes must match. If they don't, the preview server is still
-holding the previous build — restart it:
+It builds into `dist-next/` and swaps it in only when the build is complete, so
+the site never serves half a build, and it ends by checking that
+`http://127.0.0.1:4200/v2/` serves the new bundle. Asset files of the builds
+from the last 7 days are carried over, so a browser still running an older page
+can load its chunks by their old names (a missing chunk crashed it). One
+previous build is kept in `/opt/s5/backups/frontend-previous` for a rollback.
+
+Do not use `npm run build` on the server: it begins with `rm -rf dist`, so the
+live `/v2/` route is empty while it runs. If the served bundle ever differs from
+`dist/index.html`, the preview server is holding an old build:
 
 ```bash
 docker restart s5-web-v2
 ```
-
-`npm run build` begins with `rm -rf dist`, so the `/v2/` route is briefly
-empty while it runs. Prefer a quiet window; the control-room display is a live
-consumer.
 
 `vite.config.js` sets `emptyOutDir: false` deliberately so an interrupted or
 overlapping build leaves the previous hashed assets in place rather than
@@ -129,11 +131,13 @@ no CORS configuration is needed locally.
 | `npm run build` | Production build into `dist/` |
 | `npm run build:analyze` | Build with `rollup-plugin-visualizer` |
 | `npm run lint` | ESLint, `--max-warnings 0` |
+| `npm run format` | Prettier (`npm run format:check` only checks; CI runs it) |
 | `npm test` | `node --test test/*.test.js` |
 | `npm run e2e` | Browser tests (Playwright) against a build in `.e2e-dist/` |
 | `npm run e2e:record` | Re-record the browser tests' API fixtures from staging |
 | `npm run verify` | lint → test → build (what CI runs) |
 | `npm run preview` | Serve `dist/` as the container does |
+| `scripts/deploy-v2.sh` | Deploy on the server (see section 2) |
 
 ---
 
