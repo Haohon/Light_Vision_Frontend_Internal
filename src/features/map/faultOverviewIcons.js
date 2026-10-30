@@ -202,9 +202,11 @@ export const registerFaultOverviewIcons = (map) => {
   if (!missing.length) return;
 
   const sprites = buildSprites();
+  // Asked again right before each add: addImage fires `styledata`, which
+  // re-enters here mid-loop (see registerIncidentNightIcons).
   missing.forEach((name) => {
     const sprite = sprites.find(([id]) => id === name);
-    if (sprite) map.addImage(name, sprite[1], { pixelRatio: SCALE });
+    if (sprite && !map.hasImage?.(name)) map.addImage(name, sprite[1], { pixelRatio: SCALE });
   });
 };
 

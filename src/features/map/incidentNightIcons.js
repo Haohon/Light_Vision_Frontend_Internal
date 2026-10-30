@@ -256,8 +256,12 @@ export const registerIncidentNightIcons = (map) => {
   const missing = new Set(spriteNames().filter((name) => !map.hasImage?.(name)));
   if (!missing.size) return;
 
+  // Asked again right before each add: addImage fires `styledata` at once, so
+  // the caller's handler re-enters here mid-loop and adds the rest itself, and
+  // the list above is stale by the time this loop reaches them ("An image with
+  // the name ... already exists").
   buildSprites().forEach(([name, image]) => {
-    if (missing.has(name)) map.addImage(name, image, { pixelRatio: SCALE });
+    if (missing.has(name) && !map.hasImage?.(name)) map.addImage(name, image, { pixelRatio: SCALE });
   });
 };
 
