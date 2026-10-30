@@ -337,6 +337,24 @@ const selectDocumentedSelmosTelemetry = (telemetry) => {
   );
 };
 
+// The reading a Historical review's Telemetry tab shows, as the live tab does:
+// the lantern's newest heartbeat-history row by the end of the reviewed window,
+// from the gateway feed whenever one is there (user rule 2026-10-12), else
+// SELMOS's copy. Timed as the live reading is, by arrival.
+const historicalTelemetryReading = (rows = [], endMs = null) => {
+  const inWindow = (Array.isArray(rows) ? rows : [])
+    .map((row) => ({ row, readingMs: parseHistoryTimestamp(row?.received_at || row?.timestamp) }))
+    .filter(
+      ({ readingMs }) =>
+        Number.isFinite(readingMs) && (!Number.isFinite(endMs) || readingMs <= endMs),
+    );
+  const kafka = inWindow.filter(({ row }) => row.source === KAFKA_HEARTBEAT_SOURCE);
+  return (kafka.length ? kafka : inWindow).reduce(
+    (newest, reading) => (!newest || reading.readingMs > newest.readingMs ? reading : newest),
+    null,
+  );
+};
+
 const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt = null) => {
   const rows = Array.isArray(history) ? history : [];
   const points = rows
@@ -498,6 +516,7 @@ export {
   getRawDerivedDutyPoints,
   getRowTimestamp,
   getTelemetryValue,
+  historicalTelemetryReading,
   KAFKA_HEARTBEAT_SOURCE,
   NO_ROWS,
   parsePercentValue,

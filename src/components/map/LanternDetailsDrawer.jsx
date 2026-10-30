@@ -69,6 +69,7 @@ import {
   getNodeKey,
   getRowTimestamp,
   getTelemetryValue,
+  historicalTelemetryReading,
   KAFKA_HEARTBEAT_SOURCE,
   NO_ROWS,
   parsePercentValue,
@@ -347,27 +348,63 @@ export default function LanternDetailsDrawer({
     kafkaHeartbeatQuery.isFetched ||
     kafkaHeartbeatQuery.isError;
 
+  /*
+   * A Historical review's reading: the newest heartbeat by the end of the
+   * reviewed window, out of the window the status timeline already loaded.
+   * The Telemetry tab lists it in the same 22 documented fields as the live
+   * tab, and the card's Last Heartbeat and readings are this reading's --
+   * not the map record's own fields (labels, colours, list index).
+   */
+  const historicalReading = useMemo(
+    () =>
+      historyContext
+        ? historicalTelemetryReading(
+            asArray(heartbeatHistoryQuery.data?.rows || heartbeatHistoryQuery.data),
+            Number(historyContext.cursorEndMs ?? historyContext.windowEndMs),
+          )
+        : null,
+    [heartbeatHistoryQuery.data, historyContext],
+  );
+  const historicalTelemetry = useMemo(
+    () =>
+      historicalReading
+        ? canonicalHistoryRowToTelemetry(historicalReading.row, selectedNode)
+        : null,
+    [historicalReading, selectedNode],
+  );
+  const isKafkaReading = isKafkaLantern || historicalReading?.row.source === KAFKA_HEARTBEAT_SOURCE;
+
   const rawTelemetry = isKafkaLantern
     ? kafkaTelemetry
-    : isSelmosNode
-      ? kafkaLookupSettled
-        ? selmosRawTelemetry
-        : null
-      : (historyContext ? null : latestHeartbeat) || selectedNode;
+    : historyContext
+      ? historicalTelemetry
+      : isSelmosNode
+        ? kafkaLookupSettled
+          ? selmosRawTelemetry
+          : null
+        : latestHeartbeat || selectedNode;
   const rawTelemetryFields =
-    isSelmosNode || isKafkaLantern ? selectDocumentedSelmosTelemetry(rawTelemetry) : rawTelemetry;
+    isSelmosNode || isKafkaLantern || historyContext
+      ? selectDocumentedSelmosTelemetry(rawTelemetry)
+      : rawTelemetry;
   const rawTelemetryEntries = useMemo(
     () => flattenRawTelemetry(rawTelemetryFields),
     [rawTelemetryFields],
   );
   const rawTelemetryLoading = isKafkaLantern
     ? false
-    : !kafkaLookupSettled || (isSelmosNode ? selectedNodeHistoryLoading : latestHeartbeatLoading);
+    : historyContext
+      ? heartbeatHistoryQuery.isLoading
+      : !kafkaLookupSettled || (isSelmosNode ? selectedNodeHistoryLoading : latestHeartbeatLoading);
   const rawTelemetryError = isKafkaLantern
     ? null
-    : isSelmosNode
-      ? selectedNodeHistoryError
-      : latestHeartbeatError;
+    : historyContext
+      ? heartbeatHistoryQuery.isError
+        ? 'The heartbeats for this night could not be loaded.'
+        : null
+      : isSelmosNode
+        ? selectedNodeHistoryError
+        : latestHeartbeatError;
   /*
    * The rule engine's own fault intervals for the reviewed window.
    *
@@ -902,8 +939,15 @@ export default function LanternDetailsDrawer({
     (!Number.isFinite(selectedNodeTime) || kafkaReading.readingMs >= selectedNodeTime)
       ? { ...kafkaTelemetry, last_seen: new Date(kafkaReading.readingMs).toISOString() }
       : null;
+  const historicalCardSource = historicalReading
+    ? {
+        ...historicalTelemetry,
+        last_seen: new Date(historicalReading.readingMs).toISOString(),
+      }
+    : null;
   const telemetrySource =
     kafkaCardSource ||
+    historicalCardSource ||
     (isSelmosNode || historyContext
       ? effectiveNode
       : latestHeartbeat ||
@@ -1158,25 +1202,41 @@ export default function LanternDetailsDrawer({
   // The raw panel's own record can be older than the electrical summary above
   // it (see hasNewerSelmosTelemetry) — surface that gap explicitly so an
   // operator doesn't assume both blocks describe the same moment.
-  const rawTelemetryStaleNote =
-    !isKafkaLantern &&
-    kafkaLookupSettled &&
-    !hasNewerSelmosTelemetry &&
-    rawTelemetryTimestamp &&
-    Number.isFinite(rawTelemetryTime)
+  // A retained fault: the lantern sent nothing in the reviewed window, so the
+  // tab shows the last heartbeat before it, and says so.
+  const historicalReadingBeforeWindow =
+    historicalReading &&
+    Number.isFinite(historyContext?.cursorMs) &&
+    historicalReading.readingMs < historyContext.cursorMs;
+  const rawTelemetryStaleNote = historyContext
+    ? historicalReadingBeforeWindow
+      ? `No heartbeat in the reviewed window · this one was received ${formatLanternLastSeen(historicalCardSource.last_seen)}`
+      : null
+    : !isKafkaLantern &&
+        kafkaLookupSettled &&
+        !hasNewerSelmosTelemetry &&
+        rawTelemetryTimestamp &&
+        Number.isFinite(rawTelemetryTime)
       ? `Recorded ${formatLanternLastSeen(rawTelemetryTimestamp)}${Number.isFinite(selectedNodeTime) && selectedNodeTime > rawTelemetryTime ? ' — older than the reading shown above' : ''}`
       : null;
-  const rawTelemetrySourceLabel = isKafkaLantern
-    ? `Kafka gateway heartbeat${kafkaGatewayId ? ` · ${kafkaGatewayId}` : ''} · documented 22 fields`
-    : isSelmosNode
-      ? {
-          raw_status_history: 'Live SELMOS status-history · documented 22 fields',
-          live_status_fallback: 'Live SELMOS node-status fallback · documented schema',
-          stored_raw_fallback: 'Stored SELMOS fallback · documented schema',
-          stored_selmos_snapshot: 'Stored SELMOS snapshot · documented schema',
-          stored_bulk_snapshot: 'Background-synced SELMOS telemetry · documented 22 fields',
-        }[selmosTelemetrySource] || 'SELMOS telemetry · documented 22 fields'
-      : historyContext?.telemetryLabel || 'Native latest heartbeat';
+  const readingGatewayId = isKafkaLantern
+    ? kafkaGatewayId
+    : historicalReading?.row.gateway_id || null;
+  const rawTelemetrySourceLabel = isKafkaReading
+    ? `Kafka gateway heartbeat${readingGatewayId ? ` · ${readingGatewayId}` : ''} · documented 22 fields`
+    : historyContext
+      ? historicalReading
+        ? 'SELMOS heartbeat · documented 22 fields'
+        : 'documented 22 fields'
+      : isSelmosNode
+        ? {
+            raw_status_history: 'Live SELMOS status-history · documented 22 fields',
+            live_status_fallback: 'Live SELMOS node-status fallback · documented schema',
+            stored_raw_fallback: 'Stored SELMOS fallback · documented schema',
+            stored_selmos_snapshot: 'Stored SELMOS snapshot · documented schema',
+            stored_bulk_snapshot: 'Background-synced SELMOS telemetry · documented 22 fields',
+          }[selmosTelemetrySource] || 'SELMOS telemetry · documented 22 fields'
+        : 'Native latest heartbeat';
   const isSelmosFallback =
     isSelmosNode &&
     !isKafkaLantern &&
@@ -1984,11 +2044,11 @@ export default function LanternDetailsDrawer({
                           >
                             <DetailPanelHeader
                               title="Latest Telemetry"
-                              subtitle={`Most recent values from this lantern · ${rawTelemetrySourceLabel}`}
+                              subtitle={`${historyContext ? 'Newest heartbeat by the end of the reviewed window' : 'Most recent values from this lantern'} · ${rawTelemetrySourceLabel}`}
                             >
-                              {isKafkaLantern && (
+                              {isKafkaReading && (
                                 <span
-                                  title={`Received from this lantern's gateway heartbeat on Kafka${kafkaGatewayId ? ` (${kafkaGatewayId})` : ''}, not from SELMOS`}
+                                  title={`Received from this lantern's gateway heartbeat on Kafka${readingGatewayId ? ` (${readingGatewayId})` : ''}, not from SELMOS`}
                                   className="inline-flex items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-200"
                                 >
                                   <RadioTower className="h-3 w-3" aria-hidden="true" />
@@ -2092,7 +2152,9 @@ export default function LanternDetailsDrawer({
                               )}
                               {!rawTelemetryLoading && !rawTelemetryEntries.length && (
                                 <div className="grid h-full min-h-[80px] place-items-center px-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                                  No raw telemetry is available for this lantern.
+                                  {historyContext
+                                    ? 'No heartbeat from this lantern by the end of the reviewed window.'
+                                    : 'No raw telemetry is available for this lantern.'}
                                 </div>
                               )}
                               {telemetryTable && rawTelemetryEntries.length > 0 && (

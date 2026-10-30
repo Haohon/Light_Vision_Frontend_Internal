@@ -336,18 +336,19 @@ export default function useHistoricalMapData({
       windowStartMs: historicalNightWindow.startMs,
       windowEndMs: historicalNightWindow.endMs,
       cursorMs: getHistoricalCursorTime(historicalDate, historicalHour, historicalMinute),
+      // The end of the reviewed window: the Telemetry tab shows the newest
+      // heartbeat by then.
+      cursorEndMs: getHistoricalCursorWindowEnd(
+        historicalDate,
+        historicalHour,
+        historicalMinute,
+        historicalStepMinutes,
+      ),
       ruleId: selectedHistoricalLantern.rule_id || null,
       // ON / OFF / UNKNOWN / LIFECYCLE as the lantern view classified that
       // hour; absent for a lantern opened from the hex bars' fault poles.
       operatingState: selectedHistoricalLantern.historical_operating_state || null,
       faultLabel: selectedHistoricalLantern.fault_label || selectedHistoricalLantern.label || null,
-      // A fault the lantern was still latched into while sending nothing in
-      // the reviewed window. It is kept on the map -- silence does not clear
-      // a fault -- so the card has to say which of the two it is looking at.
-      telemetryLabel:
-        selectedHistoricalLantern.telemetry_fresh === false
-          ? 'Hour snapshot · fault retained, no heartbeat in the reviewed window'
-          : 'Hour snapshot · last heartbeat in the reviewed window',
     };
   }, [
     historicalDate,
@@ -356,6 +357,7 @@ export default function useHistoricalMapData({
     historicalNightWindow,
     historicalLanternQuery.data,
     historicalMapQuery.data,
+    historicalStepMinutes,
     selectedHistoricalLantern,
   ]);
 
