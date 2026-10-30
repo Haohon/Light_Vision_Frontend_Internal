@@ -1011,13 +1011,18 @@ const lastKnownLanternDisplayState = (
       normalizeStatusToken(device?.secondary_status),
     );
 
-  // Same authority rule for the retained last-known state: a V2 decision that
-  // is not an ACTIVE fault must not be overridden by legacy power-cut evidence.
+  // Same authority rule for the retained last-known state as
+  // stateFromBackendHealth: once V2 has judged a lantern, legacy power-cut
+  // evidence never overrides it, whatever rule it holds. V2's own power loss
+  // is R12 / R13, read below. The fleet heartbeat feed marks every E2
+  // power_loss_status ACTIVE, the 07:00 scheduled supply-off included, and
+  // merged over an R10 / R11 / R08 lantern it moved that lantern to
+  // Individual supply loss on the map (30 Oct: 386 of Seputeh's).
   const v2LastKnown = getStreetlightRulePresentation(device);
-  const hasClearedV2Decision =
-    hasStreetlightV2Authority(device) && !(v2LastKnown.isActive && v2LastKnown.state);
+  const hasV2Decision = hasStreetlightV2Authority(device);
+  const hasClearedV2Decision = hasV2Decision && !(v2LastKnown.isActive && v2LastKnown.state);
 
-  if (!hasClearedV2Decision && (health === 'CRITICAL' || explicitPowerLoss)) {
+  if (!hasV2Decision && (health === 'CRITICAL' || explicitPowerLoss)) {
     return stale({ state: 'CRITICAL', displayLabel: 'CRITICAL' });
   }
   if (v2LastKnown.isActive && v2LastKnown.state) {
