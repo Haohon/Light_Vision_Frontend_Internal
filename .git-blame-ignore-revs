@@ -1,0 +1,3 @@
+# Formatting-only commits, skipped by git blame (git config blame.ignoreRevsFile .git-blame-ignore-revs)
+# Prettier, 30 Oct 2026
+9483da3193af1ba00c7468db90b8e4c8ab9d9133
