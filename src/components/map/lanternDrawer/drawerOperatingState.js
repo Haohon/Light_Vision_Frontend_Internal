@@ -78,7 +78,7 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
     }
     if (reason === 'cycle_start_last_state') {
       // User rule 2026-10-16: no heartbeat 18:00-19:00, so the state it ended
-      // last night's cycle in, until 19:30.
+      // last night's cycle in, until 19:30. Written before 30 Oct only.
       const window = Number.isFinite(sinceMs)
         ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}`
         : ' in the hour before it';
@@ -112,14 +112,15 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       };
     }
     if (reason === 'cycle_start_no_recent_reading') {
-      // User rule 2026-10-16: no heartbeat in the 30 minutes before its
-      // switch-on, so OFF until its first heartbeat of the cycle.
+      // User rule 2026-10-30: no heartbeat in the hour before its switch-on,
+      // so OFF until its first heartbeat of the cycle, however last night's
+      // cycle ended.
       const window = Number.isFinite(sinceMs)
         ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}`
         : ' in the hour before it';
       return {
         inferred,
-        text: `OFF at its switch-on (${at(node.state_since)}): no heartbeat${window}, and it ended last night's cycle OFF (last valid heartbeat ${at(node.health_validated_at)}). Its first heartbeat will set it.${kept}`,
+        text: `OFF at its switch-on (${at(node.state_since)}): no heartbeat${window} (last valid heartbeat ${at(node.health_validated_at)}). Its first heartbeat will set it.${kept}`,
       };
     }
     if (reason === 'day_on_not_reconfirmed') {
