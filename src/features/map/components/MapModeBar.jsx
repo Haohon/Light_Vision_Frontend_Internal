@@ -66,14 +66,15 @@ export default function MapModeBar({
                     setSelectedAffectedRoad(null);
                     /*
                      * EVERY mode switch lands on the same default full-map
-                     * camera: FULL_MAP_CAMERA_OPTIONS, the KL_CENTER framing
-                     * first load jumps to and resetSelection returns to. Live,
+                     * camera: getFullMapCameraOptions, the KL outline fitted
+                     * to the open panels, which first load jumps to and
+                     * resetSelection returns to. Live,
                      * Historical and Incidents are three views of one city, so
                      * switching between them must not move the ground.
                      *
                      * Two earlier attempts got this wrong and are worth not
                      * repeating. fitToAllLanterns fits the KL_DEFAULT_BOUNDS
-                     * box, which is effectively ~z11.35 against z12.18 here --
+                     * box, which reaches well past the city on every side --
                      * whichever modes used it opened visibly wider than the
                      * others. Fitting the incident records instead was worse:
                      * two of 4,470 carry (0, 0), so the bounds ran from null

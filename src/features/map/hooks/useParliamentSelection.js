@@ -3,7 +3,7 @@ import {
   AREA_FOCUS_ZOOM,
   CAMERA_IDLE_FALLBACK_MS,
   EMPTY_ARRAY,
-  FULL_MAP_CAMERA_OPTIONS,
+  getFullMapCameraOptions,
   MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES,
   PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS,
   PARLIAMENT_CAMERA_DURATION_MS,
@@ -32,6 +32,7 @@ import { startTransition, useCallback, useEffect, useMemo, useRef } from 'react'
 export default function useParliamentSelection({
   applyOverviewSnapshot,
   bootstrapOverview,
+  cameraPaddingRef,
   cancelCameraSettle,
   cancelPendingGroupSelectionCommit,
   cancelPendingLanternNavigation,
@@ -180,7 +181,7 @@ export default function useParliamentSelection({
           setOpenDataSections((current) => ({ ...current, lanterns: false }));
         });
         mapRef.current?.easeTo({
-          ...FULL_MAP_CAMERA_OPTIONS,
+          ...getFullMapCameraOptions(mapRef.current, cameraPaddingRef.current),
           duration,
           easing: smoothCameraEasing,
           essential: true,
@@ -470,6 +471,7 @@ export default function useParliamentSelection({
     [
       applyOverviewSnapshot,
       bootstrapOverview,
+      cameraPaddingRef,
       cancelCameraSettle,
       cancelPendingGroupSelectionCommit,
       commitOverviewSnapshotForScope,

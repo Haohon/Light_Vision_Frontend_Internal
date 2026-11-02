@@ -1,8 +1,8 @@
 import {
-  FULL_MAP_CAMERA_OPTIONS,
   KL_DEFAULT_BOUNDS,
   PARLIAMENT_CAMERA_DURATION_MS,
   RESET_CAMERA_DURATION_MS,
+  getFullMapCameraOptions,
   smoothCameraEasing,
 } from '../mapViewSettings';
 import { MAP_LEVEL, getLevelOrientation } from '../mapCameraFraming';
@@ -30,24 +30,15 @@ export default function useCameraFits({
         if (isHistoricalMode) {
           startTransition(() => setHistoricalViewport(KL_DEFAULT_BOUNDS));
         }
-        // Fit the city's actual coverage rather than jumping to a fixed zoom.
-        // A fixed level cannot be "as close as practical" at every layout: with
-        // one panel closed there is a third more map to use, and KL sat smaller
-        // than it needed to. fitBounds against the live padding gets the whole
-        // coverage on screen at the tightest zoom that still holds it.
-        mapRef.current.fitBounds(
-          [
-            [KL_DEFAULT_BOUNDS.west, KL_DEFAULT_BOUNDS.south],
-            [KL_DEFAULT_BOUNDS.east, KL_DEFAULT_BOUNDS.north],
-          ],
-          {
-            padding: cameraPaddingRef.current,
-            duration,
-            ...getLevelOrientation(MAP_LEVEL.CITY),
-            easing: smoothCameraEasing,
-            essential: true,
-          },
-        );
+        // The same fitted city as the default camera: the KL outline filling
+        // the visible map at the city tilt. The KL_DEFAULT_BOUNDS box it used
+        // to fit reaches well past the city on every side, so KL sat small.
+        mapRef.current.easeTo({
+          ...getFullMapCameraOptions(mapRef.current, cameraPaddingRef.current),
+          duration,
+          easing: smoothCameraEasing,
+          essential: true,
+        });
       }
     },
     [
@@ -64,15 +55,13 @@ export default function useCameraFits({
   /*
    * The live map's own default camera.
    *
-   * FULL_MAP_CAMERA_OPTIONS is what first load jumps to and what
+   * getFullMapCameraOptions is what first load jumps to and what
    * resetSelection returns to, so Historical and Incidents entering through
    * here open at exactly the framing an operator already knows from Live --
    * rather than the wider KL_DEFAULT_BOUNDS fit they used to borrow.
    *
-   * Padding is deliberately not passed: the padding effect keeps
-   * transform.padding in step with the open panels, and Mapbox only falls back
-   * to it when a call omits its own. Passing one here would frame differently
-   * from the initial jumpTo, which passes none.
+   * It is fitted against the same panel padding every caller passes, and
+   * carries that padding, so the outline is framed identically each time.
    */
   const resetToDefaultCamera = useCallback(
     (duration = RESET_CAMERA_DURATION_MS) => {
@@ -82,13 +71,19 @@ export default function useCameraFits({
       zoomModeRef.current = false;
       startTransition(() => setIsFullMapLanternZoom(false));
       map.easeTo({
-        ...FULL_MAP_CAMERA_OPTIONS,
+        ...getFullMapCameraOptions(map, cameraPaddingRef.current),
         duration,
         easing: smoothCameraEasing,
         essential: true,
       });
     },
-    [cancelPendingLanternNavigation, mapRef, setIsFullMapLanternZoom, zoomModeRef],
+    [
+      cancelPendingLanternNavigation,
+      cameraPaddingRef,
+      mapRef,
+      setIsFullMapLanternZoom,
+      zoomModeRef,
+    ],
   );
 
   const focusDevices = useCallback(

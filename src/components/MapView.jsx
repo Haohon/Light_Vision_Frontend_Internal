@@ -63,7 +63,7 @@ import {
 } from '../features/map/historicalMapView';
 import {
   emptyFeatureCollection,
-  FULL_MAP_CAMERA_OPTIONS,
+  getFullMapCameraOptions,
   FULL_MAP_LANTERN_ZOOM,
   isAtLanternPoleZoom,
   isLanternPickZoom,
@@ -1040,6 +1040,7 @@ function MapView() {
   } = useParliamentSelection({
     applyOverviewSnapshot,
     bootstrapOverview,
+    cameraPaddingRef,
     cancelCameraSettle,
     cancelPendingGroupSelectionCommit,
     cancelPendingLanternNavigation,
@@ -1156,6 +1157,7 @@ function MapView() {
   const { resetSelection, returnToAllAreas, returnToParliamentView } = useSelectionReset({
     applyOverviewSnapshot,
     bootstrapOverview,
+    cameraPaddingRef,
     cancelCameraSettle,
     cancelPendingGroupSelectionCommit,
     cancelPendingLanternNavigation,
@@ -1365,22 +1367,19 @@ function MapView() {
             // of this handler, along with everything else the style needs.
             if (!initialCameraAppliedRef.current) {
               initialCameraAppliedRef.current = true;
-              const center = map.getCenter();
-              const needsDefaultCamera =
-                Math.abs(center.lng - KL_CENTER.longitude) > 0.0001 ||
-                Math.abs(center.lat - KL_CENTER.latitude) > 0.0001 ||
-                Math.abs(map.getZoom() - KL_CENTER.zoom) > 0.01 ||
-                Math.abs(map.getPitch() - KL_CENTER.pitch) > 0.1 ||
-                Math.abs(map.getBearing() - KL_CENTER.bearing) > 0.1;
               // Only a camera nobody has moved since this page mounted: the
-              // one a reused map instance brings back from the last visit.
-              // The load event can land seconds after the sidebar is usable
+              // fixed KL_CENTER a new map starts at, or the one a reused map
+              // instance brings back from the last visit. Either is replaced
+              // by the city fitted to this screen and its open panels. The
+              // load event can land seconds after the sidebar is usable
               // (measured 9.9 s headless), and resetting then threw away a
               // lantern the operator had already flown to from search --
               // the drawer stayed open over the whole city, and nothing on
               // screen was close enough to click (2026-10-12).
-              if (needsDefaultCamera && !cameraMovedBeforeLoadRef.current)
-                map.jumpTo(FULL_MAP_CAMERA_OPTIONS);
+              if (!cameraMovedBeforeLoadRef.current) {
+                map.resize();
+                map.jumpTo(getFullMapCameraOptions(map, cameraPaddingRef.current));
+              }
             }
             setIsMapReady(true);
             mapRef.current?.resize?.();

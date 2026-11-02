@@ -1,6 +1,6 @@
 import {
   CAMERA_IDLE_FALLBACK_MS,
-  FULL_MAP_CAMERA_OPTIONS,
+  getFullMapCameraOptions,
   KL_DEFAULT_BOUNDS,
   RESET_CAMERA_DURATION_MS,
   emptyFeatureCollection,
@@ -13,6 +13,7 @@ import { startTransition, useCallback } from 'react';
 export default function useSelectionReset({
   applyOverviewSnapshot,
   bootstrapOverview,
+  cameraPaddingRef,
   cancelCameraSettle,
   cancelPendingGroupSelectionCommit,
   cancelPendingLanternNavigation,
@@ -249,7 +250,7 @@ export default function useSelectionReset({
 
     const duration = RESET_CAMERA_DURATION_MS;
     map.easeTo({
-      ...FULL_MAP_CAMERA_OPTIONS,
+      ...getFullMapCameraOptions(map, cameraPaddingRef.current),
       duration,
       easing: smoothCameraEasing,
       essential: true,

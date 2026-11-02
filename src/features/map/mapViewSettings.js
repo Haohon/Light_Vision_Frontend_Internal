@@ -157,9 +157,119 @@ export const MAP_STYLE = { width: '100%', height: '100%' };
 // hiding the layers that communicate the lantern's live state.
 export const isCameraHeavyLayer = () => false;
 
+// The fixed city camera. Only a fallback now -- for a map that has not been
+// laid out yet -- since a fixed zoom framed KL differently on every screen.
 export const FULL_MAP_CAMERA_OPTIONS = {
   center: [KL_CENTER.longitude, KL_CENTER.latitude],
   zoom: KL_CENTER.zoom,
   pitch: KL_CENTER.pitch,
   bearing: KL_CENTER.bearing,
+};
+
+// The outline of Kuala Lumpur's eleven parliament seats: the convex hull of
+// public/data/kuala-lumpur-parlimen.geojson, to 4 decimals (~11 m).
+export const KL_CITY_OUTLINE = Object.freeze([
+  [101.6154, 3.1526],
+  [101.6158, 3.1513],
+  [101.6487, 3.0573],
+  [101.6695, 3.041],
+  [101.7221, 3.0333],
+  [101.7239, 3.0333],
+  [101.7307, 3.0344],
+  [101.7488, 3.0546],
+  [101.755, 3.1034],
+  [101.7583, 3.1891],
+  [101.7565, 3.1969],
+  [101.743, 3.2297],
+  [101.7399, 3.2336],
+  [101.6619, 3.2444],
+  [101.6609, 3.2439],
+  [101.6402, 3.2323],
+  [101.6364, 3.2292],
+  [101.6196, 3.1972],
+  [101.6192, 3.1962],
+  [101.6188, 3.1941],
+  [101.6157, 3.1593],
+  [101.6156, 3.1581],
+]);
+
+const CITY_FIT_PASSES = 8;
+
+/*
+ * The city camera, fitted: the tightest zoom at which the whole KL outline
+ * sits in the visible map rectangle (`padding`, the open panels), centred in
+ * it, at the city's own pitch and bearing.
+ *
+ * fitBounds cannot do this. It fits an axis-aligned box, which at -18 deg
+ * bearing is far wider than the city, and a pitched camera draws the near
+ * edge larger than the far one -- so the outline is projected through a copy
+ * of the map's transform and the centre and zoom corrected until it fills the
+ * frame. Nothing on the live map moves while this runs.
+ */
+export const getFullMapCameraOptions = (mapOrRef, padding) => {
+  const map = mapOrRef?.getMap?.() || mapOrRef;
+  const tr = map?.transform?.clone?.();
+  if (!tr || !padding || !tr.width || !tr.height) return FULL_MAP_CAMERA_OPTIONS;
+
+  const frameWidth = tr.width - padding.left - padding.right;
+  const frameHeight = tr.height - padding.top - padding.bottom;
+  if (frameWidth < 80 || frameHeight < 80) return FULL_MAP_CAMERA_OPTIONS;
+
+  try {
+    const LngLat = tr.center.constructor;
+    const outline = KL_CITY_OUTLINE.map(([lng, lat]) => new LngLat(lng, lat));
+    tr.padding = padding;
+    tr.pitch = KL_CENTER.pitch;
+    tr.bearing = KL_CENTER.bearing;
+    tr.center = new LngLat(KL_CENTER.longitude, KL_CENTER.latitude);
+    tr.zoom = KL_CENTER.zoom;
+
+    for (let pass = 0; pass < CITY_FIT_PASSES; pass += 1) {
+      let minX = Infinity;
+      let minY = Infinity;
+      let maxX = -Infinity;
+      let maxY = -Infinity;
+      for (const point of outline) {
+        const { x, y } = tr.locationPoint(point);
+        minX = Math.min(minX, x);
+        maxX = Math.max(maxX, x);
+        minY = Math.min(minY, y);
+        maxY = Math.max(maxY, y);
+      }
+      if (![minX, minY, maxX, maxY].every(Number.isFinite)) return FULL_MAP_CAMERA_OPTIONS;
+
+      const zoomStep = Math.log2(Math.min(frameWidth / (maxX - minX), frameHeight / (maxY - minY)));
+      const middle = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
+      const frameMiddle = {
+        x: padding.left + frameWidth / 2,
+        y: padding.top + frameHeight / 2,
+      };
+      if (
+        Math.abs(zoomStep) < 0.002 &&
+        Math.abs(middle.x - frameMiddle.x) < 0.5 &&
+        Math.abs(middle.y - frameMiddle.y) < 0.5
+      ) {
+        break;
+      }
+      // The ground under the outline's middle becomes the centre, which the
+      // padding puts in the middle of the frame; then scale to fill it.
+      tr.center = tr.pointLocation(middle);
+      tr.zoom += zoomStep;
+    }
+
+    const { lng, lat } = tr.center;
+    if (!Number.isFinite(lng) || !Number.isFinite(lat) || !Number.isFinite(tr.zoom)) {
+      return FULL_MAP_CAMERA_OPTIONS;
+    }
+    return {
+      center: [lng, lat],
+      zoom: tr.zoom,
+      pitch: KL_CENTER.pitch,
+      bearing: KL_CENTER.bearing,
+      padding,
+    };
+  } catch (err) {
+    console.warn('Could not fit the city camera', err);
+    return FULL_MAP_CAMERA_OPTIONS;
+  }
 };

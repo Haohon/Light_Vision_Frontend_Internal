@@ -2,7 +2,9 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 
 import { KL_CENTER } from '../src/features/map/mapConstants.js';
-import { FULL_MAP_CAMERA_OPTIONS } from '../src/features/map/mapViewSettings.js';
+import { readFileSync } from 'node:fs';
+
+import { FULL_MAP_CAMERA_OPTIONS, KL_CITY_OUTLINE } from '../src/features/map/mapViewSettings.js';
 import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
@@ -55,22 +57,51 @@ test('no mode is special-cased into a different camera', () => {
   );
 });
 
-test('the default camera is the same object first load and reset use', () => {
+test('the default camera is the one fitted camera first load and reset use', () => {
   const start = source.indexOf('const resetToDefaultCamera =');
   assert.ok(start > -1, 'resetToDefaultCamera should be declared');
   const end = start + source.slice(start).search(/\}\s*,\s*\[/);
   const body = source.slice(start, end);
 
+  // Fitted to the KL outline against the open panels, with the same padding
+  // ref every caller passes, so each one frames the city identically.
+  const fitted = 'getFullMapCameraOptions(map, cameraPaddingRef.current)';
+  assert.ok(body.includes(`...${fitted}`), 'reset must apply the fitted city camera');
   assert.ok(
-    body.includes('...FULL_MAP_CAMERA_OPTIONS'),
-    'it must apply FULL_MAP_CAMERA_OPTIONS, not its own numbers',
+    source.includes(`map.jumpTo(getFullMapCameraOptions(map, cameraPaddingRef.current))`),
+    'first load must jump to the same fitted camera',
   );
-  // Padding is deliberately omitted: the initial jumpTo omits it too, and
-  // Mapbox only falls back to transform.padding when a call passes none.
   assert.ok(
     !body.includes('padding:'),
-    'passing padding here would frame differently from the initial jumpTo',
+    'padding comes with the fitted camera, never a second value beside it',
   );
+  assert.ok(
+    !source.includes('...FULL_MAP_CAMERA_OPTIONS'),
+    'the fixed camera is only a fallback inside getFullMapCameraOptions',
+  );
+});
+
+test('the KL outline holds every vertex of the parliament boundaries', () => {
+  const boundaries = JSON.parse(
+    readFileSync(new URL('../public/data/kuala-lumpur-parlimen.geojson', import.meta.url)),
+  );
+  const vertices = [];
+  const walk = (coords) =>
+    typeof coords[0] === 'number' ? vertices.push(coords) : coords.forEach(walk);
+  boundaries.features.forEach((feature) => walk(feature.geometry.coordinates));
+
+  // A convex hull in counter-clockwise order: every vertex is on the left of
+  // (or within rounding of) every edge.
+  const outline = KL_CITY_OUTLINE;
+  for (const [x, y] of vertices) {
+    for (let i = 0; i < outline.length; i += 1) {
+      const [ax, ay] = outline[i];
+      const [bx, by] = outline[(i + 1) % outline.length];
+      const cross = (bx - ax) * (y - ay) - (by - ay) * (x - ax);
+      const edge = Math.hypot(bx - ax, by - ay);
+      assert.ok(cross / edge > -0.0002, `vertex ${x},${y} lies outside the outline`);
+    }
+  }
 });
 
 test('FULL_MAP_CAMERA_OPTIONS still derives from KL_CENTER', () => {
