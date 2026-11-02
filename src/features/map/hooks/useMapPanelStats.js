@@ -1,12 +1,22 @@
 import { EMPTY_ARRAY } from '../mapViewSettings';
 import { OFF_REASON_LABELS } from '../offReasons';
-import { STATE_FILTER_LABELS, countStateDimensions, lifecycleOfReport } from '../stateDimensions';
+import {
+  STATE_FILTER,
+  STATE_FILTER_LABELS,
+  countStateDimensions,
+  lifecycleOfReport,
+} from '../stateDimensions';
 import {
   blackoutZoneSignature,
   buildBlackoutZones,
   collectMemberPositions,
 } from '../blackoutZones';
 import { clusterBlackoutRows, clusterStartClock, getBlackoutClusters } from '../blackoutClusters';
+import {
+  getLatePowerOnGroups,
+  latePowerOnGroupsInArea,
+  latePowerOnZoneInputs,
+} from '../latePowerOnGroups';
 import { describeDefaultProfile } from '../controlProfile';
 import { getGroupName, getLanternDisplayId, isDeviceInGroup } from '../lanternIdentity';
 import { getLanternCountedState, matchesAffectedStatus } from '../lanternStateInfo';
@@ -70,7 +80,7 @@ export default function useMapPanelStats({
     return [...clusterBlackoutRows(blackoutClusters, selectedParlimenName), ...streetBlackouts];
   }, [blackoutClusters, liveGroupSnapshots, selectedParliamentData]);
 
-  // The outline round each blackout group's lanterns (BlackoutZoneLayers).
+  // The outline round each blackout group's lanterns (GroupZoneLayers).
   // Live: the groups the Blackout Groups list shows, placed by the points
   // carrying their id -- the area snapshot and the city bootstrap, since the
   // city view has no area snapshot. Historical: the reviewed hour's groups,
@@ -151,6 +161,35 @@ export default function useMapPanelStats({
     visualSelectedParliament,
   ]);
 
+  // Late power ON groups (latePowerOnGroups.js): city-wide on the bootstrap's
+  // summary, so the city view has them too; an area takes the groups any of
+  // its lanterns is in.
+  const latePowerOnGroups = useMemo(() => {
+    const groups =
+      getLatePowerOnGroups(bootstrapOverview?.summary) ?? getLatePowerOnGroups(overviewSummary);
+    if (!groups) return null;
+    return latePowerOnGroupsInArea(groups, selectedParliamentData?.name || null);
+  }, [bootstrapOverview?.summary, overviewSummary, selectedParliamentData]);
+
+  // Their outline (GroupZoneLayers), only while Late power ON is the filter
+  // (user, 2 Nov), and only on the live map: Historical has no groups yet.
+  const showsLatePowerOnZones =
+    !isHistoricalMode &&
+    !isIncidentMode &&
+    selectedMapStatuses.includes(STATE_FILTER.SITE_LATE_POWER_ON);
+  const latePowerOnZonesCacheRef = useRef({ signature: null, zones: null });
+  const latePowerOnZones = useMemo(() => {
+    const { zones: groups, positions } = latePowerOnZoneInputs(
+      showsLatePowerOnZones ? latePowerOnGroups || EMPTY_ARRAY : EMPTY_ARRAY,
+    );
+    const signature = blackoutZoneSignature(groups, positions, null);
+    const cached = latePowerOnZonesCacheRef.current;
+    if (cached.zones && cached.signature === signature) return cached.zones;
+    const zones = buildBlackoutZones(groups, positions);
+    latePowerOnZonesCacheRef.current = { signature, zones };
+    return zones;
+  }, [latePowerOnGroups, showsLatePowerOnZones]);
+
   /*
    * The right panel's lanterns: the map's own records for its scope -- the
    * objects the map filters test -- so every count in the panel is the set its
@@ -199,6 +238,9 @@ export default function useMapPanelStats({
     // one shown, the row is a dash. Which evening it is goes in the hint.
     const latePowerOn = overviewSummary?.late_power_on || null;
     counts.latePowerOnEvening = latePowerOn?.evening || null;
+    // How many groups of them came on together; null on an API without them.
+    counts.latePowerOnGroups =
+      latePowerOn?.ready && latePowerOnGroups ? latePowerOnGroups.length : null;
     if (!latePowerOn?.ready) {
       counts.site.LATE_POWER_ON = null;
       counts.latePowerOnStreets = null;
@@ -298,6 +340,7 @@ export default function useMapPanelStats({
     blackoutGroups,
     controlClock,
     isAreaNetworkPartial,
+    latePowerOnGroups,
     openFieldReportsQuery.data,
     overviewSummary,
     panelMapLanterns,
@@ -380,6 +423,7 @@ export default function useMapPanelStats({
     activeStatusFilterLabel,
     blackoutZones,
     lanternListRows,
+    latePowerOnZones,
     stateCounts,
   };
 }

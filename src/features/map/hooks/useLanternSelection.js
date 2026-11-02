@@ -476,9 +476,30 @@ export default function useLanternSelection({
     ],
   );
 
+  // A late power ON outline's card or pin: frame the outline, as zooming to
+  // it by hand would. It picks nothing -- Late power ON stays the filter.
+  const focusLatePowerOnZone = useCallback(
+    (zone) => {
+      const map = mapRef.current;
+      if (!map || !zone?.bounds) return;
+      cancelPendingLanternNavigation();
+      map.fitBounds(zone.bounds, {
+        padding: cameraPaddingRef.current,
+        duration: 900,
+        maxZoom: 18,
+        pitch: 54,
+        bearing: -18,
+        easing: smoothCameraEasing,
+        essential: true,
+      });
+    },
+    [cameraPaddingRef, cancelPendingLanternNavigation, mapRef],
+  );
+
   return {
     commitPendingLanternNavigation,
     focusBlackoutZone,
+    focusLatePowerOnZone,
     openLanternDetails,
     selectGroup,
   };

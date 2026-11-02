@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
-import BlackoutZoneLayers from './BlackoutZoneLayers';
 import BoundaryLayers from './BoundaryLayers';
 import { FULL_MAP_LANTERN_ZOOM } from '../mapViewSettings';
+import GroupZoneLayers from './GroupZoneLayers';
 import IssueAreaLayers from './IssueAreaLayers';
 import { Layer, Marker, Source } from 'react-map-gl/mapbox';
 import { MapPin } from 'lucide-react';
@@ -10,12 +10,14 @@ import { MapPin } from 'lucide-react';
 export default function MapBaseLayers({
   blackoutZones,
   focusBlackoutZone,
+  focusLatePowerOnZone,
   focusedIssueAreaGeoJson,
   geoJsonData,
   isBasemapDark,
   isFullMapLanternZoom,
   isSatelliteBasemap,
   issueAreaGeoJson,
+  latePowerOnZones,
   parliamentLabelsGeoJson,
   resolvedMapFocus,
   roadsGeoJson,
@@ -68,12 +70,19 @@ export default function MapBaseLayers({
         selectedParliament={visualSelectedParliament}
       />
 
-      {/* Always mounted, and before every lantern layer, so the outline
-          stays ground paint underneath the lanterns and 3D poles. */}
-      <BlackoutZoneLayers
+      {/* Always mounted, and before every lantern layer, so the outlines
+          stay ground paint underneath the lanterns and 3D poles. */}
+      <GroupZoneLayers
+        kind="blackout"
         zones={blackoutZones}
         isDarkMode={isBasemapDark}
         onSelect={focusBlackoutZone}
+      />
+      <GroupZoneLayers
+        kind="latePowerOn"
+        zones={latePowerOnZones}
+        isDarkMode={isBasemapDark}
+        onSelect={focusLatePowerOnZone}
       />
 
       {focusedIssueAreaGeoJson.features.length > 0 && (

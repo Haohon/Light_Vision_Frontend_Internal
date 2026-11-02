@@ -367,6 +367,13 @@ function MapDataPanel({
     };
   };
   const latePowerStreets = counts?.latePowerOnStreets;
+  // Groups of late lanterns that came on together (latePowerOnGroups.js),
+  // the ones the map outlines while this row is the filter.
+  const latePowerGroups = Number(counts?.latePowerOnGroups);
+  const latePowerGroupsLabel =
+    Number.isFinite(latePowerGroups) && latePowerGroups > 0
+      ? `${latePowerGroups.toLocaleString()} ${latePowerGroups === 1 ? 'group' : 'groups'} `
+      : '';
   // The evening the API judged: tonight once its switch-on has passed, else
   // last night (latePowerOnService.displayEvening).
   const todayMyt = new Intl.DateTimeFormat('en-CA', { timeZone: 'Asia/Kuala_Lumpur' }).format(
@@ -646,7 +653,7 @@ function MapDataPanel({
               hint={
                 countsPending || latePowerStreets === null || latePowerStreets === undefined
                   ? 'Power came after the timetable switch-on'
-                  : `${latePowerEveningLabel.charAt(0).toUpperCase()}${latePowerEveningLabel.slice(1)} · on ${Number(latePowerStreets).toLocaleString()} ${Number(latePowerStreets) === 1 ? 'street' : 'streets'} · power came after each lantern's timetable switch-on`
+                  : `${latePowerEveningLabel.charAt(0).toUpperCase()}${latePowerEveningLabel.slice(1)} · ${latePowerGroupsLabel}on ${Number(latePowerStreets).toLocaleString()} ${Number(latePowerStreets) === 1 ? 'street' : 'streets'} · power came after each lantern's timetable switch-on`
               }
               count={count(counts?.site?.LATE_POWER_ON)}
               countTone="affected"

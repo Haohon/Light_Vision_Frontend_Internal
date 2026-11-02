@@ -986,8 +986,8 @@ function MapView() {
     mapRef,
   });
 
-  const { activeStatusFilterLabel, blackoutZones, lanternListRows, stateCounts } = useMapPanelStats(
-    {
+  const { activeStatusFilterLabel, blackoutZones, lanternListRows, latePowerOnZones, stateCounts } =
+    useMapPanelStats({
       activeOffReason,
       bootstrapOverview,
       controlClock,
@@ -1017,8 +1017,7 @@ function MapView() {
       usesHistoricalSnapshot,
       visibleLanterns,
       visualSelectedParliament,
-    },
-  );
+    });
 
   useSelectedLanternData({
     mapTimelineMode,
@@ -1080,50 +1079,55 @@ function MapView() {
     zoomModeRef,
   });
 
-  const { commitPendingLanternNavigation, focusBlackoutZone, openLanternDetails, selectGroup } =
-    useLanternSelection({
-      cameraPaddingRef,
-      cancelCameraSettle,
-      cancelPendingGroupSelectionCommit,
-      cancelPendingLanternNavigation,
-      fitToAllLanterns,
-      groupSelectionCommitSequenceRef,
-      isHistoricalMode,
-      lanternNavigationSequenceRef,
-      lanternNavigationTimerRef,
-      lanterns,
-      mapMovingRef,
-      mapRef,
-      mapShellRef,
-      panelLanterns,
-      parliamentSelectionFrameRef,
-      parliamentTransitionLanternsRef,
-      parliaments,
-      pendingLanternNavigationRef,
-      pendingParliamentSelectionRef,
-      selectParliament,
-      selectedAffectedRoad,
-      selectedGroup,
-      selectedParliament,
-      selectedParliamentData,
-      setFocusedIssueArea,
-      setHoveredNode,
-      setIsFullMapLanternZoom,
-      setIsLanternDetailExpanded,
-      setOpenDataSections,
-      setParliamentFlightActive,
-      setParliamentVisualTarget,
-      setSelectedAffectedRoad,
-      setSelectedAffectedStatus,
-      setSelectedFreshness,
-      setSelectedGroup,
-      setSelectedMapStatuses,
-      setSelectedNode,
-      setSelectedParliament,
-      setSelectedWarning,
-      setShowContextPanel,
-      zoomModeRef,
-    });
+  const {
+    commitPendingLanternNavigation,
+    focusBlackoutZone,
+    focusLatePowerOnZone,
+    openLanternDetails,
+    selectGroup,
+  } = useLanternSelection({
+    cameraPaddingRef,
+    cancelCameraSettle,
+    cancelPendingGroupSelectionCommit,
+    cancelPendingLanternNavigation,
+    fitToAllLanterns,
+    groupSelectionCommitSequenceRef,
+    isHistoricalMode,
+    lanternNavigationSequenceRef,
+    lanternNavigationTimerRef,
+    lanterns,
+    mapMovingRef,
+    mapRef,
+    mapShellRef,
+    panelLanterns,
+    parliamentSelectionFrameRef,
+    parliamentTransitionLanternsRef,
+    parliaments,
+    pendingLanternNavigationRef,
+    pendingParliamentSelectionRef,
+    selectParliament,
+    selectedAffectedRoad,
+    selectedGroup,
+    selectedParliament,
+    selectedParliamentData,
+    setFocusedIssueArea,
+    setHoveredNode,
+    setIsFullMapLanternZoom,
+    setIsLanternDetailExpanded,
+    setOpenDataSections,
+    setParliamentFlightActive,
+    setParliamentVisualTarget,
+    setSelectedAffectedRoad,
+    setSelectedAffectedStatus,
+    setSelectedFreshness,
+    setSelectedGroup,
+    setSelectedMapStatuses,
+    setSelectedNode,
+    setSelectedParliament,
+    setSelectedWarning,
+    setShowContextPanel,
+    zoomModeRef,
+  });
 
   const { warmTimelineMode } = useTimelineWarmup({
     detailStatus,
@@ -1558,6 +1562,8 @@ function MapView() {
           <MapBaseLayers
             blackoutZones={blackoutZones}
             focusBlackoutZone={focusBlackoutZone}
+            focusLatePowerOnZone={focusLatePowerOnZone}
+            latePowerOnZones={latePowerOnZones}
             focusedIssueAreaGeoJson={focusedIssueAreaGeoJson}
             geoJsonData={geoJsonData}
             isBasemapDark={isBasemapDark}

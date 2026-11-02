@@ -1,6 +1,6 @@
 /*
  * Blackout zones: the outline drawn on the ground around each blackout
- * group's lanterns on the Live and Historical maps (BlackoutZoneLayers).
+ * group's lanterns on the Live and Historical maps (GroupZoneLayers).
  *
  * A group is lanterns that lost power together (blackoutClusters.js), so the
  * outline comes from where its members stand: every member padded by
