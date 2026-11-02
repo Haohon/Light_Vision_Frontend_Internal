@@ -589,7 +589,7 @@ function MapDataPanel({
                 'Told ON with power, but the lamp drew no current: it failed to turn on',
               )}
               count={count(counts?.device?.NODE)}
-              countTone="affected"
+              countTone="warn"
             />
             {/* A warning (user, 29 Oct): the voltage sensor reads 0 V while
                   the zero-cross sees mains. */}
