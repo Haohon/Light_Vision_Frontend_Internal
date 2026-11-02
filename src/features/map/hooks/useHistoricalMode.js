@@ -287,9 +287,10 @@ export default function useHistoricalMode({
     [historicalDate, historicalHour, historicalMapBaseParams, queryClient],
   );
 
-  // On 15- and 30-minute steps, the windows either side of the one on screen,
-  // once it has landed and one at a time: each is its own query on the API
-  // (about 2 s cold), so a step finds the next one ready.
+  // On 15- and 30-minute steps, the windows either side of the one on screen
+  // and the one after next, once it has landed and one at a time, so a step
+  // finds the next one ready. The API cuts them from the night in memory
+  // since 2 Nov (about 10 ms each; it was a 1-4 s query apiece).
   const historicalMapLanded = historicalMapQuery.isSuccess && !historicalMapQuery.isPlaceholderData;
   useEffect(() => {
     if (
@@ -306,7 +307,7 @@ export default function useHistoricalMode({
     if (index < 0) return undefined;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      for (const offset of [1, -1]) {
+      for (const offset of [1, -1, 2]) {
         const step = steps[index + offset];
         if (cancelled || !step) continue;
         const startsAt = Date.parse(
@@ -383,13 +384,16 @@ export default function useHistoricalMode({
    * fast multi-step scrub settle on an hour before spending requests on its
    * neighbours.
    */
+  // Whole hours only on the hourly step: on 15- and 30-minute steps nothing
+  // draws them, and each hour change started up to 25 hourly maps (~400 KB
+  // each) on the connections the windows on screen were waiting for (2 Nov).
   useEffect(() => {
-    if (!isHistoricalMode) return undefined;
+    if (!isHistoricalMode || Number(historicalStepMinutes) < 60) return undefined;
     const prefetchTimer = window.setTimeout(() => {
       prefetchHistoricalHours(historicalHour);
     }, 120);
     return () => window.clearTimeout(prefetchTimer);
-  }, [historicalHour, isHistoricalMode, prefetchHistoricalHours]);
+  }, [historicalHour, historicalStepMinutes, isHistoricalMode, prefetchHistoricalHours]);
 
   return {
     commitHistoricalHour,
