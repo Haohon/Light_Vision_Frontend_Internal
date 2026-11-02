@@ -656,7 +656,7 @@ function MapDataPanel({
                   : `${latePowerEveningLabel.charAt(0).toUpperCase()}${latePowerEveningLabel.slice(1)} · ${latePowerGroupsLabel}on ${Number(latePowerStreets).toLocaleString()} ${Number(latePowerStreets) === 1 ? 'street' : 'streets'} · power came after each lantern's timetable switch-on`
               }
               count={count(counts?.site?.LATE_POWER_ON)}
-              countTone="affected"
+              countTone="warn"
             />
             <FilterSubRow
               {...rowFilterProps(STATE_FILTER.SITE_VOLTAGE, 'lanterns on a bad supply voltage')}
