@@ -16,6 +16,8 @@ function ParliamentListRow({
   // The counts are unknown, not zero: a phrase saying why ("Loading
   // lantern count…", "Lantern count unavailable"), or false.
   countsUnavailable = false,
+  // The "N lanterns · N issues" line under the name; still in the tooltip.
+  showCountLine = true,
 }) {
   const lanternCount = parliament.nodeCount || parliament.operationalStats?.total || 0;
   const countText = countsUnavailable
@@ -42,7 +44,7 @@ function ParliamentListRow({
         </span>
       }
       title={parliament.name}
-      subtitle={countText}
+      subtitle={showCountLine ? countText : null}
       trailing={meta}
     />
   );

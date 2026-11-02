@@ -4,7 +4,6 @@ import { RotateCcw, Settings } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
 import {
-  CountLegend,
   CountTriplet,
   PanelEmptyState,
   PanelHeading,
@@ -19,12 +18,23 @@ import {
   PANEL_STRIP,
   TEXT_MUTED,
   TEXT_STRONG,
+  TONE,
   WELL,
 } from './mapPanelStyles';
 import { ISSUE_DENSITY_BANDS } from '../../features/map/mapConstants';
 
 // WHERE only: this panel navigates geography. Live status and issue filtering
 // live in the right-hand panel, next to the counts they act on.
+
+// An area's lanterns that are on, as a whole percent. A share that rounds to
+// an end it has not reached reads "<1%" / ">99%", never a false 0% or 100%.
+const formatOnShare = (on, total) => {
+  if (!total) return '—';
+  const share = (on / total) * 100;
+  if (share > 0 && share < 1) return '<1%';
+  if (share > 99 && share < 100) return '>99%';
+  return `${Math.round(share)}%`;
+};
 
 function CoverageNavigator({
   bottomInset,
@@ -111,17 +121,6 @@ function CoverageNavigator({
           value={searchQuery}
           onChange={setSearchQuery}
           placeholder="Search area, group, or lantern..."
-        />
-
-        {/* The Operational Map's three statuses, in the order the row's
-            counts are printed. Off is blue and includes lanterns that are not
-            reporting; there is no separate Offline status. */}
-        <CountLegend
-          items={[
-            ['On', 'on'],
-            ['Off', 'off'],
-            ['Fault', 'affected'],
-          ]}
         />
 
         {searchQuery.trim() && (
@@ -220,20 +219,21 @@ function CoverageNavigator({
               onSelect={() => selectParliament(parliament)}
               onPrefetch={() => prefetchParliament?.(parliament.key)}
               countsUnavailable={countsUnknown}
+              // Just the name and how much of the area is lit (user, 2 Nov):
+              // the On/Off/Fault counts and the lantern/issue line are gone.
+              showCountLine={false}
               meta={
-                <CountTriplet
-                  values={
-                    countsUnknown
-                      ? ['—', '—', '—']
-                      : [
-                          parliament.online ?? parliament.operationalStats?.on ?? 0,
-                          parliament.off ?? parliament.operationalStats?.off ?? 0,
-                          parliament.issues ?? 0,
-                        ]
-                  }
-                  tones={['on', 'off', 'affected']}
-                  title="On · Off · Fault"
-                />
+                <span
+                  className={`text-[13px] font-black tabular-nums ${TONE.on}`}
+                  title="Lanterns switched on"
+                >
+                  {countsUnknown
+                    ? '—'
+                    : formatOnShare(
+                        parliament.online ?? parliament.operationalStats?.on ?? 0,
+                        parliament.nodeCount || parliament.operationalStats?.total || 0,
+                      )}
+                </span>
               }
             />
           ))}
