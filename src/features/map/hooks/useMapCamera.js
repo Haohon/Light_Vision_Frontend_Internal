@@ -163,6 +163,7 @@ export default function useMapCamera({
 
   const handleMoveStart = useCallback(
     (event) => {
+      if (event?.initialCameraFit) return;
       mapMovingRef.current = true;
       suspendCameraHeavyLayers(event?.target);
       const canvas = event?.target?.getCanvas?.();
@@ -190,14 +191,19 @@ export default function useMapCamera({
     ],
   );
 
-  const handleMove = useCallback(() => {
-    // Keep handleMove completely free of React state updates during active dragging/zooming
-    // All viewport synchronizations run cleanly on camera settle (handleMoveEnd)
-    if (!initialCameraAppliedRef.current) cameraMovedBeforeLoadRef.current = true;
-  }, [cameraMovedBeforeLoadRef, initialCameraAppliedRef]);
+  const handleMove = useCallback(
+    (event) => {
+      // Keep handleMove completely free of React state updates during active dragging/zooming
+      // All viewport synchronizations run cleanly on camera settle (handleMoveEnd)
+      if (event?.initialCameraFit) return;
+      if (!initialCameraAppliedRef.current) cameraMovedBeforeLoadRef.current = true;
+    },
+    [cameraMovedBeforeLoadRef, initialCameraAppliedRef],
+  );
 
   const handleMoveEnd = useCallback(
     (event) => {
+      if (event?.initialCameraFit) return;
       cancelCameraSettle();
       const map = event.target;
       let settled = false;

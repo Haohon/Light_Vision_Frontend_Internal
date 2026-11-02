@@ -63,6 +63,7 @@ import {
 } from '../features/map/historicalMapView';
 import {
   emptyFeatureCollection,
+  FULL_MAP_CAMERA_OPTIONS,
   getFullMapCameraOptions,
   FULL_MAP_LANTERN_ZOOM,
   isAtLanternPoleZoom,
@@ -528,6 +529,27 @@ function MapView() {
   );
   const cameraPaddingRef = useRef(cameraPadding);
   cameraPaddingRef.current = cameraPadding;
+
+  // The fitted city, applied the moment the map instance exists -- before its
+  // style or a single tile has loaded. Waiting for `load`, as this used to,
+  // drew the whole city at the fixed KL_CENTER first and then jumped, so every
+  // refresh showed two cities (2026-11-02). The jump is tagged so the camera
+  // handlers ignore it: it is the starting view, not a move.
+  const applyInitialCamera = useCallback((map, { force = false } = {}) => {
+    if (initialCameraAppliedRef.current || cameraMovedBeforeLoadRef.current) return;
+    const camera = getFullMapCameraOptions(map, cameraPaddingRef.current);
+    // Not laid out yet: leave it to onLoad, which forces the fallback.
+    if (camera === FULL_MAP_CAMERA_OPTIONS && !force) return;
+    initialCameraAppliedRef.current = true;
+    map.jumpTo(camera, { initialCameraFit: true });
+  }, []);
+  const handleMapRef = useCallback(
+    (instance) => {
+      mapRef.current = instance;
+      if (instance) applyInitialCamera(instance.getMap?.() || instance);
+    },
+    [applyInitialCamera],
+  );
 
   // Opening or closing a panel changes where the middle of the visible map is,
   // which would otherwise leave the selection sitting off to one side. Handing
@@ -1314,7 +1336,7 @@ function MapView() {
             <Layer> children re-add themselves on styledata, and
             applyBasemapStyleOverrides re-runs on style.load. */}
         <Map
-          ref={mapRef}
+          ref={handleMapRef}
           initialViewState={KL_CENTER}
           mapStyle={currentMapStyle}
           mapboxAccessToken={MAPBOX_TOKEN}
@@ -1365,21 +1387,16 @@ function MapView() {
             cameraLayerVisibilityRef.current.clear();
             // Sprites are registered by applyBasemapStyleOverrides at the end
             // of this handler, along with everything else the style needs.
+            // Normally handleMapRef has fitted the city long before this;
+            // this covers a map that had no size when it was created. Never a
+            // camera someone has already moved: the load event can land
+            // seconds after the sidebar is usable (measured 9.9 s headless),
+            // and resetting then threw away a lantern the operator had already
+            // flown to from search (2026-10-12).
             if (!initialCameraAppliedRef.current) {
+              map.resize();
+              applyInitialCamera(map, { force: true });
               initialCameraAppliedRef.current = true;
-              // Only a camera nobody has moved since this page mounted: the
-              // fixed KL_CENTER a new map starts at, or the one a reused map
-              // instance brings back from the last visit. Either is replaced
-              // by the city fitted to this screen and its open panels. The
-              // load event can land seconds after the sidebar is usable
-              // (measured 9.9 s headless), and resetting then threw away a
-              // lantern the operator had already flown to from search --
-              // the drawer stayed open over the whole city, and nothing on
-              // screen was close enough to click (2026-10-12).
-              if (!cameraMovedBeforeLoadRef.current) {
-                map.resize();
-                map.jumpTo(getFullMapCameraOptions(map, cameraPaddingRef.current));
-              }
             }
             setIsMapReady(true);
             mapRef.current?.resize?.();

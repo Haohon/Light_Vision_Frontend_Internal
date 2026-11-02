@@ -68,7 +68,8 @@ test('the default camera is the one fitted camera first load and reset use', () 
   const fitted = 'getFullMapCameraOptions(map, cameraPaddingRef.current)';
   assert.ok(body.includes(`...${fitted}`), 'reset must apply the fitted city camera');
   assert.ok(
-    source.includes(`map.jumpTo(getFullMapCameraOptions(map, cameraPaddingRef.current))`),
+    source.includes('const camera = getFullMapCameraOptions(map, cameraPaddingRef.current);') &&
+      source.includes('map.jumpTo(camera, { initialCameraFit: true });'),
     'first load must jump to the same fitted camera',
   );
   assert.ok(
@@ -79,6 +80,19 @@ test('the default camera is the one fitted camera first load and reset use', () 
     !source.includes('...FULL_MAP_CAMERA_OPTIONS'),
     'the fixed camera is only a fallback inside getFullMapCameraOptions',
   );
+});
+
+test('the first camera is fitted when the map is created, not at load', () => {
+  // Fitting at \`load\` drew the whole city at KL_CENTER first and then jumped:
+  // two cities on every refresh (2026-11-02).
+  assert.ok(source.includes('ref={handleMapRef}'), 'the map ref callback applies the camera');
+  assert.ok(
+    /const handleMapRef = useCallback\([\s\S]{0,200}applyInitialCamera\(/.test(source),
+    'handleMapRef should fit the city as soon as the instance exists',
+  );
+  // The tagged jump is the starting view, not a move the handlers react to.
+  const guards = source.match(/if \(event\?\.initialCameraFit\) return;/g) || [];
+  assert.equal(guards.length, 3, 'moveStart, move and moveEnd all ignore it');
 });
 
 test('the KL outline holds every vertex of the parliament boundaries', () => {
