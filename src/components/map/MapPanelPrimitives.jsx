@@ -363,7 +363,7 @@ export const PanelListRow = memo(function PanelListRow({
       aria-pressed={isActive}
       aria-label={label}
       title={hint}
-      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'h-11 shrink-0 content-center px-3.5' : 'mb-2 px-3 py-2.5'} ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'h-12 shrink-0 content-center px-3.5' : 'mb-2 px-3 py-2.5'} ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
       <span className={`col-start-1 row-start-1 flex items-center ${subtitle ? 'row-span-2' : ''}`}>
         {lead}
