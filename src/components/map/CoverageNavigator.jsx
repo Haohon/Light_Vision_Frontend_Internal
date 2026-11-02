@@ -208,7 +208,13 @@ function CoverageNavigator({
         )}
       </div>
 
-      <div ref={listScrollRef} className={`${PANEL_BODY} p-2`}>
+      {/* The area list fills the panel: eleven rows sharing its height
+          equally (user, 2 Nov: they sat small at the top of an empty panel),
+          scrolling only once a short screen pushes them to their minimum. */}
+      <div
+        ref={listScrollRef}
+        className={`${PANEL_BODY} p-2 ${selectedParliamentData ? '' : 'flex flex-col gap-2'}`}
+      >
         {!selectedParliamentData &&
           filteredParliaments.map((parliament) => (
             <ParliamentListRow
@@ -222,9 +228,10 @@ function CoverageNavigator({
               // Just the name and how much of the area is lit (user, 2 Nov):
               // the On/Off/Fault counts and the lantern/issue line are gone.
               showCountLine={false}
+              fill
               meta={
                 <span
-                  className={`text-[13px] font-black tabular-nums ${TONE.on}`}
+                  className={`text-[15px] font-black tabular-nums ${TONE.on}`}
                   title="Lanterns switched on"
                 >
                   {countsUnknown

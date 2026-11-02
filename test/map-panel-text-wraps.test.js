@@ -25,7 +25,7 @@ test('filter rows, sub-rows and area rows wrap their label and hint', () => {
   );
   assert.match(
     primitives,
-    /min-w-0 break-words text-\[13px\] font-black leading-snug \$\{TEXT_STRONG\}`\}\s*>\s*\{title\}/,
+    /min-w-0 break-words font-black leading-snug \$\{fill \? 'text-\[15px\]' : 'text-\[13px\]'\} \$\{TEXT_STRONG\}`\}\s*>\s*\{title\}/,
   );
   // No text in these rows is cut short with an ellipsis.
   assert.doesNotMatch(primitives, /\btruncate\b/);

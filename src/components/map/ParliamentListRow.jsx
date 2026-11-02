@@ -18,6 +18,8 @@ function ParliamentListRow({
   countsUnavailable = false,
   // The "N lanterns · N issues" line under the name; still in the tooltip.
   showCountLine = true,
+  // Share the list's height equally with the other rows (PanelListRow `fill`).
+  fill = false,
 }) {
   const lanternCount = parliament.nodeCount || parliament.operationalStats?.total || 0;
   const countText = countsUnavailable
@@ -36,8 +38,10 @@ function ParliamentListRow({
           : `${parliament.name} — ${lanternCount.toLocaleString()} lanterns${issues > 0 ? `, ${issues} ${issues === 1 ? 'issue' : 'issues'}` : ''}`
       }
       lead={
-        <span className="relative flex h-4 w-4 shrink-0 items-center justify-center">
-          <Landmark className="h-4 w-4 text-sky-500 dark:text-sky-400" />
+        <span
+          className={`relative flex shrink-0 items-center justify-center ${fill ? 'h-5 w-5' : 'h-4 w-4'}`}
+        >
+          <Landmark className={`${fill ? 'h-5 w-5' : 'h-4 w-4'} text-sky-500 dark:text-sky-400`} />
           {issues > 0 && !countsUnavailable && (
             <StatusDot className="absolute -right-1 -top-1 h-1.5 w-1.5 bg-rose-500 ring-2 ring-white dark:ring-slate-950" />
           )}
@@ -46,6 +50,7 @@ function ParliamentListRow({
       title={parliament.name}
       subtitle={showCountLine ? countText : null}
       trailing={meta}
+      fill={fill}
     />
   );
 }
