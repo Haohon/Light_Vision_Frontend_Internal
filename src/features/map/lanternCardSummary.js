@@ -201,8 +201,11 @@ export function incidentForRule(ruleId, record = {}) {
       { ruleId: id },
     );
   }
-  // Historical records name the group as blackout_group_id.
-  if (id === 'R12' && (record?.blackout_cluster_id || record?.blackout_group_id)) {
+  // The group the Site issues rows read (stateDimensions getSiteCondition).
+  // Not blackout_group_id: the fleet feed fills that with the lantern's street
+  // on every live record (E2D2, 30 Oct); a reviewed hour's is mapped here by
+  // summarizeLanternCard.
+  if (id === 'R12' && record?.blackout_cluster_id) {
     return incident(
       id,
       SITE,
@@ -285,9 +288,12 @@ const secondaryRuleIdsOf = (record) =>
  * stand on, or out of service -- neither raises a fault (stateDimensions.js).
  * `pending` is a fault still waiting for its confirming reading: shown, but
  * not yet an active incident, so it moves neither health nor severity.
+ * `reviewed` is a Historical hour, whose record names its blackout group
+ * blackout_group_id (s5-api markHistoricalBlackoutRows).
  */
 export function summarizeLanternCard({
-  record = {},
+  record: input = {},
+  reviewed = false,
   state = '',
   ruleId = null,
   judgeable = true,
@@ -307,6 +313,10 @@ export function summarizeLanternCard({
       pending: null,
     };
   }
+  const record =
+    reviewed && input?.blackout_group_id && !input.blackout_cluster_id
+      ? { ...input, blackout_cluster_id: input.blackout_group_id }
+      : input;
   const incidents = [];
   const add = (entry) => {
     if (entry && !incidents.some((existing) => existing.key === entry.key)) incidents.push(entry);

@@ -111,10 +111,19 @@ test('a supply problem is the site: Normal health, Critical severity', () => {
   // Historical records name their group as blackout_group_id.
   const reviewed = summarizeLanternCard({
     record: { active_rule_id: 'R12', blackout_group_id: 105572 },
+    reviewed: true,
     state: 'CRITICAL',
     ruleId: 'R12',
   });
   assert.equal(reviewed.primary.headline, 'Group power loss');
+  // A live record's blackout_group_id is the fleet feed's street, not a group
+  // (E2D2, 30 Oct): the Site issues rows count it as Individual supply loss.
+  const live = summarizeLanternCard({
+    record: { active_rule_id: 'R12', blackout_group_id: 'SP_9/ 152', blackout_status: 'RESOLVED' },
+    state: 'CRITICAL',
+    ruleId: 'R12',
+  });
+  assert.equal(live.primary.headline, 'No power');
 });
 
 test('a device fault with a power loss is still the device fault', () => {

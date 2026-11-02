@@ -1066,6 +1066,7 @@ export default function LanternDetailsDrawer({
   const latePowerOnMinutes = getLatePowerOnMinutes(effectiveNode);
   const cardSummary = summarizeLanternCard({
     record: stateNode,
+    reviewed: Boolean(historyContext),
     // A lantern out of service is judged as if it were not: its field report
     // is the tag by the title, not a reason to hide its faults.
     state: historyContext
