@@ -208,9 +208,7 @@ function CoverageNavigator({
         )}
       </div>
 
-      {/* The area list fills the panel: eleven rows sharing its height
-          equally (user, 2 Nov: they sat small at the top of an empty panel),
-          scrolling only once a short screen pushes them to their minimum. */}
+      {/* Eleven area rows of one equal height (user, 2 Nov). */}
       <div
         ref={listScrollRef}
         className={`${PANEL_BODY} p-2 ${selectedParliamentData ? '' : 'flex flex-col gap-2'}`}

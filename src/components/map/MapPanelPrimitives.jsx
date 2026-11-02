@@ -338,9 +338,9 @@ export const StatusDot = memo(function StatusDot({ className = '', color }) {
  * Oct: it was cut short with "..."); beside the three count columns it had
  * room for about 15 characters and wrapped over three lines.
  *
- * `fill`: the row shares its list's height with its siblings instead of
- * sizing to its text, with a larger title -- for a short list that should
- * fill its panel. The list must be a flex column.
+ * `fill`: one fixed height for every row, whatever its text, with a larger
+ * title -- for a short list of equal rows. (Rows that shared the panel's
+ * height came out ~87 px each on a tall screen: too big, user 2 Nov.)
  */
 export const PanelListRow = memo(function PanelListRow({
   lead,
@@ -363,7 +363,7 @@ export const PanelListRow = memo(function PanelListRow({
       aria-pressed={isActive}
       aria-label={label}
       title={hint}
-      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'min-h-[52px] flex-1 content-center px-3.5 py-3' : 'mb-2 px-3 py-2.5'} ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'h-11 shrink-0 content-center px-3.5' : 'mb-2 px-3 py-2.5'} ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
     >
       <span className={`col-start-1 row-start-1 flex items-center ${subtitle ? 'row-span-2' : ''}`}>
         {lead}

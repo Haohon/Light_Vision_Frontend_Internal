@@ -18,7 +18,7 @@ function ParliamentListRow({
   countsUnavailable = false,
   // The "N lanterns · N issues" line under the name; still in the tooltip.
   showCountLine = true,
-  // Share the list's height equally with the other rows (PanelListRow `fill`).
+  // One fixed, equal height for every row (PanelListRow `fill`).
   fill = false,
 }) {
   const lanternCount = parliament.nodeCount || parliament.operationalStats?.total || 0;
