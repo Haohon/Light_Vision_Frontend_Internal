@@ -98,6 +98,10 @@ export const BASEMAP_PALETTES = Object.freeze({
     nationalPark: '#edf4ea',
     building: '#e7ecf1',
     buildingOpacity: 0.9,
+    // The stylesheet's building edge is near-black, which on a white ground
+    // drew every terrace as hard ink. One shade under the fill keeps the
+    // lots readable without pulling the eye off the lanterns.
+    buildingOutline: '#d5dce4',
     road: '#9aa7b5',
     // Lifted: the curve that reads against a near-black ground disappears
     // against a white one.
@@ -149,7 +153,7 @@ export const BASEMAP_GROUND_LAYERS = Object.freeze([
 // theme sets can never survive into the other.
 export const BASEMAP_PAINTED_PROPERTIES = Object.freeze({
   background: ['background-color'],
-  fill: ['fill-color', 'fill-opacity'],
+  fill: ['fill-color', 'fill-opacity', 'fill-outline-color'],
   line: ['line-color', 'line-opacity'],
   symbol: ['text-color', 'text-halo-color', 'text-halo-width', 'text-opacity'],
 });

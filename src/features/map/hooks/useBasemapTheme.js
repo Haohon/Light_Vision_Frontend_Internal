@@ -173,6 +173,9 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
           if (layer.type === 'fill' && layer.id.includes('building')) {
             map.setPaintProperty(layer.id, 'fill-color', palette.building);
             map.setPaintProperty(layer.id, 'fill-opacity', palette.buildingOpacity);
+            if (palette.buildingOutline) {
+              map.setPaintProperty(layer.id, 'fill-outline-color', palette.buildingOutline);
+            }
           }
           if (layer.type === 'line' && layer.id.includes('road')) {
             map.setPaintProperty(layer.id, 'line-color', palette.road);
