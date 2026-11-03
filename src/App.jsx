@@ -5,7 +5,11 @@ import { getPageFromPath, updateDocumentTitle, writePageUrl } from './utils/page
 import { preloadPageModule, schedulePageModulePreloads } from './utils/pageModules';
 import useAccountSession from './features/account/hooks/useAccountSession';
 import { hasPermission, PAGE_PERMISSIONS } from './features/account/accountPermissions';
-import { setInferredStatusVisible, setMapDiagnosticsVisible } from './utils/mapAudience';
+import {
+  setInferredStatusVisible,
+  setMapDiagnosticsVisible,
+  setPanelHintsVisible,
+} from './utils/mapAudience';
 import { queryClient } from './query/queryClient';
 import { queryKeys } from './query/queryKeys';
 import { clearCachedLiveMapOverviews } from './features/map/firstPaintCache';
@@ -105,6 +109,8 @@ export default function App() {
   setMapDiagnosticsVisible(diagnosticsVisible);
   // DBKL sees no "not yet confirmed" ring or counts (user, 26 Oct).
   setInferredStatusVisible(accountUser?.role !== 'dbkl');
+  // Nor the explanation lines under the status panel's rows (user, 3 Nov).
+  setPanelHintsVisible(accountUser?.role !== 'dbkl');
 
   // The audience changed without a sign-out here -- another tab signed in as
   // a different account, and this tab's session check just found out. Data

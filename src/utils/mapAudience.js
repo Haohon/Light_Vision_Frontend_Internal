@@ -49,6 +49,15 @@ export function setInferredStatusVisible(visible) {
   audienceVersion += 1;
 }
 
+// Whether the status panel's rows show their explanation line under the label
+// ("Switched on", "18 new · 394 re-confirmed"). Not for the DBKL role (user,
+// 3 Nov), which sees the label and the count only.
+let panelHintsVisible = true;
+export const arePanelHintsVisible = () => panelHintsVisible;
+export function setPanelHintsVisible(visible) {
+  panelHintsVisible = visible !== false;
+}
+
 // A notification about a diagnostic or a warning, which this audience does
 // not see.
 export function isHiddenDiagnosticAlert(item = {}) {

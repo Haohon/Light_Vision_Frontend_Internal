@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
+import { memo, useContext } from 'react';
 import { ChevronDown, ChevronRight } from 'lucide-react';
 import {
   PANEL_HEADING_BAND,
@@ -15,6 +15,7 @@ import {
   TEXT_STRONG,
   TONE,
 } from './mapPanelStyles';
+import { PanelHintsContext } from './panelHintsContext';
 
 /*
 |--------------------------------------------------------------------------
@@ -97,7 +98,8 @@ export const SummaryTile = memo(function SummaryTile({
  */
 const formatCount = (count) => (typeof count === 'number' ? count.toLocaleString() : count);
 
-function FilterRowContent({ swatch, label, hint, count, countTone }) {
+function FilterRowContent({ swatch, label, hint: rowHint, count, countTone }) {
+  const hint = useContext(PanelHintsContext) ? rowHint : null;
   return (
     <>
       {swatch}
@@ -225,10 +227,8 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
  * filter, such as categories nothing records yet.
  */
 export const FilterSubRow = memo(function FilterSubRow({
-  icon: Icon,
-  color = '#94a3b8',
   label,
-  hint,
+  hint: rowHint,
   badge,
   count,
   countTone = 'muted',
@@ -236,15 +236,9 @@ export const FilterSubRow = memo(function FilterSubRow({
   onSelect,
   title,
 }) {
+  const hint = useContext(PanelHintsContext) ? rowHint : null;
   const content = (
     <>
-      <span
-        aria-hidden="true"
-        className="flex h-5 w-5 shrink-0 items-center justify-center rounded-md"
-        style={{ backgroundColor: `${color}1f`, color }}
-      >
-        {Icon && <Icon className="h-3 w-3" strokeWidth={2.5} />}
-      </span>
       <span className="min-w-0 flex-1">
         <span className="flex min-w-0 items-center gap-1.5">
           <span
