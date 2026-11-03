@@ -1,5 +1,5 @@
 /*
- * The electrical history chart's data: schedule bands, the time domain, tick precision and row normalising.
+ * The electrical history chart's data: schedule bands, the fixed voltage and power scales and row normalising.
  *
  * Moved verbatim out of LanternDetailsDrawer.jsx.
  */
@@ -46,23 +46,30 @@ const buildScheduleBands = (windowStart, onMinutes, offMinutes) => {
   };
 };
 
-const getChartDomain = (values, { includeZero = false, floor = null } = {}) => {
-  const finiteValues = values.filter((value) => Number.isFinite(value));
-  if (!finiteValues.length) return [0, 1];
-  const min = Math.min(...finiteValues);
-  const max = Math.max(...finiteValues);
-  const spread = Math.max(max - min, Math.abs(max) * 0.04, 1);
-  const low = includeZero ? Math.min(0, min) : min - spread * 0.08;
-  return [floor === null ? low : Math.max(floor, low), max + spread * 0.08];
-};
+/*
+ * Fixed voltage and power scales, the same for every lantern and night. Each
+ * axis used to stretch to that night's own readings, so a lamp drawing 0-13 W
+ * filled the power axis exactly as a healthy one at 176 W did, and a lamp that
+ * never lit looked like it burned all night (testers, 3 Nov 2026). The tops
+ * hold the fleet: lit lanterns draw a median 171 W, 99% under 206 W; supply is
+ * a median 241 V, 99% under 256 V. Both are five steps, so their ticks share
+ * the grid lines.
+ */
+const VOLTAGE_SCALE = Object.freeze({ top: 300, step: 60 });
+const POWER_SCALE = Object.freeze({ top: 250, step: 50 });
+// A reading above the top grows the axis instead of leaving the chart; the step
+// doubles until the axis needs no more than this many of them.
+const MAX_SCALE_STEPS = 8;
 
-// Enough decimals that neighbouring ticks never print the same label. A lantern
-// switched off for the day reads a fraction of a volt and draws ~0 W, and
-// whole-number ticks printed "0V 0V 1V 1V" down the axis.
-const axisTickDecimals = ([low, high] = []) => {
-  const span = Math.abs(Number(high) - Number(low));
-  if (!Number.isFinite(span) || span >= 20) return 0;
-  return span >= 2 ? 1 : 2;
+const getFixedScale = (values, { top, step }) => {
+  const highest = Math.max(top, ...values.filter((value) => Number.isFinite(value)));
+  let tickStep = step;
+  while (Math.ceil(highest / tickStep) > MAX_SCALE_STEPS) tickStep *= 2;
+  const high = Math.ceil(highest / tickStep) * tickStep;
+  return {
+    domain: [0, high],
+    ticks: Array.from({ length: high / tickStep + 1 }, (_, index) => index * tickStep),
+  };
 };
 
 const normalizeElectricalHistoryRows = (rows = []) =>
@@ -143,4 +150,10 @@ const normalizeElectricalHistoryRows = (rows = []) =>
     .filter(Boolean)
     .sort((a, b) => a.timestampMs - b.timestampMs);
 
-export { axisTickDecimals, buildScheduleBands, getChartDomain, normalizeElectricalHistoryRows };
+export {
+  buildScheduleBands,
+  getFixedScale,
+  normalizeElectricalHistoryRows,
+  POWER_SCALE,
+  VOLTAGE_SCALE,
+};

@@ -17,7 +17,7 @@ import {
 } from 'recharts';
 import { getMalaysiaDateParts, NIGHT_WINDOW_MS } from '../../../features/map/timetableNightClock';
 import { formatHistoryMetric, getNightWindowStart } from './drawerTelemetry';
-import { axisTickDecimals, buildScheduleBands, getChartDomain } from './electricalHistory';
+import { buildScheduleBands, getFixedScale, POWER_SCALE, VOLTAGE_SCALE } from './electricalHistory';
 
 const ElectricalHistoryTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
@@ -109,10 +109,10 @@ const ScheduleBandLabel = ({ viewBox, options = [], fill, align = 'start', glyph
   const blockStart =
     align === 'end' ? x + width - BAND_LABEL_PADDING - blockWidth : x + BAND_LABEL_PADDING;
   /*
-   * Above the plot, in the chart's top margin -- not inside the band. Power
-   * sits pinned at its maximum for the whole scheduled-ON period on a healthy
-   * lantern, so a caption drawn inside the band is printed straight through
-   * the orange series and its dots.
+   * Above the plot, in the chart's top margin -- not inside the band. Voltage,
+   * and a healthy lantern's power, run high across the whole scheduled-ON
+   * period, so a caption drawn inside the band is printed straight through
+   * the series and their dots.
    */
   const baseline = y - 9;
 
@@ -159,16 +159,16 @@ function ElectricalHistoryChart({
 
   const windowStart = getNightWindowStart(selectedNight || chartRows[0].nightKey);
   const windowEnd = windowStart + NIGHT_WINDOW_MS;
-  const voltageDomain = getChartDomain(
+  // Fixed, not fitted to these readings: a faulty lamp's few watts stay along
+  // the floor instead of being drawn as high as the supply voltage.
+  const voltageScale = getFixedScale(
     chartRows.map((row) => row.voltage),
-    { floor: 0 },
+    VOLTAGE_SCALE,
   );
-  const powerDomain = getChartDomain(
+  const powerScale = getFixedScale(
     chartRows.map((row) => row.power),
-    { includeZero: true, floor: 0 },
+    POWER_SCALE,
   );
-  const voltageTickDecimals = axisTickDecimals(voltageDomain);
-  const powerTickDecimals = axisTickDecimals(powerDomain);
   // Nine ticks, three hours apart: 18, 21, 00, 03, 06, 09, 12, 15, 18.
   const timeTicks = Number.isFinite(windowStart)
     ? Array.from({ length: 9 }, (_, index) => windowStart + index * 3 * 60 * 60 * 1000)
@@ -192,7 +192,14 @@ function ElectricalHistoryChart({
             measured the box. */}
         <ResponsiveContainer width="100%" height="100%" initialDimension={{ width: 1, height: 1 }}>
           <LineChart data={chartRows} margin={{ top: 20, right: 6, bottom: 8, left: 6 }}>
-            <CartesianGrid strokeDasharray="3 3" stroke="rgba(148,163,184,0.18)" />
+            {/* Tied to the voltage axis, or the grid finds no y axis and draws
+                only the plot's edges. The power ticks are the same five steps,
+                so each line serves both axes. */}
+            <CartesianGrid
+              yAxisId="voltage"
+              strokeDasharray="3 3"
+              stroke="rgba(148,163,184,0.18)"
+            />
             <XAxis
               dataKey="timestampMs"
               type="number"
@@ -216,8 +223,10 @@ function ElectricalHistoryChart({
             <YAxis
               yAxisId="voltage"
               orientation="left"
-              domain={voltageDomain}
-              tickFormatter={(value) => `${Number(value).toFixed(voltageTickDecimals)}V`}
+              domain={voltageScale.domain}
+              ticks={voltageScale.ticks}
+              interval={0}
+              tickFormatter={(value) => `${value}V`}
               tick={{ fill: '#38bdf8', fontSize: 10, fontWeight: 800 }}
               axisLine={{ stroke: '#38bdf8', strokeOpacity: 0.5 }}
               tickLine={false}
@@ -233,8 +242,10 @@ function ElectricalHistoryChart({
             <YAxis
               yAxisId="power"
               orientation="right"
-              domain={powerDomain}
-              tickFormatter={(value) => `${Number(value).toFixed(powerTickDecimals)}W`}
+              domain={powerScale.domain}
+              ticks={powerScale.ticks}
+              interval={0}
+              tickFormatter={(value) => `${value}W`}
               tick={{ fill: '#f59e0b', fontSize: 10, fontWeight: 800 }}
               axisLine={{ stroke: '#f59e0b', strokeOpacity: 0.5 }}
               tickLine={false}
