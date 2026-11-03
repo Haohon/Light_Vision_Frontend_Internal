@@ -127,13 +127,23 @@ test('the published paint baseline is snapshotted once per style load', () => {
   // would record the CURRENT theme as if it were the stylesheet's own, so
   // "restore to published" would mean "restore to whatever was last painted"
   // and the two themes would bleed into each other.
-  assert.match(basemapTheme, /if \(!basemapSnapshotTakenRef\.current\) \{/);
-  assert.match(basemapTheme, /basemapSnapshotTakenRef\.current = true;/);
+  assert.match(basemapTheme, /const pristine = pristinePaintByStyle\.get\(styleKey\);/);
+  assert.match(basemapTheme, /pristinePaintByStyle\.set\(styleKey, snapshot\);/);
   // Only a fresh style gives a pristine baseline, so only style.load clears it.
   assert.match(
     basemapTheme,
-    /basemapSnapshotTakenRef\.current = false;\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/,
+    /pristinePaintByStyle\.delete\(styleKeyOf\(map\)\);\s+applyBasemapStyleOverridesRef\.current\?\.\(map\);/,
   );
+});
+
+test('the paint baseline outlives the hook, as the recycled map does', () => {
+  // reuseMaps hands a returning Live Map the style still painted in the last
+  // theme. A snapshot kept in the hook was retaken from it, so light -> other
+  // module -> back -> dark restored the light theme's white land under the
+  // dark palette (2026-11-03).
+  assert.match(basemapTheme, /^const pristinePaintByStyle = new WeakMap\(\);$/m);
+  assert.match(basemapTheme, /const styleKeyOf = \(map\) => map\?\.style \|\| map;/);
+  assert.doesNotMatch(basemapTheme, /basemapSnapshotTakenRef/);
 });
 
 test('the style.load listener is attached once, not rebound per theme', () => {

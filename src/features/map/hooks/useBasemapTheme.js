@@ -12,14 +12,26 @@ import { registerIncidentNightIcons } from '../incidentNightIcons';
 import { registerOutOfServiceIcon } from '../outOfServiceIcon';
 import { useCallback, useEffect, useRef } from 'react';
 
+/*
+ * The pristine paint snapshot, per loaded style -- kept outside the hook.
+ * The map instance is recycled (`reuseMaps`): leaving the Live Map and coming
+ * back mounts a fresh hook on a map whose style still wears the theme it was
+ * last painted in. A snapshot held in the hook's own ref was then retaken
+ * from that painted style, so after Live Map -> Statistic -> Live Map in the
+ * light theme the "published" land colour was the light theme's white, and
+ * switching to dark restored it: a white map with the dark theme's black
+ * water and parks on it (reported 2026-11-03). Keyed on the Style object,
+ * which only a style load replaces, so a recycled map keeps the snapshot it
+ * was first given.
+ */
+const pristinePaintByStyle = new WeakMap();
+const styleKeyOf = (map) => map?.style || map;
+
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
 export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // layerId -> { paintProperty: publishedValue }, captured on style load.
   const basemapOriginalPaintRef = useRef(new globalThis.Map());
-  // Cleared on style.load, set once the pristine style has been read. See the
-  // snapshot block in applyBasemapStructure.
-  const basemapSnapshotTakenRef = useRef(false);
   // Which theme the labels on screen were actually built under.
   const lastAppliedBasemapThemeRef = useRef(null);
   // Holds the latest style-override callback so the style.load listener can be
@@ -86,9 +98,14 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
     // CURRENT theme's colours as if they were the stylesheet's. "Restore to
     // published" would then mean "restore to whatever was last painted", and
     // the two themes would bleed into each other -- precisely the failure
-    // this snapshot exists to prevent. The flag is cleared on style.load,
-    // which is the only event that gives us a pristine style to read.
-    if (!basemapSnapshotTakenRef.current) {
+    // this snapshot exists to prevent. It is dropped on style.load, which is
+    // the only event that gives us a pristine style to read, and it outlives
+    // the hook (pristinePaintByStyle), because the map does.
+    const styleKey = styleKeyOf(map);
+    const pristine = pristinePaintByStyle.get(styleKey);
+    if (pristine) {
+      basemapOriginalPaintRef.current = pristine;
+    } else {
       const snapshot = new globalThis.Map();
       try {
         const style = map.getStyle();
@@ -123,7 +140,7 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
           snapshot.set(layer.id, original);
         });
         basemapOriginalPaintRef.current = snapshot;
-        basemapSnapshotTakenRef.current = true;
+        pristinePaintByStyle.set(styleKey, snapshot);
       } catch (err) {
         console.warn('Could not snapshot base map paint', err);
       }
@@ -282,7 +299,7 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
     if (!map?.on) return undefined;
     const handleStyleLoad = () => {
       // Only a fresh style gives a pristine paint baseline to record.
-      basemapSnapshotTakenRef.current = false;
+      pristinePaintByStyle.delete(styleKeyOf(map));
       applyBasemapStyleOverridesRef.current?.(map);
     };
     map.on('style.load', handleStyleLoad);
