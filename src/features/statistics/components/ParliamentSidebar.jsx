@@ -2,11 +2,7 @@
 import { PanelLeftClose, PanelLeftOpen, RotateCcw } from 'lucide-react';
 import { SidebarSearchInput } from '../../../components/map/MapSidePanel';
 import ParliamentListRow from '../../../components/map/ParliamentListRow';
-import {
-  CountLegend,
-  CountTriplet,
-  PanelEmptyState,
-} from '../../../components/map/MapPanelPrimitives';
+import { PanelEmptyState } from '../../../components/map/MapPanelPrimitives';
 import { PANEL_BUTTON, PANEL_STRIP } from '../../../components/map/mapPanelStyles';
 
 const normalizeName = (value = '') =>
@@ -25,11 +21,10 @@ const ICON_BUTTON =
   'grid h-8 w-8 shrink-0 place-items-center rounded-lg border border-slate-200 bg-slate-100/70 text-slate-600 transition-all duration-200 hover:bg-slate-200 hover:text-slate-900 active:scale-90 dark:border-white/10 dark:bg-white/[0.04] dark:text-slate-400 dark:hover:bg-white/10 dark:hover:text-white';
 
 /*
- * The area list, drawn exactly like the Live Map's Coverage Navigator: the
- * same row (ParliamentListRow), the same On · Off · Fault counts and legend,
- * the same search box, panel surface and header. Off is every lantern neither
- * lit nor faulty -- not reporting included -- as on the map, so a row's three
- * numbers add up to its lantern count.
+ * The area list, drawn like the Live Map's Coverage Navigator: the same row
+ * (ParliamentListRow), search box, panel surface and header. Each row names
+ * its lanterns and issues only -- no On · Off · Fault counts beside it (user,
+ * 3 Nov).
  */
 export default function ParliamentSidebar({
   filteredParliamentOptions,
@@ -88,36 +83,19 @@ export default function ParliamentSidebar({
             onChange={setSearchQuery}
             placeholder="Search area..."
           />
-          <CountLegend
-            items={[
-              ['On', 'on'],
-              ['Off', 'off'],
-              ['Fault', 'affected'],
-            ]}
-          />
         </div>
 
         <div className="custom-scrollbar min-h-0 flex-1 overflow-y-auto bg-slate-50 p-2 dark:bg-transparent">
           {filteredParliamentOptions.length ? (
             filteredParliamentOptions.map((parliament) => {
               const isActive = normalizeName(selectedParliament) === normalizeName(parliament.name);
-              const total = Number(parliament.total || 0);
-              const on = Number(parliament.active || 0);
-              const fault = Number(parliament.issues || 0);
               return (
                 <ParliamentListRow
                   key={parliament.name}
-                  parliament={{ name: parliament.name, nodeCount: total }}
+                  parliament={{ name: parliament.name, nodeCount: Number(parliament.total || 0) }}
                   isActive={isActive}
-                  issues={fault}
+                  issues={Number(parliament.issues || 0)}
                   onSelect={() => setSelectedParliament(isActive ? '' : parliament.name)}
-                  meta={
-                    <CountTriplet
-                      values={[on, Math.max(0, total - on - fault), fault]}
-                      tones={['on', 'off', 'affected']}
-                      title="On · Off · Fault"
-                    />
-                  }
                 />
               );
             })
