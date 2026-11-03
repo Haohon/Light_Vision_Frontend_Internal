@@ -195,10 +195,37 @@ export const KL_CITY_OUTLINE = Object.freeze([
 
 const CITY_FIT_PASSES = 8;
 
+// Where the outline's middle sits, as a share of the visible frame: a little
+// left of and below its exact middle (user reference, 2026-11-02 -- at
+// 2547x1297 that is 91 px left and 41 px down).
+const CITY_FRAME_OFFSET = Object.freeze({ x: -0.05, y: 0.043 });
+
+// The outline's bounding box on screen through `tr`, or null if any point
+// cannot be projected.
+const projectOutline = (tr, outline) => {
+  let minX = Infinity;
+  let minY = Infinity;
+  let maxX = -Infinity;
+  let maxY = -Infinity;
+  for (const point of outline) {
+    const { x, y } = tr.locationPoint(point);
+    minX = Math.min(minX, x);
+    maxX = Math.max(maxX, x);
+    minY = Math.min(minY, y);
+    maxY = Math.max(maxY, y);
+  }
+  if (![minX, minY, maxX, maxY].every(Number.isFinite)) return null;
+  return {
+    width: maxX - minX,
+    height: maxY - minY,
+    middle: { x: (minX + maxX) / 2, y: (minY + maxY) / 2 },
+  };
+};
+
 /*
  * The city camera, fitted: the tightest zoom at which the whole KL outline
- * sits in the visible map rectangle (`padding`, the open panels), centred in
- * it, at the city's own pitch and bearing.
+ * sits in the visible map rectangle (`padding`, the open panels), then slid
+ * to CITY_FRAME_OFFSET in it, at the city's own pitch and bearing.
  *
  * fitBounds cannot do this. It fits an axis-aligned box, which at -18 deg
  * bearing is far wider than the city, and a pitched camera draws the near
@@ -224,37 +251,52 @@ export const getFullMapCameraOptions = (mapOrRef, padding) => {
     tr.center = new LngLat(KL_CENTER.longitude, KL_CENTER.latitude);
     tr.zoom = KL_CENTER.zoom;
 
-    for (let pass = 0; pass < CITY_FIT_PASSES; pass += 1) {
-      let minX = Infinity;
-      let minY = Infinity;
-      let maxX = -Infinity;
-      let maxY = -Infinity;
-      for (const point of outline) {
-        const { x, y } = tr.locationPoint(point);
-        minX = Math.min(minX, x);
-        maxX = Math.max(maxX, x);
-        minY = Math.min(minY, y);
-        maxY = Math.max(maxY, y);
-      }
-      if (![minX, minY, maxX, maxY].every(Number.isFinite)) return FULL_MAP_CAMERA_OPTIONS;
+    const frameMiddle = {
+      x: padding.left + frameWidth / 2,
+      y: padding.top + frameHeight / 2,
+    };
+    // The ground under `from` moves to `to`: the centre is the point the
+    // padding puts in the middle of the frame.
+    const slide = (from, to) => {
+      tr.center = tr.pointLocation({
+        x: frameMiddle.x + (from.x - to.x),
+        y: frameMiddle.y + (from.y - to.y),
+      });
+    };
 
-      const zoomStep = Math.log2(Math.min(frameWidth / (maxX - minX), frameHeight / (maxY - minY)));
-      const middle = { x: (minX + maxX) / 2, y: (minY + maxY) / 2 };
-      const frameMiddle = {
-        x: padding.left + frameWidth / 2,
-        y: padding.top + frameHeight / 2,
-      };
+    for (let pass = 0; pass < CITY_FIT_PASSES; pass += 1) {
+      const bounds = projectOutline(tr, outline);
+      if (!bounds) return FULL_MAP_CAMERA_OPTIONS;
+
+      const zoomStep = Math.log2(Math.min(frameWidth / bounds.width, frameHeight / bounds.height));
       if (
         Math.abs(zoomStep) < 0.002 &&
-        Math.abs(middle.x - frameMiddle.x) < 0.5 &&
-        Math.abs(middle.y - frameMiddle.y) < 0.5
+        Math.abs(bounds.middle.x - frameMiddle.x) < 0.5 &&
+        Math.abs(bounds.middle.y - frameMiddle.y) < 0.5
       ) {
         break;
       }
-      // The ground under the outline's middle becomes the centre, which the
-      // padding puts in the middle of the frame; then scale to fill it.
-      tr.center = tr.pointLocation(middle);
+      // Centre the outline's middle in the frame; then scale to fill it.
+      slide(bounds.middle, frameMiddle);
       tr.zoom += zoomStep;
+    }
+
+    // Then slide it, at the fitted zoom, to CITY_FRAME_OFFSET. Re-fitting
+    // there would zoom out: the tilted camera draws a lower city larger.
+    const offsetMiddle = {
+      x: frameMiddle.x + frameWidth * CITY_FRAME_OFFSET.x,
+      y: frameMiddle.y + frameHeight * CITY_FRAME_OFFSET.y,
+    };
+    for (let pass = 0; pass < CITY_FIT_PASSES; pass += 1) {
+      const bounds = projectOutline(tr, outline);
+      if (!bounds) return FULL_MAP_CAMERA_OPTIONS;
+      if (
+        Math.abs(bounds.middle.x - offsetMiddle.x) < 0.5 &&
+        Math.abs(bounds.middle.y - offsetMiddle.y) < 0.5
+      ) {
+        break;
+      }
+      slide(bounds.middle, offsetMiddle);
     }
 
     const { lng, lat } = tr.center;

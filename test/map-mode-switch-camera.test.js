@@ -68,8 +68,9 @@ test('the default camera is the one fitted camera first load and reset use', () 
   const fitted = 'getFullMapCameraOptions(map, cameraPaddingRef.current)';
   assert.ok(body.includes(`...${fitted}`), 'reset must apply the fitted city camera');
   assert.ok(
-    source.includes('const camera = getFullMapCameraOptions(map, cameraPaddingRef.current);') &&
-      source.includes('map.jumpTo(camera, { initialCameraFit: true });'),
+    /const camera =[\s\S]{0,120}\? getFullMapCameraOptions\(map, cameraPaddingRef\.current\)/.test(
+      source,
+    ) && source.includes('map.jumpTo(camera, { initialCameraFit: true });'),
     'first load must jump to the same fitted camera',
   );
   assert.ok(
@@ -92,7 +93,27 @@ test('the first camera is fitted when the map is created, not at load', () => {
   );
   // The tagged jump is the starting view, not a move the handlers react to.
   const guards = source.match(/if \(event\?\.initialCameraFit\) return;/g) || [];
-  assert.equal(guards.length, 3, 'moveStart, move and moveEnd all ignore it');
+  assert.equal(guards.length, 2, 'moveStart and moveEnd both ignore it');
+});
+
+test('a new map never waits on the globe, and only a real move skips the fit', () => {
+  // A new map has no size when its instance appears, so it could not be fitted
+  // there; a `move` from a resize or a padding change before load then counted
+  // as "the operator moved it", the fit was skipped and the map stayed on
+  // Mapbox's own (0, 0) globe (2026-11-03).
+  const start = source.indexOf('const applyInitialCamera = useCallback(');
+  const body = source.slice(start, source.indexOf('}, []);', start));
+  assert.ok(
+    body.includes('map.jumpTo(FULL_MAP_CAMERA_OPTIONS, { initialCameraFit: true });'),
+    'a map that cannot be fitted yet stands on the fixed city view',
+  );
+  assert.ok(body.includes('startCameraRef.current = {'), 'and records it as the starting view');
+  assert.match(body, /if \(moved\) \{\s+initialCameraAppliedRef\.current = true;\s+return;/);
+  assert.ok(
+    /window\.requestAnimationFrame\(fitOnNextFrame\)/.test(source),
+    'it is fitted a frame or two later, not only at load',
+  );
+  assert.doesNotMatch(source, /cameraMovedBeforeLoadRef/);
 });
 
 test('the KL outline holds every vertex of the parliament boundaries', () => {
@@ -125,4 +146,20 @@ test('FULL_MAP_CAMERA_OPTIONS still derives from KL_CENTER', () => {
     pitch: KL_CENTER.pitch,
     bearing: KL_CENTER.bearing,
   });
+});
+
+test('returning to the Live Map is not pinned to a fixed initial view', () => {
+  // react-map-gl 8.1's reuse() installs initialViewState as a controlled view
+  // state on the recycled map until the next prop update, overwriting the
+  // fitted camera jumped to in its synthetic load: every return from another
+  // module landed on KL_CENTER instead of the default view (2026-11-03).
+  const mapElement = source.slice(
+    source.indexOf('<Map\n'),
+    source.indexOf('onLoad=', source.indexOf('<Map\n')),
+  );
+  assert.ok(mapElement.includes('reuseMaps'), 'the Live Map recycles its map instance');
+  assert.ok(
+    !mapElement.includes('initialViewState'),
+    'a recycled map must not be handed an initialViewState',
+  );
 });

@@ -125,14 +125,17 @@ const HistoricalTrendSection = lazy(() =>
 const IncidentNightNavigator = lazy(() => import('./map/IncidentNightNavigator'));
 const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsPanel'));
 
+// How many frames a new map is retried for the fitted city before onLoad.
+const INITIAL_FIT_FRAMES = 30;
+
 function MapView() {
   const mapRef = useRef();
   const mapShellRef = useRef();
   const rightClickMoveCleanupRef = useRef(null);
   const mapMovingRef = useRef(false);
   const initialCameraAppliedRef = useRef(false);
-  // Set by any camera movement before the map's load event (see onLoad).
-  const cameraMovedBeforeLoadRef = useRef(false);
+  // Where a new map was stood while it could not be fitted (applyInitialCamera).
+  const startCameraRef = useRef(null);
   const parliamentSelectionFrameRef = useRef(0);
   const resetCommitFrameRef = useRef(0);
   const resetSourceCleanupRef = useRef(null);
@@ -530,23 +533,77 @@ function MapView() {
   const cameraPaddingRef = useRef(cameraPadding);
   cameraPaddingRef.current = cameraPadding;
 
-  // The fitted city, applied the moment the map instance exists -- before its
+  // The fitted city, applied as soon as the map has a size -- before its
   // style or a single tile has loaded. Waiting for `load`, as this used to,
   // drew the whole city at the fixed KL_CENTER first and then jumped, so every
-  // refresh showed two cities (2026-11-02). The jump is tagged so the camera
-  // handlers ignore it: it is the starting view, not a move.
+  // refresh showed two cities (2026-11-02). The jumps are tagged so the camera
+  // handlers ignore them: they are the starting view, not a move.
+  //
+  // A new map usually has no size yet when its instance appears, so it is
+  // first stood on the fixed city view -- never Mapbox's own (0, 0) globe,
+  // which a refresh showed when the fit was skipped (2026-11-03) -- and fitted
+  // a frame or two later (handleMapRef), or at load. If anything takes the camera off that
+  // starting view first (a search fly-to, a drag while loading) it is left
+  // where it was taken. A resize or a padding change does not move it, so
+  // neither counts, as both did when any `move` event before load did.
   const applyInitialCamera = useCallback((map, { force = false } = {}) => {
-    if (initialCameraAppliedRef.current || cameraMovedBeforeLoadRef.current) return;
-    const camera = getFullMapCameraOptions(map, cameraPaddingRef.current);
-    // Not laid out yet: leave it to onLoad, which forces the fallback.
-    if (camera === FULL_MAP_CAMERA_OPTIONS && !force) return;
+    if (initialCameraAppliedRef.current) return;
+    const start = startCameraRef.current;
+    if (start) {
+      const center = map.getCenter();
+      const moved =
+        Math.abs(center.lng - start.lng) > 1e-6 ||
+        Math.abs(center.lat - start.lat) > 1e-6 ||
+        Math.abs(map.getZoom() - start.zoom) > 1e-4 ||
+        Math.abs(map.getPitch() - start.pitch) > 1e-3 ||
+        Math.abs(map.getBearing() - start.bearing) > 1e-3;
+      if (moved) {
+        initialCameraAppliedRef.current = true;
+        return;
+      }
+    }
+    // A map just created, still on its zoom-0 start, cannot be fitted yet: the
+    // outline projects to NaN until a frame has run at city zoom. Stand it on
+    // the fixed view first; the next frame fits it.
+    const camera =
+      start || force || map.isStyleLoaded?.()
+        ? getFullMapCameraOptions(map, cameraPaddingRef.current)
+        : FULL_MAP_CAMERA_OPTIONS;
+    if (camera === FULL_MAP_CAMERA_OPTIONS && !force) {
+      if (!start) {
+        map.jumpTo(FULL_MAP_CAMERA_OPTIONS, { initialCameraFit: true });
+        const center = map.getCenter();
+        startCameraRef.current = {
+          lng: center.lng,
+          lat: center.lat,
+          zoom: map.getZoom(),
+          pitch: map.getPitch(),
+          bearing: map.getBearing(),
+        };
+      }
+      return;
+    }
     initialCameraAppliedRef.current = true;
     map.jumpTo(camera, { initialCameraFit: true });
   }, []);
   const handleMapRef = useCallback(
     (instance) => {
       mapRef.current = instance;
-      if (instance) applyInitialCamera(instance.getMap?.() || instance);
+      if (!instance) return;
+      const map = instance.getMap?.() || instance;
+      applyInitialCamera(map);
+      // Retried on the next frames: a new map is still on Mapbox's zoom-0
+      // globe projection here, which only turns to mercator once a frame has
+      // run at the city zoom, and until then the fit's projection gives NaN.
+      // onLoad is the last chance if it still cannot be fitted by then.
+      let frames = 0;
+      const fitOnNextFrame = () => {
+        if (initialCameraAppliedRef.current || mapRef.current !== instance) return;
+        applyInitialCamera(map);
+        frames += 1;
+        if (frames < INITIAL_FIT_FRAMES) window.requestAnimationFrame(fitOnNextFrame);
+      };
+      if (!initialCameraAppliedRef.current) window.requestAnimationFrame(fitOnNextFrame);
     },
     [applyInitialCamera],
   );
@@ -1265,50 +1322,47 @@ function MapView() {
     wheelActiveRef,
   });
 
-  const { handleMove, handleMoveEnd, handleMoveStart, syncFullMapZoomMode, syncLive3dZoomMode } =
-    useMapCamera({
-      cameraIdleListenerRef,
-      cameraLayerRestoreTimerRef,
-      cameraLayerVisibilityRef,
-      cameraMovedBeforeLoadRef,
-      cameraSettleTimerRef,
-      cancelCameraSettle,
-      cancelPendingGroupSelectionCommit,
-      clearIncidentMapHover,
-      clearIssueAreaHover,
-      commitOverviewSnapshotForScope,
-      commitPendingLanternNavigation,
-      heartbeatCommitTimerRef,
-      hoverFrameRef,
-      initialCameraAppliedRef,
-      isHistoricalMode,
-      lanternNavigationTimerRef,
-      latestHeartbeatSnapshotRef,
-      live3dZoomModeRef,
-      mapMovingRef,
-      mapRef,
-      mapShellRef,
-      parliamentLanternRevealTimerRef,
-      parliamentSelectionFrameRef,
-      pendingHeartbeatsRef,
-      pendingLanternNavigationRef,
-      pendingOverviewRef,
-      pendingParliamentCameraFallbackRef,
-      pendingParliamentSelectionRef,
-      queueHeartbeatSnapshot,
-      resetCommitFrameRef,
-      resetSourceCleanupRef,
-      rightClickMoveCleanupRef,
-      setIsFullMapLanternZoom,
-      setIsHistoricalLanternZoom,
-      setIsLive3dLanternZoom,
-      setParliamentFlightActive,
-      syncDetailedViewportBounds,
-      syncHistoricalViewport,
-      usesHistoricalSnapshot,
-      wheelTimeoutRef,
-      zoomModeRef,
-    });
+  const { handleMoveEnd, handleMoveStart, syncFullMapZoomMode, syncLive3dZoomMode } = useMapCamera({
+    cameraIdleListenerRef,
+    cameraLayerRestoreTimerRef,
+    cameraLayerVisibilityRef,
+    cameraSettleTimerRef,
+    cancelCameraSettle,
+    cancelPendingGroupSelectionCommit,
+    clearIncidentMapHover,
+    clearIssueAreaHover,
+    commitOverviewSnapshotForScope,
+    commitPendingLanternNavigation,
+    heartbeatCommitTimerRef,
+    hoverFrameRef,
+    isHistoricalMode,
+    lanternNavigationTimerRef,
+    latestHeartbeatSnapshotRef,
+    live3dZoomModeRef,
+    mapMovingRef,
+    mapRef,
+    mapShellRef,
+    parliamentLanternRevealTimerRef,
+    parliamentSelectionFrameRef,
+    pendingHeartbeatsRef,
+    pendingLanternNavigationRef,
+    pendingOverviewRef,
+    pendingParliamentCameraFallbackRef,
+    pendingParliamentSelectionRef,
+    queueHeartbeatSnapshot,
+    resetCommitFrameRef,
+    resetSourceCleanupRef,
+    rightClickMoveCleanupRef,
+    setIsFullMapLanternZoom,
+    setIsHistoricalLanternZoom,
+    setIsLive3dLanternZoom,
+    setParliamentFlightActive,
+    syncDetailedViewportBounds,
+    syncHistoricalViewport,
+    usesHistoricalSnapshot,
+    wheelTimeoutRef,
+    zoomModeRef,
+  });
 
   return (
     <div
@@ -1336,9 +1390,15 @@ function MapView() {
             react-map-gl does for a changed `mapStyle` prop. Its <Source> and
             <Layer> children re-add themselves on styledata, and
             applyBasemapStyleOverrides re-runs on style.load. */}
+        {/* No initialViewState on purpose: the fitted city is the starting
+            camera (handleMapRef, onLoad). On a recycled map (reuseMaps)
+            react-map-gl 8.1's reuse() installs initialViewState as a
+            CONTROLLED view state until the next prop update, so the fit
+            jumped to in the synthetic load was overwritten by it -- every
+            return to the Live Map from another module landed on the old
+            fixed KL_CENTER instead of the default view (2026-11-03). */}
         <Map
           ref={handleMapRef}
-          initialViewState={KL_CENTER}
           mapStyle={currentMapStyle}
           mapboxAccessToken={MAPBOX_TOKEN}
           reuseMaps
@@ -1367,7 +1427,6 @@ function MapView() {
             clearIncidentMapHover();
           }}
           onMoveStart={handleMoveStart}
-          onMove={handleMove}
           onMoveEnd={handleMoveEnd}
           attributionControl
           dragPan={MAP_DRAG_PAN}

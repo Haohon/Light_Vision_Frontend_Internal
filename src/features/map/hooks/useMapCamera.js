@@ -13,7 +13,6 @@ export default function useMapCamera({
   cameraIdleListenerRef,
   cameraLayerRestoreTimerRef,
   cameraLayerVisibilityRef,
-  cameraMovedBeforeLoadRef,
   cameraSettleTimerRef,
   cancelCameraSettle,
   cancelPendingGroupSelectionCommit,
@@ -23,7 +22,6 @@ export default function useMapCamera({
   commitPendingLanternNavigation,
   heartbeatCommitTimerRef,
   hoverFrameRef,
-  initialCameraAppliedRef,
   isHistoricalMode,
   lanternNavigationTimerRef,
   latestHeartbeatSnapshotRef,
@@ -191,16 +189,6 @@ export default function useMapCamera({
     ],
   );
 
-  const handleMove = useCallback(
-    (event) => {
-      // Keep handleMove completely free of React state updates during active dragging/zooming
-      // All viewport synchronizations run cleanly on camera settle (handleMoveEnd)
-      if (event?.initialCameraFit) return;
-      if (!initialCameraAppliedRef.current) cameraMovedBeforeLoadRef.current = true;
-    },
-    [cameraMovedBeforeLoadRef, initialCameraAppliedRef],
-  );
-
   const handleMoveEnd = useCallback(
     (event) => {
       if (event?.initialCameraFit) return;
@@ -344,7 +332,6 @@ export default function useMapCamera({
   );
 
   return {
-    handleMove,
     handleMoveEnd,
     handleMoveStart,
     syncFullMapZoomMode,
