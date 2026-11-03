@@ -811,6 +811,7 @@ function MapView() {
     controlClock,
     mapVisibleLanterns,
     selectedFreshness,
+    selectedGroup,
     selectedMapStatuses,
     selectedNode,
     selectedOffReason,

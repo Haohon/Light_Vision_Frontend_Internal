@@ -5,6 +5,7 @@ import { buildBlackoutZones } from '../src/features/map/blackoutZones.js';
 import {
   getLatePowerOnGroups,
   latePowerOnGroupsInArea,
+  latePowerOnGroupsInGroup,
   latePowerOnZoneInputs,
 } from '../src/features/map/latePowerOnGroups.js';
 
@@ -114,4 +115,43 @@ test('no groups, nothing drawn', () => {
   const built = buildBlackoutZones(zones, positions);
   assert.equal(built.labels.length, 0);
   assert.equal(built.zones.features.length, 0);
+});
+
+test('a group picked in the left list keeps only its own late lanterns, placed and counted by them', () => {
+  // User, 3 Nov: SP_KLS showed Late power ON 18, but the map lit every late
+  // group in Seputeh.
+  const groups = [
+    {
+      id: 'late:2026-11-02:7CFD',
+      name: 'SP_KLS + SP_JDBK',
+      member_count: 4,
+      member_ids: ['7CFD', '7CFE', 'A001', 'A002'],
+      positions: [
+        [1, 1],
+        [2, 2],
+        [3, 3],
+        [4, 4],
+      ],
+    },
+    {
+      id: 'late:2026-11-02:B000',
+      name: 'SP_JPCG',
+      member_count: 3,
+      member_ids: ['B000', 'B001', 'B002'],
+    },
+  ];
+  const groupLanterns = [
+    { node_id: '7CFD', lng: 101.7, lat: 3.1 },
+    { identity_key: '7cfe', lng: 101.71, lat: 3.11 },
+    { node_id: '7CFF', lng: 101.72, lat: 3.12 },
+  ];
+  const positionOf = (lantern) => [lantern.lng, lantern.lat];
+  const narrowed = latePowerOnGroupsInGroup(groups, groupLanterns, positionOf);
+  assert.equal(narrowed.length, 1, 'SP_JPCG has none of them');
+  assert.equal(narrowed[0].member_count, 2);
+  assert.deepEqual(narrowed[0].member_ids, ['7CFD', '7CFE']);
+  assert.deepEqual(narrowed[0].positions, [
+    [101.7, 3.1],
+    [101.71, 3.11],
+  ]);
 });

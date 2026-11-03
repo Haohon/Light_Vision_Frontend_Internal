@@ -33,6 +33,44 @@ export function latePowerOnGroupsInArea(groups = [], parliamentName = null) {
   );
 }
 
+const MEMBER_KEY_FIELDS = ['identity_key', 'node_id', 'eui64', 'lantern_id'];
+
+/*
+ * The part of each group inside the group picked in the left list (user,
+ * 3 Nov): its members among that group's lanterns, placed where the map
+ * places them, counted by them. A late group with none of them is left out.
+ */
+export function latePowerOnGroupsInGroup(groups = [], groupLanterns = [], positionOf) {
+  if (!Array.isArray(groups)) return [];
+  const byKey = new globalThis.Map();
+  for (const lantern of groupLanterns || []) {
+    for (const field of MEMBER_KEY_FIELDS) {
+      const value = lantern?.[field];
+      if (value !== null && value !== undefined && value !== '')
+        byKey.set(String(value).trim().toUpperCase(), lantern);
+    }
+  }
+  const narrowed = [];
+  for (const group of groups) {
+    const members = [];
+    const ids = [];
+    for (const id of Array.isArray(group?.member_ids) ? group.member_ids : []) {
+      const lantern = byKey.get(String(id).trim().toUpperCase());
+      if (!lantern || members.includes(lantern)) continue;
+      members.push(lantern);
+      ids.push(id);
+    }
+    if (!members.length) continue;
+    narrowed.push({
+      ...group,
+      member_count: members.length,
+      member_ids: ids,
+      positions: members.map((lantern) => positionOf(lantern)).filter(finitePosition),
+    });
+  }
+  return narrowed;
+}
+
 /*
  * What the outline is built from (blackoutZones.buildBlackoutZones): one zone
  * per group, and its members' [lng, lat] by group id.

@@ -23,7 +23,7 @@ import {
   toVisibleMapLanternState,
 } from '../lanternStateInfo';
 import { getLanternFreshness, getLanternIssueState } from '../../../utils/lanternStatus';
-import { getLanternLiveStatusSignature, isSameLantern } from '../lanternIdentity';
+import { getLanternLiveStatusSignature, isDeviceInGroup, isSameLantern } from '../lanternIdentity';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
 import { useCallback, useEffect, useMemo } from 'react';
 
@@ -33,6 +33,7 @@ export default function useMapFilters({
   controlClock,
   mapVisibleLanterns,
   selectedFreshness,
+  selectedGroup,
   selectedMapStatuses,
   selectedNode,
   selectedOffReason,
@@ -129,9 +130,14 @@ export default function useMapFilters({
   // The right panel's rows (stateDimensions.js) carry their own tokens, and
   // the panel counts its rows with the same matchesStateFilter, so a row's
   // number is the set of lanterns it leaves on the map.
+  //
+  // With a group picked in the left list the panel counts only its lanterns,
+  // so a row picked then matches only them too (user, 3 Nov: Late power ON 18
+  // on SP_KLS lit up every late lantern in Seputeh).
   const matchesSelectedMapStatuses = useCallback(
     (device) => {
       if (!selectedMapStatuses.length) return true;
+      if (selectedGroup && !isDeviceInGroup(device, selectedGroup)) return false;
       if (selectedMapStatuses.every(isStateFilterToken)) {
         // A Control Profile row is judged at its clock, so the map changes at
         // the timetable's switching times with the row's count.
@@ -150,7 +156,13 @@ export default function useMapFilters({
       // states, so match on the bucket rather than the raw state.
       return selectedMapStatuses.includes(toLiveMapStatusBucket(state));
     },
-    [controlClock, getMapLanternIssueState, getMapLanternOperatingState, selectedMapStatuses],
+    [
+      controlClock,
+      getMapLanternIssueState,
+      getMapLanternOperatingState,
+      selectedGroup,
+      selectedMapStatuses,
+    ],
   );
 
   const matchesSelectedFreshness = useCallback(
@@ -226,9 +238,13 @@ export default function useMapFilters({
           (isSiteFilter(token) && token !== STATE_FILTER.SITE_GROUP_POWER_LOSS),
       ),
   );
+  // Only the picked group's lanterns are highlighted; the rest of the area
+  // stays on the map as its first layer.
   const isHighlightedLantern = useCallback(
-    (device) => selectedMapStatuses.some((token) => matchesStateFilter(device, token)),
-    [selectedMapStatuses],
+    (device) =>
+      (!selectedGroup || isDeviceInGroup(device, selectedGroup)) &&
+      selectedMapStatuses.some((token) => matchesStateFilter(device, token)),
+    [selectedGroup, selectedMapStatuses],
   );
   // Group power loss / Blackout filters the map to its lanterns, but draws
   // them as the other rows do: operating colour with a red ring, not red

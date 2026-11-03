@@ -15,6 +15,7 @@ import { clusterBlackoutRows, clusterStartClock, getBlackoutClusters } from '../
 import {
   getLatePowerOnGroups,
   latePowerOnGroupsInArea,
+  latePowerOnGroupsInGroup,
   latePowerOnZoneInputs,
 } from '../latePowerOnGroups';
 import { describeDefaultProfile } from '../controlProfile';
@@ -61,6 +62,17 @@ export default function useMapPanelStats({
   visibleLanterns,
   visualSelectedParliament,
 }) {
+  /*
+   * The right panel's lanterns: the map's own records for its scope -- the
+   * objects the map filters test -- so every count in the panel is the set its
+   * row shows (stateDimensions.js). The selected area's network, or in the
+   * city view the city's fault points; a picked group narrows it.
+   */
+  const panelMapLanterns = useMemo(() => {
+    if (!selectedGroup) return mapVisibleLanterns;
+    return mapVisibleLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
+  }, [mapVisibleLanterns, selectedGroup]);
+
   // Blackout groups from unexpected power cuts, which can span streets, come
   // first; a street's own blackout follows (blackoutClusters.js).
   const blackoutClusters = useMemo(() => getBlackoutClusters(overviewSummary), [overviewSummary]);
@@ -129,15 +141,22 @@ export default function useMapPanelStats({
       if (visualSelectedParliament && !showsSiteIssueMarkers) {
         groups = groups.filter((group) => group.id === selectedAffectedRoad);
       }
+      // A group picked in the left list: only the blackout lanterns in it,
+      // counted by them (user, 3 Nov).
       positions = collectMemberPositions(
         groups.map((group) => group.id),
-        [lanterns, bootstrapOverview?.points],
+        selectedGroup ? [panelMapLanterns] : [lanterns, bootstrapOverview?.points],
         {
           groupOf: (point) => point.blackout_cluster_id,
           positionOf: getLanternPosition,
           keyOf: (point) => point.identity_key || point.node_id || point.lantern_id,
         },
       );
+      if (selectedGroup) {
+        groups = groups
+          .filter((group) => positions.get(group.id)?.length)
+          .map((group) => ({ ...group, count: positions.get(group.id).length }));
+      }
       selectedId = selectedAffectedRoad;
     }
     // A heartbeat that moves nothing keeps the same objects, so the sources
@@ -156,7 +175,9 @@ export default function useMapPanelStats({
     isHistoricalMode,
     isIncidentMode,
     lanterns,
+    panelMapLanterns,
     selectedAffectedRoad,
+    selectedGroup,
     showsSiteIssueMarkers,
     visualSelectedParliament,
   ]);
@@ -168,8 +189,19 @@ export default function useMapPanelStats({
     const groups =
       getLatePowerOnGroups(bootstrapOverview?.summary) ?? getLatePowerOnGroups(overviewSummary);
     if (!groups) return null;
-    return latePowerOnGroupsInArea(groups, selectedParliamentData?.name || null);
-  }, [bootstrapOverview?.summary, overviewSummary, selectedParliamentData]);
+    const inArea = latePowerOnGroupsInArea(groups, selectedParliamentData?.name || null);
+    // A group picked in the left list keeps only its own late lanterns, as
+    // the panel's counts do.
+    return selectedGroup
+      ? latePowerOnGroupsInGroup(inArea, panelMapLanterns, getLanternPosition)
+      : inArea;
+  }, [
+    bootstrapOverview?.summary,
+    overviewSummary,
+    panelMapLanterns,
+    selectedGroup,
+    selectedParliamentData,
+  ]);
 
   // Their outline (GroupZoneLayers), only while Late power ON is the filter
   // (user, 2 Nov), and only on the live map: Historical has no groups yet.
@@ -189,17 +221,6 @@ export default function useMapPanelStats({
     latePowerOnZonesCacheRef.current = { signature, zones };
     return zones;
   }, [latePowerOnGroups, showsLatePowerOnZones]);
-
-  /*
-   * The right panel's lanterns: the map's own records for its scope -- the
-   * objects the map filters test -- so every count in the panel is the set its
-   * row shows (stateDimensions.js). The selected area's network, or in the
-   * city view the city's fault points; a picked group narrows it.
-   */
-  const panelMapLanterns = useMemo(() => {
-    if (!selectedGroup) return mapVisibleLanterns;
-    return mapVisibleLanterns.filter((device) => isDeviceInGroup(device, selectedGroup));
-  }, [mapVisibleLanterns, selectedGroup]);
 
   // Open field reports, for the city view's lifecycle rows: the city view
   // holds only fault points, and a lantern out of service is not one.
