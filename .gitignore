@@ -35,8 +35,9 @@ playwright-report
 *.sln
 *.sw?
 
-# Personal Claude Code permissions (each person's own)
-.claude/settings.local.json
+# AI assistant folders: kept on this machine, not in the repo
+.claude/
+.agents/
 
 # Local environment / secrets
 .env
