@@ -3,6 +3,7 @@ import { memo, useEffect, useState } from 'react';
 import { Layer, Marker, useMap } from 'react-map-gl/mapbox';
 import { Clock, ZapOff } from 'lucide-react';
 import CommittedGeoJsonSource from './CommittedGeoJsonSource';
+import { zoneGroupMoveTarget, zoneLayerIds } from '../zoneLayerOrder';
 
 /*
  * The outline round a group of lanterns on the Live and Historical maps: a
@@ -261,11 +262,43 @@ function ZonePin({ label, onSelect, variant }) {
   );
 }
 
+const ZONE_PREFIXES = Object.values(VARIANTS).map((variant) => `${variant.id}-`);
+
+// Keeps this group's layers under the lantern layers whatever order they were
+// added in (zoneLayerOrder.js).
+function useZonesUnderLanterns(groupId) {
+  const { current: mapRef } = useMap();
+  useEffect(() => {
+    const map = mapRef?.getMap?.();
+    if (!map?.on) return undefined;
+    const ownIds = zoneLayerIds(groupId);
+    const isAppLayer = (layerId) => {
+      const source = map.getLayer(layerId)?.source;
+      return typeof source === 'string' && source !== 'composite' && !source.startsWith('mapbox');
+    };
+    const keepUnder = () => {
+      try {
+        const target = zoneGroupMoveTarget(map.style?.order, ownIds, ZONE_PREFIXES, isAppLayer);
+        if (!target) return;
+        ownIds.forEach((layerId) => {
+          if (map.getLayer(layerId)) map.moveLayer(layerId, target);
+        });
+      } catch {
+        // The style is between loads; the next styledata tries again.
+      }
+    };
+    map.on('styledata', keepUnder);
+    keepUnder();
+    return () => map.off('styledata', keepUnder);
+  }, [groupId, mapRef]);
+}
+
 function GroupZoneLayers({ kind = 'blackout', zones, isDarkMode, onSelect }) {
   const variant = VARIANTS[kind] || VARIANTS.blackout;
   const palette = isDarkMode ? variant.palette.dark : variant.palette.light;
   const showCard = useCardZoom();
   const id = variant.id;
+  useZonesUnderLanterns(id);
 
   return (
     <>
