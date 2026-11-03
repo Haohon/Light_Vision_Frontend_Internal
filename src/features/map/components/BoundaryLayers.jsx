@@ -35,14 +35,6 @@ function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, sele
   const normalizedSelected = selectedParliament
     ? canonicalizeParliamentName(selectedParliament)
     : null;
-  const isSelectedFilter = normalizedSelected
-    ? [
-        'in',
-        ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
-        ['literal', [normalizedSelected, selectedParliament]],
-      ]
-    : false;
-
   return (
     <>
       {geoJsonData && (
@@ -55,14 +47,21 @@ function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, sele
               'fill-opacity': 0,
             }}
           />
+          {/* User, 2 Nov: no borders once a parliament is picked -- the
+              outline sat over its lanterns. The layer stays mounted and is
+              hidden by visibility. */}
           <Layer
             id="parliament-line"
             type="line"
-            layout={{ 'line-join': 'round', 'line-cap': 'round' }}
+            layout={{
+              'line-join': 'round',
+              'line-cap': 'round',
+              visibility: normalizedSelected ? 'none' : 'visible',
+            }}
             paint={{
               'line-color': PARLIAMENT_COLOR_MATCH,
-              'line-opacity': normalizedSelected ? ['case', isSelectedFilter, 1, 0.15] : 0.8,
-              'line-width': normalizedSelected ? ['case', isSelectedFilter, 4, 1.5] : 2,
+              'line-opacity': 0.8,
+              'line-width': 2,
             }}
           />
         </Source>
