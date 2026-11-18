@@ -18,6 +18,7 @@ import { OUT_OF_SERVICE_ICON_ID } from '../outOfServiceIcon';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
+// eslint-disable-next-line react-refresh/only-export-components -- shared with HistoricalMapLayers
 export const SELECTION_RING_RADIUS = [
   'interpolate',
   ['linear'],
@@ -54,6 +55,7 @@ const AFFECTED_RING_RADIUS = [
   28,
 ];
 
+// eslint-disable-next-line react-refresh/only-export-components -- shared with HistoricalMapLayers
 export const SELECTION_RING_STROKE_WIDTH = [
   'interpolate',
   ['linear'],

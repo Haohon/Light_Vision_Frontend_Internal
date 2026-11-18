@@ -5,39 +5,13 @@ import NightSwitchOnSection from '../features/statistics/components/NightSwitchO
 import NightGlanceTab from '../features/statistics/components/NightGlanceTab';
 import { useEffect, useMemo, useState } from 'react';
 import '../features/statistics/statisticsLight.css';
-import {
-  Bar,
-  BarChart,
-  CartesianGrid,
-  Line,
-  LineChart,
-  ReferenceLine,
-  Tooltip,
-  XAxis,
-  YAxis,
-} from 'recharts';
-import {
-  Activity,
-  AlertTriangle,
-  BarChart3,
-  BatteryCharging,
-  CheckCircle2,
-  Clock3,
-  Download,
-  Lightbulb,
-  Moon,
-  PowerOff,
-  Search,
-  ShieldCheck,
-} from 'lucide-react';
+import { Activity, AlertTriangle, BarChart3, BatteryCharging, Clock3, Moon } from 'lucide-react';
 import { asArray } from '../api/client';
 import useStatisticsData from '../features/statistics/hooks/useStatisticsData';
 import {
-  isStandingEarlyOff,
   mergeSwitchOnTimelineByHour,
   sortSwitchOnEvidence,
   switchOnProblemRows,
-  switchOnProblems,
 } from '../features/statistics/switchOnEvidence';
 import { nightRangeLabel, nightTitle } from '../features/statistics/nightCalendar';
 import StatisticsHeader from '../features/statistics/components/StatisticsHeader';
@@ -51,26 +25,17 @@ import {
   exportTodayWorkbook,
 } from '../features/statistics/statisticsExports';
 import { buildNightLanternClassifications } from '../features/statistics/nightLanternClassifications';
-import NightSectionsTimeline from '../features/statistics/components/NightSectionsTimeline';
 import { nightSectionValues } from '../features/statistics/liveAreaSections';
 import NightOutcomeByParliament from '../features/statistics/components/NightOutcomeByParliament';
-import NightBlackoutGroups from '../features/statistics/components/NightBlackoutGroups';
-import NightOverview, {
-  LoadingPanel,
-  Shimmer,
-  TableLoadingRows,
-} from '../features/statistics/components/NightOverview';
+import { LoadingPanel } from '../features/statistics/components/NightOverview';
 import {
-  CustomTooltip,
   NightReportSection,
   NightSectionIndicator,
   Section,
-  StatCard,
 } from '../features/statistics/components/StatisticsPrimitives';
 import { NIGHT_REPORT_SECTIONS } from '../features/statistics/nightReportSections';
 import {
   formatDate,
-  formatMalaysiaTime,
   formatNumber,
   formatPercent,
   number,
@@ -84,19 +49,13 @@ import {
   hasEvidenceBasedUptime,
 } from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
-import GlowingCard from './common/GlowingCard';
-import GlowingBadge from './common/GlowingBadge';
 import LoadingState from './common/LoadingState';
 import {
-  CHART_TOOLTIP_CURSOR,
-  NIGHT_HISTORY_CHART_TITLES,
   NIGHT_OPERATING_COLORS,
   PERIODS,
   STATUS_COLORS,
   STATUS_LABELS,
-  SWITCH_ON_PROBLEM_BADGES,
 } from '../features/statistics/statisticsConstants';
-import { ResponsiveContainer } from '../features/statistics/components/StatisticsResponsiveContainer';
 import {
   addDaysToDateKey,
   buildContinuousNightRows,
@@ -106,18 +65,10 @@ import {
   firstPresent,
   normalizeName,
   normalizeOverview,
-  titleize,
 } from '../features/statistics/statisticsNormalize';
+import { getSwitchOnTimeline, getSwitchOnTiming } from '../features/statistics/switchOnTiming';
 import {
-  getRowExpectedOnLabel,
-  getSwitchOnTimeline,
-  getSwitchOnTiming,
-} from '../features/statistics/switchOnTiming';
-import {
-  ANALYTICS_FAULT_TYPES,
   auditNightFaultCodes,
-  NIGHT_DIMENSIONS_EXPLANATION,
-  NIGHT_OUTCOME_EXPLANATION,
   NODE_DEGRADED_COLOR,
   WARNING_RULE_LABEL,
 } from '../features/statistics/nightOutcome';

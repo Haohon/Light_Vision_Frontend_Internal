@@ -6,7 +6,6 @@ import IncidentsPanel from './lanternDrawer/IncidentsPanel';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
-  CalendarDays,
   ChevronRight,
   CircleHelp,
   ClipboardList,
@@ -18,7 +17,6 @@ import {
   Siren,
   TriangleAlert,
   X,
-  Zap,
 } from 'lucide-react';
 import { getLatestHeartbeats } from '../../api/devices';
 import { getLanternHeartbeatHistory, getLanternRuleTimeline } from '../../api/analytics';
@@ -62,9 +60,7 @@ import { useUiStore } from '../../store';
 import { hasPermission } from '../../features/account/accountPermissions';
 import FieldReportPanel from '../../features/map/components/FieldReportPanel';
 import useLanternKafkaHeartbeat from '../../features/map/hooks/useLanternKafkaHeartbeat';
-import HistoricalStatusTimeline from './HistoricalStatusTimeline';
 import { TIMELINE_CARRY_MS } from '../../features/map/historicalStatusTimeline';
-import GlowingBadge from '../common/GlowingBadge';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './mapPanelLayout';
 import {
   getRuleStatePresentation,
@@ -104,7 +100,6 @@ import {
   OPERATING_ICON,
   OPERATING_VALUE_CLASS,
   SEVERITY_TONE_CLASS,
-  TelemetryTableRow,
 } from './lanternDrawer/drawerParts';
 import {
   describeFaultFreshness,
@@ -113,8 +108,6 @@ import {
   withoutFieldReport,
 } from './lanternDrawer/drawerOperatingState';
 import { normalizeElectricalHistoryRows } from './lanternDrawer/electricalHistory';
-import { ElectricalHistoryChart } from './lanternDrawer/ElectricalHistoryChart';
-import { TimetableChart } from './lanternDrawer/TimetableChart';
 
 export default function LanternDetailsDrawer({
   selectedNode,
