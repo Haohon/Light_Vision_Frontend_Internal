@@ -536,7 +536,7 @@ export function mapDisplayFor(result) {
     const held = after.action === 'recovery_mismatch_held';
     const note =
       held && ['R08', 'R09', 'R17'].includes(after.active_rule_id)
-        ? "This problem clears only when the lamp draws 50 W or more, or a told-ON reading falls under 5 W. From 21 to under 50 W it stays, marked Monitoring."
+        ? 'This problem clears only when the lamp draws 50 W or more, or a told-ON reading falls under 5 W. From 21 to under 50 W it stays, marked Monitoring.'
         : held && after.active_rule_id === 'R05'
           ? 'This problem clears when the lantern reads a voltage again, or its Voltage sensor bit says OK (1).'
           : pendingNote;

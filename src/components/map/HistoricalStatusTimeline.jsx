@@ -677,9 +677,9 @@ export default function HistoricalStatusTimeline({
             {timeline.monitoringCount > 0 && (
               <div className="mt-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
                 Monitoring: {timeline.monitoringCount} heartbeat
-                {timeline.monitoringCount === 1 ? '' : 's'} (amber) read {LAMP_DARK_BELOW_W} to under{' '}
-                {LANTERN_FAULT_CLEAR_W} W while the lantern fault stood. It stays a lantern fault
-                until a reading of {LANTERN_FAULT_CLEAR_W} W or more.
+                {timeline.monitoringCount === 1 ? '' : 's'} (amber) read {LAMP_DARK_BELOW_W} to
+                under {LANTERN_FAULT_CLEAR_W} W while the lantern fault stood. It stays a lantern
+                fault until a reading of {LANTERN_FAULT_CLEAR_W} W or more.
               </div>
             )}
 

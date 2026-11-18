@@ -23,5 +23,8 @@ test('fresh telemetry: under 60 minutes old is fresh, at any hour', () => {
   // Judged at the snapshot's own clock when no time is given.
   const lantern = heardAt('2026-11-17T09:30:00');
   assert.equal(isFreshTelemetry({ ...lantern, status_evaluated_at: '2026-11-17T02:00:00Z' }), true);
-  assert.equal(isFreshTelemetry({ ...lantern, status_evaluated_at: '2026-11-17T02:31:00Z' }), false);
+  assert.equal(
+    isFreshTelemetry({ ...lantern, status_evaluated_at: '2026-11-17T02:31:00Z' }),
+    false,
+  );
 });
