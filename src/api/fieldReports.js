@@ -17,7 +17,60 @@ export const FIELD_REPORT_PROBLEM_LABELS = Object.freeze({
   accident: 'Accident pole',
   node_issue: 'Node found broken',
   decommissioned: 'Decommissioned',
+  newly_installed: 'Newly installed',
 });
+
+/*
+ * "Newly installed" (user, 16 Nov 2026): the lantern was installed or replaced
+ * at a given time. Saved closed (as replaced, at that time), so the lantern is
+ * listed under Asset conditions > Newly Installed from then for the highlight
+ * period and stays in service.
+ */
+export const INSTALLATION_REPORT_TYPE = 'newly_installed';
+
+/*
+ * Issues an operator adds by hand (user rule 6 Nov 2026): every row of the
+ * right panel's Device faults and Site issues sections. Every fault the system
+ * detects on a node counts as a Lantern fault, so Node fault is fed only by
+ * these. Such a report keeps the lantern in service -- no X, its own ON / OFF
+ * -- and adds it to the row below until an operator closes the report.
+ */
+export const FIELD_ISSUE_LABELS = Object.freeze({
+  lantern_fault: 'Lantern fault',
+  node_fault: 'Node fault',
+  node_degraded: 'Node degraded',
+  group_power_loss: 'Group power loss / Blackout',
+  supply_loss: 'Individual supply loss',
+  late_power_on: 'Late power ON',
+  under_voltage: 'Under-voltage (below 206 V)',
+  over_voltage: 'Over-voltage (above 260 V)',
+});
+// The section and row a reported issue is counted under.
+export const FIELD_ISSUE_ROW = Object.freeze({
+  lantern_fault: 'Device faults › Lantern fault',
+  node_fault: 'Device faults › Node fault',
+  node_degraded: 'Device faults › Node degraded',
+  group_power_loss: 'Site issues › Group power loss / Blackout',
+  supply_loss: 'Site issues › Individual supply loss',
+  late_power_on: 'Site issues › Late power ON',
+  under_voltage: 'Site issues › Under-voltage / Over-voltage',
+  over_voltage: 'Site issues › Under-voltage / Over-voltage',
+});
+export const DEVICE_ISSUE_TYPES = Object.freeze(['lantern_fault', 'node_fault', 'node_degraded']);
+export const SITE_ISSUE_TYPES = Object.freeze([
+  'group_power_loss',
+  'supply_loss',
+  'late_power_on',
+  'under_voltage',
+  'over_voltage',
+]);
+export const isFieldIssueReportType = (type) =>
+  Object.prototype.hasOwnProperty.call(FIELD_ISSUE_LABELS, String(type || ''));
+
+// The out-of-service types a new report or a review can choose (user, 6 Nov
+// 2026: "Node found broken" is meaningless -- a broken node is a Node fault
+// report now). node_issue keeps its label for the reports already open.
+export const OFFERED_LIFECYCLE_TYPES = Object.freeze(['project', 'accident', 'decommissioned']);
 
 export const FIELD_REPORT_LIFECYCLE_ROW = Object.freeze({
   project: 'Project / Construction',

@@ -34,6 +34,7 @@ import {
 import { OPERATIONAL_STATUS_FAULT, OPERATIONAL_STATUS_ON } from '../../features/map/mapConstants';
 import { getStreetlightRuleLabelFor } from '../../utils/streetlightRulePresentation';
 import { shownRuleId } from '../../utils/controllerFault';
+import { LAMP_DARK_BELOW_W, LANTERN_FAULT_CLEAR_W } from '../../utils/engineLampBand';
 
 const NO_DATA_FILL =
   'repeating-linear-gradient(135deg, rgba(100,116,139,0.38) 0 5px, rgba(100,116,139,0.1) 5px 10px)';
@@ -227,6 +228,12 @@ function HeartbeatTooltip({ point, pinned, anchor }) {
               point.standingRuleId,
             )}
           </div>
+          {point.monitoring && (
+            <div className="mt-0.5 text-[9.5px] font-black text-amber-600 dark:text-amber-300">
+              Monitoring · {formatMetric(point.telemetry?.power, 1, 'W')}, clears from{' '}
+              {LANTERN_FAULT_CLEAR_W} W
+            </div>
+          )}
         </div>
       )}
       {point.ruleId && point.ruleId !== point.standingRuleId && (
@@ -601,8 +608,12 @@ export default function HistoricalStatusTimeline({
                   key={point.key}
                   className={`pointer-events-none absolute top-1/2 -translate-x-1/2 -translate-y-1/2 rotate-45 border ${
                     index === activeIndex
-                      ? 'h-2.5 w-2.5 border-white bg-cyan-300 shadow-[0_0_6px_rgba(34,211,238,0.95)]'
-                      : 'h-1.5 w-1.5 border-cyan-200/80 bg-cyan-400/85'
+                      ? point.monitoring
+                        ? 'h-2.5 w-2.5 border-white bg-amber-300 shadow-[0_0_6px_rgba(251,191,36,0.95)]'
+                        : 'h-2.5 w-2.5 border-white bg-cyan-300 shadow-[0_0_6px_rgba(34,211,238,0.95)]'
+                      : point.monitoring
+                        ? 'h-2 w-2 border-amber-100/90 bg-amber-400'
+                        : 'h-1.5 w-1.5 border-cyan-200/80 bg-cyan-400/85'
                   }`}
                   style={{ left: `${point.ratio * 100}%` }}
                 />
@@ -662,6 +673,15 @@ export default function HistoricalStatusTimeline({
                   and power alone.
                 </div>
               )}
+
+            {timeline.monitoringCount > 0 && (
+              <div className="mt-1.5 rounded-lg border border-amber-400/40 bg-amber-500/10 px-2 py-1.5 text-[10px] font-bold text-amber-700 dark:text-amber-200">
+                Monitoring: {timeline.monitoringCount} heartbeat
+                {timeline.monitoringCount === 1 ? '' : 's'} (amber) read {LAMP_DARK_BELOW_W} to under{' '}
+                {LANTERN_FAULT_CLEAR_W} W while the lantern fault stood. It stays a lantern fault
+                until a reading of {LANTERN_FAULT_CLEAR_W} W or more.
+              </div>
+            )}
 
             {timeline.summary.faultOpenAtWindowStart && (
               <div className="mt-1.5 rounded-lg border border-rose-400/40 bg-rose-500/10 px-2 py-1.5 text-[10px] font-bold text-rose-700 dark:text-rose-200">

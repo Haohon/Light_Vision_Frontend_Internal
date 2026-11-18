@@ -10,7 +10,6 @@ import {
   hasStreetlightV2Authority,
   STREETLIGHT_RULES,
 } from '../../utils/streetlightRulePresentation';
-import { getControllerFaultRuleId } from '../../utils/controllerFault';
 import {
   normalizeDomain,
   normalizeName,
@@ -110,8 +109,8 @@ const WARNING_RULE_LABEL =
     .join(' / ') || 'Supply warning';
 // The night overview's "How these numbers are counted" (NightOverview).
 const NIGHT_DIMENSIONS_EXPLANATION =
-  "Counted the way the Live Map counts. Operating state: ON = lit (15 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: a lamp that stayed dark although its controller switched it on is a Lantern fault; a lamp its controller held off, a light that would not switch off, and a controller's own sensor or clock problems are Node faults. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss (every lantern that lost power, power cut or E2, including the ones in a group), late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open field report is counted under Asset conditions and raises no fault.";
-const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised below 15 W and cleared only above 20 W. Pending identifies records kept from an earlier confirmation policy.`;
+  "Counted the way the Live Map counts. Operating state: ON = lit (21 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: every fault the system detects, on the lamp or on its node, is a Lantern fault; Node fault counts only the faults an operator reported by hand from a lantern's Field report tab, and any other row can be reported that way too. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss (every lantern that lost power, power cut or E2, including the ones in a group), late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open out-of-service field report is counted under Asset conditions and raises no fault.";
+const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised from 5 W to under 21 W, whatever the current, and cleared at 50 W or more; from 21 to under 50 W it stays, marked Monitoring. Pending identifies records kept from an earlier confirmation policy.`;
 
 const V2_STATE_TO_NIGHT_OUTCOME = Object.freeze({
   CRITICAL: 'CRITICAL',
@@ -159,15 +158,12 @@ const getV2NightOutcome = (row = {}) => {
   const nightState = STREETLIGHT_RULES[nightOutcomeRuleId]?.state;
   if (nightState && V2_STATE_TO_NIGHT_OUTCOME[nightState]) {
     const outcome = V2_STATE_TO_NIGHT_OUTCOME[nightState];
-    // A lamp fault the controller caused -- a relay that would not open, or a
-    // lamp its controller held off -- is a node fault, as on the live map
-    // (utils/controllerFault.js). The API marks it on the row.
-    if (
-      outcome === 'FAULT' &&
-      (row.device_fault === 'NODE' || getControllerFaultRuleId(row, nightOutcomeRuleId))
-    ) {
-      return { outcome: 'NODE_FAULT', rule };
-    }
+    // User rule 6 Nov 2026 ("all blame to lantern fault"): a fault detected
+    // on the node -- the controller or its sensors -- is a Lantern fault, as
+    // on the live map. Node fault is only one an operator reported by hand,
+    // which the API marks on the row (device_fault NODE).
+    if (row.device_fault === 'NODE') return { outcome: 'NODE_FAULT', rule };
+    if (outcome === 'NODE_FAULT' || outcome === 'SENSOR_FAULT') return { outcome: 'FAULT', rule };
     return { outcome, rule };
   }
   if (rule.isCandidate) return { outcome: 'PENDING', rule };

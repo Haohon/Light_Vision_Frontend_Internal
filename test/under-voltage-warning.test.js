@@ -216,7 +216,7 @@ test('the warning axis composes with status and freshness instead of replacing t
   );
   assert.match(
     compose,
-    /matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)\s*&&\s*matchesSelectedWarning\(device\)/,
+    /matchesSelectedMapStatuses\(device\)\)\s*&&\s*matchesSelectedFreshness\(device\)\s*&&\s*matchesSelectedWarning\(device\)/,
   );
   // hasMapFilters has to know about it too, or a warning-only filter that
   // matches nothing falls back to painting every fault in the area

@@ -6,10 +6,12 @@ import CommittedGeoJsonSource from './CommittedGeoJsonSource';
 import { zoneGroupMoveTarget, zoneLayerIds } from '../zoneLayerOrder';
 
 /*
- * The outline round a group of lanterns on the Live and Historical maps: a
- * dashed line round each group's lanterns (blackoutZones.js), a faint hex
- * texture inside it, a ring round every member lantern, and a card naming the
- * group. Two kinds of group are drawn this way:
+ * The ground round groups of lanterns on the Live and Historical maps
+ * (user, 4 Nov): every group of a kind in one layer, a rounded dashed line
+ * round each patch of touching 45 m cells (blackoutZones.js; the cells
+ * themselves are no longer drawn for either kind -- user, 11 and 12 Nov),
+ * a small ring round every member lantern, and a card
+ * naming each group. Two kinds of group are drawn this way:
  *
  *   blackout      lanterns that lost power together, in violet -- Blackout's
  *                 colour in the fault-type list and the hour columns, which
@@ -24,103 +26,109 @@ import { zoneGroupMoveTarget, zoneLayerIds } from '../zoneLayerOrder';
  * the outline is ground paint, and a flat layer added after the 3D poles
  * would be drawn across them. An empty group list leaves the sources empty.
  *
- * The card turns into a small pin below CARD_MIN_ZOOM, where an outline is
- * only a few pixels wide; the pin is what finds a group from the city view.
+ * Below CARD_MIN_ZOOM, where an outline is only a few pixels wide, a small
+ * pin finds each group from the city view. Above it there is no card any
+ * more (user, 5 Nov): the cards covered the lanterns.
  */
 
 const ZONE_MIN_ZOOM = 12;
 const CARD_MIN_ZOOM = 14.6;
 const CARD_ZOOM_MARGIN = 0.2;
+// Pins of groups that stand on the same spot (blackoutZones pinStack) are
+// moved this far apart: a pin's width.
+const PIN_STACK_PX = 40;
 
-const lanterns = (count) => (count === 1 ? ' lantern' : ' lanterns');
+// A member lantern's ring (user, 4 Nov: "a small ring for it"): just outside
+// the lantern dot's red filter ring, 1.75 times the dot (LanternLayers
+// CORE_RADIUS), and on its own where the area shown does not hold the lantern.
+const MEMBER_RING_RADIUS = [
+  'interpolate',
+  ['exponential', 1.5],
+  ['zoom'],
+  14,
+  5.4,
+  16,
+  10.5,
+  18,
+  19,
+  20,
+  26,
+  22,
+  33,
+];
 
 // Everything that differs between the two kinds. Tailwind classes are
 // written out whole so the build finds them.
 const VARIANTS = {
   blackout: {
     id: 'blackout',
+    // Only the outline and its fill, like late power ON (user, 12 Nov: "for
+    // blackout in live and historical map, please disable the hexa showing").
+    showCells: false,
     palette: {
       dark: {
         line: '#a78bfa',
         fill: '#8b5cf6',
         fillOpacity: 0.14,
         glowOpacity: 0.5,
-        hexOpacity: 0.3,
       },
       light: {
         line: '#7c3aed',
         fill: '#8b5cf6',
         fillOpacity: 0.1,
         glowOpacity: 0.28,
-        hexOpacity: 0.22,
       },
     },
     Icon: ZapOff,
-    kicker: 'Blackout group',
     describe: (label) =>
       `Blackout group ${label.name}: ${label.count} lanterns lost power${label.clock ? ` at ${label.clock}` : ''}`,
-    detail: (label) => (
-      <>
-        <span className="font-black tabular-nums text-white">{label.count}</span>
-        {lanterns(label.count)} lost power
-        {label.clock ? <span className="text-slate-400">{` · ${label.clock}`}</span> : null}
-      </>
-    ),
-    card: 'shadow-[0_0_22px_rgba(139,92,246,0.42)] group-hover:border-violet-300 group-focus-visible:ring-violet-300',
-    cardBorder: 'border-violet-400/55',
-    cardSelected: 'border-violet-300 ring-1 ring-violet-300/60',
-    iconBox: 'border-violet-400/40 bg-violet-500/20 text-violet-200',
-    kickerText: 'text-violet-300',
-    tailBorder: 'border-violet-400/55',
-    tailSelected: 'border-violet-300',
     ping: 'bg-violet-500/35',
     pin: 'bg-violet-600 text-white shadow-[0_0_16px_rgba(139,92,246,0.65)]',
   },
   latePowerOn: {
     id: 'late-power-on',
+    // Only the outline and its fill, no 45 m cell tiles inside (user, 11 Nov:
+    // "for this late power on, I don't want to see the inside hexa tile shape").
+    showCells: false,
     palette: {
       dark: {
         line: '#fbbf24',
         fill: '#f59e0b',
         fillOpacity: 0.12,
         glowOpacity: 0.45,
-        hexOpacity: 0.28,
       },
       light: {
         line: '#d97706',
         fill: '#f59e0b',
         fillOpacity: 0.1,
         glowOpacity: 0.28,
-        hexOpacity: 0.22,
       },
     },
     Icon: Clock,
-    kicker: 'Late power ON',
-    describe: (label) =>
-      `Late power ON ${label.name}: ${label.count} lanterns, power came${label.clock ? ` at ${label.clock}` : ''}${label.lateMinutes !== null && label.lateMinutes !== undefined ? `, ${label.lateMinutes} minutes after the timetable switch-on` : ''}`,
-    detail: (label) => (
-      <>
-        <span className="font-black tabular-nums text-white">{label.count}</span>
-        {lanterns(label.count)}
-        {label.clock ? ` · power ${label.clock}` : null}
-        {label.lateMinutes !== null && label.lateMinutes !== undefined ? (
-          <span className="text-amber-300">{` · ${label.lateMinutes} min late`}</span>
-        ) : null}
-      </>
-    ),
-    card: 'shadow-[0_0_22px_rgba(245,158,11,0.4)] group-hover:border-amber-300 group-focus-visible:ring-amber-300',
-    cardBorder: 'border-amber-400/55',
-    cardSelected: 'border-amber-300 ring-1 ring-amber-300/60',
-    iconBox: 'border-amber-400/40 bg-amber-500/20 text-amber-200',
-    kickerText: 'text-amber-300',
-    tailBorder: 'border-amber-400/55',
-    tailSelected: 'border-amber-300',
+    describe: (label) => {
+      const came = label.clock
+        ? label.lastClock
+          ? ` from ${label.clock} to ${label.lastClock}`
+          : ` at ${label.clock}`
+        : '';
+      const late =
+        label.lateMinutes === null || label.lateMinutes === undefined
+          ? ''
+          : label.lateMinutesMax && label.lateMinutesMax !== label.lateMinutes
+            ? `, ${label.lateMinutes}-${label.lateMinutesMax} minutes after the timetable switch-on`
+            : `, ${label.lateMinutes} minutes after the timetable switch-on`;
+      const gateways = label.gateways?.length ? ` · gateway ${label.gateways.join(', ')}` : '';
+      return `Late power ON ${label.name}: ${label.count} lanterns, power came${came}${late}${gateways}`;
+    },
     ping: 'bg-amber-400/35',
     pin: 'bg-amber-500 text-slate-950 shadow-[0_0_16px_rgba(245,158,11,0.65)]',
   },
 };
 
 const isSelected = ['boolean', ['get', 'selected'], false];
+// The cells' lines: 90 m across, readable from further out than the dashed line.
+const HEX_MIN_ZOOM = 14.5;
+const CELL_LINE_OPACITY = 0.9;
 // Zoom stays the outermost expression (react-map-gl-undefined-maxzoom note);
 // the selected/unselected choice lives in each stop.
 const fadeIn = (from, to, value, selectedValue = value) => [
@@ -131,22 +139,6 @@ const fadeIn = (from, to, value, selectedValue = value) => [
   0,
   to,
   ['case', isSelected, selectedValue, value],
-];
-
-const MEMBER_RING_RADIUS = [
-  'interpolate',
-  ['exponential', 1.5],
-  ['zoom'],
-  14,
-  9,
-  16,
-  16,
-  18,
-  28,
-  20,
-  42,
-  22,
-  56,
 ];
 
 // The card's zoom band, with a margin so a camera resting on the threshold
@@ -174,60 +166,6 @@ function useCardZoom() {
   return showCard;
 }
 
-function ZoneCard({ label, onSelect, variant }) {
-  const selected = label.selected;
-  const { Icon } = variant;
-  return (
-    <Marker
-      longitude={label.top[0]}
-      latitude={label.top[1]}
-      anchor="bottom"
-      offset={[0, -4]}
-      style={{ zIndex: selected ? 3 : 2 }}
-      onClick={(event) => {
-        event.originalEvent?.stopPropagation();
-        onSelect?.(label);
-      }}
-    >
-      <button
-        type="button"
-        aria-label={variant.describe(label)}
-        title={variant.describe(label)}
-        className="group flex cursor-pointer flex-col items-center outline-none"
-      >
-        <span
-          className={`flex max-w-[264px] items-center gap-2.5 rounded-xl border bg-slate-950/90 py-2 pl-2 pr-3 text-left backdrop-blur-md transition-colors group-focus-visible:ring-2 ${variant.card} ${
-            selected ? variant.cardSelected : variant.cardBorder
-          }`}
-        >
-          <span
-            className={`grid h-8 w-8 shrink-0 place-items-center rounded-lg border ${variant.iconBox}`}
-          >
-            <Icon className="h-4 w-4" aria-hidden="true" />
-          </span>
-          <span className="min-w-0">
-            <span
-              className={`block text-[9px] font-black uppercase leading-3 tracking-[0.14em] ${variant.kickerText}`}
-            >
-              {variant.kicker}
-            </span>
-            <span className="block truncate text-[12px] font-black leading-4 text-white">
-              {label.name}
-            </span>
-            <span className="block whitespace-nowrap text-[10px] font-semibold leading-4 text-slate-300">
-              {variant.detail(label)}
-            </span>
-          </span>
-        </span>
-        <span
-          aria-hidden="true"
-          className={`-mt-[6px] h-3 w-3 rotate-45 border-b border-r bg-slate-950/90 ${selected ? variant.tailSelected : variant.tailBorder}`}
-        />
-      </button>
-    </Marker>
-  );
-}
-
 function ZonePin({ label, onSelect, variant }) {
   const { Icon } = variant;
   return (
@@ -235,6 +173,7 @@ function ZonePin({ label, onSelect, variant }) {
       longitude={label.centre[0]}
       latitude={label.centre[1]}
       anchor="center"
+      offset={[(label.pinStack || 0) * PIN_STACK_PX, 0]}
       style={{ zIndex: label.selected ? 3 : 2 }}
       onClick={(event) => {
         event.originalEvent?.stopPropagation();
@@ -358,18 +297,30 @@ function GroupZoneLayers({ kind = 'blackout', zones, isDarkMode, onSelect }) {
         />
       </CommittedGeoJsonSource>
 
-      <CommittedGeoJsonSource id={`${id}-zone-hex-source`} data={zones.hexes} buffer={0}>
-        <Layer
-          id={`${id}-zone-hex`}
-          type="line"
-          minzoom={15.5}
-          paint={{
-            'line-color': palette.line,
-            'line-width': ['interpolate', ['linear'], ['zoom'], 15.5, 0.5, 18, 1, 20, 1.4],
-            'line-opacity': fadeIn(15.5, 16.5, palette.hexOpacity, palette.hexOpacity * 1.4),
-          }}
-        />
-      </CommittedGeoJsonSource>
+      {variant.showCells !== false && (
+        <CommittedGeoJsonSource id={`${id}-zone-hex-source`} data={zones.hexes} buffer={0}>
+          <Layer
+            id={`${id}-zone-hex`}
+            type="line"
+            minzoom={HEX_MIN_ZOOM}
+            paint={{
+              'line-color': palette.line,
+              'line-width': [
+                'interpolate',
+                ['linear'],
+                ['zoom'],
+                HEX_MIN_ZOOM,
+                1.2,
+                18,
+                2,
+                20,
+                2.6,
+              ],
+              'line-opacity': fadeIn(HEX_MIN_ZOOM, HEX_MIN_ZOOM + 1, CELL_LINE_OPACITY, 1),
+            }}
+          />
+        </CommittedGeoJsonSource>
+      )}
 
       <CommittedGeoJsonSource id={`${id}-member-source`} data={zones.members} buffer={0}>
         <Layer
@@ -388,13 +339,12 @@ function GroupZoneLayers({ kind = 'blackout', zones, isDarkMode, onSelect }) {
         />
       </CommittedGeoJsonSource>
 
-      {zones.labels.map((label) =>
-        showCard ? (
-          <ZoneCard key={label.id} label={label} onSelect={onSelect} variant={variant} />
-        ) : (
+      {/* Zoomed in, the outline alone marks a group: the cards naming each
+          one covered the lanterns (user, 5 Nov). */}
+      {!showCard &&
+        zones.labels.map((label) => (
           <ZonePin key={label.id} label={label} onSelect={onSelect} variant={variant} />
-        ),
-      )}
+        ))}
     </>
   );
 }

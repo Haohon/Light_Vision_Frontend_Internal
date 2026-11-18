@@ -143,7 +143,6 @@ export default function useLanternSelection({
             setSelectedNode(null);
             setFocusedIssueArea(null);
             setIsLanternDetailExpanded(false);
-            setOpenDataSections((current) => ({ ...current, lanterns: false }));
           },
           (activeMap) => {
             if (!selectedParliamentData?.bbox) return;
@@ -186,7 +185,6 @@ export default function useLanternSelection({
           setFocusedIssueArea(null);
           setIsLanternDetailExpanded(false);
           setShowContextPanel(true);
-          setOpenDataSections((current) => ({ ...current, lanterns: true }));
         },
         (activeMap) => {
           if (!bounds) return;
@@ -223,7 +221,6 @@ export default function useLanternSelection({
       pendingParliamentSelectionRef,
       setFocusedIssueArea,
       setIsLanternDetailExpanded,
-      setOpenDataSections,
       setParliamentFlightActive,
       setParliamentVisualTarget,
       setSelectedAffectedRoad,

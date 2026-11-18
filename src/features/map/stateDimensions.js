@@ -20,7 +20,7 @@
  * closed" latches on SELMOS readings frozen since 29 Sept). And a lantern in a
  * lifecycle exception raises neither: it is not expected to work.
  */
-import { controllerRuleOf, isControllerHoldingLampOff } from '../../utils/controllerFault.js';
+import { isControllerHoldingLampOff } from '../../utils/controllerFault.js';
 import { getStreetlightRuleWarning } from '../../utils/streetlightRulePresentation.js';
 import { getHeartbeatTimeMs } from '../../utils/lanternStatus.js';
 import { isAheadOfClock } from '../../utils/deviceClock.js';
@@ -63,6 +63,33 @@ export const SITE_UNDER_VOLTAGE = 'UNDER_VOLTAGE';
 export const LIFECYCLE_PROJECT = 'PROJECT';
 export const LIFECYCLE_ACCIDENT = 'ACCIDENT';
 export const LIFECYCLE_DECOMMISSIONED = 'DECOMMISSIONED';
+
+/*
+ * Issues an operator adds by hand from a lantern's Field report tab (user rule
+ * 6 Nov 2026). Every fault the system detects on a node counts as a Lantern
+ * fault, so Node fault is fed only by these; any Device faults or Site issues
+ * row can be reported this way. The API stamps an open one on the lantern as
+ * `field_issue_type` (lanternFieldReportService). It keeps the lantern in
+ * service, wins its section over what was detected -- one row per section,
+ * as before -- and counts whether or not the lantern still reports.
+ */
+export const FIELD_ISSUE_TYPES = Object.freeze({
+  lantern_fault: Object.freeze({ section: 'device', row: 'LANTERN' }),
+  node_fault: Object.freeze({ section: 'device', row: 'NODE' }),
+  node_degraded: Object.freeze({ section: 'device', row: 'NODE_DEGRADED' }),
+  group_power_loss: Object.freeze({ section: 'site', row: 'GROUP_POWER_LOSS' }),
+  supply_loss: Object.freeze({ section: 'site', row: 'POWER_LOSS' }),
+  late_power_on: Object.freeze({ section: 'site', row: 'LATE_POWER_ON' }),
+  under_voltage: Object.freeze({ section: 'site', row: 'UNDER_VOLTAGE' }),
+  over_voltage: Object.freeze({ section: 'site', row: 'OVER_VOLTAGE' }),
+});
+export const fieldIssueOfType = (type) =>
+  Object.prototype.hasOwnProperty.call(FIELD_ISSUE_TYPES, String(type || ''))
+    ? FIELD_ISSUE_TYPES[type]
+    : null;
+// The issue reported by hand on this lantern: { section, row }, or null.
+export const getReportedIssue = (device = {}) =>
+  device?.field_report_id ? null : fieldIssueOfType(device?.field_issue_type);
 
 // A field report's type -> its lifecycle row. node_issue (a crew found the
 // node broken) has always been listed with Project / Construction.
@@ -201,11 +228,11 @@ export { isControllerHoldingLampOff };
  * The rule engine's device fault layers (user, 29 Oct), on the reading's own
  * numbers, the control path not checked:
  *
- * Lantern fault: told ON / DIM at 206-260 V, the driver drawing 0.1-0.2 A at
- * 5-15 W but the lamp dark (R08 / R09), and R14 damage to the pole and
- * lantern assembly.
+ * Lantern fault: told ON / DIM at 206-260 V, drawing 5 to under 21 W at any
+ * current (user, 12 Nov; 0.04-0.2 A 5-12 Nov) but the lamp dark
+ * (R08 / R09), and R14 damage to the pole and lantern assembly.
  *
- * Node fault: told ON / DIM at 206-260 V and under 0.1 A and 5 W -- the lamp
+ * Node fault: told ON / DIM at 206-260 V and under 5 W -- the lamp
  * failed to turn on (R17, a warning) -- or a day burner (R04), the zero-cross
  * or clock wrong (R07, R06). Past nights' R08 with the ON output clear count
  * here too (Historical only).
@@ -216,20 +243,28 @@ export { isControllerHoldingLampOff };
  * Power loss and supply faults are the site's, not the device's.
  */
 export const getDeviceFault = (device = {}, at = Date.now()) => {
+  if (!device || getLanternLifecycle(device)) return null;
+  const reported = getReportedIssue(device);
+  if (reported?.section === 'device') return reported.row;
+  return getDetectedDeviceFault(device, at);
+};
+
+/*
+ * What the system detected (user rule 6 Nov 2026, "all blame to lantern
+ * fault"): every fault on the node -- controller, sensors, day burner -- is a
+ * Lantern fault; only the voltage sensor reading 0 V keeps Node degraded.
+ */
+export const getDetectedDeviceFault = (device = {}, at = Date.now()) => {
   if (!device || getLanternLifecycle(device) || !hasUsableReading(device, at)) return null;
   const state = getLanternCountedState(device);
   switch (state) {
     case 'LANTERN_FAULT':
-      // The state already reads NODE_FAULT for these (lanternStatus.js); this
-      // holds for a state that came from anywhere else.
-      return controllerRuleOf(device) ? DEVICE_NODE : DEVICE_LANTERN;
     case 'ASSET_FAULT':
+    case 'DAY_BURNER':
       return DEVICE_LANTERN;
     case 'NODE_FAULT':
     case 'SENSOR_FAULT':
-      return isNodeDegradedRule(device) ? DEVICE_NODE_DEGRADED : DEVICE_NODE;
-    case 'DAY_BURNER':
-      return DEVICE_NODE;
+      return isNodeDegradedRule(device) ? DEVICE_NODE_DEGRADED : DEVICE_LANTERN;
     default:
       return null;
   }
@@ -263,6 +298,13 @@ export const latePowerOnStreetKey = (device = {}) =>
  * supply) and under-voltage (the R10 warning).
  */
 export const getSiteCondition = (device = {}, at = Date.now()) => {
+  if (!device || getLanternLifecycle(device)) return null;
+  const reported = getReportedIssue(device);
+  if (reported?.section === 'site') return reported.row;
+  return getDetectedSiteCondition(device, at);
+};
+
+export const getDetectedSiteCondition = (device = {}, at = Date.now()) => {
   if (!device || getLanternLifecycle(device) || !hasUsableReading(device, at)) return null;
   const state = getLanternCountedState(device);
   if (state === 'BLACKOUT') return SITE_GROUP_POWER_LOSS;
@@ -339,6 +381,66 @@ export const isStateFilterToken = (token) =>
   Object.values(STATE_FILTER).includes(token) || token === 'DIM';
 
 /*
+ * Stacked filters (user, 17 Nov 2026): one Operating state row and one row
+ * from Device faults, Site issues or Asset conditions stack, so OFF then
+ * Lantern fault leaves only the lanterns that are both. Picking another row on
+ * the same axis replaces it. Control Profile stays a filter on its own.
+ */
+const OPERATING_FILTER_TOKENS = new Set([
+  STATE_FILTER.ON,
+  STATE_FILTER.OFF,
+  STATE_FILTER.UNKNOWN,
+  STATE_FILTER.OUT_OF_SERVICE,
+  'DIM',
+]);
+export const FILTER_AXIS = Object.freeze({
+  OPERATING: 'operating',
+  ISSUE: 'issue',
+  CONTROL: 'control',
+});
+export const filterAxisOf = (token) => {
+  if (isControlFilter(token)) return FILTER_AXIS.CONTROL;
+  if (OPERATING_FILTER_TOKENS.has(token)) return FILTER_AXIS.OPERATING;
+  return FILTER_AXIS.ISSUE;
+};
+const AXIS_ORDER = [FILTER_AXIS.OPERATING, FILTER_AXIS.ISSUE, FILTER_AXIS.CONTROL];
+
+// The selection after pressing `token`: a picked row is taken off; any other
+// replaces the row on its own axis and keeps the other axis. Control Profile
+// clears the rest, and a row from the other sections clears Control Profile.
+export function toggleStackedFilter(tokens = [], token) {
+  if (tokens.includes(token)) return tokens.filter((picked) => picked !== token);
+  const axis = filterAxisOf(token);
+  if (axis === FILTER_AXIS.CONTROL) return [token];
+  return [
+    ...tokens.filter((picked) => {
+      const pickedAxis = filterAxisOf(picked);
+      return pickedAxis !== axis && pickedAxis !== FILTER_AXIS.CONTROL;
+    }),
+    token,
+  ].sort((a, b) => AXIS_ORDER.indexOf(filterAxisOf(a)) - AXIS_ORDER.indexOf(filterAxisOf(b)));
+}
+
+// Whether the selection holds rows from more than one axis.
+export const isStackedFilter = (tokens = []) => new Set(tokens.map(filterAxisOf)).size > 1;
+
+// The issue-axis rows of a selection: what a per-row count can be summed for.
+export const issueAxisTokens = (tokens = []) =>
+  tokens.filter((token) => filterAxisOf(token) === FILTER_AXIS.ISSUE);
+
+// A lantern matches a selection when it matches a row on every axis picked.
+export function matchesEveryFilterAxis(tokens = [], matchesToken) {
+  const matchedByAxis = new globalThis.Map();
+  for (const token of tokens) {
+    const axis = filterAxisOf(token);
+    if (matchedByAxis.get(axis) === true) continue;
+    matchedByAxis.set(axis, Boolean(matchesToken(token)));
+  }
+  for (const matched of matchedByAxis.values()) if (!matched) return false;
+  return true;
+}
+
+/*
  * Every count the panel's four sections show, from one pass over the lanterns
  * the panel is about. `blackoutGroups` are the live groups in that scope: the
  * Group power loss row counts groups (user rule 2026-10-08), its lanterns go
@@ -358,10 +460,12 @@ export const isHiddenFromMap = (device = {}) =>
   Boolean(device?.field_report_id) && device?.field_report_hidden === true;
 
 export const lifecycleOfReport = (report = {}) =>
-  getLanternLifecycle({
-    field_report_id: report.id ?? true,
-    field_report_type: report.problem_type,
-  });
+  fieldIssueOfType(report.problem_type)
+    ? null
+    : getLanternLifecycle({
+        field_report_id: report.id ?? true,
+        field_report_type: report.problem_type,
+      });
 
 export function countStateDimensions(devices = [], { blackoutGroups = [], at = Date.now() } = {}) {
   const counts = {
@@ -399,6 +503,8 @@ export function countStateDimensions(devices = [], { blackoutGroups = [], at = D
     newlyInstalled: 0,
     lifecycleReviewDue: 0,
     hiddenFromMap: 0,
+    // Of the device and site rows, how many were reported by hand (by row).
+    reported: {},
     blackoutGroups: Array.isArray(blackoutGroups) ? blackoutGroups.length : 0,
     // Late power ON is counted by street, like blackouts by group.
     latePowerOnStreets: 0,
@@ -428,6 +534,12 @@ export function countStateDimensions(devices = [], { blackoutGroups = [], at = D
     }
     const site = getSiteCondition(device, at);
     if (site) counts.site[site] += 1;
+    const reported = getReportedIssue(device);
+    if (reported) {
+      counts.reported[reported.row] = (counts.reported[reported.row] || 0) + 1;
+      // A group power loss reported by hand is a group of its own.
+      if (reported.row === SITE_GROUP_POWER_LOSS) counts.blackoutGroups += 1;
+    }
     if (site === SITE_LATE_POWER_ON) lateStreets.add(latePowerOnStreetKey(device));
     const lifecycle = getLanternLifecycle(device);
     if (lifecycle) counts.lifecycle[lifecycle] += 1;
@@ -442,3 +554,16 @@ export function countStateDimensions(devices = [], { blackoutGroups = [], at = D
   counts.latePowerOnStreets = lateStreets.size;
   return counts;
 }
+
+/*
+ * Whether an issue reported by hand counts as a fault on the left panel's
+ * On / Off / Fault line, as the same issue detected would: every Device
+ * faults and Site issues row but the two warnings (late power ON and
+ * under-voltage).
+ */
+export const hasReportedFault = (device = {}) => {
+  const reported = getReportedIssue(device);
+  return (
+    Boolean(reported) && reported.row !== SITE_LATE_POWER_ON && reported.row !== SITE_UNDER_VOLTAGE
+  );
+};

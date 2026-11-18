@@ -1,10 +1,10 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import {
   AlertTriangle,
   BarChart3,
-  Bell,
   CalendarClock,
   ChevronDown,
+  FlaskConical,
   Gauge,
   Lightbulb,
   LogOut,
@@ -19,11 +19,8 @@ import {
   X,
 } from 'lucide-react';
 import { useUiStore } from '../store';
-import useNotifications from '../hooks/useNotifications';
-import NotificationDrawer from './NotificationDrawer';
 import { preloadPageModule } from '../utils/pageModules';
 import { queryClient } from '../query/queryClient';
-import { loadNotifications } from '../services/notifications';
 import {
   hasPermission,
   PAGE_PERMISSIONS,
@@ -36,6 +33,8 @@ import BrandLogo from './common/BrandLogo';
 const navItems = [
   { id: 'map', label: 'Live Map', icon: Map },
   { id: 'dashboard', label: 'Statistic', icon: BarChart3 },
+  // Statistic on a map, being tried out (user, 17 Nov 2026).
+  { id: 'statmap', label: 'Test', icon: FlaskConical },
   { id: 'lanterns', label: 'Assets', icon: Lightbulb },
   { id: 'groups', label: 'Maintenance', icon: Wrench },
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
@@ -73,8 +72,6 @@ export default function Header() {
   const [currentTime, setCurrentTime] = useState(new Date());
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
-  const [notificationOpen, setNotificationOpen] = useState(false);
-  const notificationSnapshot = useNotifications();
 
   const isDarkMode = theme === 'dark';
   const activeTitle = useMemo(() => pageTitles[currentPage] || 'Statistic', [currentPage]);
@@ -102,7 +99,6 @@ export default function Header() {
   useEffect(() => {
     setMobileOpen(false);
     setProfileOpen(false);
-    setNotificationOpen(false);
   }, [currentPage]);
 
   const timestamp = currentTime.toLocaleString('en-MY', {
@@ -119,23 +115,12 @@ export default function Header() {
     setMobileOpen(false);
   };
 
-  const closeNotifications = useCallback(() => setNotificationOpen(false), []);
-
-  const openNotificationCenter = useCallback(() => {
-    setNotificationOpen(false);
-    setPage('alerts');
-  }, [setPage]);
-
   const handleRefresh = async () => {
     if (refreshing) return;
     setRefreshing(true);
     addToast('Refreshing view...', 'info');
     try {
-      const refreshTasks = [queryClient.refetchQueries({ type: 'active' })];
-      if (currentPage === 'alerts' || notificationOpen) {
-        refreshTasks.push(loadNotifications({ force: true }));
-      }
-      await Promise.all(refreshTasks);
+      await queryClient.refetchQueries({ type: 'active' });
       addToast('View updated.', 'success');
     } catch (error) {
       addToast(error?.message || 'Refresh failed.', 'error');
@@ -247,24 +232,6 @@ export default function Header() {
               title="Refresh data"
             >
               <RefreshCw className={`h-5 w-5 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
-            </button>
-
-            <button
-              type="button"
-              onClick={() => setNotificationOpen(true)}
-              className="relative hidden h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
-              title="Notifications"
-              aria-label="Open notifications"
-              aria-expanded={notificationOpen}
-            >
-              <Bell className="h-5 w-5" />
-              {notificationSnapshot.stats.unreadAlerts > 0 && (
-                <span className="absolute -right-1 -top-1 grid min-h-5 min-w-5 place-items-center rounded-full bg-gradient-to-r from-rose-500 to-rose-600 px-1 text-[10px] font-black text-white ring-2 ring-white dark:ring-[#070e1b] shadow-sm shadow-rose-500/30 animate-pulse">
-                  {notificationSnapshot.stats.unreadAlerts > 99
-                    ? '99+'
-                    : notificationSnapshot.stats.unreadAlerts}
-                </span>
-              )}
             </button>
 
             <div className="relative hidden md:block">
@@ -399,11 +366,6 @@ export default function Header() {
           </div>
         </div>
       </div>
-      <NotificationDrawer
-        open={notificationOpen}
-        onClose={closeNotifications}
-        onOpenCenter={openNotificationCenter}
-      />
     </header>
   );
 }

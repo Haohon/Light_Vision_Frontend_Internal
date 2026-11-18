@@ -5,7 +5,7 @@ import {
 import { OVERVIEW_RECONCILE_DELAY_MS } from '../mapViewSettings';
 import { STALE_HEARTBEAT_SECONDS, isLanternHeartbeatStale } from '../lanternDetailsFormat';
 import { asArray } from '../../../api/client';
-import { deriveFreshBlackoutGroups } from '../../notifications/notificationHierarchy';
+import { deriveFreshBlackoutGroups } from '../confirmedBlackoutZones';
 import {
   getGroupName,
   getLanternDisplayId,
@@ -25,6 +25,11 @@ import { getLanternPosition } from '../geometry/index.js';
 import { getLanternResolvedParliamentKey, normalizeName } from '../lanternAreas';
 import { isConnectivityOnlyState } from '../mapConstants';
 import { useEffect, useMemo, useRef } from 'react';
+
+const CITY_CACHE_SCOPE = '\u0000city';
+const EMPTY_VISIBLE_CACHE = Object.freeze({ entries: new globalThis.Map(), devices: [] });
+// Kuala Lumpur's 11 areas, the city view and a spare.
+const MAX_CACHED_SCOPES = 13;
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
@@ -49,7 +54,13 @@ export default function useVisibleLanterns({
   visualSelectedParliament,
 }) {
   const mapHeartbeatIndexCacheRef = useRef({ rows: [], byIdentity: new globalThis.Map() });
-  const mapVisibleLanternCacheRef = useRef({ entries: new globalThis.Map(), devices: [] });
+  // One cache per area shown (and one for the city view), not one for
+  // whatever is on screen now. A single cache was replaced wholesale by every
+  // area switch, so going back to an area rebuilt all of its map records, and
+  // every per-record cache downstream (state, issue, pole keys, GeoJSON
+  // features -- all WeakMaps keyed on these objects) missed with them. Kept per
+  // area, a return visit hands back the same objects and those caches hit.
+  const mapVisibleLanternCacheRef = useRef(new globalThis.Map());
 
   const filteredParliaments = useMemo(() => {
     const query = searchQuery.toLowerCase().trim();
@@ -348,8 +359,16 @@ export default function useVisibleLanterns({
       mapHeartbeatIndexCacheRef.current = { rows: heartbeatRows, byIdentity: heartbeatByIdentity };
     }
 
-    const previousCache = mapVisibleLanternCacheRef.current;
-    const nextEntries = new globalThis.Map();
+    const cacheScope = visualSelectedParliament || CITY_CACHE_SCOPE;
+    const cachesByScope = mapVisibleLanternCacheRef.current;
+    const previousCache = cachesByScope.get(cacheScope) || EMPTY_VISIBLE_CACHE;
+    // Entries are added to, never swapped out. During a flight the area shows
+    // only its fault points; replacing the area's entries with that partial set
+    // threw away the full network's records, and the landing rebuilt all of
+    // them (Seputeh: 548 kept, 4,175 rebuilt, 181 ms). A record is still reused
+    // only when its own device and heartbeat are unchanged (below).
+    const nextEntries =
+      previousCache === EMPTY_VISIBLE_CACHE ? new globalThis.Map() : previousCache.entries;
     const nextDevices = visibleLanterns.map((device, index) => {
       const identityKeys = getLanternIdentityKeys(device);
       const cacheKey = identityKeys[0] || `map-index:${index}`;
@@ -498,9 +517,14 @@ export default function useVisibleLanterns({
       nextDevices.length === previousCache.devices.length &&
       nextDevices.every((device, index) => device === previousCache.devices[index]);
     const stableDevices = devicesUnchanged ? previousCache.devices : nextDevices;
-    mapVisibleLanternCacheRef.current = { entries: nextEntries, devices: stableDevices };
+    // Most recently used last; the oldest area is dropped past the cap.
+    cachesByScope.delete(cacheScope);
+    cachesByScope.set(cacheScope, { entries: nextEntries, devices: stableDevices });
+    while (cachesByScope.size > MAX_CACHED_SCOPES) {
+      cachesByScope.delete(cachesByScope.keys().next().value);
+    }
     return stableDevices;
-  }, [mapHeartbeats, visibleLanterns]);
+  }, [mapHeartbeats, visibleLanterns, visualSelectedParliament]);
 
   return {
     filteredParliaments,
@@ -510,6 +534,5 @@ export default function useVisibleLanterns({
     mapVisibleLanterns,
     panelLanterns,
     selectedGroupLanterns,
-    visibleLanterns,
   };
 }

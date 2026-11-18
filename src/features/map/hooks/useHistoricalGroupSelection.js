@@ -1,10 +1,18 @@
 import { useCallback, useEffect, useRef } from 'react';
+import { groupMemberPositions, robustGroupBounds } from '../historicalGroupFocus';
+
+const recordPosition = (record) => {
+  const lng = Number(record?.lng ?? record?.lon);
+  const lat = Number(record?.lat);
+  return Number.isFinite(lng) && Number.isFinite(lat) ? [lng, lat] : null;
+};
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
 export default function useHistoricalGroupSelection({
   fitToSelectedParliament,
   focusHistoricalGroup,
+  historicalAreaRecords,
   historicalGroupHierarchy,
   isHistoricalMode,
   selectedHistoricalGroup,
@@ -38,6 +46,11 @@ export default function useHistoricalGroupSelection({
       }
 
       const group = historicalGroupHierarchy.groups.find((entry) => entry.groupId === groupId);
+      // Frame EVERY lantern of the group, not only its faults, and never at
+      // the empty middle of a long road (user, 10 Nov; historicalGroupFocus).
+      const memberBounds = robustGroupBounds(
+        groupMemberPositions(historicalAreaRecords, groupId, recordPosition),
+      );
       // Paint first, then fly -- the same ordering the parliament path uses.
       // Committing this group's pole geometry and animating a five-zoom-level
       // climb are both main-thread work, and overlapping them drops frames for
@@ -45,11 +58,12 @@ export default function useHistoricalGroupSelection({
       // stuttered. The commit is deliberately NOT wrapped in startTransition:
       // deferring it is what would push the geometry work into the animation.
       // The effect below hands the camera the flight once the tree has settled.
-      pendingHistoricalGroupCameraRef.current = group?.bounds || null;
+      pendingHistoricalGroupCameraRef.current = memberBounds || group?.bounds || null;
       setSelectedHistoricalGroup(groupId);
     },
     [
       fitToSelectedParliament,
+      historicalAreaRecords,
       historicalGroupHierarchy,
       setIsLanternDetailExpanded,
       setSelectedHistoricalGroup,

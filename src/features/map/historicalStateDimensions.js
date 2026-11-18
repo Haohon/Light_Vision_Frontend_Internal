@@ -7,7 +7,7 @@
  * panel asks of stateDimensions.js: which row a lantern counts under, and
  * whether it belongs to a filter.
  */
-import { STATE_FILTER, supplyLossCount } from './stateDimensions.js';
+import { STATE_FILTER, isStackedFilter, supplyLossCount } from './stateDimensions.js';
 import { SITE_ISSUE_STATE } from './mapConstants.js';
 
 // One API point -> one record, named as the live points are where the shared
@@ -110,6 +110,19 @@ export function historicalPresentationFor(tokens = []) {
   if (tokens.every((token) => token === STATE_FILTER.SITE_GROUP_POWER_LOSS)) {
     return { presentation: 'highlight', filters: true, fallbackIssueState: SITE_ISSUE_STATE };
   }
+  // Stacked rows (OFF + Lantern fault; user, 18 Nov 2026): every lantern of
+  // the Operating state row, the ones that also match the other row marked,
+  // as the live map draws them. `filters: 'operating'` -- only that row
+  // narrows the lanterns shown.
+  if (isStackedFilter(tokens)) {
+    return {
+      presentation: 'highlight',
+      filters: 'operating',
+      fallbackIssueState: tokens.some((token) => String(token).startsWith('SITE:'))
+        ? SITE_ISSUE_STATE
+        : null,
+    };
+  }
   return { presentation: 'operating', filters: true };
 }
 
@@ -166,7 +179,7 @@ export function countHistoricalRecords(records = []) {
   return counts;
 }
 
-// What a lantern's row in the Lantern list and its drawer call it at that hour.
+// What a lantern's drawer and the map call it at that hour.
 const ISSUE_LABELS = {
   BLACKOUT: 'GROUP POWER LOSS',
   CRITICAL: 'POWER LOSS',

@@ -35,8 +35,7 @@ export default function useMapData({
   const cachedBootstrapOverview = useMemo(() => readCachedLiveMapOverview(), []);
 
   // The first paint only needs current issue points, zones, and summary
-  // counters. This response is a fraction of the full 38k-lantern payload and
-  // is also shared with the notification bootstrap on the Live Map route.
+  // counters. This response is a fraction of the full 38k-lantern payload.
   const fastOverviewQuery = useQuery({
     queryKey: queryKeys.analytics.overview(LIVE_MAP_OVERVIEW_PARAMS),
     queryFn: fetchLiveMapOverview,

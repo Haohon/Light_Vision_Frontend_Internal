@@ -16,6 +16,7 @@ import {
   MAP_STYLES,
   MAPBOX_TOKEN,
 } from '../features/map/mapConstants';
+import { isLifecycleFilter } from '../features/map/stateDimensions';
 import { HISTORICAL_DEFAULT_STEP_MINUTES } from '../features/map/historicalNight';
 import { useUiStore } from '../store';
 import LanternInsightPopup from './map/LanternInsightPopup';
@@ -73,6 +74,7 @@ import {
   MAP_HEARTBEAT_OVERVIEW_COMMIT_DELAY_MS,
   MAP_SCROLL_ZOOM,
   MAP_STYLE,
+  AREA_COMPLETE_WAIT_MS,
 } from '../features/map/mapViewSettings';
 import { useDeferredUntilIdle } from '../features/map/hooks/useDeferredUntilIdle';
 import useControlClock from '../features/map/hooks/useControlClock';
@@ -99,6 +101,7 @@ import useParliamentSelection from '../features/map/hooks/useParliamentSelection
 import useLanternSelection from '../features/map/hooks/useLanternSelection';
 import useTimelineWarmup from '../features/map/hooks/useTimelineWarmup';
 import useHistoricalGroupSelection from '../features/map/hooks/useHistoricalGroupSelection';
+import useHistoricalSearchPick from '../features/map/hooks/useHistoricalSearchPick';
 import useSelectionReset from '../features/map/hooks/useSelectionReset';
 import useMapPointer from '../features/map/hooks/useMapPointer';
 import useMapCamera from '../features/map/hooks/useMapCamera';
@@ -223,7 +226,6 @@ function MapView() {
     alerts: false,
     blackout: false,
     affected: false,
-    lanterns: false,
   });
   // Declared above the useMapData call below, which reads it to decide whether
   // road geometry is needed: a const read before its declaration in a component
@@ -241,7 +243,6 @@ function MapView() {
         parliamentVisualTarget ||
         searchQuery.trim() ||
         mapFocus ||
-        openDataSections.lanterns ||
         (isFullMapLanternZoom && fullMapLanternDisplayMode === 'all'),
     );
   const {
@@ -826,7 +827,6 @@ function MapView() {
     mapVisibleLanterns,
     panelLanterns,
     selectedGroupLanterns,
-    visibleLanterns,
   } = useVisibleLanterns({
     appliedOverviewPointsRef,
     applyOverviewSnapshot,
@@ -850,6 +850,7 @@ function MapView() {
 
   const {
     activeOffReason,
+    marksStackedRow,
     getListedLanternStateInfo,
     getMapLanternIssueState,
     getMapLanternOperatingState,
@@ -862,7 +863,6 @@ function MapView() {
     isHighlightedLantern,
     lanternPresentation,
     matchesMapDisplayFilters,
-    matchesSelectedMapFilters,
     showsSiteIssueMarkers,
   } = useMapFilters({
     controlClock,
@@ -924,6 +924,13 @@ function MapView() {
     usesHistoricalSnapshot,
     visualSelectedParliament,
   });
+  // Stacked panel rows in an area: how many of the lanterns shown carry the
+  // second row's mark (OFF lanterns with a Lantern fault), for the panel's
+  // "Map shows" line.
+  const stackedMarkedCount = useMemo(
+    () => (marksStackedRow ? displayedMapLanterns.filter(isHighlightedLantern).length : null),
+    [displayedMapLanterns, isHighlightedLantern, marksStackedRow],
+  );
 
   const {
     fitParliamentBounds,
@@ -953,7 +960,6 @@ function MapView() {
     parliaments,
     setIsLanternDetailExpanded,
     setMapTimelineMode,
-    setOpenDataSections,
     setParliamentVisualTarget,
     setSelectedAffectedRoad,
     setSelectedAffectedStatus,
@@ -1024,6 +1030,28 @@ function MapView() {
     visualSelectedParliament,
   });
 
+  /*
+   * A parliament click shows the area's lanterns once, complete (user, 16 Nov
+   * 2026: "the transition between click to done, dont show any leftover
+   * lantern status ... show all directly with correct effect"). Nothing is
+   * drawn while the camera flies in -- the in-flight points were placeholders
+   * and fault points, read as wrong statuses -- and after landing the area
+   * stays bare, under the "Loading" badge, until its network is complete. A
+   * load that takes longer than AREA_COMPLETE_WAIT_MS shows what it has.
+   */
+  const [areaWaitExpired, setAreaWaitExpired] = useState(false);
+  useEffect(() => {
+    setAreaWaitExpired(false);
+    if (parliamentFlightActive || !isParliamentNetworkPartial) return undefined;
+    const timer = window.setTimeout(() => setAreaWaitExpired(true), AREA_COMPLETE_WAIT_MS);
+    return () => window.clearTimeout(timer);
+  }, [parliamentFlightActive, isParliamentNetworkPartial, visualSelectedParliament]);
+  const holdAreaLanterns = Boolean(
+    visualSelectedParliament &&
+      !usesHistoricalSnapshot &&
+      (parliamentFlightActive || (isParliamentNetworkPartial && !areaWaitExpired)),
+  );
+
   const {
     historicalAffectedLanterns,
     historicalBlackoutGroups,
@@ -1066,38 +1094,28 @@ function MapView() {
     mapRef,
   });
 
-  const { activeStatusFilterLabel, blackoutZones, lanternListRows, latePowerOnZones, stateCounts } =
-    useMapPanelStats({
-      activeOffReason,
-      bootstrapOverview,
-      controlClock,
-      historicalBlackoutGroups,
-      historicalCursorFeatures,
-      isAreaNetworkPartial,
-      isHistoricalMode,
-      isIncidentMode,
-      lanterns,
-      liveGroupSnapshots,
-      mapVisibleLanterns,
-      matchesSelectedMapFilters,
-      openDataSections,
-      overviewSummary,
-      panelLanterns,
-      searchQuery,
-      selectedAffectedRoad,
-      selectedAffectedStatus,
-      selectedFreshness,
-      selectedGroup,
-      selectedGroupLanterns,
-      selectedMapStatuses,
-      selectedParliamentData,
-      selectedWarning,
-      showsSiteIssueMarkers,
-      stats,
-      usesHistoricalSnapshot,
-      visibleLanterns,
-      visualSelectedParliament,
-    });
+  const { blackoutZones, latePowerOnZones, stateCounts } = useMapPanelStats({
+    bootstrapOverview,
+    controlClock,
+    historicalBlackoutGroups,
+    historicalCursorFeatures,
+    isAreaNetworkPartial,
+    isHistoricalMode,
+    isIncidentMode,
+    lanterns,
+    liveGroupSnapshots,
+    mapVisibleLanterns,
+    overviewSummary,
+    parliamentFlightActive,
+    selectedAffectedRoad,
+    selectedGroup,
+    selectedMapStatuses,
+    selectedParliamentData,
+    showsSiteIssueMarkers,
+    stats,
+    usesHistoricalSnapshot,
+    visualSelectedParliament,
+  });
 
   useSelectedLanternData({
     mapTimelineMode,
@@ -1148,7 +1166,6 @@ function MapView() {
     setIsFullMapLanternZoom,
     setIsLanternDetailExpanded,
     setMapType,
-    setOpenDataSections,
     setParliamentFlightActive,
     setParliamentVisualTarget,
     setSelectedAffectedRoad,
@@ -1225,6 +1242,7 @@ function MapView() {
   const { selectHistoricalGroup } = useHistoricalGroupSelection({
     fitToSelectedParliament,
     focusHistoricalGroup,
+    historicalAreaRecords: historicalArea?.allRecords,
     historicalGroupHierarchy,
     isHistoricalMode,
     selectedHistoricalGroup,
@@ -1232,6 +1250,20 @@ function MapView() {
     setIsLanternDetailExpanded,
     setSelectedHistoricalGroup,
     setSelectedHistoricalLantern,
+  });
+
+  // A group or lantern picked from Historical's search box (user, 10 Nov).
+  const { pickSearchGroup, pickSearchLantern } = useHistoricalSearchPick({
+    isHistoricalMode,
+    mapRef,
+    parliaments,
+    selectedParliament,
+    selectParliament,
+    historicalGroupHierarchy,
+    selectHistoricalGroup,
+    setHistoricalLanternView,
+    historicalArea,
+    openHistoricalAreaLantern,
   });
 
   const { resetSelection, returnToAllAreas, returnToParliamentView } = useSelectionReset({
@@ -1656,12 +1688,14 @@ function MapView() {
           <IncidentMapLayers incidentNight={incidentNight} isIncidentMode={isIncidentMode} />
 
           <HistoricalMapLayers
+            showOutOfServiceMarks={historicalMapStatuses.some(isLifecycleFilter)}
             historicalArea={historicalArea}
             historicalIssueAreaGeoJson={historicalIssueAreaGeoJson}
             historicalIssueLantern3dGeoJson={historicalIssueLantern3dGeoJson}
             historicalIssueLanternShadowGeoJson={historicalIssueLanternShadowGeoJson}
             isBasemapDark={isBasemapDark}
             isHistoricalMode={isHistoricalMode}
+            selectedHistoricalGroup={selectedHistoricalGroup}
             showsHistoricalLanterns={showsHistoricalLanterns}
           />
 
@@ -1675,6 +1709,8 @@ function MapView() {
               // the selected area never presents as an empty boundary.
               showLanternShadows={!parliamentFlightActive || Boolean(visualSelectedParliament)}
               showDetailedLanterns={shouldRenderDetailedLanterns}
+              showOutOfServiceMarks={selectedMapStatuses.some(isLifecycleFilter)}
+              suppressLanternsDuringParliamentTransition={holdAreaLanterns}
             />
           )}
         </Map>
@@ -1685,7 +1721,9 @@ function MapView() {
       {/* The scoped snapshot is several MB and takes seconds; until it lands
           the only points on screen are this area's faults. Say so, with both
           numbers, so a partial map is never mistaken for a finished one. */}
-      {isParliamentNetworkPartial && (
+      {/* Not while the camera is still flying in: the area is applied when it
+          stops, so the badge would only ever announce that wait (13 Nov). */}
+      {isParliamentNetworkPartial && !parliamentFlightActive && (
         <div
           aria-live="polite"
           className="pointer-events-none absolute left-1/2 top-14 z-[60] flex -translate-x-1/2 items-center gap-2.5 rounded-full border border-amber-400/30 bg-slate-950/90 px-3.5 py-2 shadow-xl shadow-slate-950/40 backdrop-blur-md"
@@ -1715,18 +1753,18 @@ function MapView() {
       {isIncidentMode && <IncidentMapTooltip ref={incidentMapTooltipRef} />}
 
       <MapSidePanels
+        pickSearchGroup={pickSearchGroup}
+        pickSearchLantern={pickSearchLantern}
         HistoricalCoverageNavigator={HistoricalCoverageNavigator}
         HistoricalTrendSection={HistoricalTrendSection}
         IncidentNightNavigator={IncidentNightNavigator}
         activeIssueColorFilter={activeIssueColorFilter}
         activeOffReason={activeOffReason}
-        activeStatusFilterLabel={activeStatusFilterLabel}
         changeIssueFilter={changeIssueFilter}
         changeMapType={changeMapType}
         clearIncidentMapHover={clearIncidentMapHover}
         commitHistoricalHour={commitHistoricalHour}
         filteredParliaments={filteredParliaments}
-        fitToSelectedParliament={fitToSelectedParliament}
         focusIncidentNight={focusIncidentNight}
         fullMapLanternDisplayMode={fullMapLanternDisplayMode}
         getListedLanternStateInfo={getListedLanternStateInfo}
@@ -1750,11 +1788,9 @@ function MapView() {
         isIncidentMode={isIncidentMode}
         isLiveOverviewFetching={isLiveOverviewFetching}
         isLiveOverviewPending={isLiveOverviewPending}
-        lanternListRows={lanternListRows}
         liveDataStatus={liveDataStatus}
         mapType={mapType}
         openDataSections={openDataSections}
-        openHistoricalAreaLantern={openHistoricalAreaLantern}
         openLanternDetails={openLanternDetails}
         overviewSummary={overviewSummary}
         parliaments={parliaments}
@@ -1779,7 +1815,6 @@ function MapView() {
         setFullMapLanternDisplayMode={setFullMapLanternDisplayMode}
         setHistoricalLanternView={setHistoricalLanternView}
         setHistoricalMapStatuses={setHistoricalMapStatuses}
-        setHoveredNode={setHoveredNode}
         setIncidentDate={setIncidentDate}
         setOpenDataSections={setOpenDataSections}
         setSearchQuery={setSearchQuery}
@@ -1795,6 +1830,10 @@ function MapView() {
         showsHistoricalLanternToggle={showsHistoricalLanternToggle}
         showsHistoricalLanterns={showsHistoricalLanterns}
         sidePanelBottomInset={sidePanelBottomInset}
+        // Stacked panel rows: the lanterns the area's map shows for them. The
+        // city view carries fault points only, so it shows no number.
+        stackedFilterCount={visualSelectedParliament ? displayedMapLanterns.length : null}
+        stackedMarkedCount={stackedMarkedCount}
         stateCounts={stateCounts}
         usesHistoricalSnapshot={usesHistoricalSnapshot}
       />

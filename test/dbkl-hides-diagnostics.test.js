@@ -3,7 +3,7 @@ import test, { afterEach } from 'node:test';
 
 import { getLanternDisplayState, getLanternIssueState } from '../src/utils/lanternStatus.js';
 import { getStreetlightRuleWarning } from '../src/utils/streetlightRulePresentation.js';
-import { isHiddenDiagnosticAlert, setMapDiagnosticsVisible } from '../src/utils/mapAudience.js';
+import { setMapDiagnosticsVisible } from '../src/utils/mapAudience.js';
 
 afterEach(() => setMapDiagnosticsVisible(true));
 
@@ -41,7 +41,8 @@ const r05 = () =>
   });
 
 test('everyone but DBKL still sees controller and sensor faults', () => {
-  assert.equal(getLanternDisplayState(r18()).state, 'NODE_FAULT');
+  // Shown as a lantern fault since 6 Nov (all blame to lantern fault).
+  assert.equal(getLanternDisplayState(r18()).state, 'LANTERN_FAULT');
   assert.equal(getLanternDisplayState(r05()).state, 'SENSOR_FAULT');
 });
 
@@ -59,17 +60,6 @@ test('DBKL gets no warnings, everyone else does', () => {
   assert.equal(getStreetlightRuleWarning(warned)?.ruleId, 'R10');
   setMapDiagnosticsVisible(false);
   assert.equal(getStreetlightRuleWarning(warned), null);
-});
-
-test('DBKL is not notified about diagnostics or warnings', () => {
-  const nodeAlert = { type: 'node_fault', code: 'R17' };
-  const lowVoltage = { type: 'supply_fault', code: 'R10' };
-  const powerLoss = { type: 'power_loss', code: 'R12' };
-  assert.equal(isHiddenDiagnosticAlert(nodeAlert), false);
-  setMapDiagnosticsVisible(false);
-  assert.equal(isHiddenDiagnosticAlert(nodeAlert), true);
-  assert.equal(isHiddenDiagnosticAlert(lowVoltage), true);
-  assert.equal(isHiddenDiagnosticAlert(powerLoss), false);
 });
 
 test('DBKL incident pages keep only site issues and lantern faults', async () => {

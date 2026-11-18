@@ -63,8 +63,18 @@ const incident = (key, part, severity, headline, detail, extra = {}) => ({
 // backwards -- it names the position the control is stuck in.
 const CONTROL_FAILED_OFF = 'Told ON with power, but the lamp drew no current';
 
+/*
+ * User rule 6 Nov 2026 ("all blame to lantern fault"): every fault the system
+ * detects on the node is the lantern's -- the card says Lantern Faulty, as the
+ * panel counts it under Lantern fault. The rule's own words stay. Only the
+ * voltage sensor (R05) and the failed-result-bit rules (R21, R22) keep Node
+ * Degraded; Node Faulty comes from a fault reported by hand
+ * (reportedIssueIncident).
+ */
+const DETECTED_ON_NODE = LANTERN;
+
 const RULE_INCIDENTS = Object.freeze({
-  R04: [NODE_DEGRADED, SEVERITY_WARNING, 'Day burner', 'Lit during the day while told OFF'],
+  R04: [DETECTED_ON_NODE, SEVERITY_WARNING, 'Day burner', 'Lit during the day while told OFF'],
   R05: [
     NODE_DEGRADED,
     SEVERITY_WARNING,
@@ -72,13 +82,13 @@ const RULE_INCIDENTS = Object.freeze({
     'Reads 0 V while the supply is on (zero-cross detected)',
   ],
   R06: [
-    NODE_DEGRADED,
+    DETECTED_ON_NODE,
     SEVERITY_WARNING,
     'Controller clock failed',
     'No GPS time fix; the timetable may drift',
   ],
   R07: [
-    NODE_DEGRADED,
+    DETECTED_ON_NODE,
     SEVERITY_WARNING,
     'Node sensor degraded',
     'Zero-cross detection unreliable (ZCD fault)',
@@ -112,27 +122,27 @@ const RULE_INCIDENTS = Object.freeze({
   R14: [ASSET, SEVERITY_MAJOR, 'Pole or equipment problem', 'Inspect on site'],
   R15: [SITE, SEVERITY_MAJOR, 'Unstable power', 'Supply flickering; the lantern is still lit'],
   R18: [
-    NODE_DEGRADED,
+    DETECTED_ON_NODE,
     SEVERITY_WARNING,
     "Light won't switch off",
     'Told OFF, but the controller will not switch the lamp off',
   ],
   // A warning since 29 Oct (user: the node fault "shows warning state").
-  R17: [NODE_FAULTY, SEVERITY_WARNING, 'Lamp failed to turn on', CONTROL_FAILED_OFF],
+  R17: [DETECTED_ON_NODE, SEVERITY_WARNING, 'Lamp failed to turn on', CONTROL_FAILED_OFF],
   R16: [
-    NODE_FAULTY,
+    DETECTED_ON_NODE,
     SEVERITY_CRITICAL,
     'Lighting cannot be verified',
     'Current sensor failed: whether the lamp lights cannot be read',
   ],
   R19: [
-    NODE_DEGRADED,
+    DETECTED_ON_NODE,
     SEVERITY_WARNING,
     'Node sensor degraded',
     'Voltage and zero-cross sensors failed; on/off read from the current',
   ],
   R20: [
-    NODE_FAULTY,
+    DETECTED_ON_NODE,
     SEVERITY_CRITICAL,
     'Lantern out of service',
     'Control and current sensor both failed: lamp state unknown',
@@ -181,7 +191,7 @@ export function incidentForRule(ruleId, record = {}) {
   if (id === 'R17' && isLightingUnverified(record)) {
     return incident(
       id,
-      NODE_FAULTY,
+      DETECTED_ON_NODE,
       SEVERITY_CRITICAL,
       'Lighting cannot be verified',
       'Current measurement unreliable (Isen fault)',
@@ -238,9 +248,13 @@ export function primaryIncidentOf(record = {}, state = '', ruleId = null) {
   if (!isFaultIssueState(state)) return null;
   const id = normalizeStreetlightRuleId(ruleId || record?.active_rule_id || record?.rule_id);
   const controllerRule = id ? getControllerFaultRuleId(record, id) : null;
+  const ruleState = STREETLIGHT_RULES[id]?.state;
   if (
     id &&
-    (STREETLIGHT_RULES[id]?.state === state || (state === 'NODE_FAULT' && controllerRule))
+    (ruleState === state ||
+      (['NODE_FAULT', 'LANTERN_FAULT'].includes(state) && controllerRule) ||
+      // A node rule shown as the lantern fault it is counted as (6 Nov).
+      (state === 'LANTERN_FAULT' && ['NODE_FAULT', 'SENSOR_FAULT'].includes(ruleState)))
   ) {
     return incidentForRule(controllerRule || id, record);
   }
@@ -248,7 +262,7 @@ export function primaryIncidentOf(record = {}, state = '', ruleId = null) {
   if (state === 'NODE_FAULT') {
     return incident(
       state,
-      NODE_FAULTY,
+      DETECTED_ON_NODE,
       SEVERITY_CRITICAL,
       'Controller fault',
       'The node may not switch the lamp',
@@ -301,7 +315,7 @@ export function summarizeLanternCard({
   warningRuleId = null,
   latePowerOnMinutes = null,
   latePowerOnDetail = null,
-  powerCutAt = null,
+  reportedIssue = null,
 } = {}) {
   if (!judgeable) {
     return {
@@ -336,24 +350,11 @@ export function summarizeLanternCard({
     );
   }
   if (warningRuleId) add(incidentForRule(warningRuleId, record));
-  // The latest heartbeat is the node's power cut (E2) and no supply loss is
-  // open (user, 29 Oct): after the lit hours (07:00) a cut is the feeder's
-  // switch-off, counted nowhere, but the card still says what the node said.
-  // No severity, and the site's: device health stays Normal.
-  if (
-    powerCutAt &&
-    !incidents.some((entry) => entry.part === SITE && ['R12', 'R13'].includes(entry.ruleId))
-  ) {
-    add(
-      incident(
-        'POWER_CUT',
-        SITE,
-        null,
-        'Power cut',
-        `The node reported a power cut at ${powerCutAt}; outside the lit hours it is not counted as a supply loss`,
-      ),
-    );
-  }
+  add(reportedIssueIncident(reportedIssue));
+  // A power cut (E2) is an incident only as the supply loss the rule engine
+  // opens for it inside the lit hours (R12 / R13). From 07:00 to 19:00 it is
+  // the feeder's switch-off: no incident, so the box reads "No active
+  // incident" (user, 4 Nov; on 29 Oct the card still said "Power cut").
 
   // The counted fault leads; the rest follow by severity.
   const [first, ...rest] = incidents;
@@ -416,4 +417,26 @@ export function fieldReportIncidentOf(report) {
     headline: note,
     detail: `Field report · Project / Construction${Number.isFinite(foundMs) ? ` since ${reportDate.format(foundMs)}` : ''}`,
   };
+}
+
+/*
+ * An issue an operator reported by hand from the Field report tab (user rule
+ * 6 Nov 2026): the card names it as the panel counts it. Node fault is only
+ * ever this.
+ */
+const REPORTED_ISSUES = Object.freeze({
+  lantern_fault: [LANTERN, SEVERITY_MAJOR, 'Lantern fault'],
+  node_fault: [NODE_FAULTY, SEVERITY_MAJOR, 'Node fault'],
+  node_degraded: [NODE_DEGRADED, SEVERITY_WARNING, 'Node degraded'],
+  group_power_loss: [SITE, SEVERITY_CRITICAL, 'Group power loss'],
+  supply_loss: [SITE, SEVERITY_CRITICAL, 'No power'],
+  late_power_on: [SITE, SEVERITY_WARNING, 'Power arrives late'],
+  under_voltage: [SITE, SEVERITY_MAJOR, 'Voltage too low'],
+  over_voltage: [SITE, SEVERITY_CRITICAL, 'Voltage too high'],
+});
+export function reportedIssueIncident(type) {
+  const entry = REPORTED_ISSUES[String(type || '')];
+  if (!entry) return null;
+  const [part, severity, headline] = entry;
+  return incident(`REPORTED:${type}`, part, severity, headline, 'Reported from the field');
 }

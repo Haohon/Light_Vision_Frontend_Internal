@@ -1,4 +1,8 @@
 /* eslint-disable react/prop-types */
+import DrawerPrimaryPanel from './lanternDrawer/DrawerPrimaryPanel';
+import DrawerHistoryPanel from './lanternDrawer/DrawerHistoryPanel';
+import DrawerTelemetryPanel from './lanternDrawer/DrawerTelemetryPanel';
+import IncidentsPanel from './lanternDrawer/IncidentsPanel';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -19,7 +23,12 @@ import {
 import { getLatestHeartbeats } from '../../api/devices';
 import { getLanternHeartbeatHistory, getLanternRuleTimeline } from '../../api/analytics';
 import { LIGHT_VISION_OFFLINE_THRESHOLD_MS } from '../../utils/lanternStatus';
-import { isLitByPower } from '../../utils/engineLampBand';
+import {
+  isLanternFaultMonitoringPower,
+  isLitByPower,
+  LANTERN_FAULT_CLEAR_W,
+  LANTERN_FAULT_RULE_IDS,
+} from '../../utils/engineLampBand';
 import { getControlPathFaultRule } from '../../utils/controlPathEvidence';
 import { getLanternCountedState, isFaultIssueState } from '../../features/map/lanternStateInfo';
 import {
@@ -42,7 +51,11 @@ import { toOperationalStatus } from '../../features/map/mapConstants';
 import { parseHistoryTimestamp } from '../../features/map/timetableNightClock';
 import { buildTelemetryTableRows } from '../../features/map/lanternTelemetryTable';
 import { asArray } from '../../api/client';
-import { listLanternFieldReports } from '../../api/fieldReports';
+import {
+  FIELD_ISSUE_LABELS,
+  isFieldIssueReportType,
+  listLanternFieldReports,
+} from '../../api/fieldReports';
 import { getAssetLifecycleSettings } from '../../api/settings';
 import { queryKeys } from '../../query/queryKeys';
 import { useUiStore } from '../../store';
@@ -81,6 +94,7 @@ import {
   CardFact,
   DETAIL_TAB_FIELD_REPORT,
   DETAIL_TAB_HISTORY,
+  DETAIL_TAB_INCIDENTS,
   DETAIL_TAB_PRIMARY,
   DETAIL_TAB_TELEMETRY,
   DetailPanelHeader,
@@ -191,6 +205,20 @@ export default function LanternDetailsDrawer({
    * never has to guess which single field is the "right" one for a given
    * node class.
    */
+  // Every alias the rule engine may have filed this lantern under.
+  const incidentIdentities = useMemo(() => {
+    if (!selectedNode) return '';
+    const candidates = [
+      selectedNode.identity_key,
+      selectedNode.node_id,
+      selectedNode.eui64,
+      selectedNode.lantern_id,
+    ]
+      .map((value) => String(value ?? '').trim())
+      .filter(Boolean);
+    return [...new Set(candidates.map((value) => value.toUpperCase()))].join(',');
+  }, [selectedNode]);
+
   const heartbeatHistoryIdentities = useMemo(() => {
     if (!selectedNode) return '';
     const candidates = [selectedNode.node_id, selectedNode.eui64, selectedNode.lantern_id]
@@ -470,6 +498,7 @@ export default function LanternDetailsDrawer({
         current: row.current ?? previous?.current ?? null,
         power: row.power ?? previous?.power ?? null,
         powerFactor: row.powerFactor ?? previous?.powerFactor ?? null,
+        ackCode: row.ackCode ?? previous?.ackCode ?? null,
       });
     });
     return Array.from(byTimestamp.values()).sort((a, b) => a.timestampMs - b.timestampMs);
@@ -687,7 +716,13 @@ export default function LanternDetailsDrawer({
       : null;
 
   const fieldReports = asArray(fieldReportsQuery.data?.rows);
-  const openFieldReport = fieldReports.find((report) => report.status === 'open') || null;
+  const openReport = fieldReports.find((report) => report.status === 'open') || null;
+  // An issue reported by hand (a Device faults / Site issues row, 6 Nov) keeps
+  // the lantern in service: only an Asset conditions report is "the open
+  // field report" that makes the card read OUT OF SERVICE.
+  const openFieldReport =
+    openReport && !isFieldIssueReportType(openReport.problem_type) ? openReport : null;
+  const openIssueReport = openReport && !openFieldReport ? openReport : null;
   // Its project / construction / accident period has ended (user, 2026-10-15):
   // the operator is asked, on the report tab, to extend it or decommission.
   const lifecycleReviewDue =
@@ -696,6 +731,10 @@ export default function LanternDetailsDrawer({
       ? openFieldReport?.review_due === true
       : selectedNode?.field_report_review_due === true);
   const canManageFieldReports = hasPermission(accountUser, 'incidents.manage');
+  // DBKL sees the card's four tiles and the incident only: the "Lantern
+  // Details" header does not open the other details (user, 4 Nov).
+  const canOpenCardDetails = accountUser?.role !== 'dbkl';
+  const cardDetailsShown = canOpenCardDetails && cardDetailsOpen;
   const onFieldReportsChanged = () => {
     queryClient.invalidateQueries({ queryKey: queryKeys.fieldReports.all });
     // The API drops its overlay cache on every report write, so the next
@@ -1084,14 +1123,13 @@ export default function LanternDetailsDrawer({
           String(stateNode?.health_state || '').toUpperCase() !== 'UNKNOWN'),
     pending: !historyContext && rule.isCandidate ? rule.candidateRuleId || rule.ruleId : null,
     warningRuleId: warning?.ruleId || null,
+    // An issue reported by hand from the Field report tab (6 Nov).
+    reportedIssue: historyContext
+      ? null
+      : fieldReportsQuery.isSuccess
+        ? openIssueReport?.problem_type || null
+        : effectiveNode.field_issue_type || null,
     latePowerOnMinutes,
-    powerCutAt:
-      !historyContext &&
-      String(telemetrySource?.ack_code || telemetrySource?.ack_code_label || '')
-        .trim()
-        .toUpperCase() === 'E2'
-        ? formatLanternLastSeen(telemetryTimestamp) || 'the last reading'
-        : null,
     latePowerOnDetail:
       latePowerOnMinutes === null
         ? null
@@ -1172,6 +1210,17 @@ export default function LanternDetailsDrawer({
       [DEVICE_HEALTH.MULTIPLE]: OctagonAlert,
       [DEVICE_HEALTH.UNKNOWN]: CircleHelp,
     }[cardSummary.health] || CircleHelp;
+  // A lantern fault held by a 21 to under 50 W reading (user, 18 Nov 2026):
+  // still Lantern Faulty, tagged Monitoring until a reading of 50 W or more.
+  const cardPowerW = getTelemetryValue(
+    effectiveNode?.pwr,
+    effectiveNode?.power,
+    effectiveNode?.active_power,
+  );
+  const lanternFaultMonitoring =
+    [DEVICE_HEALTH.LANTERN_FAULTY, DEVICE_HEALTH.MULTIPLE].includes(cardSummary.health) &&
+    LANTERN_FAULT_RULE_IDS.includes(String(resolvedRuleId || '').toUpperCase()) &&
+    isLanternFaultMonitoringPower(cardPowerW);
   const SeverityIcon = cardSummary.severity === SEVERITY_CRITICAL ? OctagonAlert : Siren;
   const OperatingIcon = OPERATING_ICON[cardOperatingState] || CircleHelp;
   // An OFF lamp caused by an active lantern fault is a failed light, not an
@@ -1288,6 +1337,7 @@ export default function LanternDetailsDrawer({
     },
     { id: DETAIL_TAB_HISTORY, label: 'History' },
     { id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' },
+    ...(historyContext ? [{ id: DETAIL_TAB_INCIDENTS, label: 'Incidents' }] : []),
   ];
   const detailTabDomId = (tabId) => `${detailTabIdPrefix}-tab-${tabId}`;
   const detailPanelDomId = (tabId) => `${detailTabIdPrefix}-panel-${tabId}`;
@@ -1399,29 +1449,40 @@ export default function LanternDetailsDrawer({
                       readings are on the Telemetry tab. */}
                   <div className="relative flex min-w-0 flex-col overflow-hidden rounded-xl border border-cyan-400/25 bg-[linear-gradient(135deg,rgba(8,145,178,0.13),rgba(255,255,255,0.82))] p-2.5 shadow-sm shadow-cyan-950/10 dark:border-cyan-400/20 dark:bg-[linear-gradient(135deg,rgba(8,145,178,0.16),rgba(2,6,23,0.72))]">
                     <div className="flex min-w-0 items-center justify-between gap-2">
-                      <button
-                        type="button"
-                        onClick={toggleCardDetails}
-                        aria-expanded={cardDetailsOpen}
-                        aria-controls={cardDetailsId}
-                        title={
-                          cardDetailsOpen
-                            ? 'Hide the other details'
-                            : 'Show the other details: connection, group, node, rule state'
-                        }
-                        className="group flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
-                      >
-                        <span
-                          className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(badgeState)}`}
-                        />
-                        <span className="truncate text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 group-hover:text-cyan-900 dark:text-cyan-300 dark:group-hover:text-cyan-100">
-                          {historyContext?.label || 'Lantern Details'}
-                        </span>
-                        <ChevronRight
-                          className={`h-3.5 w-3.5 shrink-0 text-cyan-700 transition-transform dark:text-cyan-300 ${cardDetailsOpen ? 'rotate-90' : ''}`}
-                          aria-hidden="true"
-                        />
-                      </button>
+                      {canOpenCardDetails ? (
+                        <button
+                          type="button"
+                          onClick={toggleCardDetails}
+                          aria-expanded={cardDetailsShown}
+                          aria-controls={cardDetailsId}
+                          title={
+                            cardDetailsShown
+                              ? 'Hide the other details'
+                              : 'Show the other details: connection, group, node, rule state'
+                          }
+                          className="group flex min-w-0 items-center gap-2 rounded-md py-0.5 pr-1 text-left focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70"
+                        >
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(badgeState)}`}
+                          />
+                          <span className="truncate text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 group-hover:text-cyan-900 dark:text-cyan-300 dark:group-hover:text-cyan-100">
+                            {historyContext?.label || 'Lantern Details'}
+                          </span>
+                          <ChevronRight
+                            className={`h-3.5 w-3.5 shrink-0 text-cyan-700 transition-transform dark:text-cyan-300 ${cardDetailsShown ? 'rotate-90' : ''}`}
+                            aria-hidden="true"
+                          />
+                        </button>
+                      ) : (
+                        <div className="flex min-w-0 items-center gap-2 py-0.5 pr-1">
+                          <span
+                            className={`h-2.5 w-2.5 shrink-0 rounded-full ${stateInfo.isOutOfService ? 'bg-slate-500' : getStateDotClass(badgeState)}`}
+                          />
+                          <span className="truncate text-[10px] sm:text-[11px] font-black uppercase tracking-[0.14em] text-cyan-700 dark:text-cyan-300">
+                            {historyContext?.label || 'Lantern Details'}
+                          </span>
+                        </div>
+                      )}
                       {/* Opens the field report in the right-hand column; a
                           second press goes back to the timetable. */}
                       {!historyContext && (
@@ -1441,7 +1502,9 @@ export default function LanternDetailsDrawer({
                               ? 'The period of this out-of-service report has ended. Open the report to extend it or decommission the lantern.'
                               : openFieldReport
                                 ? 'This lantern is out of service on a field report. Open the report.'
-                                : 'Problems the field team found on site'
+                                : openIssueReport
+                                  ? `${FIELD_ISSUE_LABELS[openIssueReport.problem_type]} reported from the field. Open the report.`
+                                  : 'Problems the field team found on site'
                           }
                           className={`inline-flex shrink-0 items-center gap-1.5 rounded-lg border px-2 py-1 text-[10px] font-black uppercase tracking-[0.08em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 active:scale-[0.98] ${
                             isFieldReportOpen
@@ -1453,7 +1516,7 @@ export default function LanternDetailsDrawer({
                         >
                           <ClipboardList className="h-3.5 w-3.5 shrink-0" aria-hidden="true" />
                           {isNarrowDrawer ? 'Report' : 'Field Report'}
-                          {(lifecycleReviewDue || openFieldReport) && (
+                          {(lifecycleReviewDue || openFieldReport || openIssueReport) && (
                             <span
                               className={`rounded px-1 py-px text-[8.5px] ${lifecycleReviewDue ? 'bg-amber-500/25' : 'bg-slate-500/20'}`}
                             >
@@ -1539,8 +1602,18 @@ export default function LanternDetailsDrawer({
                         iconClass={HEALTH_TONE_CLASS[cardSummary.health]}
                         value={cardSummary.health}
                         valueClass={HEALTH_TONE_CLASS[cardSummary.health]}
-                        title={healthTitle}
-                      />
+                        title={
+                          lanternFaultMonitoring
+                            ? `${healthTitle} Monitoring: the lamp reads ${Number(cardPowerW).toFixed(1)} W, more than a fault but under the ${LANTERN_FAULT_CLEAR_W} W it needs to clear.`
+                            : healthTitle
+                        }
+                      >
+                        {lanternFaultMonitoring && (
+                          <span className="mt-0.5 inline-flex items-center rounded border border-amber-400/50 bg-amber-500/15 px-1 py-px text-[9px] font-black uppercase tracking-[0.06em] text-amber-700 dark:text-amber-300">
+                            Monitoring · {Number(cardPowerW).toFixed(1)} W
+                          </span>
+                        )}
+                      </CardFact>
                       <CardFact
                         label="Severity"
                         icon={SeverityIcon}
@@ -1566,7 +1639,7 @@ export default function LanternDetailsDrawer({
                         <div className="text-[9px] font-black uppercase tracking-[0.1em] text-cyan-700 dark:text-cyan-300">
                           Incident
                         </div>
-                        {incidentMore.length > 0 && (
+                        {canOpenCardDetails && incidentMore.length > 0 && (
                           <button
                             type="button"
                             onClick={() => {
@@ -1621,7 +1694,7 @@ export default function LanternDetailsDrawer({
 
                     <div
                       id={cardDetailsId}
-                      hidden={!cardDetailsOpen}
+                      hidden={!cardDetailsShown}
                       className="mt-1.5 min-w-0 space-y-1"
                     >
                       {(connectivityLabel || isKafkaLantern) && (
@@ -1808,7 +1881,11 @@ export default function LanternDetailsDrawer({
                         <div
                           role="tablist"
                           aria-label="Lantern detail views"
-                          className="grid min-w-0 flex-1 grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)] gap-1"
+                          className={`grid min-w-0 flex-1 gap-1 ${
+                            detailTabs.length > 3
+                              ? 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]'
+                              : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]'
+                          }`}
                         >
                           {detailTabs.map((tab) => {
                             const selected = activeDetailTab === tab.id;
@@ -1843,164 +1920,48 @@ export default function LanternDetailsDrawer({
                         min-h keeps History and Telemetry usable when the first
                         view is only a one-line "no profile" note. */}
                     <div className="relative flex min-h-[200px] min-w-0 flex-1 flex-col">
-                      <div
-                        id={detailPanelDomId(DETAIL_TAB_PRIMARY)}
-                        role="tabpanel"
-                        aria-labelledby={detailTabDomId(DETAIL_TAB_PRIMARY)}
-                        aria-hidden={!isPrimaryTabActive}
-                        className={`flex min-h-0 min-w-0 flex-1 flex-col ${isPrimaryTabActive ? '' : 'invisible'}`}
-                      >
-                        <DrawerErrorBoundary
-                          resetKey={`${selectedNodeKey}:${activeDetailTab}`}
-                          message="Unable to show this view for this lantern."
-                        >
-                          {historyContext ? (
-                            <HistoricalStatusTimeline
-                              rows={heartbeatHistoryRows}
-                              ruleIntervals={ruleTimelineIntervals}
-                              ruleIntervalsLoading={
-                                ruleTimelineQuery.isLoading || ruleTimelineQuery.isFetching
-                              }
-                              windowStartMs={historicalWindow?.startMs}
-                              windowEndMs={historicalWindow?.endMs}
-                              cursorMs={historyContext.cursorMs}
-                              isLoading={heartbeatHistoryQuery.isLoading}
-                              error={
-                                heartbeatHistoryQuery.isError
-                                  ? heartbeatHistoryQuery.error?.message ||
-                                    'Heartbeat history is unavailable.'
-                                  : null
-                              }
-                              truncated={Boolean(heartbeatHistoryQuery.data?.truncated)}
-                              /* Its pinned heartbeat card is portalled outside
-                                 this column, so hiding the column alone would
-                                 leave it floating over the other tabs. */
-                              interactive={isPrimaryTabActive}
-                            />
-                          ) : (
-                            <div className="flex min-h-0 min-w-0 flex-1 flex-col">
-                              <DetailPanelHeader
-                                title="Active Timetable"
-                                subtitle="Scheduled profile versus actual execution"
-                              >
-                                {profile && (
-                                  <>
-                                    <span className="rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-200">
-                                      Profile P{profileId}
-                                    </span>
-                                    <span className="rounded-md border border-slate-300/70 bg-white/60 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-slate-500 dark:border-slate-700/70 dark:bg-slate-900/60 dark:text-slate-400">
-                                      Expected{' '}
-                                      <span className="text-slate-950 dark:text-white">
-                                        {expectedNow}
-                                      </span>
-                                    </span>
-                                    <GlowingBadge
-                                      status="ACTIVE"
-                                      pulse={false}
-                                      className="text-[10px] px-2 py-0.5"
-                                    >
-                                      Group active
-                                    </GlowingBadge>
-                                  </>
-                                )}
-                              </DetailPanelHeader>
-                              {profile ? (
-                                <TimetableChart
-                                  stages={timetableStages}
-                                  actualHistory={liveSnapshotRows}
-                                  actualNode={
-                                    isSelmosNode && !isKafkaLantern && selmosRawTelemetry
-                                      ? selmosRawTelemetry
-                                      : selectedNode
-                                  }
-                                  actualAt={lastSeenRaw}
-                                  actualSeriesLabel={
-                                    isSelmosNode && !isKafkaLantern
-                                      ? 'Commanded dim'
-                                      : 'Reported dim'
-                                  }
-                                  dutyHistoryRows={heartbeatHistoryRows}
-                                  isNarrow={isNarrowDrawer}
-                                />
-                              ) : (
-                                <div className="grid flex-1 place-items-center rounded-md border border-slate-200/70 bg-slate-50/50 px-2.5 py-5 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/35 dark:text-slate-400">
-                                  No timetable profile available.
-                                </div>
-                              )}
-                            </div>
-                          )}
-                        </DrawerErrorBoundary>
-                      </div>
+                      <DrawerPrimaryPanel
+                        activeDetailTab={activeDetailTab}
+                        detailPanelDomId={detailPanelDomId}
+                        detailTabDomId={detailTabDomId}
+                        expectedNow={expectedNow}
+                        heartbeatHistoryQuery={heartbeatHistoryQuery}
+                        heartbeatHistoryRows={heartbeatHistoryRows}
+                        historicalWindow={historicalWindow}
+                        historyContext={historyContext}
+                        isKafkaLantern={isKafkaLantern}
+                        isNarrowDrawer={isNarrowDrawer}
+                        isPrimaryTabActive={isPrimaryTabActive}
+                        isSelmosNode={isSelmosNode}
+                        lastSeenRaw={lastSeenRaw}
+                        liveSnapshotRows={liveSnapshotRows}
+                        profile={profile}
+                        profileId={profileId}
+                        ruleTimelineIntervals={ruleTimelineIntervals}
+                        ruleTimelineQuery={ruleTimelineQuery}
+                        selectedNode={selectedNode}
+                        selectedNodeKey={selectedNodeKey}
+                        selmosRawTelemetry={selmosRawTelemetry}
+                        timetableStages={timetableStages}
+                      />
 
                       {activeTab === DETAIL_TAB_HISTORY && (
-                        <div
-                          id={detailPanelDomId(DETAIL_TAB_HISTORY)}
-                          role="tabpanel"
-                          aria-labelledby={detailTabDomId(DETAIL_TAB_HISTORY)}
-                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
-                        >
-                          <DrawerErrorBoundary
-                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
-                            message="Unable to show the heartbeat history for this lantern."
-                          >
-                            <DetailPanelHeader
-                              title="Heartbeat History"
-                              subtitle={heartbeatHistorySubtitle}
-                              subtitleTitle={
-                                formatNightWindowLabel(heartbeatHistoryDate) ||
-                                heartbeatHistorySubtitle
-                              }
-                            >
-                              <label className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">
-                                <CalendarDays className="h-3.5 w-3.5" />
-                                <span className="sr-only">Select the night window start date</span>
-                                <input
-                                  type="date"
-                                  value={heartbeatHistoryDate}
-                                  min={
-                                    heartbeatHistoryDates[heartbeatHistoryDates.length - 1] ||
-                                    undefined
-                                  }
-                                  max={heartbeatHistoryDates[0] || undefined}
-                                  onChange={(event) => setHeartbeatHistoryDate(event.target.value)}
-                                  className="rounded-md border border-cyan-400/35 bg-white/80 px-1.5 py-1 text-[10px] font-black normal-case tracking-normal text-slate-800 outline-none focus:ring-2 focus:ring-cyan-400/50 dark:bg-slate-950/70 dark:text-slate-100"
-                                  aria-label="Select the night window start date"
-                                  title="The chart runs 18:00 on this date to 18:00 the next day"
-                                />
-                              </label>
-                            </DetailPanelHeader>
-                            <div className="flex min-h-0 flex-1 flex-col">
-                              {heartbeatHistoryQuery.isLoading && (
-                                <div className="grid flex-1 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-500/5 text-xs font-bold text-cyan-600 dark:text-cyan-300">
-                                  Loading heartbeat history…
-                                </div>
-                              )}
-                              {heartbeatHistoryQuery.isError && (
-                                <div className="rounded-lg border border-rose-400/30 bg-rose-500/10 p-2 text-xs font-bold text-rose-700 dark:text-rose-200">
-                                  {heartbeatHistoryQuery.error?.message ||
-                                    'Heartbeat history is unavailable.'}
-                                </div>
-                              )}
-                              {!heartbeatHistoryQuery.isLoading &&
-                                !heartbeatHistoryQuery.isError &&
-                                !heartbeatHistoryRows.length && (
-                                  <div className="grid flex-1 place-items-center rounded-lg border border-slate-200/70 bg-slate-50/60 px-3 text-center text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-                                    {historyContext
-                                      ? 'No stored heartbeats for this lantern in the reviewed window.'
-                                      : 'No stored heartbeats for this lantern in the last 30 days.'}
-                                  </div>
-                                )}
-                              {heartbeatHistoryRows.length > 0 && (
-                                <ElectricalHistoryChart
-                                  rows={electricalHistoryRows}
-                                  selectedNight={heartbeatHistoryDate}
-                                  scheduleOnMinutes={scheduledOnMinutes}
-                                  scheduleOffMinutes={scheduledOffMinutes}
-                                />
-                              )}
-                            </div>
-                          </DrawerErrorBoundary>
-                        </div>
+                        <DrawerHistoryPanel
+                          activeDetailTab={activeDetailTab}
+                          detailPanelDomId={detailPanelDomId}
+                          detailTabDomId={detailTabDomId}
+                          electricalHistoryRows={electricalHistoryRows}
+                          heartbeatHistoryDate={heartbeatHistoryDate}
+                          heartbeatHistoryDates={heartbeatHistoryDates}
+                          heartbeatHistoryQuery={heartbeatHistoryQuery}
+                          heartbeatHistoryRows={heartbeatHistoryRows}
+                          heartbeatHistorySubtitle={heartbeatHistorySubtitle}
+                          historyContext={historyContext}
+                          scheduledOffMinutes={scheduledOffMinutes}
+                          scheduledOnMinutes={scheduledOnMinutes}
+                          selectedNodeKey={selectedNodeKey}
+                          setHeartbeatHistoryDate={setHeartbeatHistoryDate}
+                        />
                       )}
 
                       {isFieldReportOpen && (
@@ -2033,174 +1994,43 @@ export default function LanternDetailsDrawer({
                       )}
 
                       {activeTab === DETAIL_TAB_TELEMETRY && (
+                        <DrawerTelemetryPanel
+                          activeDetailTab={activeDetailTab}
+                          detailPanelDomId={detailPanelDomId}
+                          detailTabDomId={detailTabDomId}
+                          electricalDetails={electricalDetails}
+                          historyContext={historyContext}
+                          isKafkaReading={isKafkaReading}
+                          isSelmosFallback={isSelmosFallback}
+                          isSelmosNode={isSelmosNode}
+                          rawTelemetryEntries={rawTelemetryEntries}
+                          rawTelemetryError={rawTelemetryError}
+                          rawTelemetryLoading={rawTelemetryLoading}
+                          rawTelemetrySourceLabel={rawTelemetrySourceLabel}
+                          rawTelemetryStaleNote={rawTelemetryStaleNote}
+                          readingGatewayId={readingGatewayId}
+                          selectedNodeKey={selectedNodeKey}
+                          selmosTelemetryMeta={selmosTelemetryMeta}
+                          telemetryTable={telemetryTable}
+                        />
+                      )}
+
+                      {activeTab === DETAIL_TAB_INCIDENTS && historyContext && (
                         <div
-                          id={detailPanelDomId(DETAIL_TAB_TELEMETRY)}
+                          id={detailPanelDomId(DETAIL_TAB_INCIDENTS)}
                           role="tabpanel"
-                          aria-labelledby={detailTabDomId(DETAIL_TAB_TELEMETRY)}
+                          aria-labelledby={detailTabDomId(DETAIL_TAB_INCIDENTS)}
                           className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
                         >
                           <DrawerErrorBoundary
                             resetKey={`${selectedNodeKey}:${activeDetailTab}`}
-                            message="Unable to show the telemetry for this lantern."
+                            message="Unable to show the incidents for this lantern."
                           >
-                            <DetailPanelHeader
-                              title="Latest Telemetry"
-                              subtitle={`${historyContext ? 'Newest heartbeat by the end of the reviewed window' : 'Most recent values from this lantern'} · ${rawTelemetrySourceLabel}`}
-                            >
-                              {isKafkaReading && (
-                                <span
-                                  title={`Received from this lantern's gateway heartbeat on Kafka${readingGatewayId ? ` (${readingGatewayId})` : ''}, not from SELMOS`}
-                                  className="inline-flex items-center gap-1 rounded-md border border-emerald-400/40 bg-emerald-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-emerald-700 dark:text-emerald-200"
-                                >
-                                  <RadioTower className="h-3 w-3" aria-hidden="true" />
-                                  Kafka heartbeat
-                                </span>
-                              )}
-                              {rawTelemetryEntries.length > 0 && (
-                                <span className="rounded-md border border-violet-400/40 bg-violet-500/15 px-2 py-0.5 text-[10px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-200">
-                                  {rawTelemetryEntries.length} field
-                                  {rawTelemetryEntries.length === 1 ? '' : 's'}
-                                </span>
-                              )}
-                            </DetailPanelHeader>
-                            {/* The electrical readings the card used to carry
-                                (user spec 2026-10-19: on this tab only), from
-                                the same reading as the card's Last Update. */}
-                            <div className="mb-1.5 min-w-0 rounded-lg border border-amber-400/20 bg-amber-50/45 px-2 py-1 dark:border-amber-400/20 dark:bg-slate-950/40">
-                              <div className="flex items-center gap-1.5">
-                                <Zap
-                                  className="h-3 w-3 shrink-0 text-amber-600 dark:text-amber-300"
-                                  aria-hidden="true"
-                                />
-                                <h3 className="text-[9px] font-black uppercase tracking-[0.1em] text-amber-700 dark:text-amber-300">
-                                  Electrical
-                                </h3>
-                              </div>
-                              <div className="mt-0.5 grid min-w-0 grid-cols-2 gap-x-2.5 gap-y-0.5 sm:grid-cols-4">
-                                {electricalDetails.map(([label, value]) => (
-                                  <div key={label} className="min-w-0">
-                                    <div
-                                      className="truncate text-[8.5px] font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400"
-                                      title={label}
-                                    >
-                                      {label}
-                                    </div>
-                                    <div
-                                      className="truncate text-xs sm:text-[13px] font-black leading-tight text-amber-600 dark:text-amber-300"
-                                      title={String(value)}
-                                    >
-                                      {value}
-                                    </div>
-                                  </div>
-                                ))}
-                              </div>
-                            </div>
-                            {rawTelemetryStaleNote && (
-                              <div
-                                className="mb-1 truncate text-[10px] font-bold text-amber-600 dark:text-amber-300"
-                                title={rawTelemetryStaleNote}
-                              >
-                                {rawTelemetryStaleNote}
-                              </div>
-                            )}
-                            {rawTelemetryLoading && rawTelemetryEntries.length > 0 && (
-                              <div className="mb-1 rounded-md border border-cyan-400/30 bg-cyan-500/10 px-2 py-1 text-[10px] font-bold text-cyan-700 dark:text-cyan-200">
-                                Refreshing telemetry. The last record stays on screen until the
-                                refresh finishes.
-                              </div>
-                            )}
-                            {!rawTelemetryLoading &&
-                              rawTelemetryError &&
-                              !rawTelemetryEntries.length && (
-                                <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-200">
-                                  {rawTelemetryError}
-                                </div>
-                              )}
-                            {!rawTelemetryLoading &&
-                              rawTelemetryError &&
-                              rawTelemetryEntries.length > 0 && (
-                                <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-200">
-                                  {isSelmosNode
-                                    ? 'Live SELMOS raw telemetry is temporarily unavailable. Showing the latest stored lantern telemetry.'
-                                    : 'The latest heartbeat could not be fetched. Showing the telemetry stored with this lantern.'}
-                                </div>
-                              )}
-                            {!rawTelemetryLoading &&
-                              !rawTelemetryError &&
-                              isSelmosFallback &&
-                              rawTelemetryEntries.length > 0 && (
-                                <div className="mb-1 rounded-md border border-amber-400/30 bg-amber-500/10 px-2 py-1 text-[10px] font-bold text-amber-700 dark:text-amber-200">
-                                  SELMOS status-history was unavailable for this refresh. Values
-                                  supplied by the live or stored bulk fallback are shown; fields
-                                  that endpoint does not provide are shown as —.
-                                </div>
-                              )}
-                            {!rawTelemetryLoading &&
-                              !rawTelemetryError &&
-                              selmosTelemetryMeta.providerPlaceholder &&
-                              rawTelemetryEntries.length > 0 && (
-                                <div className="mb-1 rounded-md border border-rose-400/30 bg-rose-500/10 px-2 py-1 text-[10px] font-bold text-rose-700 dark:text-rose-200">
-                                  SELMOS status-history returned ack_code FAKE for this node. Fields
-                                  shown as — are empty in the provider response; they were not
-                                  generated by this application.
-                                </div>
-                              )}
-                            <div className="min-h-0 flex-1 overflow-auto custom-scrollbar rounded-lg border border-violet-400/25 bg-white/70 dark:bg-slate-950/45">
-                              {rawTelemetryLoading && !rawTelemetryEntries.length && (
-                                <div className="grid h-full min-h-[80px] place-items-center text-xs font-bold text-violet-600 dark:text-violet-300">
-                                  Loading telemetry…
-                                </div>
-                              )}
-                              {!rawTelemetryLoading && !rawTelemetryEntries.length && (
-                                <div className="grid h-full min-h-[80px] place-items-center px-3 text-center text-xs font-bold text-slate-500 dark:text-slate-400">
-                                  {historyContext
-                                    ? 'No heartbeat from this lantern by the end of the reviewed window.'
-                                    : 'No raw telemetry is available for this lantern.'}
-                                </div>
-                              )}
-                              {telemetryTable && rawTelemetryEntries.length > 0 && (
-                                <table className="w-full table-fixed border-collapse text-left">
-                                  <colgroup>
-                                    <col className="w-[36%]" />
-                                    <col className="w-[28%]" />
-                                    <col className="w-[12%]" />
-                                    <col className="w-[24%]" />
-                                  </colgroup>
-                                  <thead>
-                                    <tr className="text-[9px] font-black uppercase tracking-[0.08em] text-violet-700 dark:text-violet-300">
-                                      {['Parameter', 'Value', 'Unit', 'Status'].map((heading) => (
-                                        <th
-                                          key={heading}
-                                          scope="col"
-                                          className={`sticky top-0 z-10 border-b border-violet-400/25 bg-violet-50 px-2 py-1.5 dark:bg-slate-900 ${heading === 'Value' ? 'text-right' : ''}`}
-                                        >
-                                          {heading}
-                                        </th>
-                                      ))}
-                                    </tr>
-                                  </thead>
-                                  <tbody className="divide-y divide-slate-200/80 dark:divide-slate-800">
-                                    {telemetryTable.readings.map((row) => (
-                                      <TelemetryTableRow key={row.key} row={row} known />
-                                    ))}
-                                    {telemetryTable.others.length > 0 && (
-                                      <tr>
-                                        <th
-                                          scope="rowgroup"
-                                          colSpan={4}
-                                          className="bg-slate-100/90 px-2 py-1 text-left text-[9px] font-black uppercase tracking-[0.08em] text-slate-500 dark:bg-slate-900/80 dark:text-slate-400"
-                                        >
-                                          Other fields ({telemetryTable.others.length})
-                                        </th>
-                                      </tr>
-                                    )}
-                                    {telemetryTable.others.map((row) => (
-                                      <TelemetryTableRow key={row.key} row={row} known={false} />
-                                    ))}
-                                  </tbody>
-                                </table>
-                              )}
-                            </div>
+                            <IncidentsPanel
+                              identities={incidentIdentities}
+                              windowStartMs={Number(historyContext.windowStartMs)}
+                              windowEndMs={Number(historyContext.windowEndMs)}
+                            />
                           </DrawerErrorBoundary>
                         </div>
                       )}

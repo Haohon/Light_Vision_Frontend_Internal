@@ -16,10 +16,11 @@ import {
   isFaultIssueState,
 } from '../lanternStateInfo';
 import { getLanternPosition } from '../geometry/index.js';
+import { DEVICE_LANTERN, DEVICE_NODE, getDeviceFault, hasReportedFault } from '../stateDimensions';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
 import {
   isBeforeEveningSwitchOn,
-  isRecordFreshForDisplay,
+  isFreshTelemetry,
   isWithinDayBurnerWindow,
 } from '../../../utils/lanternStatus';
 import { normalizeLanternOverview } from '../mapData';
@@ -177,7 +178,8 @@ export default function useParliamentData({
         nodes.forEach((node) => {
           const state = getLanternCountedState(node);
           const isLit = getLanternOperatingState(node) === 'ON';
-          const hasFault = isFaultIssueState(state);
+          // A fault reported by hand counts as one detected (6 Nov).
+          const hasFault = isFaultIssueState(state) || hasReportedFault(node);
           if (isLit) online += 1;
           if (hasFault) issues += 1;
 
@@ -198,8 +200,8 @@ export default function useParliamentData({
           if (getStreetlightRuleWarning(node)?.ruleId === 'R10') operationalStats.underVoltage += 1;
           if (state === 'OFFLINE') operationalStats.offline += 1;
           if (state === 'UNKNOWN') operationalStats.unknown += 1;
-          if (isFaultIssueState(state)) operationalStats.issues += 1;
-          if (isRecordFreshForDisplay(node)) operationalStats.freshTelemetry += 1;
+          if (hasFault) operationalStats.issues += 1;
+          if (isFreshTelemetry(node)) operationalStats.freshTelemetry += 1;
 
           const groupName = getGroupName(node);
           const groupKey = normalizeGroupName(groupName);
@@ -211,6 +213,10 @@ export default function useParliamentData({
             on: 0,
             off: 0,
             issues: 0,
+            // Lantern fault + Node fault only: the left panel's Fault share
+            // (user, 10 Nov: "only include node fault and lantern fault,
+            // others not contribute"). Site issues stay in `issues`.
+            deviceFaults: 0,
             onFault: 0,
             offline: 0,
           };
@@ -223,6 +229,9 @@ export default function useParliamentData({
           if (isLit) group.on += 1;
           else group.off += 1;
           if (hasFault) group.issues += 1;
+          const deviceFault = getDeviceFault(node);
+          if (deviceFault === DEVICE_LANTERN || deviceFault === DEVICE_NODE)
+            group.deviceFaults += 1;
           if (hasFault && isLit) group.onFault += 1;
           if (isConnectivityOnlyState(state)) group.offline += 1;
           groupsByName.set(groupKey, group);
@@ -286,6 +295,13 @@ export default function useParliamentData({
               on: hasLoadedDevices ? existing.on : groupOn + Number(existing?.onFault || 0),
               off: hasLoadedDevices ? existing.off : groupOff,
               issues: hasLoadedDevices ? existing.issues : groupIssues,
+              // Before the area's lanterns are in: the zone's lantern, node
+              // and sensor faults (a sensor fault is the lantern's, 6 Nov).
+              deviceFaults: hasLoadedDevices
+                ? existing.deviceFaults
+                : Number(zone.faulty || zone.lantern_fault || 0) +
+                  Number(zone.node_fault || 0) +
+                  Number(zone.sensor_fault || 0),
               offline: hasLoadedDevices ? existing.offline : groupOffline,
             });
           });
@@ -296,7 +312,7 @@ export default function useParliamentData({
         // are re-classified client-side against a heartbeat freshness window, so
         // counting them here produced a second, disagreeing answer that appeared
         // only after drilling in - the `1 ON` that became `0 ON` on click. The
-        // rows still drive the markers, the group cards and the lantern list;
+        // rows still drive the markers and the group cards;
         // they no longer redefine how many lanterns are ON.
         if (canonical) {
           const counts = canonical.status_counts || {};
@@ -338,7 +354,7 @@ export default function useParliamentData({
           // rows rather than to arithmetic that no longer holds.
           operationalStats.freshTelemetry = Number.isFinite(Number(canonical.fresh_count))
             ? Number(canonical.fresh_count)
-            : nodes.filter(isRecordFreshForDisplay).length;
+            : nodes.filter((node) => isFreshTelemetry(node)).length;
           operationalStats.noRecentHeartbeat = Math.max(
             0,
             operationalStats.total - operationalStats.freshTelemetry,

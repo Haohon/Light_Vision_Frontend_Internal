@@ -44,6 +44,8 @@ const PERIODS = [
   { label: '7 Days', value: '7days', range: '7d' },
   { label: '30 Days', value: '30days', range: '30d' },
   { label: 'Last Night', value: 'night', range: 'night' },
+  // Last night at a glance (user, 17 Nov 2026): the same night, as charts.
+  { label: 'Test', value: 'test', range: 'night' },
 ];
 
 const STATUS_COLORS = {

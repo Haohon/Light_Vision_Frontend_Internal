@@ -26,7 +26,6 @@ export const listDeviceFaultEpisodes = (identityKey, params = {}, options) =>
     withQuery(`/alerts/fault-history/${encodeURIComponent(identityKey)}/episodes`, params),
     options,
   );
-export const getAlert = (id) => apiGet(`/alerts/${encodeURIComponent(id)}`);
 export const acknowledgeAlert = (id, data = {}) =>
   apiPatch(`/alerts/${encodeURIComponent(id)}/ack`, data);
 export const resolveAlert = (id, data = {}) =>
@@ -35,8 +34,6 @@ export const createIssueFromAlert = (id, data = {}) =>
   apiPost(`/alerts/${encodeURIComponent(id)}/create-issue`, data);
 export const createIssueFromDerivedBlackout = (data = {}) =>
   apiPost('/alerts/derived/create-issue', data);
-export const listEvents = (params = {}, options) => apiGet(withQuery('/events', params), options);
-export const getEvent = (id) => apiGet(`/events/${encodeURIComponent(id)}`);
 
 export default {
   listAlerts,
@@ -45,11 +42,8 @@ export default {
   listBlackoutIncidentEpisodes,
   listDeviceFaultHistory,
   listDeviceFaultEpisodes,
-  getAlert,
   acknowledgeAlert,
   resolveAlert,
   createIssueFromAlert,
   createIssueFromDerivedBlackout,
-  listEvents,
-  getEvent,
 };

@@ -1,31 +1,23 @@
 /*
- * Blackout zones: the outline drawn on the ground around each blackout
- * group's lanterns on the Live and Historical maps (GroupZoneLayers).
+ * Group zones: the ground drawn round each blackout and late power ON group
+ * on the Live and Historical maps (GroupZoneLayers).
  *
- * A group is lanterns that lost power together (blackoutClusters.js), so the
- * outline comes from where its members stand: every member padded by
- * ZONE_PADDING_M, and the convex hull of those discs taken per run of members
- * standing close together. Members in two places get two outlines rather than
- * one hull across the streets between them. Lit neighbours can still stand
- * inside an outline -- the 05:59 group's neighbours were 12-24 m away -- which
- * is why every member also gets its own ring.
+ * Both kinds (user, 4 Nov) are the map's own cells -- getHexBin's 45 m grid,
+ * the cells of the 3D issue columns and the ones s5-api finds a group's peers
+ * in (blackoutClusterService.standTogether) -- that hold a member, every group
+ * of a kind in one layer, each patch of touching cells inside one rounded
+ * line (buildMapCellZones). Lit neighbours can still stand inside -- the 05:59
+ * blackout's neighbours were 12-24 m away -- which is why every member also
+ * gets its own ring.
  *
- * Pure geometry, no Mapbox: metres on a flat local plane around each group,
+ * Pure geometry, no Mapbox: metres on a flat local plane where it measures,
  * like geometry/coordinates.js.
  */
 import { METERS_PER_DEGREE } from './geometry/coordinates.js';
+import { getHexBin, mapHexCell } from './mapGeoJson.js';
 
-// Padding round each member, so the outline clears the lantern marks.
-export const ZONE_PADDING_M = 24;
-// Members closer than this share one outline.
-export const ZONE_LINK_M = 90;
-// Circumradius of the hex texture inside an outline.
-export const ZONE_HEX_SIZE_M = 9;
-const DISC_SEGMENTS = 20;
-// A group is a few dozen lanterns; the cap only guards the O(n^2) linking.
+// A group is a few dozen lanterns; the cap only guards a stray huge list.
 const MAX_MEMBERS = 600;
-// A group none of whose members can be placed is drawn round its centre.
-const CENTRE_ONLY_RADIUS_M = 40;
 
 const EMPTY = Object.freeze({ type: 'FeatureCollection', features: Object.freeze([]) });
 
@@ -37,128 +29,224 @@ const localPlane = ([originLng, originLat]) => {
   };
 };
 
-const cross = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
-
-// Andrew's monotone chain; counter-clockwise, first point not repeated.
-export const convexHull = (points) => {
-  const sorted = [...points].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
-  if (sorted.length < 3) return sorted;
-  const lower = [];
-  for (const point of sorted) {
-    while (lower.length >= 2 && cross(lower[lower.length - 2], lower[lower.length - 1], point) <= 0)
-      lower.pop();
-    lower.push(point);
-  }
-  const upper = [];
-  for (let index = sorted.length - 1; index >= 0; index -= 1) {
-    const point = sorted[index];
-    while (upper.length >= 2 && cross(upper[upper.length - 2], upper[upper.length - 1], point) <= 0)
-      upper.pop();
-    upper.push(point);
-  }
-  return [...lower.slice(0, -1), ...upper.slice(0, -1)];
-};
-
-// For a counter-clockwise convex ring.
-const insideConvex = (ring, [x, y]) => {
-  for (let index = 0; index < ring.length; index += 1) {
-    const a = ring[index];
-    const b = ring[(index + 1) % ring.length];
-    if ((b[0] - a[0]) * (y - a[1]) - (b[1] - a[1]) * (x - a[0]) < 0) return false;
-  }
-  return true;
-};
-
-// Single-link runs: members within `linkM` of any other member of the run.
-export const linkedRuns = (points, linkM = ZONE_LINK_M) => {
-  const parent = points.map((_, index) => index);
-  const find = (index) => {
-    let root = index;
-    while (parent[root] !== root) root = parent[root];
-    while (parent[index] !== root) [parent[index], index] = [root, parent[index]];
-    return root;
-  };
-  const limit = linkM * linkM;
-  for (let a = 0; a < points.length; a += 1) {
-    for (let b = a + 1; b < points.length; b += 1) {
-      const dx = points[a][0] - points[b][0];
-      const dy = points[a][1] - points[b][1];
-      if (dx * dx + dy * dy <= limit) parent[find(a)] = find(b);
-    }
-  }
-  const runs = new Map();
-  points.forEach((point, index) => {
-    const root = find(index);
-    if (!runs.has(root)) runs.set(root, []);
-    runs.get(root).push(point);
-  });
-  return [...runs.values()].sort((a, b) => b.length - a.length);
-};
-
-// The hull of a disc round every point: round ends, straight sides.
-export const paddedHull = (points, paddingM = ZONE_PADDING_M) => {
-  const discs = [];
-  for (const [x, y] of points) {
-    for (let step = 0; step < DISC_SEGMENTS; step += 1) {
-      const angle = (step / DISC_SEGMENTS) * Math.PI * 2;
-      discs.push([x + Math.cos(angle) * paddingM, y + Math.sin(angle) * paddingM]);
-    }
-  }
-  return convexHull(discs);
-};
-
-// Pointy-top hexes lying wholly inside the outline.
-export const hexesInside = (ring, sizeM = ZONE_HEX_SIZE_M) => {
-  const xs = ring.map((point) => point[0]);
-  const ys = ring.map((point) => point[1]);
-  const [minX, maxX, minY, maxY] = [
-    Math.min(...xs),
-    Math.max(...xs),
-    Math.min(...ys),
-    Math.max(...ys),
-  ];
-  const width = Math.sqrt(3) * sizeM;
-  const rowStep = 1.5 * sizeM;
-  const corners = Array.from({ length: 6 }, (_, step) => {
-    const angle = ((60 * step - 30) * Math.PI) / 180;
-    return [Math.cos(angle) * sizeM, Math.sin(angle) * sizeM];
-  });
-  const hexes = [];
-  for (let row = Math.floor(minY / rowStep); row * rowStep <= maxY; row += 1) {
-    const offset = row & 1 ? width / 2 : 0;
-    for (let col = Math.floor((minX - offset) / width); col * width + offset <= maxX; col += 1) {
-      const cx = col * width + offset;
-      const cy = row * rowStep;
-      const hex = corners.map(([dx, dy]) => [cx + dx, cy + dy]);
-      if (hex.every((corner) => insideConvex(ring, corner))) hexes.push(hex);
-    }
-  }
-  return hexes;
-};
-
 const closed = (ring) => [...ring, ring[0]];
+
+const samePoint = (a, b) => Math.abs(a[0] - b[0]) < 1e-9 && Math.abs(a[1] - b[1]) < 1e-9;
 
 const finitePosition = (position) =>
   Array.isArray(position) &&
   Number.isFinite(Number(position[0])) &&
   Number.isFinite(Number(position[1]));
 
-/**
+// A pointy-top cell's six neighbours, in the order mapHexCell's ring runs:
+// edge i, from corner i to corner i + 1 (corners at 30 + 60i degrees), is the
+// one it shares with neighbour i.
+const CELL_NEIGHBOURS = [
+  [0, 1],
+  [-1, 1],
+  [-1, 0],
+  [0, -1],
+  [1, -1],
+  [1, 0],
+];
+// Corner i of cell (q, r), named as the top (T) or bottom (B) corner of the
+// one cell it is that for, so the three cells meeting there name it alike.
+const CELL_CORNERS = [
+  (q, r) => `B${q},${r + 1}`,
+  (q, r) => `T${q},${r}`,
+  (q, r) => `B${q - 1},${r + 1}`,
+  (q, r) => `T${q},${r - 1}`,
+  (q, r) => `B${q},${r}`,
+  (q, r) => `T${q + 1},${r - 1}`,
+];
+
+const cellDistance = (a, b) =>
+  (Math.abs(a.q - b.q) + Math.abs(a.r - b.r) + Math.abs(a.q + a.r - b.q - b.r)) / 2;
+
+// The cells strictly between two cells, along the straight line of cells
+// joining them (cube lerp, nudged off ties).
+const cellsBetween = (a, b) => {
+  const steps = cellDistance(a, b);
+  const between = [];
+  for (let step = 1; step < steps; step += 1) {
+    const t = step / steps;
+    const q = a.q + 1e-6 + (b.q - a.q) * t;
+    const r = a.r + 1e-6 + (b.r - a.r) * t;
+    const s = -q - r;
+    let [rq, rr] = [Math.round(q), Math.round(r)];
+    const rs = Math.round(s);
+    const [dq, dr, ds] = [Math.abs(rq - q), Math.abs(rr - r), Math.abs(rs - s)];
+    if (dq > dr && dq > ds) rq = -rr - rs;
+    else if (dr > ds) rr = -rq - rs;
+    between.push([rq, rr]);
+  }
+  return between;
+};
+
+// A group's own cells, in patches of touching cells.
+const touchingPatches = (ownCells) => {
+  const keys = new Set(ownCells.map((cell) => cell.key));
+  const byKey = new Map(ownCells.map((cell) => [cell.key, cell]));
+  const seen = new Set();
+  const patches = [];
+  for (const cell of ownCells) {
+    if (seen.has(cell.key)) continue;
+    const patch = [];
+    const queue = [cell];
+    seen.add(cell.key);
+    while (queue.length) {
+      const at = queue.pop();
+      patch.push(at);
+      for (const [dq, dr] of CELL_NEIGHBOURS) {
+        const next = `${at.q + dq},${at.r + dr}`;
+        if (keys.has(next) && !seen.has(next)) {
+          seen.add(next);
+          queue.push(byKey.get(next));
+        }
+      }
+    }
+    patches.push(patch);
+  }
+  return patches;
+};
+
+/*
+ * The bridges that make one group's patches one patch (late power ON, user
+ * 5 Nov: "group as a whole group"): patches joined closest pair first (a
+ * spanning tree), each join the straight line of cells between the two
+ * nearest cells, when they are at most `maxCells` apart. Patches further
+ * apart -- linked only by their gateway -- keep their own lines.
+ */
+const groupBridges = (ownCells, maxCells) => {
+  const patches = touchingPatches(ownCells);
+  if (patches.length < 2) return [];
+  const joined = [0];
+  const bridges = [];
+  while (joined.length < patches.length) {
+    let best = null;
+    for (const from of joined) {
+      patches.forEach((patch, index) => {
+        if (joined.includes(index)) return;
+        for (const a of patches[from]) {
+          for (const b of patch) {
+            const distance = cellDistance(a, b);
+            if (!best || distance < best.distance) best = { distance, index, a, b };
+          }
+        }
+      });
+    }
+    joined.push(best.index);
+    if (best.distance <= maxCells) bridges.push(...cellsBetween(best.a, best.b));
+  }
+  return bridges;
+};
+
+const signedArea = (ring) =>
+  ring.reduce((sum, [x, y], index) => {
+    const [nextX, nextY] = ring[(index + 1) % ring.length];
+    return sum + x * nextY - nextX * y;
+  }, 0) / 2;
+
+// The outside ring of a patch of touching cells: the edges no other cell of
+// the patch shares, chained corner to corner. Every ring runs as the cells
+// do, cells on its left, so the outside one is counter-clockwise -- the
+// largest signed area -- and any hole round an empty cell clockwise.
+const patchOutside = (patch, cells) => {
+  const edgeFrom = new Map();
+  for (const cell of patch) {
+    CELL_NEIGHBOURS.forEach(([dq, dr], edge) => {
+      if (cells.has(`${cell.q + dq},${cell.r + dr}`)) return;
+      edgeFrom.set(CELL_CORNERS[edge](cell.q, cell.r), {
+        to: CELL_CORNERS[(edge + 1) % 6](cell.q, cell.r),
+        at: cell.ring[edge],
+      });
+    });
+  }
+  const rings = [];
+  const used = new Set();
+  for (const start of edgeFrom.keys()) {
+    if (used.has(start)) continue;
+    const ring = [];
+    for (
+      let corner = start;
+      edgeFrom.has(corner) && !used.has(corner);
+      corner = edgeFrom.get(corner).to
+    ) {
+      used.add(corner);
+      ring.push(edgeFrom.get(corner).at);
+    }
+    rings.push(ring);
+  }
+  return rings.reduce((best, ring) => (signedArea(ring) > signedArea(best) ? ring : best));
+};
+
+// How far the group's line runs clear of its cells, and how many times its
+// corners are rounded off.
+const CELL_LINE_PADDING_M = 15;
+const CELL_LINE_SMOOTHING = 3;
+
+/*
+ * The line round a patch (user, 4 Nov: "the outside curly line that makes it
+ * a group"): its outside ring pushed CELL_LINE_PADDING_M out from every edge
+ * (a mitred offset; the cells are on each edge's left, so out is its right),
+ * then rounded with a closed cubic B-spline. A corner the spline cuts is at
+ * most a sixth of an edge in, so the line stays clear of every cell, and two
+ * patches -- at least one 45 m cell edge apart -- never cross.
+ */
+const groupLine = (ring) => {
+  const plane = localPlane(ring[0]);
+  const local = ring.map(plane.toLocal);
+  const rightNormal = (a, b) => {
+    const [dx, dy] = [b[0] - a[0], b[1] - a[1]];
+    const length = Math.hypot(dx, dy) || 1;
+    return [dy / length, -dx / length];
+  };
+  let points = local.map((point, index) => {
+    const before = rightNormal(local[(index + local.length - 1) % local.length], point);
+    const after = rightNormal(point, local[(index + 1) % local.length]);
+    const scale = CELL_LINE_PADDING_M / (1 + before[0] * after[0] + before[1] * after[1]);
+    return [point[0] + (before[0] + after[0]) * scale, point[1] + (before[1] + after[1]) * scale];
+  });
+  for (let step = 0; step < CELL_LINE_SMOOTHING; step += 1) {
+    points = points.flatMap((point, index) => {
+      const previous = points[(index + points.length - 1) % points.length];
+      const next = points[(index + 1) % points.length];
+      return [
+        [(previous[0] + 6 * point[0] + next[0]) / 8, (previous[1] + 6 * point[1] + next[1]) / 8],
+        [(point[0] + next[0]) / 2, (point[1] + next[1]) / 2],
+      ];
+    });
+  }
+  return closed(points).map(plane.toLngLat);
+};
+
+/*
+ * The cells that hold a group's members, every group in one layer (user,
+ * 4 Nov: late power ON first, then blackout). A cell two groups share is
+ * drawn once and touching groups make one patch inside one rounded line
+ * (groupLine), so no outline stands inside another and no lantern gets a
+ * circle of its own; a group's peers are in touching cells, so its cells hang
+ * together. Each group keeps its card, on its own cells. A group none of whose
+ * members can be placed is drawn as the cell of its `center`, with no ring.
+ *
  * @param groups  [{ id, name, count, clock, parlimen, center: {lat, lng} }]
  * @param positionsByGroup Map<group id, Array<[lng, lat]>>
+ * @param options.radiusM the grid's cell radius (CITY_ISSUE_HEX_RADIUS_M)
  * @param options.selectedId the group the operator picked, drawn stronger
+ * @param options.bridgeCells join a group's patches at most this many cells
+ *   apart into one, through cells that are filled but not drawn (late power
+ *   ON, user 5 Nov); 0, the default, joins nothing
  * @returns {{ zones, hexes, members, labels }} three FeatureCollections for
- *   the ground layers, and one label per group placed on its outline:
- *   `top` (north-most point, where the card stands), `centre`, and `bounds`
+ *   the ground layers, and one label per group: `top` (north-most corner of
+ *   its cells, where the card stands), `centre`, and `bounds`
  *   ([[west, south], [east, north]]) for framing the camera on it.
  */
-export function buildBlackoutZones(
+export function buildMapCellZones(
   groups = [],
   positionsByGroup = new Map(),
-  { selectedId = null } = {},
+  { radiusM, selectedId = null, bridgeCells = 0 } = {},
 ) {
-  const zones = [];
-  const hexes = [];
+  const cells = new Map();
   const members = [];
   const labels = [];
 
@@ -172,63 +260,102 @@ export function buildBlackoutZones(
         ? [Number(group.center.lng), Number(group.center.lat)]
         : null;
     if (!positions.length && !centre) continue;
-
-    const origin = positions.length
-      ? [
-          positions.reduce((sum, [lng]) => sum + lng, 0) / positions.length,
-          positions.reduce((sum, [, lat]) => sum + lat, 0) / positions.length,
-        ]
-      : centre;
-    const plane = localPlane(origin);
     const selected = selectedId !== null && group.id === selectedId;
-    const local = positions.map(plane.toLocal);
-    const outlines = local.length
-      ? linkedRuns(local).map((run) => paddedHull(run))
-      : [paddedHull([[0, 0]], CENTRE_ONLY_RADIUS_M)];
-
-    outlines.forEach((ring, index) => {
-      zones.push({
-        type: 'Feature',
-        id: `${group.id}:${index}`,
-        properties: { group_id: group.id, selected },
-        geometry: { type: 'Polygon', coordinates: [closed(ring).map(plane.toLngLat)] },
-      });
-      for (const hex of hexesInside(ring)) {
-        hexes.push({
-          type: 'Feature',
-          properties: { group_id: group.id, selected },
-          geometry: { type: 'Polygon', coordinates: [closed(hex).map(plane.toLngLat)] },
-        });
+    const own = new Map();
+    for (const position of positions.length ? positions : [centre]) {
+      const [lng, lat] = [Number(position[0]), Number(position[1])];
+      const { key } = getHexBin(lng, lat, radiusM);
+      if (!cells.has(key)) {
+        const [q, r] = key.split(',').map(Number);
+        cells.set(key, { key, q, r, ring: mapHexCell(q, r, radiusM).ring, selected: false });
       }
-    });
-
-    for (const position of positions) {
+      const cell = cells.get(key);
+      cell.selected ||= selected;
+      cell.bridge = false;
+      own.set(key, cell);
+      if (!positions.length) continue;
       members.push({
         type: 'Feature',
         properties: { group_id: group.id, selected },
-        geometry: { type: 'Point', coordinates: [Number(position[0]), Number(position[1])] },
+        geometry: { type: 'Point', coordinates: [lng, lat] },
       });
     }
 
-    // The card stands on the largest outline's north-most point.
-    const top = outlines[0].reduce((best, point) => (point[1] > best[1] ? point : best));
-    const corners = outlines.flat();
+    if (bridgeCells > 0) {
+      for (const [q, r] of groupBridges([...own.values()], bridgeCells)) {
+        const key = `${q},${r}`;
+        if (!cells.has(key))
+          cells.set(key, {
+            key,
+            q,
+            r,
+            ring: mapHexCell(q, r, radiusM).ring,
+            selected: false,
+            bridge: true,
+          });
+        cells.get(key).selected ||= selected;
+      }
+    }
+
+    // The card stands on the north-most corner of the group's own cells.
+    const corners = [...own.values()].flatMap((cell) => cell.ring);
     const xs = corners.map((point) => point[0]);
     const ys = corners.map((point) => point[1]);
+    const top = corners.reduce((best, point) => (point[1] > best[1] ? point : best));
+    const middle = [
+      (Math.min(...xs) + Math.max(...xs)) / 2,
+      (Math.min(...ys) + Math.max(...ys)) / 2,
+    ];
     labels.push({
       ...group,
       selected,
-      top: plane.toLngLat(top),
-      centre: plane.toLngLat([
-        (Math.min(...xs) + Math.max(...xs)) / 2,
-        (Math.min(...ys) + Math.max(...ys)) / 2,
-      ]),
+      top,
+      centre: middle,
+      // Groups sharing cells can share that corner, or the centre their pin
+      // stands on (SP_KLS 23:08 inside 23:10, 3 Nov): how many cards / pins
+      // before this one stand on the same spot, so each is stacked clear.
+      cardStack: labels.filter((label) => samePoint(label.top, top)).length,
+      pinStack: labels.filter((label) => samePoint(label.centre, middle)).length,
       bounds: [
-        plane.toLngLat([Math.min(...xs), Math.min(...ys)]),
-        plane.toLngLat([Math.max(...xs), Math.max(...ys)]),
+        [Math.min(...xs), Math.min(...ys)],
+        [Math.max(...xs), Math.max(...ys)],
       ],
     });
   }
+
+  const zones = [];
+  const seen = new Set();
+  for (const key of cells.keys()) {
+    if (seen.has(key)) continue;
+    const patch = [];
+    const queue = [key];
+    seen.add(key);
+    while (queue.length) {
+      const cell = cells.get(queue.pop());
+      patch.push(cell);
+      for (const [dq, dr] of CELL_NEIGHBOURS) {
+        const next = `${cell.q + dq},${cell.r + dr}`;
+        if (cells.has(next) && !seen.has(next)) {
+          seen.add(next);
+          queue.push(next);
+        }
+      }
+    }
+    zones.push({
+      type: 'Feature',
+      id: `cells:${key}`,
+      properties: { selected: patch.some((cell) => cell.selected) },
+      geometry: { type: 'Polygon', coordinates: [groupLine(patchOutside(patch, cells))] },
+    });
+  }
+  // A bridge cell holds no member: inside the line, but not drawn as a cell.
+  const hexes = [...cells.values()]
+    .filter((cell) => !cell.bridge)
+    .map((cell) => ({
+      type: 'Feature',
+      properties: { cell: cell.key, selected: cell.selected },
+      geometry: { type: 'Polygon', coordinates: [cell.ring] },
+    }));
 
   return {
     zones: zones.length ? { type: 'FeatureCollection', features: zones } : EMPTY,
@@ -276,6 +403,10 @@ export const blackoutZoneSignature = (groups, positionsByGroup, selectedId) =>
       group.name,
       group.count,
       group.clock,
+      group.lastClock,
+      group.lateMinutes,
+      group.lateMinutesMax,
+      group.gateways?.join(','),
       group.center?.lat,
       group.center?.lng,
       (positionsByGroup.get(group.id) || [])

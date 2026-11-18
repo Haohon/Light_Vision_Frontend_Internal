@@ -76,7 +76,7 @@ export const getControlPathFaultRule = (record = {}) => {
     return null;
 
   // Match the backend's fault limits: below 15 W confirms a failed ON, while
-  // above 20 W confirms a failed OFF. The 15-20 W band is inconclusive.
+  // from 21 W confirms a failed OFF. Under that it is inconclusive.
   if (commandedState === 'ON' && on === 0 && isDarkByPower(power)) return 'R17';
 
   if (commandedState === 'OFF' && off === 0 && power > LAMP_LIT_ABOVE_W) return 'R18';

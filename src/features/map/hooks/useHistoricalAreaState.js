@@ -1,8 +1,9 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import { getHistoricalAreaState } from '../../../api/analytics';
 import { buildLanternPointsGeoJson } from '../mapGeoJson';
 import { describeDefaultProfile } from '../controlProfile';
+import { FILTER_AXIS, filterAxisOf, matchesEveryFilterAxis } from '../stateDimensions';
 import {
   HISTORICAL_HOURS,
   buildHistoricalTimeSteps,
@@ -76,8 +77,26 @@ export default function useHistoricalAreaState({
     structuralSharing: false,
     placeholderData: (previous, previousQuery) =>
       previousQuery?.queryKey?.[2]?.parlimen === params?.parlimen ? previous : undefined,
+    // A night not yet built server-side takes minutes the first time (the
+    // whole night's readings, hour by hour, on the HDD); one build serves
+    // every request, so a timed-out request simply asks again and joins it
+    // (user, 11 Nov 2026: "the whole historical map down, not loading").
+    retry: (failureCount) => failureCount < 10,
+    retryDelay: 2000,
   });
   const data = query.data || null;
+
+  // Still waiting after 8 s, or already retried: the night is being prepared.
+  const [slow, setSlow] = useState(false);
+  useEffect(() => {
+    if (!query.isFetching) {
+      setSlow(false);
+      return undefined;
+    }
+    const timer = globalThis.setTimeout(() => setSlow(true), 8000);
+    return () => globalThis.clearTimeout(timer);
+  }, [query.isFetching, params?.date, params?.hour]);
+  const isPreparing = Boolean(params) && query.isFetching && (slow || query.failureCount > 0);
 
   // The panel for the windows either side -- hours, or the 15- / 30-minute
   // windows on those steps -- warmed once this one has landed and one at a
@@ -162,17 +181,34 @@ export default function useHistoricalAreaState({
   }, [data, judgedAtMs, records.length, scoped]);
 
   const presentation = useMemo(() => historicalPresentationFor(filters), [filters]);
+  // Stacked rows: the lanterns of the Operating state row, all shown; the
+  // ones that also match the other row are `matches`, marked among them.
+  const operatingMatches = useMemo(() => {
+    if (presentation.filters !== 'operating') return null;
+    const operating = filters.filter((token) => filterAxisOf(token) === FILTER_AXIS.OPERATING);
+    return scoped.filter((record) =>
+      matchesEveryFilterAxis(operating, (token) => matchesHistoricalFilter(record, token)),
+    );
+  }, [filters, presentation.filters, scoped]);
   const matches = useMemo(
     () =>
       filters.length
-        ? scoped.filter((record) => filters.some((token) => matchesHistoricalFilter(record, token)))
+        ? scoped.filter((record) =>
+            // Stacked rows (OFF + Lantern fault) must all hold, as on the live map.
+            matchesEveryFilterAxis(filters, (token) => matchesHistoricalFilter(record, token)),
+          )
         : scoped,
     [filters, scoped],
   );
 
   const lanternsGeoJson = useMemo(() => {
     if (!lanternView || !scoped.length) return EMPTY;
-    const shown = presentation.filters ? matches : scoped;
+    const shown =
+      presentation.filters === 'operating'
+        ? operatingMatches
+        : presentation.filters
+          ? matches
+          : scoped;
     return buildLanternPointsGeoJson({
       devices: shown,
       getLanternPosition: positionOf,
@@ -180,10 +216,11 @@ export default function useHistoricalAreaState({
       getLanternIssueState: (record) => historicalIssueStateOf(record) || record.operating,
       getLanternOperatingState: (record) => record.operating,
       presentation: presentation.presentation,
-      isHighlighted: (record) => filters.some((token) => matchesHistoricalFilter(record, token)),
+      isHighlighted: (record) =>
+        matchesEveryFilterAxis(filters, (token) => matchesHistoricalFilter(record, token)),
       highlightFallbackIssueState: presentation.fallbackIssueState || null,
     });
-  }, [filters, lanternView, matches, presentation, scoped]);
+  }, [filters, lanternView, matches, operatingMatches, presentation, scoped]);
 
   const recordByIdentity = useMemo(() => {
     const index = new globalThis.Map();
@@ -199,13 +236,20 @@ export default function useHistoricalAreaState({
   return {
     counts,
     records: scoped,
+    // Every lantern of the area whatever group is picked: where a group the
+    // operator picks next stands (historicalGroupFocus).
+    allRecords: records,
     // The picked rows' lanterns, or null while they are still on their way.
     matches: filters.length && records.length ? matches : null,
-    listRows: filters.length ? matches : [],
+    // Stacked rows in the lantern view: the lanterns shown (the Operating
+    // state row's), of which `matches` are the marked ones.
+    stackedShown: operatingMatches && records.length ? operatingMatches.length : null,
     lanternsGeoJson,
     recordByIdentity,
     judgedAt: data?.judged_at || null,
     isLoading: Boolean(params) && (query.isPending || query.isPlaceholderData),
+    // The night is being built for the first time (minutes, not seconds).
+    isPreparing,
     isError: Boolean(params) && query.isError && !data,
   };
 }

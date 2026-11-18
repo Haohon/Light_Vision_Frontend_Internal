@@ -25,7 +25,14 @@ import { isFaultIssueState } from '../lanternStateInfo';
 import { isPointInsideFeature, normalizeName } from '../lanternAreas';
 import { issueCellParliamentKey } from '../issueCellParliament';
 import { normalizeLanternOverview } from '../mapData';
+import { holdIdleWorkFor } from '../mapIdleWork';
 import { startTransition, useCallback, useEffect, useMemo, useRef } from 'react';
+
+// Idle-time background work (session writes, area warm-ups) waits out a camera
+// flight plus this much, so it lands after the map has settled rather than on
+// the last frames of the zoom. See mapIdleWork.js.
+const IDLE_WORK_AFTER_FLIGHT_MS = 400;
+const FLY_TO_AREA_DURATION_MS = 900;
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
@@ -60,7 +67,6 @@ export default function useParliamentSelection({
   setIsFullMapLanternZoom,
   setIsLanternDetailExpanded,
   setMapType,
-  setOpenDataSections,
   setParliamentFlightActive,
   setParliamentVisualTarget,
   setSelectedAffectedRoad,
@@ -109,6 +115,14 @@ export default function useParliamentSelection({
       cancelCameraSettle();
       cancelPendingGroupSelectionCommit();
       const isDeselecting = !parliament || !parliament.key || selectedParliament === parliament.key;
+      // Covers the commit before the flight as well; startCamera extends it
+      // from the moment the camera actually starts.
+      holdIdleWorkFor(
+        PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS +
+          Math.max(PARLIAMENT_CAMERA_DURATION_MS, RESET_CAMERA_DURATION_MS) +
+          CAMERA_IDLE_FALLBACK_MS +
+          IDLE_WORK_AFTER_FLIGHT_MS,
+      );
 
       zoomModeRef.current = false;
       mapMovingRef.current = true;
@@ -178,7 +192,6 @@ export default function useParliamentSelection({
           setSelectedNode(null);
           setFocusedIssueArea(null);
           setIsLanternDetailExpanded(false);
-          setOpenDataSections((current) => ({ ...current, lanterns: false }));
         });
         mapRef.current?.easeTo({
           ...getFullMapCameraOptions(mapRef.current, cameraPaddingRef.current),
@@ -382,22 +395,31 @@ export default function useParliamentSelection({
            * reach the map source until +1,661ms, with the main thread 77% IDLE
            * throughout. The delay was pure scheduling, not work.
            *
-           * Only the snapshot moves. The selection bookkeeping below stays a
-           * transition: it is cheap, and keeping it deferred is what lets the
-           * click feel responsive while the points commit.
+           * The selection bookkeeping below commits in the SAME render as the
+           * snapshot (user, 13 Nov: "lag feeling, not smooth" on a parliament
+           * click). It used to be a separate transition, on the reasoning that
+           * it was cheap and deferring it kept the click responsive. Measured,
+           * it was neither: the camera effect below is keyed on
+           * selectedParliament, so the flight waited for the transition anyway,
+           * and that second render rebuilt the area's whole lantern pipeline a
+           * second time -- `visibleLanternScope` switches from filtering
+           * `lanterns` by area to `selectedParliamentData.nodes`, a different
+           * array -- and re-sent every lantern to the map just as the camera
+           * started. Bukit Bintang (6,724 lanterns): two full passes and two
+           * setData calls per click; now one of each. React batches these
+           * setters with the snapshot's own, in the click handler and in the
+           * fetch callback alike.
            */
           if (cachedDetail) applyOverviewSnapshot(normalizeLanternOverview(cachedDetail));
           zoomModeRef.current = false;
-          startTransition(() => {
-            setIsFullMapLanternZoom(false);
-            setSelectedParliament(parliament.key);
-            setSelectedGroup(null);
-            setSelectedAffectedRoad(null);
-            setSelectedAffectedStatus(null);
-            setSelectedNode(null);
-            setFocusedIssueArea(null);
-            setIsLanternDetailExpanded(false);
-          });
+          setIsFullMapLanternZoom(false);
+          setSelectedParliament(parliament.key);
+          setSelectedGroup(null);
+          setSelectedAffectedRoad(null);
+          setSelectedAffectedStatus(null);
+          setSelectedNode(null);
+          setFocusedIssueArea(null);
+          setIsLanternDetailExpanded(false);
         };
         if (cachedDetail) {
           // The snapshot is already in the cache (the row's pointerenter/focus
@@ -433,6 +455,7 @@ export default function useParliamentSelection({
               pendingParliamentCameraFallbackRef.current = 0;
             }
             pendingParliamentCameraRef.current = null;
+            holdIdleWorkFor(duration + CAMERA_IDLE_FALLBACK_MS + IDLE_WORK_AFTER_FLIGHT_MS);
             setParliamentFlightActive(true);
             if (parliamentLanternRevealTimerRef.current) {
               window.clearTimeout(parliamentLanternRevealTimerRef.current);
@@ -493,7 +516,6 @@ export default function useParliamentSelection({
       setFocusedIssueArea,
       setIsFullMapLanternZoom,
       setIsLanternDetailExpanded,
-      setOpenDataSections,
       setParliamentFlightActive,
       setParliamentVisualTarget,
       setSelectedAffectedRoad,
@@ -563,6 +585,9 @@ export default function useParliamentSelection({
       // this, a hex bar clicked while in 2D mode flies to a tilted camera that
       // never actually renders the pole model, leaving just the flat highlight.
       setMapType('3d');
+      holdIdleWorkFor(
+        FLY_TO_AREA_DURATION_MS + CAMERA_IDLE_FALLBACK_MS + IDLE_WORK_AFTER_FLIGHT_MS,
+      );
       mapRef.current?.flyTo({
         center: [lng, lat],
         // Live hex bars are an overview of individual lanterns. Enter the live
@@ -576,7 +601,7 @@ export default function useParliamentSelection({
         // historical review's slightly steeper angle as the only override.
         ...getLevelOrientation(MAP_LEVEL.AREA),
         ...(isHistoricalMode ? { pitch: 62 } : {}),
-        duration: 900,
+        duration: FLY_TO_AREA_DURATION_MS,
         easing: smoothCameraEasing,
         essential: true,
       });
@@ -624,6 +649,9 @@ export default function useParliamentSelection({
 
       cancelPendingLanternNavigation();
       setMapType('3d');
+      holdIdleWorkFor(
+        FLY_TO_AREA_DURATION_MS + CAMERA_IDLE_FALLBACK_MS + IDLE_WORK_AFTER_FLIGHT_MS,
+      );
       mapRef.current?.flyTo({
         center: [longitude, latitude],
         zoom: isHistoricalMode ? AREA_FOCUS_HISTORICAL_ZOOM : AREA_FOCUS_ZOOM,
@@ -632,7 +660,7 @@ export default function useParliamentSelection({
         // historical review's slightly steeper angle as the only override.
         ...getLevelOrientation(MAP_LEVEL.AREA),
         ...(isHistoricalMode ? { pitch: 62 } : {}),
-        duration: 900,
+        duration: FLY_TO_AREA_DURATION_MS,
         easing: smoothCameraEasing,
         essential: true,
       });

@@ -179,6 +179,14 @@ export const nightTrendQueryOptions = (area = '', days = 7) => ({
   initialData: () => storedNightTrend(area, days)?.data,
   initialDataUpdatedAt: () => storedNightTrend(area, days)?.at,
   staleTime: NIGHT_TREND_STALE_MS,
+  // The saved copy draws at once, but every opening of the chart checks the
+  // server behind it, and an open page checks again every few minutes. A night
+  // corrected after the copy was saved (13 Nov: 12 Nov restated, its sections
+  // recounted) otherwise stayed a gap on screen for as long as the page was
+  // open or the copy was under 5 minutes old. Each check is a read of kept
+  // rows, tens of milliseconds on the API.
+  refetchOnMount: 'always',
+  refetchInterval: NIGHT_TREND_STALE_MS,
   gcTime: 30 * 60_000,
   // A slow first build still leaves its nights kept server-side, so a second
   // try mostly reads them back.

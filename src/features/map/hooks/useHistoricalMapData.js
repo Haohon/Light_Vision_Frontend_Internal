@@ -1,3 +1,4 @@
+import { HISTORICAL_SOURCE_AREA, reresolveHistoricalSelection } from '../historicalSelection';
 import { EMPTY_ARRAY, emptyFeatureCollection } from '../mapViewSettings';
 import {
   HISTORICAL_ISSUE_COLORS,
@@ -364,18 +365,12 @@ export default function useHistoricalMapData({
   // A record describes one hour. When the reviewed hour (or the fault filter)
   // changes, re-resolve the open drawer against the new record set and close it
   // if that lantern no longer had an issue.
+  // A lantern opened from the area's lantern view is kept (historicalSelection.js).
   useEffect(() => {
-    // An empty index means the poles are simply not built at this zoom, which
-    // is not a reason to drop a drawer the operator opened deliberately.
     if (!historicalRecordByIdentity.size) return;
-    setSelectedHistoricalLantern((current) => {
-      if (!current) return current;
-      const identity = String(current.id || current.lantern_id || current.node_id || '');
-      const next = historicalRecordByIdentity.get(identity);
-      if (!next) return null;
-      if (next === current) return current;
-      return { ...next, last_heartbeat_at: next.last_heartbeat_at || next.sampled_at || null };
-    });
+    setSelectedHistoricalLantern((current) =>
+      reresolveHistoricalSelection(current, historicalRecordByIdentity),
+    );
   }, [historicalRecordByIdentity, setSelectedHistoricalLantern]);
 
   const openHistoricalLanternDetails = useCallback(
@@ -406,6 +401,9 @@ export default function useHistoricalMapData({
         fault_label: info.state === record.operating ? null : info.displayLabel,
         telemetry_fresh: Boolean(record.fresh),
         historical_operating_state: record.operating,
+        // Classified by the area view for this hour; not one of the hour's
+        // fault records, so their rebuilds must not close it.
+        historical_source: HISTORICAL_SOURCE_AREA,
       });
     },
     [openHistoricalLanternDetails, selectedParliamentData],

@@ -91,7 +91,7 @@ export const POSITION_INDEX_REWRITE_MS = 60_000;
 // only ever bought dead time: the map sat on the previous scope for
 // ~870ms before the effect appeared. Flip this to true to restore the old
 // defer-until-settle behaviour.
-export const MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES = false;
+export const MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES = true;
 
 // Upper bound on how long the camera waits for its lantern commit to paint.
 export const PARLIAMENT_CAMERA_COMMIT_FALLBACK_MS = 200;
@@ -106,6 +106,9 @@ export const CAMERA_IDLE_FALLBACK_MS = 120;
 export const OVERVIEW_RECONCILE_DELAY_MS = 900;
 
 export const PARLIAMENT_CAMERA_DURATION_MS = 750;
+// After a parliament click the area's lanterns appear once, complete; a load
+// slower than this shows what has arrived instead of a bare area (MapView).
+export const AREA_COMPLETE_WAIT_MS = 10_000;
 
 // The right-click ladder's parliament step flies with fitToSelectedParliament's
 // 950ms default, so a second press inside this window is the operator asking

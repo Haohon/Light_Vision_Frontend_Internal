@@ -70,21 +70,6 @@ export function SchedulesPage() {
   );
 }
 
-export function AlertsPage() {
-  return (
-    <PlaceholderPage
-      title="Alerts & Notifications"
-      description="Monitor system alerts and configure notifications"
-      icon="🔔"
-      features={[
-        { title: 'Rule-based Alerts', description: 'Create custom alert rules' },
-        { title: 'Multi-channel', description: 'Email, SMS, and in-app notifications' },
-        { title: 'Alert History', description: 'View and analyze past alerts' },
-      ]}
-    />
-  );
-}
-
 export function ReportsPage() {
   return (
     <PlaceholderPage
@@ -118,7 +103,6 @@ export function SettingsPage() {
 const pages = {
   groups: GroupsPage,
   schedules: SchedulesPage,
-  alerts: AlertsPage,
   reports: ReportsPage,
   settings: SettingsPage,
 };

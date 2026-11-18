@@ -36,6 +36,20 @@ const COMPACT_ACK_LABELS = Object.freeze({
 });
 const ACK_TONES = Object.freeze({ E2: 'bad', E3: 'bad', E4: 'warn' });
 
+// A reading's ack code as its label (H1 ... H4, E1 ... E4), from either form
+// the feed sends; null for anything else.
+export const ackCodeLabel = (raw) => {
+  const token = String(raw ?? '')
+    .trim()
+    .toUpperCase();
+  if (!token) return null;
+  return ACK_MEANINGS[token] ? token : COMPACT_ACK_LABELS[token.replace(/^0X/, '')] || null;
+};
+// E1 power up, E2 power cut, E3 fault, E4 manual override: a node event
+// rather than a routine H1 / H2 heartbeat.
+export const isEventAck = (label) => /^E[1-4]$/.test(String(label || ''));
+export const ackMeaning = (label) => ACK_MEANINGS[label] || null;
+
 // Tri-state per the workbook's lamp_ctrl column, not a flag: 2 is DIM.
 const LAMP_COMMANDS = Object.freeze({ 0: 'OFF', 1: 'ON', 2: 'DIM' });
 
@@ -83,7 +97,7 @@ const STATUS_RESOLVERS = Object.freeze({
       .toUpperCase();
     if (!token) return null;
     if (token === 'FAKE') return { text: 'Provider placeholder', tone: 'warn' };
-    const label = ACK_MEANINGS[token] ? token : COMPACT_ACK_LABELS[token.replace(/^0X/, '')];
+    const label = ackCodeLabel(token);
     if (!label) return null;
     return { text: ACK_MEANINGS[label], tone: ACK_TONES[label] || null };
   },

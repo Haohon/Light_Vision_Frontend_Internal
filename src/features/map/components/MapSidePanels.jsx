@@ -3,28 +3,27 @@ import CoverageNavigator from '../../../components/map/CoverageNavigator';
 import IncidentNightSummaryPanel from '../../../components/map/IncidentNightSummaryPanel';
 import MapDataPanel from '../../../components/map/MapDataPanel';
 import { MapPanelSkeleton, PanelSection } from '../../../components/map/MapPanelPrimitives';
-import { STATE_FILTER_LABELS } from '../stateDimensions';
+import { STATE_FILTER_LABELS, issueAxisTokens, isStackedFilter } from '../stateDimensions';
 import { Suspense, startTransition } from 'react';
 import { formatMalaysiaDateInput } from '../historicalNight';
-import { formatRelativeTime, getIncidentAge } from '../lanternDetailsFormat';
+import { formatRelativeTime } from '../lanternDetailsFormat';
 import { getGroupName, getLanternDisplayId } from '../lanternIdentity';
-import { getStateBadgeClass, getStateDotClass } from '../lanternStateInfo';
-import { historicalStateInfoOf } from '../historicalStateDimensions';
+import { getStateBadgeClass } from '../lanternStateInfo';
 
 // Moved verbatim out of MapView.jsx; every prop is a MapView value of the same name.
 export default function MapSidePanels({
+  pickSearchGroup,
+  pickSearchLantern,
   HistoricalCoverageNavigator,
   HistoricalTrendSection,
   IncidentNightNavigator,
   activeIssueColorFilter,
   activeOffReason,
-  activeStatusFilterLabel,
   changeIssueFilter,
   changeMapType,
   clearIncidentMapHover,
   commitHistoricalHour,
   filteredParliaments,
-  fitToSelectedParliament,
   focusIncidentNight,
   fullMapLanternDisplayMode,
   getListedLanternStateInfo,
@@ -48,11 +47,9 @@ export default function MapSidePanels({
   isIncidentMode,
   isLiveOverviewFetching,
   isLiveOverviewPending,
-  lanternListRows,
   liveDataStatus,
   mapType,
   openDataSections,
-  openHistoricalAreaLantern,
   openLanternDetails,
   overviewSummary,
   parliaments,
@@ -77,7 +74,6 @@ export default function MapSidePanels({
   setFullMapLanternDisplayMode,
   setHistoricalLanternView,
   setHistoricalMapStatuses,
-  setHoveredNode,
   setIncidentDate,
   setOpenDataSections,
   setSearchQuery,
@@ -93,9 +89,14 @@ export default function MapSidePanels({
   showsHistoricalLanternToggle,
   showsHistoricalLanterns,
   sidePanelBottomInset,
+  stackedFilterCount = null,
+  stackedMarkedCount = null,
   stateCounts,
   usesHistoricalSnapshot,
 }) {
+  const historicalTrendTokens = isStackedFilter(historicalMapStatuses)
+    ? issueAxisTokens(historicalMapStatuses)
+    : historicalMapStatuses;
   return (
     <>
       {/* ---------------------------------------------------------------
@@ -153,23 +154,6 @@ export default function MapSidePanels({
         <MapDataPanel
           bottomInset={sidePanelBottomInset}
           formatRelativeTime={formatRelativeTime}
-          getGroupName={getGroupName}
-          getIncidentAge={getIncidentAge}
-          getLanternDisplayId={getLanternDisplayId}
-          getLanternStateInfo={getListedLanternStateInfo}
-          getStateBadgeClass={getStateBadgeClass}
-          getStateDotClass={getStateDotClass}
-          activeStatusFilterLabel={activeStatusFilterLabel}
-          onClearStatusFilter={() => {
-            setSelectedMapStatuses([]);
-            setSelectedOffReason(null);
-            setSelectedFreshness(null);
-            setSelectedWarning(null);
-          }}
-          lanternListRows={lanternListRows}
-          onShowLanternList={fitToSelectedParliament}
-          onOpenLanternDetails={openLanternDetails}
-          onHoverLantern={setHoveredNode}
           openDataSections={openDataSections}
           overviewSummary={overviewSummary}
           selectedGroup={selectedGroup}
@@ -189,6 +173,8 @@ export default function MapSidePanels({
           onOpen={() => setShowContextPanel(true)}
           onClose={() => setShowContextPanel(false)}
           stateCounts={stateCounts}
+          stackedFilterCount={stackedFilterCount}
+          stackedMarkedCount={stackedMarkedCount}
         />
       )}
 
@@ -219,6 +205,8 @@ export default function MapSidePanels({
             bottomInset={sidePanelBottomInset}
             selectedFaultType={selectedHistoricalFaultType}
             setSelectedFaultType={setSelectedHistoricalFaultType}
+            onPickSearchGroup={pickSearchGroup}
+            onPickSearchLantern={pickSearchLantern}
           />
         </Suspense>
       )}
@@ -230,33 +218,6 @@ export default function MapSidePanels({
         <MapDataPanel
           bottomInset={sidePanelBottomInset}
           formatRelativeTime={formatRelativeTime}
-          getGroupName={(record) => record?.group_id || 'Unassigned group'}
-          getIncidentAge={(record) => {
-            // On a 15- / 30-minute window, fresh is a reading in the hour up
-            // to the window's close (the API's historicalSubHourWindow).
-            if (!historicalWindow.span)
-              return record?.fresh
-                ? `reported in the ${String(historicalHour).padStart(2, '0')}:00 hour`
-                : 'no reading that hour';
-            const closes = `${String(historicalHour).padStart(2, '0')}:${String(historicalWindow.minute + historicalWindow.span - 1).padStart(2, '0')}`;
-            return record?.fresh
-              ? `reported in the hour to ${closes}`
-              : `no reading in the hour to ${closes}`;
-          }}
-          getLanternDisplayId={(record) =>
-            record?.lantern_id || record?.identity_key || 'Unknown lantern'
-          }
-          getLanternStateInfo={historicalStateInfoOf}
-          getStateBadgeClass={getStateBadgeClass}
-          getStateDotClass={getStateDotClass}
-          activeStatusFilterLabel={
-            historicalMapStatuses.length ? STATE_FILTER_LABELS[historicalMapStatuses[0]] || '' : ''
-          }
-          onClearStatusFilter={() => setHistoricalMapStatuses([])}
-          lanternListRows={historicalArea.listRows}
-          onShowLanternList={() => {}}
-          onOpenLanternDetails={openHistoricalAreaLantern}
-          onHoverLantern={() => {}}
           openDataSections={openDataSections}
           overviewSummary={{}}
           selectedGroup={selectedHistoricalGroup}
@@ -266,15 +227,34 @@ export default function MapSidePanels({
           setSelectedMapStatuses={setHistoricalMapStatuses}
           isLiveDataLoading={historicalArea.isLoading}
           isLiveDataUnavailable={historicalArea.isError}
+          loadingNote={
+            historicalArea.isPreparing
+              ? 'Preparing this night. The first visit after a restart can take a few minutes; the panel fills in by itself.'
+              : null
+          }
           isOpen={showContextPanel}
           onOpen={() => setShowContextPanel(true)}
           onClose={() => setShowContextPanel(false)}
           stateCounts={historicalArea.counts}
+          stackedFilterCount={
+            showsHistoricalLanterns && Number.isFinite(historicalArea.stackedShown)
+              ? historicalArea.stackedShown
+              : historicalArea.matches
+                ? historicalArea.matches.length
+                : null
+          }
+          stackedMarkedCount={
+            showsHistoricalLanterns &&
+            Number.isFinite(historicalArea.stackedShown) &&
+            historicalArea.matches
+              ? historicalArea.matches.length
+              : null
+          }
           subtitleOverride={`${selectedHistoricalGroup || selectedParliamentData?.name || 'All Kuala Lumpur'} · ${historicalPanelDateLabel} · ${String(historicalHour).padStart(2, '0')}:00`}
           latePowerEveningLabelOverride="that night"
           filtersHint={
             historicalMapStatuses.length && !showsHistoricalLanterns
-              ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(', ')}. Press the row again for all faults.`
+              ? `Bars show only: ${historicalMapStatuses.map((token) => STATE_FILTER_LABELS[token] || token).join(' + ')}. Press the row again for all faults.`
               : null
           }
           extraSection={
@@ -300,9 +280,12 @@ export default function MapSidePanels({
                   affectedLanterns={historicalAffectedLanterns}
                   areaBars={historicalIssueAreaGeoJson.features.length}
                   snapshotMode={historicalMapQuery.data?.mode}
-                  rowTokens={historicalMapStatuses}
+                  // The chart sums its rows' hourly counts, which cannot
+                  // give "OFF and Lantern fault": with rows stacked it plots
+                  // the fault / issue row alone.
+                  rowTokens={historicalTrendTokens}
                   rowLabel={
-                    historicalMapStatuses
+                    historicalTrendTokens
                       .map((token) => STATE_FILTER_LABELS[token] || token)
                       .join(' + ') || null
                   }

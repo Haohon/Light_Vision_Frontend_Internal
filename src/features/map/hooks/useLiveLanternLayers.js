@@ -1,4 +1,5 @@
 import { ISSUE_AREA_TYPE_FILTERS, LIVE_HEX_COLUMN_STATES } from '../mapConstants';
+import { isCountedInScopeCell } from '../lanternHexScope';
 import { POSITION_INDEX_REWRITE_MS, emptyFeatureCollection } from '../mapViewSettings';
 import {
   buildIssueAreaBaselineBins,
@@ -323,8 +324,12 @@ export default function useLiveLanternLayers({
     lanternsGeoJson.features.length,
     issueAreaLanternsGeoJson.features.length,
   );
+  // A picked hexagon draws its own cell only, on purpose: that is not a network
+  // still loading, and the position index must not fill the area back in
+  // (10 Nov, with the badge below).
   const hasScopedNetworkCoverage =
     selectedParliamentExpectedTotal <= 0 ||
+    Boolean(lanternHexScope?.countedCell) ||
     drawnScopedLanternCount >= selectedParliamentExpectedTotal * 0.9;
   const isScopedNetworkDrawn =
     hasDetailOverview && !isShowingIssueOnlyFallback && hasScopedNetworkCoverage;
@@ -378,13 +383,24 @@ export default function useLiveLanternLayers({
      * happens to win.
      */
     if (!lanternHexScope || !collection.features.length) return collection;
+    // The area's own discs come from displayedMapLanterns, which already keeps
+    // only what the picked column counted (by the same issue state the column
+    // uses). Their `issueState` cannot be re-tested here: the first layer
+    // writes plain ON / OFF into it. Only the stand-ins are tested by it.
+    const scopedIds = lanternHexScope.countedCell
+      ? new Set(lanternsGeoJson.features.map((feature) => feature?.properties?.identity))
+      : null;
     const features = collection.features.filter((feature) => {
       const coordinates = feature?.geometry?.coordinates;
       if (!Array.isArray(coordinates) || coordinates.length < 2) return false;
       const longitude = Number(coordinates[0]);
       const latitude = Number(coordinates[1]);
       if (!Number.isFinite(longitude) || !Number.isFinite(latitude)) return false;
-      return lanternHexScope.keys.has(getHexBin(longitude, latitude, lanternHexScope.radius).key);
+      const key = getHexBin(longitude, latitude, lanternHexScope.radius).key;
+      if (!lanternHexScope.keys.has(key)) return false;
+      const properties = feature.properties || {};
+      if (scopedIds?.has(properties.identity)) return true;
+      return isCountedInScopeCell(lanternHexScope, key, properties.issueState || properties.state);
     });
     if (features.length === collection.features.length) return collection;
     return { type: 'FeatureCollection', features };
@@ -465,8 +481,13 @@ export default function useLiveLanternLayers({
   // Not under a status filter: drawing 13 site issues of 4,770 lanterns is the
   // filter working, and the badge said "held but not drawn" over it. The
   // !hasDetailOverview test below still catches a snapshot that has not come.
+  // A picked hexagon narrows the map to its one cell on purpose (lanternHexScope),
+  // so drawing a few of the area's lanterns is the request, not a load that
+  // stalled: the badge said "Loading full network, showing 0 of 4,724" over
+  // every picked hexagon (user, 10 Nov: "please disable this").
   const isParliamentNetworkUnderRendered = Boolean(
     !hasMapFilters &&
+      !lanternHexScope &&
       selectedParliamentExpectedTotal > 0 &&
       renderedLanternCount < selectedParliamentExpectedTotal * 0.9,
   );
@@ -509,7 +530,7 @@ export default function useLiveLanternLayers({
         reason: parliamentNetworkPartialReason,
       };
     }
-    if (expected > 0 && rendered < expected * 0.9) {
+    if (!lanternHexScope && expected > 0 && rendered < expected * 0.9) {
       return {
         title: 'Loading full network',
         detail: `showing ${rendered.toLocaleString()} of ${expected.toLocaleString()} lanterns`,
@@ -524,6 +545,7 @@ export default function useLiveLanternLayers({
   }, [
     hasMapFilters,
     isAreaNetworkPartial,
+    lanternHexScope,
     parliamentNetworkPartialReason,
     renderedLanternCount,
     selectedParliamentExpectedTotal,

@@ -21,9 +21,10 @@ export async function resolve(specifier, context, next) {
  * as 245 V and looked exactly like a healthy lantern at 176 W (testers,
  * 3 Nov 2026). Both axes are now fixed.
  */
-const { getFixedScale, POWER_SCALE, VOLTAGE_SCALE } = await import(
+const { getFixedScale, normalizeElectricalHistoryRows, POWER_SCALE, VOLTAGE_SCALE } = await import(
   '../src/components/map/lanternDrawer/electricalHistory.js'
 );
+const { ackCodeLabel, isEventAck } = await import('../src/features/map/lanternTelemetryTable.js');
 
 test('a faulty and a healthy lantern get the same power axis', () => {
   const faulty = getFixedScale([2.9, 7.5, 12.9, 8.2, 0], POWER_SCALE);
@@ -68,4 +69,42 @@ test('the chart draws both axes on the fixed scales and their own ticks', () => 
     assert.ok(chart.includes(`ticks={${axis}Scale.ticks}`), `${axis} axis uses the fixed ticks`);
   }
   assert.doesNotMatch(chart, /getChartDomain/);
+});
+
+/*
+| 4 Nov (user): a node event -- E1 power up, E2 power cut, E3 fault, E4 manual
+| override -- gets a red dot by the time in the tooltip; a routine H1 / H2
+| heartbeat keeps the plain one. 8F31's first reading of 2 Nov was an E1.
+*/
+test('each point keeps its ack code, and only E1-E4 are events', () => {
+  const rows = normalizeElectricalHistoryRows([
+    { timestamp: '2026-11-02T10:46:17.000Z', ack_code: 'E1', vrms: 246.5, power_w: 3.2 },
+    { timestamp: '2026-11-02T11:01:17.000Z', ack_code: 'H1', vrms: 245.6, power_w: 12.5 },
+    { timestamp: '2026-11-02T11:31:38.000Z', ack_code: '31', vrms: 0, power_w: 0 },
+    { timestamp: '2026-11-02T11:46:38.000Z', vrms: 249, power_w: 9.5 },
+  ]);
+  assert.deepEqual(
+    rows.map((row) => row.ackCode),
+    ['E1', 'H1', 'E2', null],
+    'the compact 31 reads as E2',
+  );
+  assert.deepEqual(
+    rows.map((row) => isEventAck(row.ackCode)),
+    [true, false, true, false],
+  );
+  for (const code of ['E1', 'E2', 'E3', 'E4']) assert.equal(isEventAck(ackCodeLabel(code)), true);
+  for (const code of ['H1', 'H2', 'H3', 'H4', 'FAKE', '', null])
+    assert.equal(isEventAck(ackCodeLabel(code)), false);
+});
+
+test('the tooltip puts a red dot in its top-right corner for an event only', () => {
+  const chart = readFileSync(
+    new URL('../src/components/map/lanternDrawer/ElectricalHistoryChart.jsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(chart, /const event = isEventAck\(point\.ackCode\)/);
+  assert.match(
+    chart,
+    /\{point\.dateLabel\} · \{point\.timestamp\}[\s\S]*?\{event && \([\s\S]*?ml-auto[\s\S]*?bg-rose-500/,
+  );
 });

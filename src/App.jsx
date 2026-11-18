@@ -22,10 +22,11 @@ preloadPageModule(getPageFromPath()).catch(() => {});
 
 const MapView = lazy(() => preloadPageModule('map'));
 const StatisticsPage = lazy(() => preloadPageModule('dashboard'));
+const StatisticMapPage = lazy(() => preloadPageModule('statmap'));
 const LanternManagement = lazy(() => preloadPageModule('lanterns'));
 const PlaceholderPages = lazy(() => preloadPageModule('schedules'));
 const ReportsPage = lazy(() => preloadPageModule('reports'));
-const NotificationsCenter = lazy(() => preloadPageModule('alerts'));
+const IncidentModule = lazy(() => preloadPageModule('alerts'));
 const MaintenancePage = lazy(() => preloadPageModule('groups'));
 const AccountSettingsPage = lazy(() => preloadPageModule('account'));
 // Loaded on the first F press, so the window costs the main bundle nothing.
@@ -94,7 +95,8 @@ export default function App() {
   const syncAutoTheme = useUiStore((state) => state.syncAutoTheme);
   const accountUser = useUiStore((state) => state.accountUser);
   const accountReady = useUiStore((state) => state.accountReady);
-  const isMapPage = currentPage === 'map';
+  // The Test module is a full-screen map too (user, 17 Nov 2026).
+  const isMapPage = currentPage === 'map' || currentPage === 'statmap';
   const sessionQuery = useAccountSession();
   const canSimulate = hasPermission(accountUser, 'simulation.run');
   // Before anything below renders: the map and its panels read this while
@@ -191,6 +193,8 @@ export default function App() {
     switch (currentPage) {
       case 'dashboard':
         return <StatisticsPage />;
+      case 'statmap':
+        return <StatisticMapPage />;
       case 'map':
         return <MapView />;
       case 'lanterns':
@@ -200,7 +204,7 @@ export default function App() {
       case 'schedules':
         return <PlaceholderPages page="schedules" />;
       case 'alerts':
-        return <NotificationsCenter />;
+        return <IncidentModule />;
       case 'reports':
         return <ReportsPage />;
       case 'account':
@@ -262,7 +266,7 @@ export default function App() {
           </Suspense>
         ) : null}
 
-        {/* Toast Notifications */}
+        {/* Toast messages */}
         <div className="fixed bottom-4 right-4 z-50 space-y-2">
           {toasts.map((toast) => (
             <div

@@ -233,9 +233,9 @@ test('a stale fault is OFF operationally but keeps its last issue state', () => 
   });
 
   assert.equal(getLanternDisplayState(device).state, 'OFF');
-  // R18 is the node's relay, so its retained fault is a node fault
-  // (utils/controllerFault.js).
-  assert.equal(getLanternIssueState(device), 'NODE_FAULT');
+  // R18 is the node's relay; since 6 Nov its retained fault counts as a
+  // lantern fault.
+  assert.equal(getLanternIssueState(device), 'LANTERN_FAULT');
 });
 
 test('a stale ordinary ON has no retained issue state', () => {

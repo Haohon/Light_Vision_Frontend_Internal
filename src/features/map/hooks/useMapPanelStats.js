@@ -1,38 +1,52 @@
-import { EMPTY_ARRAY } from '../mapViewSettings';
-import { OFF_REASON_LABELS } from '../offReasons';
+import { CITY_ISSUE_HEX_RADIUS_M, EMPTY_ARRAY } from '../mapViewSettings';
 import {
   STATE_FILTER,
-  STATE_FILTER_LABELS,
   countStateDimensions,
+  getReportedIssue,
   lifecycleOfReport,
 } from '../stateDimensions';
-import {
-  blackoutZoneSignature,
-  buildBlackoutZones,
-  collectMemberPositions,
-} from '../blackoutZones';
+import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation.js';
+
+/*
+ * A city row the API counts from what it detected (late power ON, under-
+ * voltage), corrected for the site issues reported by hand on the city points:
+ * +1 for each reported under `row` that was not detected there, -1 for each
+ * detected there but reported as another site issue.
+ */
+export const reportedSiteCorrection = (devices = [], row, isDetected) => {
+  let delta = 0;
+  for (const device of Array.isArray(devices) ? devices : []) {
+    const reported = getReportedIssue(device);
+    if (reported?.section !== 'site') continue;
+    const detected = Boolean(isDetected(device));
+    if (reported.row === row && !detected) delta += 1;
+    else if (reported.row !== row && detected) delta -= 1;
+  }
+  return delta;
+};
+import { blackoutZoneSignature, buildMapCellZones, collectMemberPositions } from '../blackoutZones';
 import { clusterBlackoutRows, clusterStartClock, getBlackoutClusters } from '../blackoutClusters';
 import {
   getLatePowerOnGroups,
   latePowerOnGroupsInArea,
   latePowerOnGroupsInGroup,
+  LATE_POWER_ON_BRIDGE_CELLS,
   latePowerOnZoneInputs,
 } from '../latePowerOnGroups';
 import { describeDefaultProfile } from '../controlProfile';
-import { getGroupName, getLanternDisplayId, isDeviceInGroup } from '../lanternIdentity';
-import { getLanternCountedState, matchesAffectedStatus } from '../lanternStateInfo';
-import { getLanternFreshness } from '../../../utils/lanternStatus';
+import { isDeviceInGroup } from '../lanternIdentity';
+import { isFreshTelemetry } from '../../../utils/lanternStatus';
 import { getLanternPosition } from '../geometry/index.js';
 import { listOpenFieldReports } from '../../../api/fieldReports';
 import { normalizeName } from '../lanternAreas';
 import { queryKeys } from '../../../query/queryKeys';
-import { useMemo, useRef } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
+import { useUiStore } from '../../../store';
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
 export default function useMapPanelStats({
-  activeOffReason,
   bootstrapOverview,
   controlClock,
   historicalBlackoutGroups,
@@ -43,23 +57,15 @@ export default function useMapPanelStats({
   lanterns,
   liveGroupSnapshots,
   mapVisibleLanterns,
-  matchesSelectedMapFilters,
-  openDataSections,
   overviewSummary,
-  panelLanterns,
-  searchQuery,
+  parliamentFlightActive,
   selectedAffectedRoad,
-  selectedAffectedStatus,
-  selectedFreshness,
   selectedGroup,
-  selectedGroupLanterns,
   selectedMapStatuses,
   selectedParliamentData,
-  selectedWarning,
   showsSiteIssueMarkers,
   stats,
   usesHistoricalSnapshot,
-  visibleLanterns,
   visualSelectedParliament,
 }) {
   /*
@@ -164,7 +170,11 @@ export default function useMapPanelStats({
     const signature = blackoutZoneSignature(groups, positions, selectedId);
     const cached = blackoutZonesCacheRef.current;
     if (cached.zones && cached.signature === signature) return cached.zones;
-    const zones = buildBlackoutZones(groups, positions, { selectedId });
+    // The map's own 45 m cells, as late power ON's below (user, 4 Nov).
+    const zones = buildMapCellZones(groups, positions, {
+      radiusM: CITY_ISSUE_HEX_RADIUS_M,
+      selectedId,
+    });
     blackoutZonesCacheRef.current = { signature, zones };
     return zones;
   }, [
@@ -217,17 +227,26 @@ export default function useMapPanelStats({
     const signature = blackoutZoneSignature(groups, positions, null);
     const cached = latePowerOnZonesCacheRef.current;
     if (cached.zones && cached.signature === signature) return cached.zones;
-    const zones = buildBlackoutZones(groups, positions);
+    // The map's own 45 m cells its late lanterns stand in, the ones their
+    // peers are found in, every group in one layer; a group's patches up to
+    // LATE_POWER_ON_BRIDGE_CELLS apart are drawn as one (user, 5 Nov).
+    const zones = buildMapCellZones(groups, positions, {
+      radiusM: CITY_ISSUE_HEX_RADIUS_M,
+      bridgeCells: LATE_POWER_ON_BRIDGE_CELLS,
+    });
     latePowerOnZonesCacheRef.current = { signature, zones };
     return zones;
   }, [latePowerOnGroups, showsLatePowerOnZones]);
 
   // Open field reports, for the city view's lifecycle rows: the city view
   // holds only fault points, and a lantern out of service is not one.
+  // Needs a sign-in: asked once the server has confirmed the session, not on
+  // the remembered one, which may have expired (403, 13 Nov 2026).
+  const accountVerified = useUiStore((state) => state.accountVerified);
   const openFieldReportsQuery = useQuery({
     queryKey: queryKeys.fieldReports.open,
     queryFn: ({ signal }) => listOpenFieldReports({ signal }),
-    enabled: !usesHistoricalSnapshot,
+    enabled: !usesHistoricalSnapshot && accountVerified,
     staleTime: 60_000,
     refetchInterval: 120_000,
     refetchIntervalInBackground: false,
@@ -268,15 +287,21 @@ export default function useMapPanelStats({
     }
     if (selectedParliamentData || visualSelectedParliament) {
       if (isAreaNetworkPartial) return { ...counts, loading: true };
-      counts.fresh = panelMapLanterns.filter(
-        (device) => getLanternFreshness(device) === 'FRESH',
-      ).length;
+      // Reported in the last 60 minutes (user, 17 Nov 2026).
+      counts.fresh = panelMapLanterns.filter((device) => isFreshTelemetry(device)).length;
       return counts;
     }
     // The city view holds no late lantern (they are not fault points), so it
-    // takes the API's count of them.
+    // takes the API's count of them -- corrected for the lanterns with a site
+    // issue reported by hand, which the city points do carry (user, 6 Nov):
+    // one reported late that was not detected late adds itself, one detected
+    // late but reported as another site issue moves there.
     if (latePowerOn?.ready) {
-      counts.site.LATE_POWER_ON = Number(latePowerOn.lanterns || 0);
+      counts.site.LATE_POWER_ON =
+        Number(latePowerOn.lanterns || 0) +
+        reportedSiteCorrection(panelMapLanterns, 'LATE_POWER_ON', (device) =>
+          Number.isFinite(Number(device?.late_power_on_min ?? NaN)),
+        );
       counts.latePowerOnStreets = Number(latePowerOn.streets || 0);
     }
     const total = Number(stats.total || 0);
@@ -327,7 +352,14 @@ export default function useMapPanelStats({
       };
     }
     const underVoltage = Number(overviewSummary?.warning_counts?.under_voltage);
-    if (Number.isFinite(underVoltage)) counts.site.UNDER_VOLTAGE = underVoltage;
+    if (Number.isFinite(underVoltage))
+      counts.site.UNDER_VOLTAGE =
+        underVoltage +
+        reportedSiteCorrection(
+          panelMapLanterns,
+          'UNDER_VOLTAGE',
+          (device) => getStreetlightRuleWarning(device)?.ruleId === 'R10',
+        );
     // The city view holds only fault points: the Control Profile counts are
     // the API's, over every lantern, as of its response (a dash without them).
     const control = overviewSummary?.control_counts;
@@ -371,80 +403,26 @@ export default function useMapPanelStats({
     visualSelectedParliament,
   ]);
 
-  // Names the active sidebar filter for the right panel, so a short lantern
-  // list always says why it is short.
-  const activeStatusFilterLabel = useMemo(() => {
-    const labels = {
-      SITE_ISSUE: 'Site issue',
-      LANTERN_FAULT: 'Lantern fault',
-      DAY_BURNER: 'Day burner',
-      ON: 'On',
-      OFF: 'Off',
-    };
-    const parts = selectedMapStatuses.map((status) =>
-      status === 'OFF' && activeOffReason
-        ? OFF_REASON_LABELS[activeOffReason]
-        : STATE_FILTER_LABELS[status] || labels[status] || status.replaceAll('_', ' '),
-    );
-    // Named too, so a list shortened by the freshness filter says so rather
-    // than looking like the status filter alone did it.
-    if (selectedFreshness === 'FRESH') parts.push('Reporting < 1h');
-    if (selectedFreshness === 'STALE') parts.push('Not reporting > 1h');
-    if (selectedWarning === 'R10') parts.push('Under-voltage');
-    return parts.join(' · ');
-  }, [activeOffReason, selectedFreshness, selectedMapStatuses, selectedWarning]);
-
-  const lanternListRows = useMemo(() => {
-    if (!selectedParliamentData || !openDataSections.lanterns) return [];
-
-    // First, apply group filter if a group is selected
-    let listToDisplay = selectedGroup ? selectedGroupLanterns : visibleLanterns;
-
-    if (selectedAffectedRoad) {
-      listToDisplay = panelLanterns.filter((device) => {
-        if (!isDeviceInGroup(device, selectedAffectedRoad)) return false;
-        // Counted state, as the highlight above and the incident's count.
-        const state = getLanternCountedState(device);
-        return matchesAffectedStatus(device, state, selectedAffectedStatus);
-      });
-    }
-
-    // The left sidebar's status filter narrows this list exactly as it narrows
-    // the map: same predicate, same result set, so the rows an operator reads
-    // are the lanterns they can still see.
-    listToDisplay = listToDisplay.filter(matchesSelectedMapFilters);
-
-    // Second, apply the global search query if it exists
-    const query = searchQuery.toLowerCase().trim();
-    if (query) {
-      listToDisplay = listToDisplay.filter((device) => {
-        const lanternId = String(getLanternDisplayId(device)).toLowerCase();
-        const groupName = String(getGroupName(device)).toLowerCase();
-        return lanternId.includes(query) || groupName.includes(query);
-      });
-    }
-
-    return [...listToDisplay].sort((a, b) =>
-      String(getLanternDisplayId(a)).localeCompare(String(getLanternDisplayId(b))),
-    );
-  }, [
-    matchesSelectedMapFilters,
-    openDataSections.lanterns,
-    panelLanterns,
-    selectedGroup,
-    selectedAffectedRoad,
-    selectedAffectedStatus,
-    searchQuery,
-    selectedGroupLanterns,
-    selectedParliamentData,
-    visibleLanterns,
-  ]);
+  /*
+   * While a parliament flight is in the air, the panel keeps showing what it
+   * showed at the click instead of turning to dashes. The area's lanterns are
+   * applied when the camera stops, and the panel switches to the area in that
+   * same render. Before, it went blank for the whole flight (user, 13 Nov:
+   * "a little second with this loading scene ... load directly"). After the
+   * flight, a genuinely partial area still shows as loading.
+   */
+  const settledStateCountsRef = useRef(null);
+  useEffect(() => {
+    if (stateCounts && stateCounts.loading !== true) settledStateCountsRef.current = stateCounts;
+  }, [stateCounts]);
+  const shownStateCounts =
+    parliamentFlightActive && stateCounts?.loading === true && settledStateCountsRef.current
+      ? settledStateCountsRef.current
+      : stateCounts;
 
   return {
-    activeStatusFilterLabel,
     blackoutZones,
-    lanternListRows,
     latePowerOnZones,
-    stateCounts,
+    stateCounts: shownStateCounts,
   };
 }

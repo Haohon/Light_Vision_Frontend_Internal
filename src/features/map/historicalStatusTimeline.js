@@ -60,6 +60,10 @@ import {
   toOperationalStatus,
 } from './mapConstants.js';
 import { parseHistoryTimestamp } from './timetableNightClock.js';
+import {
+  isLanternFaultMonitoringPower,
+  LANTERN_FAULT_RULE_IDS,
+} from '../../utils/engineLampBand.js';
 import { LIGHT_VISION_OFFLINE_THRESHOLD_MS } from '../../utils/lanternStatus.js';
 
 /** The fourth timeline state. The other three are the operational statuses. */
@@ -423,8 +427,19 @@ export const buildHistoricalStatusTimeline = ({
             standingRuleId: standing.ruleId,
             standingStatus: standing.status,
             standingNodeOutputs: standing.nodeOutputs,
+            // A lantern fault held by a 21 to under 50 W reading: monitored
+            // until a reading of 50 W or more clears it (user, 18 Nov 2026).
+            monitoring:
+              LANTERN_FAULT_RULE_IDS.includes(String(standing.ruleId || '').toUpperCase()) &&
+              isLanternFaultMonitoringPower(point.telemetry?.power),
           }
-        : { ...point, standingRuleId: null, standingStatus: null, standingNodeOutputs: null };
+        : {
+            ...point,
+            standingRuleId: null,
+            standingStatus: null,
+            standingNodeOutputs: null,
+            monitoring: false,
+          };
     });
 
   // Each observation speaks from its own instant until the next one, and for
@@ -659,6 +674,7 @@ export const buildHistoricalStatusTimeline = ({
      */
     hasFaultAuthority: Array.isArray(ruleIntervals),
     heartbeatCount: points.length,
+    monitoringCount: points.filter((point) => point.monitoring).length,
     leadInPoint: leadIn,
     /*
      * Whether this window can answer the commanded-state rules at all.

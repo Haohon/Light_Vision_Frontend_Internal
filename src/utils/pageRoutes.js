@@ -5,6 +5,8 @@ export const DEFAULT_PAGE = 'map';
 export const PAGE_ROUTES = {
   map: 'map',
   dashboard: 'statistic',
+  // The Test module: Statistic on a map (user, 17 Nov 2026).
+  statmap: 'test',
   lanterns: 'assets',
   groups: 'maintenance',
   schedules: 'schedules',
@@ -16,6 +18,7 @@ export const PAGE_ROUTES = {
 export const PAGE_TITLES = {
   map: 'Live Map',
   dashboard: 'Statistic',
+  statmap: 'Test',
   lanterns: 'Assets',
   groups: 'Maintenance',
   schedules: 'Schedules',

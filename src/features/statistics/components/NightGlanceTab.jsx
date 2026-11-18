@@ -1,0 +1,1575 @@
+/* eslint-disable react/prop-types */
+/*
+ * The Statistic page's "Test" tab (user, 17 Nov 2026): last night at a
+ * glance -- big figures and one clear chart per card, little text. Follows the
+ * area picked in the left list: all Kuala Lumpur, or one parliament, whose
+ * leaderboards then go down to its roads. Data: the Last Night tab's own
+ * summary and per-lantern rows (nightGlance.js).
+ *
+ * Every chart is drawn at its real width in pixels (ChartBox), so its text
+ * keeps one size on any screen (user, 18 Nov: "it is too big now"; a viewBox
+ * scaled to a 2,500-px screen had grown the labels threefold), and answers the
+ * mouse with a highlighted column and a small tooltip, as the 7/30-day charts
+ * do.
+ */
+import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import { Activity, Eye, Lightbulb, Power, Sun, WifiOff } from 'lucide-react';
+import {
+  NIGHT_HOURS,
+  blackoutBars,
+  crewRoads,
+  earlyOffQuarters,
+  issueBars,
+  lateOnHours,
+  nightSla,
+  nightTiles,
+  outcomeRings,
+  silentBlocks,
+  squarify,
+  switchOnHours,
+  switchOnOutcome,
+} from '../nightGlance';
+
+const COLORS = {
+  worked: '#10b981',
+  warning: '#f59e0b',
+  faulty: '#ef4444',
+  node: '#f97316',
+  supply: '#0ea5e9',
+  silent: '#94a3b8',
+  never: '#6366f1',
+  early: '#e11d48',
+  late: '#f59e0b',
+};
+const TEXT = 'fill-slate-800 dark:fill-slate-100';
+const MUTED = 'fill-slate-500 dark:fill-slate-400';
+const FAINT = 'fill-slate-400 dark:fill-slate-500';
+const TRACK = 'fill-slate-100 dark:fill-slate-800';
+const LINE = 'stroke-slate-200 dark:stroke-slate-700';
+// The column under the mouse.
+const BAND = 'fill-slate-900/[0.05] dark:fill-white/[0.06]';
+
+const fmt = (value) => Number(value || 0).toLocaleString('en-US');
+const pctText = (value, digits = 1) =>
+  value === null || value === undefined || !Number.isFinite(value) ? '—' : value.toFixed(digits);
+const share = (part, whole) => (whole > 0 ? `${((part / whole) * 100).toFixed(1)}%` : '—');
+const clip = (text, max) => (text.length > max ? `${text.slice(0, max - 1)}…` : text);
+const clock = (minutesSince19) => {
+  const total = (19 * 60 + Math.round(minutesSince19)) % (24 * 60);
+  return `${String(Math.floor(total / 60)).padStart(2, '0')}:${String(total % 60).padStart(2, '0')}`;
+};
+const duration = (minutes) => {
+  const m = Math.max(0, Math.round(minutes));
+  return m >= 60 ? `${Math.floor(m / 60)} h ${m % 60} min` : `${m} min`;
+};
+
+// --- shared pieces ---------------------------------------------------------------
+
+function Card({ title, note, className = '', children, dashed = false }) {
+  return (
+    <section
+      className={`flex min-w-0 flex-col gap-2 rounded-xl border bg-white p-3.5 dark:bg-slate-900/50 ${
+        dashed
+          ? 'border-dashed border-slate-300 dark:border-slate-700'
+          : 'border-slate-200 dark:border-slate-800'
+      } ${className}`}
+    >
+      {(title || note) && (
+        <div className="flex items-baseline justify-between gap-2">
+          <h3 className="text-[13px] font-bold text-slate-900 dark:text-white">{title}</h3>
+          {note && <span className="text-[11px] font-semibold text-slate-400">{note}</span>}
+        </div>
+      )}
+      {children}
+    </section>
+  );
+}
+
+function Big({ children, className = '' }) {
+  return (
+    <div className={`text-[26px] font-black leading-none tabular-nums tracking-tight ${className}`}>
+      {children}
+    </div>
+  );
+}
+
+function Waiting({ height = 120 }) {
+  return (
+    <div
+      className="grid animate-pulse place-items-center rounded-lg bg-slate-100 text-xs font-semibold text-slate-400 dark:bg-slate-800/60"
+      style={{ height }}
+    >
+      Loading lanterns…
+    </div>
+  );
+}
+
+function Tile({ icon: Icon, tone, value, unit, label }) {
+  return (
+    <div className="flex min-w-0 items-center gap-3 rounded-xl border border-slate-200 bg-white p-3 dark:border-slate-800 dark:bg-slate-900/50">
+      <div className={`grid h-10 w-10 shrink-0 place-items-center rounded-full ${tone}`}>
+        <Icon className="h-[18px] w-[18px]" aria-hidden="true" />
+      </div>
+      <div className="min-w-0">
+        <div className="text-xl font-black leading-tight tabular-nums text-slate-900 dark:text-white">
+          {value}
+          {unit && <span className="ml-1 text-xs font-bold text-slate-400">{unit}</span>}
+        </div>
+        <div className="truncate text-[11px] font-semibold text-slate-500">{label}</div>
+      </div>
+    </div>
+  );
+}
+
+/*
+ * The small dark card that follows the mouse: a title and a row or two,
+ * each value in its series' colour (the 7/30-day charts' tooltip).
+ */
+function Tip({ tip, width }) {
+  if (!tip) return null;
+  const left = Math.max(4, Math.min(tip.x + 14, width - 190));
+  return (
+    <div
+      className="pointer-events-none absolute z-20 min-w-[130px] max-w-[190px] -translate-y-full rounded-lg border border-slate-700 bg-slate-950/95 px-3 py-2 text-xs shadow-xl"
+      style={{ left, top: Math.max(tip.y - 8, 0) }}
+    >
+      <div className="mb-1 font-black text-white">{tip.content.title}</div>
+      {tip.content.rows.map((row) => (
+        <div
+          key={row.label}
+          className="flex items-center justify-between gap-4 font-semibold text-slate-300"
+        >
+          <span>{row.label}</span>
+          <span className="tabular-nums" style={{ color: row.color || '#e2e8f0' }}>
+            {row.value}
+          </span>
+        </div>
+      ))}
+    </div>
+  );
+}
+
+// Hover state for any block that shows Tips: `show(event, content)`.
+function useTip(ref) {
+  const [tip, setTip] = useState(null);
+  const show = useCallback(
+    (event, content) => {
+      const box = ref.current?.getBoundingClientRect();
+      if (!box) return;
+      setTip({ x: event.clientX - box.left, y: event.clientY - box.top, content });
+    },
+    [ref],
+  );
+  const hide = useCallback(() => setTip(null), []);
+  return { tip, show, hide };
+}
+
+/*
+ * A chart drawn in real pixels: measures its width and hands it to the
+ * drawing, which places every mark in pixels at fixed font sizes.
+ */
+function ChartBox({ height, label, children }) {
+  const ref = useRef(null);
+  const [width, setWidth] = useState(0);
+  const { tip, show, hide } = useTip(ref);
+  useLayoutEffect(() => {
+    const node = ref.current;
+    if (!node) return undefined;
+    const update = () => setWidth(Math.round(node.clientWidth));
+    update();
+    if (typeof ResizeObserver === 'undefined') return undefined;
+    const observer = new ResizeObserver(update);
+    observer.observe(node);
+    return () => observer.disconnect();
+  }, []);
+  return (
+    <div ref={ref} className="relative w-full" style={{ height }} onMouseLeave={hide}>
+      {width > 0 && (
+        <svg
+          width={width}
+          height={height}
+          viewBox={`0 0 ${width} ${height}`}
+          role="img"
+          aria-label={label}
+          className="block overflow-visible"
+        >
+          {children({ width, height, show, hide, active: tip?.content?.key ?? null })}
+        </svg>
+      )}
+      <Tip tip={tip} width={width} />
+    </div>
+  );
+}
+
+// --- donut --------------------------------------------------------------------------
+
+function arcPath(cx, cy, r0, r1, a0, a1) {
+  const p = (r, a) => [cx + r * Math.cos(a), cy + r * Math.sin(a)];
+  const large = a1 - a0 > Math.PI ? 1 : 0;
+  const [sx, sy] = p(r1, a0);
+  const [ex, ey] = p(r1, a1);
+  const [ix, iy] = p(r0, a1);
+  const [jx, jy] = p(r0, a0);
+  return `M${sx},${sy}A${r1},${r1} 0 ${large} 1 ${ex},${ey}L${ix},${iy}A${r0},${r0} 0 ${large} 0 ${jx},${jy}Z`;
+}
+
+// The slices of a ring; the one under the mouse stands out a little.
+function DonutPaths({ cx, cy, r0, r1, segments, gap = 0.012, active = null, onHover, onLeave }) {
+  const total = segments.reduce((sum, s) => sum + s.value, 0);
+  if (!total)
+    return (
+      <circle
+        cx={cx}
+        cy={cy}
+        r={(r0 + r1) / 2}
+        fill="none"
+        strokeWidth={r1 - r0}
+        className={LINE}
+      />
+    );
+  let angle = -Math.PI / 2;
+  return segments.map((segment) => {
+    if (!segment.value) return null;
+    const span = (segment.value / total) * Math.PI * 2;
+    const start = angle;
+    angle += span;
+    const lift = active === segment.key ? 5 : 0;
+    const dim = active && active !== segment.key ? 0.45 : 1;
+    const handlers = onHover
+      ? {
+          onMouseMove: (event) => onHover(event, segment),
+          onMouseLeave: onLeave,
+          style: { cursor: 'pointer', transition: 'opacity 120ms' },
+        }
+      : {};
+    if (span >= Math.PI * 2 - 1e-6)
+      return (
+        <circle
+          key={segment.key}
+          cx={cx}
+          cy={cy}
+          r={(r0 + r1) / 2}
+          fill="none"
+          stroke={segment.color}
+          strokeWidth={r1 - r0 + lift}
+          opacity={dim}
+          {...handlers}
+        />
+      );
+    const g = Math.min(gap, span / 3);
+    return (
+      <path
+        key={segment.key}
+        d={arcPath(cx, cy, r0, r1 + lift, start + g / 2, start + span - g / 2)}
+        fill={segment.color}
+        opacity={dim}
+        {...handlers}
+      />
+    );
+  });
+}
+
+// --- SLA ---------------------------------------------------------------------------------
+
+function SlaCard({ sla }) {
+  const segments = [
+    { key: 'worked', label: 'Worked', value: sla.worked, color: COLORS.worked },
+    { key: 'lantern', label: 'Lantern fault', value: sla.lantern, color: COLORS.faulty },
+    { key: 'node', label: 'Node degraded', value: sla.node, color: COLORS.node },
+  ];
+  const met = sla.pct !== null && sla.pct >= sla.target;
+  return (
+    <Card title="SLA" note={`target ${sla.target}%`} className="lg:col-span-4">
+      <ChartBox height={200} label={`SLA ${pctText(sla.pct)}%`}>
+        {({ width, show, hide, active }) => {
+          const cx = width / 2;
+          const cy = 100;
+          const t = -Math.PI / 2 + (sla.target / 100) * Math.PI * 2;
+          return (
+            <>
+              <DonutPaths
+                cx={cx}
+                cy={cy}
+                r0={62}
+                r1={88}
+                segments={segments}
+                active={active}
+                onLeave={hide}
+                onHover={(event, segment) =>
+                  show(event, {
+                    key: segment.key,
+                    title: segment.label,
+                    rows: [
+                      { label: 'Lanterns', value: fmt(segment.value), color: segment.color },
+                      { label: 'Share', value: share(segment.value, sla.counted) },
+                    ],
+                  })
+                }
+              />
+              <line
+                x1={cx + 56 * Math.cos(t)}
+                y1={cy + 56 * Math.sin(t)}
+                x2={cx + 96 * Math.cos(t)}
+                y2={cy + 96 * Math.sin(t)}
+                strokeWidth="2"
+                className="pointer-events-none stroke-slate-800 dark:stroke-slate-100"
+              />
+              <text
+                x={cx}
+                y={cy + 6}
+                textAnchor="middle"
+                fontSize="28"
+                fontWeight="800"
+                className={`pointer-events-none ${TEXT}`}
+              >
+                {pctText(sla.pct)}%
+              </text>
+              <text
+                x={cx}
+                y={cy + 24}
+                textAnchor="middle"
+                fontSize="11"
+                fontWeight="700"
+                className="pointer-events-none"
+                fill={met ? COLORS.worked : COLORS.faulty}
+              >
+                {sla.pct === null ? 'no readings' : met ? 'target met' : 'below target'}
+              </text>
+            </>
+          );
+        }}
+      </ChartBox>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
+        {segments.map((segment) => (
+          <span key={segment.key} className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: segment.color }} />
+            {segment.label}
+            <b className="tabular-nums text-slate-900 dark:text-white">{fmt(segment.value)}</b>
+          </span>
+        ))}
+      </div>
+      <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400 dark:border-slate-800">
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full" style={{ background: COLORS.supply }} />
+          Supply problem, excused{' '}
+          <b className="tabular-nums text-slate-600 dark:text-slate-300">{fmt(sla.supply)}</b>
+        </span>
+        <span className="inline-flex items-center gap-1.5">
+          <span className="h-2 w-2 rounded-full" style={{ background: COLORS.silent }} />
+          No signal{' '}
+          <b className="tabular-nums text-slate-600 dark:text-slate-300">{fmt(sla.noSignal)}</b>
+        </span>
+      </div>
+    </Card>
+  );
+}
+
+// --- switch-on timeline -------------------------------------------------------------------
+
+function OutcomeBar({ outcome }) {
+  const reported = outcome.onTime + outcome.late + outcome.neverOn;
+  const parts = [
+    { key: 'on', label: 'On time', value: outcome.onTime, color: COLORS.worked },
+    { key: 'late', label: 'Late', value: outcome.late, color: COLORS.late },
+    { key: 'never', label: 'Never on', value: outcome.neverOn, color: COLORS.never },
+  ];
+  return (
+    <ChartBox height={36} label="Switch-on outcome">
+      {({ width, show, hide, active }) => {
+        let x = 0;
+        return (
+          <>
+            {reported > 0 &&
+              parts.map((part) => {
+                const w = (part.value / reported) * width;
+                const at = x;
+                x += w;
+                if (!part.value) return null;
+                return (
+                  <rect
+                    key={part.key}
+                    x={at}
+                    y={active === part.key ? 0 : 2}
+                    width={Math.max(w - 2, 3)}
+                    height={active === part.key ? 18 : 14}
+                    rx="4"
+                    fill={part.color}
+                    opacity={active && active !== part.key ? 0.5 : 1}
+                    style={{ cursor: 'pointer' }}
+                    onMouseMove={(event) =>
+                      show(event, {
+                        key: part.key,
+                        title: part.label,
+                        rows: [
+                          { label: 'Lanterns', value: fmt(part.value), color: part.color },
+                          { label: 'Of those reporting', value: share(part.value, reported) },
+                        ],
+                      })
+                    }
+                    onMouseLeave={hide}
+                  />
+                );
+              })}
+            <text x="0" y="32" fontSize="11" fontWeight="700" className={MUTED}>
+              On time {fmt(outcome.onTime)}
+            </text>
+            <text
+              x={width / 2}
+              y="32"
+              textAnchor="middle"
+              fontSize="11"
+              fontWeight="700"
+              fill={COLORS.late}
+            >
+              Late {fmt(outcome.late)}
+            </text>
+            <text
+              x={width}
+              y="32"
+              textAnchor="end"
+              fontSize="11"
+              fontWeight="700"
+              className={MUTED}
+            >
+              Never on {fmt(outcome.neverOn)}
+            </text>
+          </>
+        );
+      }}
+    </ChartBox>
+  );
+}
+
+function SwitchOnCard({ outcome, hours, quarters, rowsLoading }) {
+  const top = Math.max(1, ...hours.map((h) => h.onTime + h.late));
+  const earlyMax = Math.max(1, ...quarters.map((q) => q.lanterns));
+  return (
+    <Card
+      title="Switch-on timeline"
+      note="first ON per hour · early OFF below the line"
+      className="lg:col-span-8"
+    >
+      <div className="flex items-end gap-4">
+        <div className="shrink-0">
+          <Big className="text-emerald-500">
+            {pctText(outcome.onByPct)}
+            <span className="ml-1 text-xs font-bold text-slate-400">%</span>
+          </Big>
+          <div className="text-[11px] font-semibold text-slate-400">ON by 07:00</div>
+        </div>
+        <div className="min-w-0 flex-1">
+          <OutcomeBar outcome={outcome} />
+        </div>
+      </div>
+      <ChartBox height={196} label="First ON per hour and early OFF">
+        {({ width, show, hide, active }) => {
+          const L = 30;
+          const R = width - 6;
+          const base = 128;
+          const slot = (R - L) / 12;
+          const barW = Math.min(slot * 0.56, 46);
+          const scale = (value) => Math.sqrt(value / top) * 96;
+          return (
+            <>
+              <rect
+                x={L}
+                y="16"
+                width={slot * 2}
+                height={base - 16}
+                fill={COLORS.worked}
+                opacity="0.07"
+              />
+              <rect
+                x={L + slot * 10}
+                y={base}
+                width={slot * 2}
+                height="64"
+                fill={COLORS.early}
+                opacity="0.06"
+              />
+              <line x1={L} y1={base} x2={R} y2={base} strokeWidth="1.5" className={LINE} />
+              <text x={L + 4} y="11" fontSize="10.5" fontWeight="700" fill={COLORS.worked}>
+                on time
+              </text>
+              <text x={L + slot * 2 + 4} y="11" fontSize="10.5" fontWeight="700" fill={COLORS.late}>
+                late ON →
+              </text>
+              {hours.map((h, i) => {
+                const value = h.onTime + h.late;
+                const cx = L + slot * i + slot / 2;
+                const hh = scale(value);
+                const lateH = value ? (h.late / value) * hh : 0;
+                const key = `h${h.hour}`;
+                return (
+                  <g key={h.hour}>
+                    {active === key && (
+                      <rect
+                        x={L + slot * i + 1}
+                        y="14"
+                        width={slot - 2}
+                        height={base - 14}
+                        rx="4"
+                        className={BAND}
+                      />
+                    )}
+                    {value > 0 && (
+                      <rect
+                        x={cx - barW / 2}
+                        y={base - hh}
+                        width={barW}
+                        height={Math.max(hh, 2)}
+                        rx="4"
+                        fill={COLORS.worked}
+                      />
+                    )}
+                    {lateH > 0 && (
+                      <rect
+                        x={cx - barW / 2}
+                        y={base - lateH}
+                        width={barW}
+                        height={Math.max(lateH, 2)}
+                        rx="4"
+                        fill={COLORS.late}
+                      />
+                    )}
+                    <text
+                      x={cx}
+                      y={base - hh - 5}
+                      textAnchor="middle"
+                      fontSize="11"
+                      fontWeight="800"
+                      className={value ? TEXT : FAINT}
+                    >
+                      {fmt(value)}
+                    </text>
+                    <text
+                      x={L + slot * i}
+                      y={base + 13}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="600"
+                      className={MUTED}
+                    >
+                      {String(NIGHT_HOURS[i]).padStart(2, '0')}:00
+                    </text>
+                    <rect
+                      x={L + slot * i}
+                      y="0"
+                      width={slot}
+                      height={base}
+                      fill="transparent"
+                      onMouseMove={(event) =>
+                        show(event, {
+                          key,
+                          title: `${String(h.hour).padStart(2, '0')}:00 – ${String((h.hour + 1) % 24).padStart(2, '0')}:00`,
+                          rows: [
+                            { label: 'On time', value: fmt(h.onTime), color: COLORS.worked },
+                            { label: 'Late ON', value: fmt(h.late), color: COLORS.late },
+                          ],
+                        })
+                      }
+                      onMouseLeave={hide}
+                    />
+                  </g>
+                );
+              })}
+              <text
+                x={R}
+                y={base + 13}
+                textAnchor="end"
+                fontSize="10"
+                fontWeight="600"
+                className={MUTED}
+              >
+                07:00
+              </text>
+              <text
+                x={L + slot * 10 - 6}
+                y={base + 34}
+                textAnchor="end"
+                fontSize="10.5"
+                fontWeight="700"
+                fill={COLORS.early}
+              >
+                early OFF {fmt(outcome.earlyOff)} ↓
+              </text>
+              {/* 06:00-06:45 in quarters, under the 06:00 hour; 05:00's are with them in the Early OFF card. */}
+              {!rowsLoading &&
+                quarters.slice(4).map((q, i) => {
+                  const qx = L + slot * 11 + (i * slot) / 4;
+                  const h = (q.lanterns / earlyMax) * 40;
+                  const key = `q${q.label}`;
+                  return (
+                    <g key={q.label}>
+                      {active === key && (
+                        <rect x={qx} y={base + 2} width={slot / 4} height="60" className={BAND} />
+                      )}
+                      {q.lanterns > 0 && (
+                        <>
+                          <rect
+                            x={qx + 2}
+                            y={base + 16}
+                            width={Math.max(slot / 4 - 4, 2)}
+                            height={h}
+                            rx="2"
+                            fill={COLORS.early}
+                          />
+                          <text
+                            x={qx + slot / 8}
+                            y={base + 27 + h}
+                            textAnchor="middle"
+                            fontSize="10"
+                            fontWeight="800"
+                            fill={COLORS.early}
+                          >
+                            {q.lanterns}
+                          </text>
+                        </>
+                      )}
+                      <rect
+                        x={qx}
+                        y={base + 2}
+                        width={slot / 4}
+                        height="62"
+                        fill="transparent"
+                        onMouseMove={(event) =>
+                          show(event, {
+                            key,
+                            title: `Early OFF from ${q.label}`,
+                            rows: [
+                              { label: 'Lanterns', value: fmt(q.lanterns), color: COLORS.early },
+                            ],
+                          })
+                        }
+                        onMouseLeave={hide}
+                      />
+                    </g>
+                  );
+                })}
+            </>
+          );
+        }}
+      </ChartBox>
+    </Card>
+  );
+}
+
+// --- late on / early off -----------------------------------------------------------------
+
+function LateOnCard({ late, bins, rowsLoading }) {
+  const max = Math.max(1, ...bins.map((b) => b.lanterns));
+  const maxHour = Math.max(10, ...bins.map((b) => b.hours));
+  return (
+    <Card title="Late ON" note="hours late" className="lg:col-span-3">
+      <Big className="text-amber-500">{fmt(late)}</Big>
+      {rowsLoading ? (
+        <Waiting height={120} />
+      ) : (
+        <ChartBox height={120} label="How late the Late ON lanterns were">
+          {({ width, show, hide, active }) => {
+            const L = 8;
+            const R = width - 8;
+            const base = 96;
+            const slot = (R - L) / maxHour;
+            const barW = Math.min(slot * 0.7, 26);
+            return (
+              <>
+                <line x1={L} y1={base} x2={R} y2={base} strokeWidth="1.5" className={LINE} />
+                {bins.map((b) => {
+                  const cx = L + slot * (b.hours - 0.5);
+                  const h = (b.lanterns / max) * 70;
+                  const key = `l${b.hours}`;
+                  return (
+                    <g key={b.hours}>
+                      {active === key && (
+                        <rect
+                          x={cx - slot / 2 + 1}
+                          y="4"
+                          width={slot - 2}
+                          height={base - 4}
+                          rx="3"
+                          className={BAND}
+                        />
+                      )}
+                      <rect
+                        x={cx - barW / 2}
+                        y={base - h}
+                        width={barW}
+                        height={h}
+                        rx="3"
+                        fill={COLORS.late}
+                      />
+                      <text
+                        x={cx}
+                        y={base - h - 4}
+                        textAnchor="middle"
+                        fontSize="10"
+                        fontWeight="800"
+                        className={TEXT}
+                      >
+                        {b.lanterns}
+                      </text>
+                      <rect
+                        x={cx - slot / 2}
+                        y="0"
+                        width={slot}
+                        height={base}
+                        fill="transparent"
+                        onMouseMove={(event) =>
+                          show(event, {
+                            key,
+                            title: `${b.hours}–${b.hours + 1} h late`,
+                            rows: [
+                              { label: 'Late ON', value: fmt(b.lanterns), color: COLORS.late },
+                            ],
+                          })
+                        }
+                        onMouseLeave={hide}
+                      />
+                    </g>
+                  );
+                })}
+                {[1, Math.round(maxHour / 2), maxHour].map((h, i) => (
+                  <text
+                    key={h}
+                    x={L + slot * (h - 0.5)}
+                    y={base + 14}
+                    textAnchor={i === 0 ? 'start' : i === 2 ? 'end' : 'middle'}
+                    fontSize="10"
+                    fontWeight="600"
+                    className={MUTED}
+                  >
+                    {h}h
+                  </text>
+                ))}
+                {!bins.length && (
+                  <text
+                    x={width / 2}
+                    y="56"
+                    textAnchor="middle"
+                    fontSize="11"
+                    fontWeight="600"
+                    className={FAINT}
+                  >
+                    None late
+                  </text>
+                )}
+              </>
+            );
+          }}
+        </ChartBox>
+      )}
+    </Card>
+  );
+}
+
+function EarlyOffCard({ earlyOff, quarters, rowsLoading }) {
+  const max = Math.max(1, ...quarters.map((q) => q.lanterns));
+  return (
+    <Card title="Early OFF" note="05:00 – 07:00" className="lg:col-span-3">
+      <Big className="text-rose-600">{fmt(earlyOff)}</Big>
+      {rowsLoading ? (
+        <Waiting height={120} />
+      ) : (
+        <ChartBox height={120} label="Early OFF by quarter hour">
+          {({ width, show, hide, active }) => {
+            const L = 8;
+            const R = width - 8;
+            const base = 96;
+            const slot = (R - L) / 8;
+            const barW = Math.min(slot * 0.7, 26);
+            return (
+              <>
+                <line x1={L} y1={base} x2={R} y2={base} strokeWidth="1.5" className={LINE} />
+                {quarters.map((q, i) => {
+                  const cx = L + slot * i + slot / 2;
+                  const h = (q.lanterns / max) * 70;
+                  const key = `e${q.label}`;
+                  return (
+                    <g key={q.label}>
+                      {active === key && (
+                        <rect
+                          x={L + slot * i + 1}
+                          y="4"
+                          width={slot - 2}
+                          height={base - 4}
+                          rx="3"
+                          className={BAND}
+                        />
+                      )}
+                      <rect
+                        x={cx - barW / 2}
+                        y={base - Math.max(h, 2)}
+                        width={barW}
+                        height={Math.max(h, 2)}
+                        rx="3"
+                        fill={q.lanterns ? COLORS.early : undefined}
+                        className={q.lanterns ? undefined : TRACK}
+                      />
+                      {q.lanterns > 0 && (
+                        <text
+                          x={cx}
+                          y={base - h - 4}
+                          textAnchor="middle"
+                          fontSize="10"
+                          fontWeight="800"
+                          className={TEXT}
+                        >
+                          {q.lanterns}
+                        </text>
+                      )}
+                      <rect
+                        x={L + slot * i}
+                        y="0"
+                        width={slot}
+                        height={base}
+                        fill="transparent"
+                        onMouseMove={(event) =>
+                          show(event, {
+                            key,
+                            title: `From ${q.label}`,
+                            rows: [
+                              { label: 'Early OFF', value: fmt(q.lanterns), color: COLORS.early },
+                            ],
+                          })
+                        }
+                        onMouseLeave={hide}
+                      />
+                    </g>
+                  );
+                })}
+                {['05:00', '05:30', '06:00', '06:30', '07:00'].map((t, i) => (
+                  <text
+                    key={t}
+                    x={L + slot * 2 * i}
+                    y={base + 14}
+                    textAnchor={i === 0 ? 'start' : i === 4 ? 'end' : 'middle'}
+                    fontSize="10"
+                    fontWeight="600"
+                    className={MUTED}
+                  >
+                    {t}
+                  </text>
+                ))}
+              </>
+            );
+          }}
+        </ChartBox>
+      )}
+    </Card>
+  );
+}
+
+// --- blackout groups -------------------------------------------------------------------
+
+const AREA_PALETTE = [
+  '#ef4444',
+  '#8b5cf6',
+  '#0ea5e9',
+  '#14b8a6',
+  '#f59e0b',
+  '#ec4899',
+  '#22c55e',
+  '#6366f1',
+  '#f97316',
+  '#06b6d4',
+  '#a3a3a3',
+];
+
+function BlackoutCard({ bars }) {
+  const areas = [...new Set(bars.map((bar) => bar.area))];
+  const colorOf = (area) => AREA_PALETTE[areas.indexOf(area) % AREA_PALETTE.length];
+  const rowH = 22;
+  const lanterns = bars.reduce((sum, bar) => sum + bar.lanterns, 0);
+  return (
+    <Card
+      title="Blackout groups"
+      note={`${bars.length} ${bars.length === 1 ? 'group' : 'groups'} · ${fmt(lanterns)} lanterns · bar = dark time, thickness = lanterns`}
+      className="lg:col-span-6"
+    >
+      {!bars.length ? (
+        <div className="grid h-24 place-items-center text-sm font-semibold text-slate-400">
+          No blackout last night
+        </div>
+      ) : (
+        <ChartBox height={44 + bars.length * rowH} label="Blackout groups over the night">
+          {({ width, show, hide, active }) => {
+            const GL = Math.min(170, width * 0.32);
+            const GR = width - 30;
+            const gx = (minutes) => GL + (minutes / 720) * (GR - GL);
+            const axisY = 6 + bars.length * rowH;
+            let legendX = GL;
+            return (
+              <>
+                {[0, 120, 240, 360, 480, 600, 720].map((m) => (
+                  <g key={m}>
+                    <line
+                      x1={gx(m)}
+                      y1="2"
+                      x2={gx(m)}
+                      y2={axisY}
+                      strokeWidth="1"
+                      className={LINE}
+                    />
+                    <text
+                      x={gx(m)}
+                      y={axisY + 13}
+                      textAnchor="middle"
+                      fontSize="10"
+                      fontWeight="600"
+                      className={MUTED}
+                    >
+                      {clock(m)}
+                    </text>
+                  </g>
+                ))}
+                {bars.map((bar, i) => {
+                  const y = 4 + i * rowH + rowH / 2;
+                  const th = Math.min(4 + Math.sqrt(bar.lanterns) * 1.8, rowH - 4);
+                  const x0 = gx(bar.start);
+                  const w = Math.max(gx(bar.end) - x0, 5);
+                  const key = `b${i}`;
+                  return (
+                    <g key={key}>
+                      {active === key && (
+                        <rect
+                          x="0"
+                          y={y - rowH / 2}
+                          width={width}
+                          height={rowH}
+                          rx="4"
+                          className={BAND}
+                        />
+                      )}
+                      <text
+                        x={GL - 8}
+                        y={y + 3.5}
+                        textAnchor="end"
+                        fontSize="11"
+                        fontWeight="700"
+                        className={TEXT}
+                      >
+                        {clip(bar.name, Math.max(8, Math.floor(GL / 6.6)))}
+                      </text>
+                      <rect x={GL} y={y - 1} width={GR - GL} height="2" className={TRACK} />
+                      <rect
+                        x={x0}
+                        y={y - th / 2}
+                        width={w}
+                        height={th}
+                        rx={th / 2}
+                        fill={colorOf(bar.area)}
+                      />
+                      <text
+                        x={Math.min(x0 + w + 5, GR + 4)}
+                        y={y + 4}
+                        fontSize="10.5"
+                        fontWeight="800"
+                        className={TEXT}
+                      >
+                        {bar.lanterns}
+                      </text>
+                      <rect
+                        x="0"
+                        y={y - rowH / 2}
+                        width={width}
+                        height={rowH}
+                        fill="transparent"
+                        onMouseMove={(event) =>
+                          show(event, {
+                            key,
+                            title: bar.name,
+                            rows: [
+                              { label: 'Area', value: bar.area },
+                              { label: 'Dark', value: `${clock(bar.start)} → ${clock(bar.end)}` },
+                              { label: 'For', value: duration(bar.end - bar.start) },
+                              {
+                                label: 'Lanterns',
+                                value: fmt(bar.lanterns),
+                                color: colorOf(bar.area),
+                              },
+                            ],
+                          })
+                        }
+                        onMouseLeave={hide}
+                      />
+                    </g>
+                  );
+                })}
+                {areas.map((area) => {
+                  const lx = legendX;
+                  legendX += area.length * 6.2 + 28;
+                  return (
+                    <g key={area}>
+                      <circle cx={lx + 4} cy={axisY + 30} r="4" fill={colorOf(area)} />
+                      <text
+                        x={lx + 12}
+                        y={axisY + 34}
+                        fontSize="10.5"
+                        fontWeight="600"
+                        className={MUTED}
+                      >
+                        {area}
+                      </text>
+                    </g>
+                  );
+                })}
+              </>
+            );
+          }}
+        </ChartBox>
+      )}
+    </Card>
+  );
+}
+
+// --- faults & issues -------------------------------------------------------------------------
+
+function IssuesCard({ rows }) {
+  const max = Math.max(1, ...rows.map((row) => row.total));
+  return (
+    <Card title="Faults & issues" note="lanterns" className="lg:col-span-8">
+      <ChartBox height={140} label="Device faults, site issues and asset conditions">
+        {({ width, show, hide, active }) => {
+          const IL = 150;
+          const IR = width - 4;
+          return rows.map((row, i) => {
+            const y = 4 + i * 46;
+            let x = IL;
+            let lx = IL;
+            return (
+              <g key={row.key}>
+                <text x="0" y={y + 13} fontSize="12" fontWeight="700" className={TEXT}>
+                  {row.title}
+                </text>
+                <text
+                  x={IL - 10}
+                  y={y + 13}
+                  textAnchor="end"
+                  fontSize="14"
+                  fontWeight="800"
+                  className={TEXT}
+                >
+                  {fmt(row.total)}
+                </text>
+                {row.parts.map((part) => {
+                  const w = (part.value / max) * (IR - IL);
+                  const at = x;
+                  x += w;
+                  const key = `${row.key}-${part.key}`;
+                  const bar = part.value ? (
+                    <rect
+                      key={`b-${part.key}`}
+                      x={at}
+                      y={active === key ? y - 1 : y + 1}
+                      width={Math.max(w - 2, 3)}
+                      height={active === key ? 18 : 14}
+                      rx="3"
+                      fill={part.color}
+                      opacity={active && active !== key && active.startsWith(row.key) ? 0.5 : 1}
+                      style={{ cursor: 'pointer' }}
+                      onMouseMove={(event) =>
+                        show(event, {
+                          key,
+                          title: part.label,
+                          rows: [
+                            { label: 'Lanterns', value: fmt(part.value), color: part.color },
+                            {
+                              label: `Of ${row.title.toLowerCase()}`,
+                              value: share(part.value, row.total),
+                            },
+                          ],
+                        })
+                      }
+                      onMouseLeave={hide}
+                    />
+                  ) : null;
+                  if (!part.value && part.key === 'node') return bar;
+                  const legend = (
+                    <g key={`l-${part.key}`}>
+                      <circle cx={lx + 4} cy={y + 28} r="3.5" fill={part.color} />
+                      <text
+                        x={lx + 11}
+                        y={y + 31.5}
+                        fontSize="10.5"
+                        fontWeight="600"
+                        className={MUTED}
+                      >
+                        {part.label}{' '}
+                        <tspan fontWeight="800" className={TEXT}>
+                          {fmt(part.value)}
+                        </tspan>
+                      </text>
+                    </g>
+                  );
+                  lx += (part.label.length + String(part.value).length) * 6 + 28;
+                  return [bar, legend];
+                })}
+              </g>
+            );
+          });
+        }}
+      </ChartBox>
+    </Card>
+  );
+}
+
+function EnergySlot() {
+  return (
+    <Card title="Night energy" dashed className="lg:col-span-4">
+      <span className="-mt-1 w-fit rounded-full bg-slate-100 px-2 py-0.5 text-[10.5px] font-bold text-slate-500 dark:bg-slate-800">
+        reserved
+      </span>
+      <Big className="text-slate-300 dark:text-slate-600">
+        — <span className="text-xs font-bold">kWh</span>
+      </Big>
+      <svg
+        viewBox="0 0 300 60"
+        preserveAspectRatio="none"
+        className="h-14 w-full"
+        aria-hidden="true"
+      >
+        <path
+          d="M0 48 C40 44 60 18 100 22 S160 42 200 26 260 12 300 16 V60 H0Z"
+          className={TRACK}
+        />
+        <path
+          d="M0 48 C40 44 60 18 100 22 S160 42 200 26 260 12 300 16"
+          fill="none"
+          strokeWidth="2"
+          strokeDasharray="5 5"
+          vectorEffect="non-scaling-stroke"
+          className="stroke-slate-300 dark:stroke-slate-600"
+        />
+      </svg>
+      <div className="text-[11px] font-semibold text-slate-400">
+        Fills in once lanterns report energy
+      </div>
+    </Card>
+  );
+}
+
+// --- leaderboards ---------------------------------------------------------------------------
+
+function RingsCard({ rings, byRoad, scope, rowsLoading }) {
+  const ref = useRef(null);
+  const { tip, show, hide } = useTip(ref);
+  const [width, setWidth] = useState(0);
+  useLayoutEffect(() => {
+    if (ref.current) setWidth(ref.current.clientWidth);
+  }, [rings.length]);
+  return (
+    <Card
+      title={byRoad ? 'How each road did' : 'How each area did'}
+      note={
+        byRoad
+          ? `largest roads in ${scope} · % worked all night · best first`
+          : '% worked all night · best first'
+      }
+    >
+      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
+        {[
+          ['Worked', COLORS.worked],
+          ['Needs checking', COLORS.warning],
+          ['Faulty', COLORS.faulty],
+          ['No signal', COLORS.silent],
+        ].map(([label, color]) => (
+          <span key={label} className="inline-flex items-center gap-1.5">
+            <span className="h-2 w-2 rounded-full" style={{ background: color }} />
+            {label}
+          </span>
+        ))}
+      </div>
+      {rowsLoading ? (
+        <Waiting height={130} />
+      ) : (
+        <div
+          ref={ref}
+          className="relative grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2"
+          onMouseLeave={hide}
+        >
+          {rings.map((ring, i) => {
+            const isActive = tip?.content?.key === ring.name;
+            return (
+              <div
+                key={ring.name}
+                className={`flex cursor-default flex-col items-center rounded-lg py-1 text-center transition-colors ${isActive ? 'bg-slate-100 dark:bg-white/[0.06]' : ''}`}
+                onMouseMove={(event) =>
+                  show(event, {
+                    key: ring.name,
+                    title: `#${i + 1} ${ring.name}`,
+                    rows: [
+                      { label: 'Worked', value: fmt(ring.worked), color: COLORS.worked },
+                      { label: 'Needs checking', value: fmt(ring.warning), color: COLORS.warning },
+                      { label: 'Faulty', value: fmt(ring.faulty), color: COLORS.faulty },
+                      { label: 'No signal', value: fmt(ring.silent), color: COLORS.silent },
+                    ],
+                  })
+                }
+              >
+                <span className="text-[10px] font-black text-slate-400">#{i + 1}</span>
+                <svg
+                  viewBox="0 0 120 120"
+                  width="76"
+                  height="76"
+                  role="img"
+                  aria-label={`${ring.name} ${ring.workedPct.toFixed(1)}% worked`}
+                >
+                  <DonutPaths
+                    cx={60}
+                    cy={60}
+                    r0={40}
+                    r1={54}
+                    gap={0.02}
+                    segments={[
+                      { key: 'w', value: ring.worked, color: COLORS.worked },
+                      { key: 'c', value: ring.warning, color: COLORS.warning },
+                      { key: 'f', value: ring.faulty, color: COLORS.faulty },
+                      { key: 's', value: ring.silent, color: COLORS.silent },
+                    ]}
+                  />
+                  <text
+                    x="60"
+                    y="67"
+                    textAnchor="middle"
+                    fontSize="21"
+                    fontWeight="800"
+                    className={
+                      ring.workedPct >= 50 ? undefined : ring.workedPct >= 1 ? TEXT : FAINT
+                    }
+                    fill={ring.workedPct >= 50 ? COLORS.worked : undefined}
+                  >
+                    {ring.workedPct < 10 ? ring.workedPct.toFixed(1) : ring.workedPct.toFixed(0)}%
+                  </text>
+                </svg>
+                <span className="max-w-full truncate text-[11px] font-bold text-slate-800 dark:text-slate-100">
+                  {ring.name}
+                </span>
+                <span className="text-[10.5px] tabular-nums text-slate-500">
+                  {fmt(ring.worked)} of {fmt(ring.total)}
+                </span>
+              </div>
+            );
+          })}
+          <Tip tip={tip} width={width} />
+        </div>
+      )}
+    </Card>
+  );
+}
+
+function CrewCard({ roads, byRoad, rowsLoading }) {
+  const max = Math.max(1, ...roads.map((road) => road.broken)) * 1.04;
+  const rowH = 26;
+  return (
+    <Card
+      title="Send a crew first"
+      note="lamps to fix per road · % of the road"
+      className="lg:col-span-6"
+    >
+      {rowsLoading ? (
+        <Waiting height={260} />
+      ) : !roads.length ? (
+        <div className="grid h-24 place-items-center text-sm font-semibold text-slate-400">
+          Nothing to fix
+        </div>
+      ) : (
+        <ChartBox height={roads.length * rowH + 4} label="Roads with the most lamps to fix">
+          {({ width, show, hide, active }) => {
+            const CL = 124;
+            const CR = width - 44;
+            return roads.map((road, i) => {
+              const y = 2 + i * rowH;
+              const w = ((CR - CL) * road.broken) / max;
+              const key = `c${road.name}`;
+              return (
+                <g key={road.name}>
+                  {active === key && (
+                    <rect x="0" y={y} width={width} height={rowH} rx="4" className={BAND} />
+                  )}
+                  <text
+                    x="4"
+                    y={y + (byRoad ? 17 : 12)}
+                    fontSize="11.5"
+                    fontWeight="700"
+                    className={TEXT}
+                  >
+                    {clip(road.name, 17)}
+                  </text>
+                  {!byRoad && (
+                    <text x="4" y={y + 23} fontSize="9.5" fontWeight="600" className={FAINT}>
+                      {road.area}
+                    </text>
+                  )}
+                  <rect x={CL} y={y + 6} width={CR - CL} height="13" rx="6.5" className={TRACK} />
+                  <rect
+                    x={CL}
+                    y={y + 6}
+                    width={Math.max(w, 4)}
+                    height="13"
+                    rx="6.5"
+                    fill={COLORS.faulty}
+                  />
+                  <text x={CL + w + 7} y={y + 17} fontSize="11.5" fontWeight="800" className={TEXT}>
+                    {road.broken}
+                  </text>
+                  <text
+                    x={width - 4}
+                    y={y + 17}
+                    textAnchor="end"
+                    fontSize="10"
+                    fontWeight="700"
+                    className={MUTED}
+                  >
+                    {Math.round((road.broken / road.total) * 100)}%
+                  </text>
+                  <rect
+                    x="0"
+                    y={y}
+                    width={width}
+                    height={rowH}
+                    fill="transparent"
+                    onMouseMove={(event) =>
+                      show(event, {
+                        key,
+                        title: road.name,
+                        rows: [
+                          { label: 'Area', value: road.area },
+                          { label: 'Lamps to fix', value: fmt(road.broken), color: COLORS.faulty },
+                          { label: 'Lanterns on the road', value: fmt(road.total) },
+                        ],
+                      })
+                    }
+                    onMouseLeave={hide}
+                  />
+                </g>
+              );
+            });
+          }}
+        </ChartBox>
+      )}
+    </Card>
+  );
+}
+
+function SilentCard({ silent, byRoad, scope, rowsLoading }) {
+  const top = Math.max(1, ...silent.blocks.filter((b) => !b.more).map((b) => b.value));
+  const total = silent.blocks.reduce((sum, b) => sum + b.value, 0);
+  return (
+    <Card
+      title={byRoad ? `Silent roads in ${scope}` : 'Silent areas'}
+      note="lanterns with no signal"
+      className="lg:col-span-6"
+    >
+      <div className="flex flex-wrap items-baseline gap-x-5 gap-y-1">
+        <div>
+          <span className="text-2xl font-black tabular-nums text-slate-900 dark:text-white">
+            {rowsLoading ? '—' : fmt(silent.roads)}
+          </span>
+          <span className="ml-1.5 text-xs font-bold text-slate-400">whole roads silent</span>
+        </div>
+        <div>
+          <span className="text-lg font-black tabular-nums text-slate-900 dark:text-white">
+            {rowsLoading ? '—' : fmt(silent.lanterns)}
+          </span>
+          <span className="ml-1.5 text-xs font-bold text-slate-400">lanterns</span>
+        </div>
+      </div>
+      {rowsLoading ? (
+        <Waiting height={210} />
+      ) : !silent.blocks.length ? (
+        <div className="grid h-24 place-items-center text-sm font-semibold text-slate-400">
+          Every lantern reported
+        </div>
+      ) : (
+        <ChartBox height={210} label="Lanterns with no signal">
+          {({ width, height, show, hide, active }) =>
+            squarify(silent.blocks, width, height).map((cell) => {
+              const key = `s${cell.name}`;
+              const isActive = active === key;
+              return (
+                <g
+                  key={cell.name}
+                  onMouseMove={(event) =>
+                    show(event, {
+                      key,
+                      title: cell.name,
+                      rows: [
+                        { label: 'No signal', value: fmt(cell.value), color: '#cbd5e1' },
+                        { label: 'Of these', value: share(cell.value, total) },
+                      ],
+                    })
+                  }
+                  onMouseLeave={hide}
+                >
+                  <rect
+                    x={cell.x + 2}
+                    y={cell.y + 2}
+                    width={Math.max(cell.w - 4, 1)}
+                    height={Math.max(cell.h - 4, 1)}
+                    rx="6"
+                    fill={COLORS.silent}
+                    fillOpacity={
+                      (cell.more ? 0.18 : 0.3 + 0.55 * (cell.value / top)) + (isActive ? 0.15 : 0)
+                    }
+                    stroke={isActive ? '#f8fafc' : cell.more ? COLORS.silent : 'none'}
+                    strokeWidth={isActive ? 1.5 : 1}
+                    strokeDasharray={cell.more && !isActive ? '4 4' : undefined}
+                  />
+                  {cell.w > 58 && cell.h > 32 && (
+                    <>
+                      <text
+                        x={cell.x + 9}
+                        y={cell.y + 18}
+                        fontSize="11"
+                        fontWeight="700"
+                        className={`pointer-events-none ${TEXT}`}
+                      >
+                        {clip(cell.name, Math.max(4, Math.floor(cell.w / 6.8)))}
+                      </text>
+                      <text
+                        x={cell.x + 9}
+                        y={cell.y + 34}
+                        fontSize={cell.h > 64 ? 15 : 12}
+                        fontWeight="800"
+                        className={`pointer-events-none ${TEXT}`}
+                      >
+                        {fmt(cell.value)}
+                      </text>
+                    </>
+                  )}
+                </g>
+              );
+            })
+          }
+        </ChartBox>
+      )}
+    </Card>
+  );
+}
+
+const EMPTY = Object.freeze({});
+
+export default function NightGlanceTab({
+  nightSummary,
+  loading,
+  rowsLoading,
+  scopeLabel,
+  areaName,
+  byRoad,
+}) {
+  const summary = nightSummary?.summary || EMPTY;
+  const dimensions = nightSummary?.state_dimensions || EMPTY;
+  const turnOn = nightSummary?.turn_on_analysis || EMPTY;
+  const rows = useMemo(
+    () => (Array.isArray(turnOn.lanterns) ? turnOn.lanterns : []),
+    [turnOn.lanterns],
+  );
+
+  const tiles = useMemo(
+    () => nightTiles(summary, dimensions, nightSummary?.uptime_by_parlimen),
+    [summary, dimensions, nightSummary?.uptime_by_parlimen],
+  );
+  const sla = useMemo(() => nightSla(summary), [summary]);
+  const outcome = useMemo(() => switchOnOutcome(turnOn), [turnOn]);
+  const hours = useMemo(() => switchOnHours(turnOn), [turnOn]);
+  const quarters = useMemo(() => earlyOffQuarters(rows), [rows]);
+  const lateBins = useMemo(() => lateOnHours(rows), [rows]);
+  const bars = useMemo(
+    () => blackoutBars(nightSummary?.blackout_groups),
+    [nightSummary?.blackout_groups],
+  );
+  const issues = useMemo(() => issueBars(dimensions), [dimensions]);
+  const rings = useMemo(() => outcomeRings(rows, { byRoad }), [rows, byRoad]);
+  const crew = useMemo(() => crewRoads(rows), [rows]);
+  const silent = useMemo(() => silentBlocks(rows, { byRoad }), [rows, byRoad]);
+
+  if (loading) {
+    return (
+      <div className="grid gap-3">
+        <Waiting height={80} />
+        <Waiting height={240} />
+      </div>
+    );
+  }
+
+  return (
+    <div className="space-y-3">
+      <div>
+        <h2 className="text-base font-black text-slate-900 dark:text-white">
+          Last night at a glance
+        </h2>
+        <div className="text-[11px] font-semibold text-slate-500">{scopeLabel}</div>
+      </div>
+
+      <div className="grid grid-cols-2 gap-3 md:grid-cols-3 xl:grid-cols-6">
+        <Tile
+          icon={Lightbulb}
+          tone="bg-slate-100 text-slate-500 dark:bg-slate-800"
+          value={fmt(tiles.total)}
+          label="Lanterns"
+        />
+        <Tile
+          icon={Sun}
+          tone="bg-amber-100 text-amber-500 dark:bg-amber-500/15"
+          value={fmt(tiles.on)}
+          label="ON"
+        />
+        <Tile
+          icon={Power}
+          tone="bg-indigo-100 text-indigo-500 dark:bg-indigo-500/15"
+          value={fmt(tiles.off)}
+          label="OFF all night"
+        />
+        <Tile
+          icon={WifiOff}
+          tone="bg-slate-100 text-slate-400 dark:bg-slate-800"
+          value={fmt(tiles.noSignal)}
+          label="No signal"
+        />
+        <Tile
+          icon={Eye}
+          tone="bg-emerald-100 text-emerald-500 dark:bg-emerald-500/15"
+          value={pctText(tiles.litPct)}
+          unit="%"
+          label="Lit when seen"
+        />
+        <Tile
+          icon={Activity}
+          tone="bg-teal-100 text-teal-500 dark:bg-teal-500/15"
+          value={pctText(tiles.reportedPct)}
+          unit="%"
+          label="Reported"
+        />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        <SlaCard sla={sla} />
+        <SwitchOnCard
+          outcome={outcome}
+          hours={hours}
+          quarters={quarters}
+          rowsLoading={rowsLoading}
+        />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        <LateOnCard late={outcome.late} bins={lateBins} rowsLoading={rowsLoading} />
+        <EarlyOffCard earlyOff={outcome.earlyOff} quarters={quarters} rowsLoading={rowsLoading} />
+        <BlackoutCard bars={bars} />
+      </div>
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        <IssuesCard rows={issues} />
+        <EnergySlot />
+      </div>
+
+      <RingsCard rings={rings} byRoad={byRoad} scope={areaName} rowsLoading={rowsLoading} />
+
+      <div className="grid gap-3 lg:grid-cols-12">
+        <CrewCard roads={crew} byRoad={byRoad} rowsLoading={rowsLoading} />
+        <SilentCard silent={silent} byRoad={byRoad} scope={areaName} rowsLoading={rowsLoading} />
+      </div>
+    </div>
+  );
+}

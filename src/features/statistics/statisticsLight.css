@@ -1,0 +1,94 @@
+/*
+ * Statistics in the light theme (user, 10 Nov 2026: "the white theme matches
+ * other components, it makes users hard to view").
+ *
+ * The page drew white cards on a near-white page (slate-50), with slate-200
+ * borders and slate-400/500 secondary text -- about 2.6:1 against white, below
+ * the 4.5:1 that normal text needs. Everything ran together.
+ *
+ * Here, for the light theme only (the app root carries .theme-light; dark mode
+ * uses the separate dark: classes and is untouched):
+ *   - the page is a soft grey, so each white section stands out as a card;
+ *   - card and panel borders are a step darker, sections get a real shadow;
+ *   - inner panels are a pale grey, a step apart from their white section;
+ *   - secondary text is slate-600 (7.6:1) and tertiary slate-500 → slate-600;
+ *   - chart axis labels and legends are dark slate, grid lines visible.
+ * Utilities are matched by their exact class, so `dark:text-slate-400` (a
+ * different class) is never affected.
+ */
+.theme-light .stats-page {
+  background-color: #e6ebf2;
+}
+
+/* Text: lift the pale greys to readable ones. */
+.theme-light .stats-page .text-slate-400 {
+  color: #64748b; /* slate-500: only icons and tertiary hints use it */
+}
+.theme-light .stats-page .text-slate-500 {
+  color: #475569; /* slate-600 */
+}
+.theme-light .stats-page .text-slate-600 {
+  color: #334155; /* slate-700 */
+}
+
+/* Borders: a visible edge on every card, row and panel. */
+.theme-light .stats-page .border-slate-100 {
+  border-color: #e2e8f0;
+}
+.theme-light .stats-page .border-slate-200 {
+  border-color: #cbd5e1;
+}
+
+/* Surfaces: white sections on the grey page, pale grey panels inside them. */
+.theme-light .stats-page .bg-white {
+  background-color: #ffffff;
+}
+.theme-light .stats-page .bg-slate-50 {
+  background-color: #f1f5f9;
+}
+.theme-light .stats-page .bg-slate-100 {
+  background-color: #e2e8f0;
+}
+.theme-light .stats-page .shadow-xl {
+  box-shadow:
+    0 1px 2px rgb(15 23 42 / 0.06),
+    0 4px 14px rgb(15 23 42 / 0.07);
+}
+
+/* Charts: dark axis labels and legends, grid lines that show. */
+.theme-light .stats-page .recharts-cartesian-axis-tick-value,
+.theme-light .stats-page .recharts-polar-angle-axis-tick-value {
+  fill: #334155;
+}
+.theme-light .stats-page .recharts-legend-item-text {
+  color: #334155 !important;
+}
+.theme-light .stats-page .recharts-cartesian-grid line {
+  stroke: #cbd5e1;
+}
+
+/* Dark theme: axis labels light enough to read on the dark cards (user,
+   12 Nov: the area names in slate-600 were hard to see). The area names
+   beside the bars are brighter than the scale numbers. */
+.theme-dark .stats-page .recharts-cartesian-axis-tick-value,
+.theme-dark .stats-page .recharts-polar-angle-axis-tick-value {
+  fill: #94a3b8;
+}
+/* Recharts 3 draws axis labels in their own layer, not inside the axis. */
+.theme-dark
+  .stats-page
+  .stats-area-chart
+  .recharts-yAxis-tick-labels
+  .recharts-cartesian-axis-tick-value {
+  fill: #cbd5e1;
+}
+
+/* Dark theme: the grey captions, table headers and lantern ids (slate-500 and
+   dark:slate-500/600) read below 4.5:1 on the dark cards (user, 12 Nov:
+   "any word colour need to be changed" on every period tab); lifted to
+   slate-400. Text that names its own dark colour keeps it. */
+.theme-dark .stats-page .text-slate-500:not([class*='dark:text-']),
+.theme-dark .stats-page .dark\:text-slate-500,
+.theme-dark .stats-page .dark\:text-slate-600 {
+  color: #94a3b8;
+}

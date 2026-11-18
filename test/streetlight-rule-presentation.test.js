@@ -47,8 +47,11 @@ test('a record the engine has not settled shows its lamp, never an invented rule
 });
 
 test("a bare reading is lit or dark by the engine's lamp band", () => {
-  // From 15 W lit, whatever a provider's own text says; under it dark.
-  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 15.2 }).state, 'ON');
+  // From 21 W lit (since 11 Nov; 20 W from 6 Nov, 15 W before), whatever a
+  // provider's own text says; under it dark.
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 21.2 }).state, 'ON');
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 20.2 }).state, 'OFF');
+  assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 16.9 }).state, 'OFF');
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 3.2 }).state, 'OFF');
   // 6AA9 all night: 13 W is a powered driver with its lamp dark.
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 13 }).state, 'OFF');

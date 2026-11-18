@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import {
+  AlertTriangle,
   Ban,
   CalendarClock,
   CircleCheck,
@@ -13,9 +14,16 @@ import {
   X,
 } from 'lucide-react';
 import {
+  DEVICE_ISSUE_TYPES,
+  FIELD_ISSUE_LABELS,
+  FIELD_ISSUE_ROW,
   FIELD_REPORT_CLOSED_LABELS,
   FIELD_REPORT_LIFECYCLE_ROW,
   FIELD_REPORT_PROBLEM_LABELS,
+  INSTALLATION_REPORT_TYPE,
+  OFFERED_LIFECYCLE_TYPES,
+  SITE_ISSUE_TYPES,
+  isFieldIssueReportType,
   closeFieldReport,
   createFieldReport,
   fieldReportPhotoUrl,
@@ -294,9 +302,10 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
   const extendedEnd = new Date(
     Math.max(Number.isFinite(endsMs) ? endsMs : 0, Date.now()) + extensionDays * DAY_MS,
   );
-  const otherConditions = Object.entries(FIELD_REPORT_PROBLEM_LABELS).filter(
-    ([type]) => type !== report.problem_type && type !== 'decommissioned',
-  );
+  const otherConditions = OFFERED_LIFECYCLE_TYPES.map((type) => [
+    type,
+    FIELD_REPORT_PROBLEM_LABELS[type],
+  ]).filter(([type]) => type !== report.problem_type && type !== 'decommissioned');
   const newStatusPeriod = isReviewedReportType(newStatus) ? periods?.[newStatus]?.days : null;
 
   const submit = async (event) => {
@@ -591,6 +600,8 @@ function OpenReport({ node, report, canManage, onChanged }) {
   const [error, setError] = useState('');
   const reviewed = isReviewedReportType(report.problem_type);
   const showReview = reviewed && (report.review_due || closing === 'review');
+  // An issue added by hand keeps the lantern in service (6 Nov).
+  const isIssue = isFieldIssueReportType(report.problem_type);
 
   // The node has sent a reading since the report: maybe fixed or replaced.
   // Only a prompt -- a broken node can still report.
@@ -620,22 +631,36 @@ function OpenReport({ node, report, canManage, onChanged }) {
 
   return (
     <div className="space-y-2">
-      <div className="flex flex-wrap items-center gap-2">
-        <span
-          className="grid h-6 w-6 place-items-center rounded-full text-white"
-          style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
-        >
-          <X className="h-3.5 w-3.5" strokeWidth={3} />
-        </span>
-        <span className="text-sm font-black text-slate-900 dark:text-white">Out of service</span>
-        <span className="rounded border border-slate-400/40 bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-slate-600 dark:text-slate-300">
-          {FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || 'Problem'}
-        </span>
-      </div>
+      {isIssue ? (
+        <div className="flex flex-wrap items-center gap-2">
+          <span className="grid h-6 w-6 place-items-center rounded-full bg-rose-600 text-white">
+            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.5} />
+          </span>
+          <span className="text-sm font-black text-slate-900 dark:text-white">Reported issue</span>
+          <span className="rounded border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-rose-700 dark:text-rose-200">
+            {FIELD_ISSUE_LABELS[report.problem_type]}
+          </span>
+        </div>
+      ) : (
+        <div className="flex flex-wrap items-center gap-2">
+          <span
+            className="grid h-6 w-6 place-items-center rounded-full text-white"
+            style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
+          >
+            <X className="h-3.5 w-3.5" strokeWidth={3} />
+          </span>
+          <span className="text-sm font-black text-slate-900 dark:text-white">Out of service</span>
+          <span className="rounded border border-slate-400/40 bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-slate-600 dark:text-slate-300">
+            {FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || 'Problem'}
+          </span>
+        </div>
+      )}
       <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-        {reviewed && report.lifecycle_ends_at
-          ? `Shown with an X on the map and listed under Asset conditions › ${FIELD_REPORT_LIFECYCLE_ROW[report.problem_type]} until ${formatReportDate(report.lifecycle_ends_at)}. Then an operator reviews it; the marker and status stay as they are until they do.`
-          : `Shown with an X on the map and listed under Asset conditions › ${FIELD_REPORT_LIFECYCLE_ROW[report.problem_type] || FIELD_REPORT_LIFECYCLE_ROW.node_issue} until someone closes it.`}
+        {isIssue
+          ? `Counted under ${FIELD_ISSUE_ROW[report.problem_type]} until someone closes this report. The lantern stays in service and keeps its own ON / OFF.`
+          : reviewed && report.lifecycle_ends_at
+            ? `Shown with an X on the map and listed under Asset conditions › ${FIELD_REPORT_LIFECYCLE_ROW[report.problem_type]} until ${formatReportDate(report.lifecycle_ends_at)}. Then an operator reviews it; the marker and status stay as they are until they do.`
+            : `Shown with an X on the map and listed under Asset conditions › ${FIELD_REPORT_LIFECYCLE_ROW[report.problem_type] || FIELD_REPORT_LIFECYCLE_ROW.node_issue} until someone closes it.`}
       </p>
       {report.review_due && (
         <div className="flex gap-2 rounded-lg border border-amber-400/50 bg-amber-500/10 px-2 py-1.5 text-[11px] font-bold text-amber-800 dark:text-amber-200">
@@ -790,10 +815,16 @@ function NewReportForm({ node, onChanged }) {
   const [foundAt, setFoundAt] = useState(() => toLocalInputValue());
   const [note, setNote] = useState('');
   const [files, setFiles] = useState([]);
-  const [problemType, setProblemType] = useState('node_issue');
+  const [problemType, setProblemType] = useState('node_fault');
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
+  const [replacementNode, setReplacementNode] = useState('');
   const periods = useLifecyclePeriods();
+  // A Device faults / Site issues row, added by hand (6 Nov): in service.
+  const isIssue = isFieldIssueReportType(problemType);
+  // A lantern installed or replaced (16 Nov): recorded, not reported.
+  const isInstallation = problemType === INSTALLATION_REPORT_TYPE;
+  const highlightDays = periods?.newly_installed?.days ?? 90;
   const reviewed = isReviewedReportType(problemType);
   const period = reviewed ? periods?.[problemType] || null : null;
   // Duration and expiry date are one choice, shown both ways (user,
@@ -835,7 +866,13 @@ function NewReportForm({ node, onChanged }) {
     event.preventDefault();
     const foundDate = new Date(foundAt);
     if (Number.isNaN(foundDate.getTime())) {
-      setError(reviewed ? 'Enter the start date.' : 'Enter when the problem was found.');
+      setError(
+        isInstallation
+          ? 'Enter when the lantern was installed.'
+          : reviewed
+            ? 'Enter the start date.'
+            : 'Enter when the problem was found.',
+      );
       return;
     }
     if (
@@ -860,12 +897,15 @@ function NewReportForm({ node, onChanged }) {
         problem_type: problemType,
         found_at: foundDate.toISOString(),
         ...(reviewed ? { lifecycle_days: durationDays } : {}),
+        ...(isInstallation && replacementNode.trim()
+          ? { replacement_node_id: replacementNode.trim() }
+          : {}),
         note: note.trim(),
       });
       const failed = files.length ? await uploadPhotos(report.id, files, 'report') : 0;
       if (failed) {
         window.alert(
-          `The lantern is marked out of service, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`,
+          `The report is saved, but ${failed} photo${failed === 1 ? '' : 's'} could not be uploaded.`,
         );
       }
       onChanged();
@@ -884,28 +924,51 @@ function NewReportForm({ node, onChanged }) {
     <form onSubmit={submit} className="space-y-2">
       <div>
         <h4 className="text-sm font-black text-slate-900 dark:text-white">
-          Report a problem found on site
+          {isInstallation ? 'Record a new or replaced lantern' : 'Report a problem found on site'}
         </h4>
         <p className="mt-0.5 text-[11px] font-semibold text-slate-500 dark:text-slate-400">
-          For a lantern that is not expected to work: a problem the field team found, or one taken
-          down, retired or replaced without a node. It shows with an X on the map, raises no fault,
-          and is listed under Asset conditions until the report is closed.
+          {isInstallation
+            ? `Records when this lantern was installed or replaced. It is listed under Asset conditions › Newly Installed for ${highlightDays} days from that time (set in Settings › Asset conditions) and stays in service: its faults still count.`
+            : isIssue
+              ? `Adds this lantern to ${FIELD_ISSUE_ROW[problemType]}, counted on the map, the area list and Statistics until the report is closed. The lantern stays in service.`
+              : 'For a lantern that is not expected to work: taken down, retired or replaced without a node. It shows with an X on the map, raises no fault, and is listed under Asset conditions until the report is closed.'}
         </p>
       </div>
       <div className="grid gap-2 sm:grid-cols-2">
         <label className="block">
-          <span className={LABEL_CLASS}>What&apos;s wrong</span>
+          <span className={LABEL_CLASS}>{isInstallation ? 'What was done' : "What's wrong"}</span>
           <select
             value={problemType}
             onChange={(event) => changeType(event.target.value)}
             disabled={busy}
             className={INPUT_CLASS}
           >
-            {Object.entries(FIELD_REPORT_PROBLEM_LABELS).map(([value, label]) => (
-              <option key={value} value={value}>
-                {label}
+            <optgroup label="Device faults">
+              {DEVICE_ISSUE_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {FIELD_ISSUE_LABELS[value]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="Site issues">
+              {SITE_ISSUE_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {FIELD_ISSUE_LABELS[value]}
+                </option>
+              ))}
+            </optgroup>
+            <optgroup label="In service (Asset conditions)">
+              <option value={INSTALLATION_REPORT_TYPE}>
+                {FIELD_REPORT_PROBLEM_LABELS[INSTALLATION_REPORT_TYPE]}
               </option>
-            ))}
+            </optgroup>
+            <optgroup label="Out of service (Asset conditions)">
+              {OFFERED_LIFECYCLE_TYPES.map((value) => (
+                <option key={value} value={value}>
+                  {FIELD_REPORT_PROBLEM_LABELS[value]}
+                </option>
+              ))}
+            </optgroup>
           </select>
           {reviewed && (
             <span className="mt-1 block text-[11px] font-semibold text-slate-500 dark:text-slate-400">
@@ -920,10 +983,21 @@ function NewReportForm({ node, onChanged }) {
           )}
         </label>
         <label className="block">
-          <span className={LABEL_CLASS}>{reviewed ? 'Start date' : 'When was it found'}</span>
+          <span className={LABEL_CLASS}>
+            {isInstallation
+              ? 'When was it installed'
+              : reviewed
+                ? 'Start date'
+                : 'When was it found'}
+          </span>
           <input
             type="datetime-local"
             value={foundAt}
+            // An installation older than the longest highlight period (180
+            // days) could never show as Newly Installed; the API refuses it.
+            min={
+              isInstallation ? toLocalInputValue(new Date(Date.now() - 180 * DAY_MS)) : undefined
+            }
             max={toLocalInputValue()}
             onChange={(event) => setFoundAt(event.target.value)}
             required
@@ -973,6 +1047,21 @@ function NewReportForm({ node, onChanged }) {
           </label>
         </div>
       )}
+      {isInstallation && (
+        <label className="block">
+          <span className={LABEL_CLASS}>New node id (optional)</span>
+          <input
+            type="text"
+            value={replacementNode}
+            onChange={(event) => setReplacementNode(event.target.value)}
+            maxLength={64}
+            autoComplete="off"
+            disabled={busy}
+            placeholder="Only if the node was changed too"
+            className={INPUT_CLASS}
+          />
+        </label>
+      )}
       <label className="block">
         <span className={LABEL_CLASS}>{reviewed ? 'Remarks' : 'Note (optional)'}</span>
         <textarea
@@ -982,26 +1071,50 @@ function NewReportForm({ node, onChanged }) {
           maxLength={2000}
           disabled={busy}
           placeholder={
-            problemType === 'accident'
-              ? 'e.g. Pole hit by a lorry, cordoned off'
-              : problemType === 'project'
-                ? 'e.g. Road widening works, contractor on site'
-                : 'e.g. Node broken, found during maintenance check'
+            isInstallation
+              ? 'e.g. Faulty lantern replaced'
+              : problemType === 'accident'
+                ? 'e.g. Pole hit by a lorry, cordoned off'
+                : problemType === 'project'
+                  ? 'e.g. Road widening works, contractor on site'
+                  : isIssue
+                    ? 'e.g. Node not responding, found during maintenance check'
+                    : 'e.g. Node broken, found during maintenance check'
           }
           className={INPUT_CLASS}
         />
       </label>
       <PhotoPicker files={files} onChange={setFiles} disabled={busy} />
       {error && <p className="text-[11px] font-bold text-rose-600 dark:text-rose-300">{error}</p>}
-      <button
-        type="submit"
-        disabled={busy}
-        className={PRIMARY_BUTTON_CLASS}
-        style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
-      >
-        <Ban className="h-3.5 w-3.5" />
-        {busy ? 'Saving…' : 'Mark out of service'}
-      </button>
+      {isInstallation ? (
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${PRIMARY_BUTTON_CLASS} bg-emerald-600 hover:bg-emerald-500`}
+        >
+          <CircleCheck className="h-3.5 w-3.5" />
+          {busy ? 'Saving…' : 'Record installation'}
+        </button>
+      ) : isIssue ? (
+        <button
+          type="submit"
+          disabled={busy}
+          className={`${PRIMARY_BUTTON_CLASS} bg-rose-600 hover:bg-rose-500`}
+        >
+          <AlertTriangle className="h-3.5 w-3.5" />
+          {busy ? 'Saving…' : `Report ${FIELD_ISSUE_LABELS[problemType].toLowerCase()}`}
+        </button>
+      ) : (
+        <button
+          type="submit"
+          disabled={busy}
+          className={PRIMARY_BUTTON_CLASS}
+          style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
+        >
+          <Ban className="h-3.5 w-3.5" />
+          {busy ? 'Saving…' : 'Mark out of service'}
+        </button>
+      )}
     </form>
   );
 }
@@ -1017,7 +1130,9 @@ function PastReports({ reports }) {
           className="rounded-lg border border-slate-200/80 bg-white/50 px-2 py-1.5 text-[11px] dark:border-slate-700/70 dark:bg-slate-900/40"
         >
           <div className="font-black text-slate-800 dark:text-slate-100">
-            {FIELD_REPORT_CLOSED_LABELS[report.status] || 'Closed'}
+            {report.problem_type === INSTALLATION_REPORT_TYPE
+              ? 'Newly installed'
+              : FIELD_REPORT_CLOSED_LABELS[report.status] || 'Closed'}
             <span className="font-semibold text-slate-500 dark:text-slate-400">
               {' '}
               · {formatReportTime(report.closed_at)}
@@ -1025,7 +1140,9 @@ function PastReports({ reports }) {
             </span>
           </div>
           <div className="font-semibold text-slate-600 dark:text-slate-300">
-            Found {formatReportTime(report.found_at)}
+            {report.problem_type === INSTALLATION_REPORT_TYPE
+              ? `Recorded ${formatReportTime(report.reported_at)}`
+              : `Found ${formatReportTime(report.found_at)}`}
             {report.status === 'replaced' && report.replacement_node_id
               ? ` · new node ${report.replacement_node_id}`
               : ''}

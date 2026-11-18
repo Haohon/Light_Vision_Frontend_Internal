@@ -23,7 +23,6 @@ export default function useMapFocusRequests({
   parliaments,
   setIsLanternDetailExpanded,
   setMapTimelineMode,
-  setOpenDataSections,
   setParliamentVisualTarget,
   setSelectedAffectedRoad,
   setSelectedAffectedStatus,
@@ -146,7 +145,6 @@ export default function useMapFocusRequests({
       setSelectedWarning(null);
       setSelectedNode(null);
       setIsLanternDetailExpanded(false);
-      setOpenDataSections((current) => ({ ...current, lanterns: true }));
       handledMapFocusRequestRef.current = focusRequestKey;
       focusDevices(groupLanterns, 1100);
       // A blackout focus is a navigation command, not a persistent camera
@@ -190,7 +188,6 @@ export default function useMapFocusRequests({
     mapRef,
     setIsLanternDetailExpanded,
     setMapTimelineMode,
-    setOpenDataSections,
     setParliamentVisualTarget,
     setSelectedAffectedRoad,
     setSelectedAffectedStatus,

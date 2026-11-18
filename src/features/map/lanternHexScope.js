@@ -24,8 +24,27 @@ export function lanternHexScopeFor({
       affectedRoadKeys.forEach((key) => scoped.add(key));
     return { keys: scoped, radius };
   };
-  if (focusedBin) return scopeOf([focusedBin.key], focusedBin.radius);
+  if (focusedBin) {
+    const scope = scopeOf([focusedBin.key], focusedBin.radius);
+    // Inside the picked column's own cell, only the states it counts.
+    if (Array.isArray(focusedBin.states) && focusedBin.states.length) {
+      scope.countedCell = focusedBin.key;
+      scope.states = new Set(focusedBin.states);
+    }
+    return scope;
+  }
   if (parliamentSelected) return null;
   if (displayMode !== 'issues') return null;
   return scopeOf(columnKeys, cityRadius);
+}
+
+/*
+ * Whether a lantern in `cellKey` (already inside the scope) is drawn: in the
+ * picked column's own cell only a lantern the column counted, so the hexagon
+ * holds exactly its number (user, 10 Nov 2026). Cells joined by a picked
+ * street keep every fault.
+ */
+export function isCountedInScopeCell(scope, cellKey, state) {
+  if (!scope?.states || cellKey !== scope.countedCell) return true;
+  return scope.states.has(state);
 }

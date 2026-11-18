@@ -125,7 +125,7 @@ test("a fault read off a fresh reading's control path is still added", () => {
   // The registers reach the record; the map reads R17 off them.
   const { overlay, after } = select(record, [fresh]);
   assert.equal(overlay.patch.on_ctrl, 0);
-  assert.equal(getDeviceFault(after, NOW), 'NODE');
+  assert.equal(getDeviceFault(after, NOW), 'LANTERN');
   // A fault carried from last night with no reading tonight is kept on the
   // record itself.
   const carried = mapRecord('7D12', null, 'off', {

@@ -2,6 +2,7 @@ import { getLanternOverview } from '../../api/analytics.js';
 import { queryKeys } from '../../query/queryKeys.js';
 import { normalizeLanternOverview } from './mapData.js';
 import { areMapDiagnosticsVisible } from '../../utils/mapAudience.js';
+import { runWhenIdle as runWhenMapIdle } from './mapIdleWork.js';
 import {
   LIVE_MAP_OVERVIEW_SESSION_KEY,
   MAP_DETAIL_SESSION_KEY,
@@ -14,19 +15,13 @@ import {
 // Its result is memoized per payload object (a WeakMap in mapData.js), and the
 // payload object TanStack caches is the exact one the click later normalizes,
 // so doing it here means the click hits the memo instead of the work. Idle
-// time is used so warming cannot make the hover itself janky.
-const runWhenIdle = (task) => {
-  if (typeof window === 'undefined') return;
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(task, { timeout: 500 });
-    return;
-  }
-  window.setTimeout(task, 0);
-};
+// time is used so warming cannot make the hover itself janky, and it waits
+// out a camera flight (mapIdleWork.js) so it cannot make the zoom janky either.
+const runWhenIdle = (task) => runWhenMapIdle(task, { timeout: 500 });
 
 // Keep every Live Map consumer on one exact TanStack Query key. This lets the
-// map, notification service, and realtime invalidation share one request and
-// one parsed response instead of polling equivalent snapshots independently.
+// map and realtime invalidation share one request and one parsed response
+// instead of polling equivalent snapshots independently.
 export const LIVE_MAP_OVERVIEW_PARAMS = Object.freeze({
   include_heatmap: false,
   include_density: true,

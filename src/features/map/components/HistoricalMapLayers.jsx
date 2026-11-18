@@ -1,6 +1,12 @@
 /* eslint-disable react/prop-types */
+import { useMemo } from 'react';
 import { HISTORICAL_LANTERN_MIN_ZOOM } from '../historicalMapView';
-import LanternLayers from './LanternLayers';
+import { groupMemberPositions, groupRingGeoJson } from '../historicalGroupFocus';
+import LanternLayers, {
+  SELECTION_RING_RADIUS,
+  SELECTION_RING_STROKE_OPACITY,
+  SELECTION_RING_STROKE_WIDTH,
+} from './LanternLayers';
 import { Layer, Source } from 'react-map-gl/mapbox';
 import { emptyFeatureCollection } from '../mapViewSettings';
 
@@ -12,8 +18,33 @@ export default function HistoricalMapLayers({
   historicalIssueLanternShadowGeoJson,
   isBasemapDark,
   isHistoricalMode,
+  selectedHistoricalGroup,
   showsHistoricalLanterns,
+  showOutOfServiceMarks = false,
 }) {
+  // A group picked in the left list: each of its lanterns ringed in green, as
+  // the live map rings its picked group (user, 10 Nov). In the lantern view
+  // every lantern of the group; with the fault bars, the group's faults --
+  // the only lanterns that view draws.
+  const groupRings = useMemo(() => {
+    if (!isHistoricalMode || !selectedHistoricalGroup) return null;
+    const positions = showsHistoricalLanterns
+      ? groupMemberPositions(historicalArea?.records, selectedHistoricalGroup, (record) => [
+          Number(record.lng),
+          Number(record.lat),
+        ])
+      : (historicalIssueLanternShadowGeoJson?.features || [])
+          .map((feature) => feature?.geometry?.coordinates)
+          .filter((position) => Array.isArray(position) && position.every(Number.isFinite));
+    return positions.length ? groupRingGeoJson(positions) : null;
+  }, [
+    historicalArea?.records,
+    historicalIssueLanternShadowGeoJson,
+    isHistoricalMode,
+    selectedHistoricalGroup,
+    showsHistoricalLanterns,
+  ]);
+
   return (
     <>
       {isHistoricalMode && !showsHistoricalLanterns && (
@@ -189,7 +220,26 @@ export default function HistoricalMapLayers({
           lanternsGeoJson={historicalArea.lanternsGeoJson}
           showLanternShadows
           showDetailedLanterns={false}
+          showOutOfServiceMarks={showOutOfServiceMarks}
         />
+      )}
+
+      {/* Drawn last, above the lanterns, so a ring is never hidden. */}
+      {groupRings && (
+        <Source id="historical-group-ring-source" type="geojson" data={groupRings} buffer={0}>
+          <Layer
+            id="historical-group-ring"
+            type="circle"
+            paint={{
+              'circle-color': 'transparent',
+              'circle-radius': SELECTION_RING_RADIUS,
+              'circle-stroke-color': '#22c55e',
+              'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
+              'circle-stroke-opacity': SELECTION_RING_STROKE_OPACITY,
+              'circle-pitch-alignment': 'map',
+            }}
+          />
+        </Source>
       )}
     </>
   );

@@ -13,7 +13,7 @@ import {
   readOffReasonCounts,
   splitOperationalOff,
 } from '../offReasons';
-import { STATE_FILTER, isHiddenFromMap } from '../stateDimensions';
+import { STATE_FILTER, hasReportedFault, isHiddenFromMap } from '../stateDimensions';
 import { buildLanternMarkLayout, buildLanternStructures } from '../lanternStructures';
 import { buildRoadSegments, getLanternPosition, normalizeBearing } from '../geometry/index.js';
 import {
@@ -37,10 +37,10 @@ import { getLanternOrientationKey } from '../../../utils/lanternOrientation';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
 import {
   isBeforeEveningSwitchOn,
-  isRecordFreshForDisplay,
+  isFreshTelemetry,
   isWithinDayBurnerWindow,
 } from '../../../utils/lanternStatus';
-import { lanternHexScopeFor } from '../lanternHexScope';
+import { isCountedInScopeCell, lanternHexScopeFor } from '../lanternHexScope';
 import { useCallback, useMemo, useRef } from 'react';
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
@@ -92,7 +92,11 @@ export default function useLanternScope({
     const lat = Number(focusedIssueArea?.centerLat);
     const radius = Number(focusedIssueArea?.radius || 45);
     if (![lng, lat, radius].every(Number.isFinite) || radius <= 0) return null;
-    return { key: getHexBin(lng, lat, radius).key, radius };
+    // Only the lanterns the column counted (user, 10 Nov: "shows four inside,
+    // but only 3 are power cut"). The column is built from
+    // LIVE_HEX_COLUMN_STATES alone, so another fault standing in the same 45 m
+    // cell was drawn inside the hexagon without being in its count.
+    return { key: getHexBin(lng, lat, radius).key, radius, states: LIVE_HEX_COLUMN_STATES };
   }, [focusedIssueArea]);
 
   /*
@@ -227,9 +231,9 @@ export default function useLanternScope({
     return statusFilteredLanterns.filter((device) => {
       const position = getLanternPosition(device);
       if (!position) return false;
-      return lanternHexScope.keys.has(
-        getHexBin(position[0], position[1], lanternHexScope.radius).key,
-      );
+      const key = getHexBin(position[0], position[1], lanternHexScope.radius).key;
+      if (!lanternHexScope.keys.has(key)) return false;
+      return isCountedInScopeCell(lanternHexScope, key, getMapLanternIssueState(device));
     });
   }, [
     lanternHexScope,
@@ -499,7 +503,8 @@ export default function useLanternScope({
         issues: 0,
       };
       existing.devices.push(device);
-      if (isFaultIssueState(getLanternCountedState(device))) existing.issues += 1;
+      if (isFaultIssueState(getLanternCountedState(device)) || hasReportedFault(device))
+        existing.issues += 1;
       groupMap.set(key, existing);
     });
 
@@ -716,7 +721,9 @@ export default function useLanternScope({
       }
       if (isLit) counts.on += 1;
       else counts.off += 1;
-      if (isLit && isFaultIssueState(state)) counts.onFault += 1;
+      // A fault reported by hand counts as one detected (6 Nov).
+      const hasFault = isFaultIssueState(state) || hasReportedFault(lantern);
+      if (isLit && hasFault) counts.onFault += 1;
       if (state === 'CRITICAL') counts.critical += 1;
       else if (state === 'LANTERN_FAULT') counts.lanternFault += 1;
       else if (state === 'SUPPLY_FAULT') counts.supplyFault += 1;
@@ -730,8 +737,8 @@ export default function useLanternScope({
       if (getStreetlightRuleWarning(lantern)?.ruleId === 'R10') counts.underVoltage += 1;
       if (state === 'OFFLINE') counts.offline += 1;
       if (state === 'UNKNOWN') counts.unknown += 1;
-      if (isFaultIssueState(state)) counts.issues += 1;
-      if (isRecordFreshForDisplay(lantern)) counts.freshTelemetry += 1;
+      if (hasFault) counts.issues += 1;
+      if (isFreshTelemetry(lantern)) counts.freshTelemetry += 1;
     });
     counts.noRecentHeartbeat = total - counts.freshTelemetry;
     return counts;

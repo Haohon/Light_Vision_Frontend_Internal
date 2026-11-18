@@ -1,14 +1,9 @@
 import { useEffect, useState } from 'react';
+import { runWhenIdle as runWhenMapIdle } from '../mapIdleWork';
 
-// Background bookkeeping that must never land on a frame the camera is using.
-export const runWhenIdle = (task) => {
-  if (typeof window === 'undefined') return;
-  if (typeof window.requestIdleCallback === 'function') {
-    window.requestIdleCallback(task, { timeout: 3000 });
-    return;
-  }
-  window.setTimeout(task, 0);
-};
+// Background bookkeeping that must never land on a frame the camera is using,
+// held off for a camera flight's length too (mapIdleWork.js).
+export const runWhenIdle = (task) => runWhenMapIdle(task, { timeout: 3000 });
 
 /*
 | Becomes true one idle frame after `active`, plus `delayMs`.

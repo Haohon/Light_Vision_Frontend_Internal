@@ -1,5 +1,10 @@
 const DEFAULT_API_BASE = '/api';
 
+// The API's answer to a protected request without a valid session
+// (s5-api middleware/accountAccess.js), and the window event it raises here.
+const SESSION_REQUIRED_ERROR = 'Authentication required';
+export const SESSION_EXPIRED_EVENT = 's5:session-expired';
+
 export const getApiBase = () => {
   const base =
     (typeof import.meta !== 'undefined' && import.meta.env?.VITE_API_BASE) ||
@@ -135,6 +140,17 @@ export async function apiFetch(path, options = {}) {
 
     if (!response.ok) {
       if (response.status === 404) markRouteUnavailable(path);
+      // The session expired or was revoked while the page stayed open: say so,
+      // so the account check runs now (useAccountSession) and the sign-in
+      // screen replaces a page whose protected requests would only keep
+      // failing (4 Nov: a tab open overnight, its admin session 12 h old).
+      if (
+        response.status === 403 &&
+        data?.error === SESSION_REQUIRED_ERROR &&
+        typeof window !== 'undefined'
+      ) {
+        window.dispatchEvent(new Event(SESSION_EXPIRED_EVENT));
+      }
       throw new ApiError(`API ${response.status}: ${path}`, {
         status: response.status,
         path,

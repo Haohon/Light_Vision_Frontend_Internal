@@ -72,7 +72,6 @@ export default function useSelectionReset({
       setSelectedAffectedStatus(null);
       setSelectedNode(null);
       setIsLanternDetailExpanded(false);
-      setOpenDataSections((current) => ({ ...current, lanterns: false }));
     });
     fitToAllLanterns(800);
   }, [
@@ -80,7 +79,6 @@ export default function useSelectionReset({
     selectParliament,
     selectedParliamentData,
     setIsLanternDetailExpanded,
-    setOpenDataSections,
     setParliamentVisualTarget,
     setSelectedAffectedRoad,
     setSelectedAffectedStatus,
@@ -106,7 +104,6 @@ export default function useSelectionReset({
       setSelectedNode(null);
       setFocusedIssueArea(null);
       setIsLanternDetailExpanded(false);
-      setOpenDataSections((current) => ({ ...current, lanterns: false }));
     });
     fitToSelectedParliament();
   }, [
@@ -117,7 +114,6 @@ export default function useSelectionReset({
     setFocusedIssueArea,
     setHoveredNode,
     setIsLanternDetailExpanded,
-    setOpenDataSections,
     setSelectedAffectedRoad,
     setSelectedAffectedStatus,
     setSelectedGroup,
@@ -178,7 +174,6 @@ export default function useSelectionReset({
           alerts: false,
           blackout: false,
           affected: false,
-          lanterns: false,
         }));
         if (isHistoricalMode) setHistoricalViewport(KL_DEFAULT_BOUNDS);
       });

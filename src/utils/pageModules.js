@@ -3,6 +3,7 @@ import { isReloadingForChunk } from './chunkRecovery.js';
 export const pageModuleLoaders = {
   map: () => import('../components/MapView'),
   dashboard: () => import('../components/StatisticsPage'),
+  statmap: () => import('../components/StatisticMapPage'),
   lanterns: () => import('../components/Lanterns'),
   groups: () => import('../components/MaintenancePage'),
   schedules: () => import('../components/PlaceholderPages'),

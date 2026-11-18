@@ -249,6 +249,15 @@ export default function useMapCamera({
       };
 
       if (isHistoricalMode) syncHistoricalViewport(map);
+      // A parliament selection waiting on this flight is applied the moment
+      // the camera stops. Its data is already in hand, and waiting for `idle`
+      // (or the fallback) only kept the operator looking at the in-flight
+      // stand-ins for longer (user, 13 Nov: "load directly, without this
+      // loading scene").
+      if (pendingParliamentSelectionRef.current) {
+        finishCameraSettle();
+        return;
+      }
       // `idle` means visible tiles and label placement are complete. A bounded
       // fallback prevents a slow/missing tile from delaying interaction.
       const idleHandler = () => finishCameraSettle();

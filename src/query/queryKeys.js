@@ -26,10 +26,6 @@ export const queryKeys = {
     latestHeartbeats: ['devices', 'latest-heartbeats'],
     management: ['devices', 'management'],
   },
-  events: {
-    all: ['events'],
-    list: (params = {}) => ['events', 'list', params],
-  },
   inventory: {
     all: ['inventory'],
     dashboard: (params = {}) => ['inventory', 'dashboard', params],

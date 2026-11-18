@@ -11,7 +11,11 @@ import {
   isDeviceFilter,
   isMarkerFilter,
   isSiteFilter,
+  FILTER_AXIS,
+  filterAxisOf,
+  isStackedFilter,
   isStateFilterToken,
+  matchesEveryFilterAxis,
   matchesStateFilter,
 } from '../stateDimensions';
 import {
@@ -22,7 +26,7 @@ import {
   isFaultIssueState,
   toVisibleMapLanternState,
 } from '../lanternStateInfo';
-import { getLanternFreshness, getLanternIssueState } from '../../../utils/lanternStatus';
+import { getLanternIssueState, isFreshTelemetry } from '../../../utils/lanternStatus';
 import { getLanternLiveStatusSignature, isDeviceInGroup, isSameLantern } from '../lanternIdentity';
 import { getStreetlightRuleWarning } from '../../../utils/streetlightRulePresentation';
 import { useCallback, useEffect, useMemo } from 'react';
@@ -117,10 +121,9 @@ export default function useMapFilters({
     [getMapLanternIssueState, getMapLanternOperatingState],
   );
 
-  // The single rule for "does this lantern belong to the active filter".
-  // The map layers and the right panel's lantern list both run it, so a filter
-  // pressed in the left sidebar narrows the map and the list to exactly the
-  // same set — they can never disagree about what is being shown.
+  // The single rule for "does this lantern belong to the active filter": the
+  // map layers run it, so a filter pressed in a panel narrows the map to
+  // exactly the lanterns that row counts.
   //
   // ON and OFF run on the operating state the area's first layer paints, a
   // faulty lantern by whether it is lit (user rule 2026-10-13), so a stale or
@@ -134,14 +137,33 @@ export default function useMapFilters({
   // With a group picked in the left list the panel counts only its lanterns,
   // so a row picked then matches only them too (user, 3 Nov: Late power ON 18
   // on SP_KLS lit up every late lantern in Seputeh).
+  /*
+   * Stacked rows inside a live area (user, 18 Nov 2026: "when I press OFF it
+   * shows OFF, then Lantern fault: it shows the OFF lanterns that have a
+   * lantern fault together with the other OFF"): the Operating state row
+   * filters the map, and the second row only marks the lanterns of that set
+   * that match it (isHighlightedLantern, 'highlight' below). The city view
+   * holds fault points only, so there the two rows still narrow together.
+   */
+  const marksStackedRow = Boolean(
+    !usesHistoricalSnapshot && visualSelectedParliament && isStackedFilter(selectedMapStatuses),
+  );
+  const filterTokens = useMemo(
+    () =>
+      marksStackedRow
+        ? selectedMapStatuses.filter((token) => filterAxisOf(token) === FILTER_AXIS.OPERATING)
+        : selectedMapStatuses,
+    [marksStackedRow, selectedMapStatuses],
+  );
   const matchesSelectedMapStatuses = useCallback(
     (device) => {
-      if (!selectedMapStatuses.length) return true;
+      if (!filterTokens.length) return true;
       if (selectedGroup && !isDeviceInGroup(device, selectedGroup)) return false;
-      if (selectedMapStatuses.every(isStateFilterToken)) {
+      if (filterTokens.every(isStateFilterToken)) {
         // A Control Profile row is judged at its clock, so the map changes at
         // the timetable's switching times with the row's count.
-        return selectedMapStatuses.some((token) =>
+        // Stacked rows in the city view (OFF + Lantern fault) must all hold.
+        return matchesEveryFilterAxis(filterTokens, (token) =>
           matchesStateFilter(
             device,
             token,
@@ -149,28 +171,28 @@ export default function useMapFilters({
           ),
         );
       }
-      const state = isIssueStatusSelection(selectedMapStatuses)
+      const state = isIssueStatusSelection(filterTokens)
         ? getMapLanternIssueState(device)
         : getMapLanternOperatingState(device);
       // The sidebar offers one Site issue tile for the four infrastructure
       // states, so match on the bucket rather than the raw state.
-      return selectedMapStatuses.includes(toLiveMapStatusBucket(state));
+      return filterTokens.includes(toLiveMapStatusBucket(state));
     },
     [
       controlClock,
+      filterTokens,
       getMapLanternIssueState,
       getMapLanternOperatingState,
       selectedGroup,
-      selectedMapStatuses,
     ],
   );
 
   const matchesSelectedFreshness = useCallback(
     (device) => {
       if (!selectedFreshness) return true;
-      // MISSING (never reported) belongs with STALE here: the question the
-      // filter answers is "is this reading current?", and both answer no.
-      const isFresh = getLanternFreshness(device) === 'FRESH';
+      // The Fresh telemetry tile's own set: reported in the last 60 minutes
+      // (user, 17 Nov 2026). Never reported belongs with not fresh.
+      const isFresh = isFreshTelemetry(device);
       return selectedFreshness === 'FRESH' ? isFresh : !isFresh;
     },
     [selectedFreshness],
@@ -224,7 +246,7 @@ export default function useMapFilters({
    * Lantern fault and Node fault highlight rather than filter (user rule
    * 2026-10-13): inside a live area every lantern stays on the map, drawn ON
    * or OFF as on the first layer, and only the lanterns of the row picked get
-   * their fault marker. The Lantern list still lists just those lanterns.
+   * their fault marker.
    */
   // The Site issue rows do the same, except Group power loss / Blackout,
   // which still shows only its lanterns (user, 2026-10-16).
@@ -243,7 +265,7 @@ export default function useMapFilters({
   const isHighlightedLantern = useCallback(
     (device) =>
       (!selectedGroup || isDeviceInGroup(device, selectedGroup)) &&
-      selectedMapStatuses.some((token) => matchesStateFilter(device, token)),
+      matchesEveryFilterAxis(selectedMapStatuses, (token) => matchesStateFilter(device, token)),
     [selectedGroup, selectedMapStatuses],
   );
   // Group power loss / Blackout filters the map to its lanterns, but draws
@@ -258,12 +280,13 @@ export default function useMapFilters({
   // A Site issue row's lanterns carry the site-issue icon zoomed out, even
   // when their own issue state is not a fault (late power ON, under-voltage).
   const highlightFallbackIssueState =
-    (highlightsDeviceFaults || ringsSiteIssues) && selectedMapStatuses.some(isSiteFilter)
+    (highlightsDeviceFaults || ringsSiteIssues || marksStackedRow) &&
+    selectedMapStatuses.some(isSiteFilter)
       ? SITE_ISSUE_STATE
       : null;
   const lanternPresentation =
     !usesHistoricalSnapshot && visualSelectedParliament
-      ? highlightsDeviceFaults || ringsSiteIssues
+      ? highlightsDeviceFaults || ringsSiteIssues || marksStackedRow
         ? 'highlight'
         : showsFaultMarkers
           ? 'faults'
@@ -287,8 +310,8 @@ export default function useMapFilters({
     ],
   );
 
-  // What the lantern lists -- the search results and the Lantern List -- say a
-  // lantern is: exactly what the map draws for it, so a list chip, the dot
+  // What the search results' lantern rows say a lantern is: exactly what the
+  // map draws for it, so a list chip, the dot
   // and the card never disagree (DA20, 16 Oct: ON in the list from its raw
   // reading, UNKNOWN on the map and the card). A fault keeps its own name.
   // Same rule as the card's badge: a fault shows its own name, anything else
@@ -308,19 +331,6 @@ export default function useMapFilters({
   // all three.
   const hasMapFilters =
     Boolean(selectedMapStatuses.length) || Boolean(selectedFreshness) || Boolean(selectedWarning);
-  const matchesSelectedMapFilters = useCallback(
-    (device) =>
-      matchesSelectedMapStatuses(device) &&
-      matchesSelectedFreshness(device) &&
-      matchesSelectedWarning(device) &&
-      matchesSelectedOffReason(device),
-    [
-      matchesSelectedFreshness,
-      matchesSelectedMapStatuses,
-      matchesSelectedOffReason,
-      matchesSelectedWarning,
-    ],
-  );
   // What the map leaves standing: a highlighted device fault hides nothing.
   const matchesMapDisplayFilters = useCallback(
     (device) =>
@@ -359,6 +369,7 @@ export default function useMapFilters({
 
   return {
     activeOffReason,
+    marksStackedRow,
     getListedLanternStateInfo,
     getMapLanternIssueState,
     getMapLanternOperatingState,
@@ -371,7 +382,6 @@ export default function useMapFilters({
     isHighlightedLantern,
     lanternPresentation,
     matchesMapDisplayFilters,
-    matchesSelectedMapFilters,
     showsSiteIssueMarkers,
   };
 }

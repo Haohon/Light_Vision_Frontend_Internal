@@ -18,7 +18,7 @@ import { OUT_OF_SERVICE_ICON_ID } from '../outOfServiceIcon';
 
 // Selection rings identify the pole base; they should not grow with the
 // detailed arm geometry or cover neighbouring arm click targets at high zoom.
-const SELECTION_RING_RADIUS = [
+export const SELECTION_RING_RADIUS = [
   'interpolate',
   ['linear'],
   ['zoom'],
@@ -54,7 +54,7 @@ const AFFECTED_RING_RADIUS = [
   28,
 ];
 
-const SELECTION_RING_STROKE_WIDTH = [
+export const SELECTION_RING_STROKE_WIDTH = [
   'interpolate',
   ['linear'],
   ['zoom'],
@@ -433,7 +433,7 @@ const NEW_BADGE_TRANSLATE = (() => {
 })();
 
 const EMPTY_SELECTION_DATA = { type: 'FeatureCollection', features: [] };
-const SELECTION_RING_STROKE_OPACITY = 0.95;
+export const SELECTION_RING_STROKE_OPACITY = 0.95;
 
 // Committed renders only -- see CommittedGeoJsonSource for why the lantern
 // sources must not take their data through react-map-gl's render-time update.
@@ -453,6 +453,10 @@ function LanternLayers({
   showLanternShadows = true,
   showDetailedLanterns,
   suppressLanternsDuringParliamentTransition = false,
+  // The X marks on out-of-service lanterns. Off by default: such a lantern is
+  // its violet Project / Construction / Accident dot like any other; the X
+  // shows only while an Asset conditions row is picked (user, 16 Nov 2026).
+  showOutOfServiceMarks = false,
 }) {
   const pointLayerMinZoom = Number.isFinite(pointMinZoom) ? Math.max(0, pointMinZoom - 0.3) : 0;
   const lanternLayerVisibility = (visible = true) =>
@@ -462,11 +466,12 @@ function LanternLayers({
   // a filtered layer on the 40k-point one, and it can be drawn last, above
   // the 3D poles.
   const outOfServiceGeoJson = useMemo(() => {
+    if (!showOutOfServiceMarks) return EMPTY_SELECTION_DATA;
     const features = (lanternsGeoJson?.features || []).filter(
       (feature) => feature?.properties?.out_of_service === true,
     );
     return features.length ? { type: 'FeatureCollection', features } : EMPTY_SELECTION_DATA;
-  }, [lanternsGeoJson]);
+  }, [lanternsGeoJson, showOutOfServiceMarks]);
 
   return (
     <>
@@ -794,7 +799,7 @@ function LanternLayers({
           type="symbol"
           minzoom={pointLayerMinZoom}
           layout={{
-            visibility: lanternLayerVisibility(),
+            visibility: lanternLayerVisibility(showOutOfServiceMarks),
             'icon-image': OUT_OF_SERVICE_ICON_ID,
             'icon-size': OUT_OF_SERVICE_ICON_SIZE,
             'icon-allow-overlap': true,

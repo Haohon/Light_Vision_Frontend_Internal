@@ -7,18 +7,11 @@
  * or OFF, like any healthy lantern. The API applies the same rule to
  * everything it serves that account (hideDiagnosticsOnPoint in s5-api's
  * analyticsController.js); this is the browser's side of it, for the state it
- * derives itself and for the alerts in the notification bell.
+ * derives itself.
  *
  * Set once per signed-in account by App.jsx, before the map renders.
  */
 export const MAP_DIAGNOSTIC_STATES = Object.freeze(new Set(['NODE_FAULT', 'SENSOR_FAULT']));
-// R05 AC voltage sensor, R06 GPS time, R07 ZCD sensor, R16 current sensor,
-// R17 controller not switching on, R19 voltage + ZCD sensors, R20 controller
-// + current sensor (workbook numbers); R10 under-voltage is the warning.
-export const MAP_DIAGNOSTIC_RULE_IDS = Object.freeze(
-  new Set(['R05', 'R06', 'R07', 'R16', 'R17', 'R19', 'R20']),
-);
-export const MAP_WARNING_RULE_IDS = Object.freeze(new Set(['R10']));
 
 let diagnosticsVisible = true;
 let audienceVersion = 0;
@@ -56,20 +49,6 @@ let panelHintsVisible = true;
 export const arePanelHintsVisible = () => panelHintsVisible;
 export function setPanelHintsVisible(visible) {
   panelHintsVisible = visible !== false;
-}
-
-// A notification about a diagnostic or a warning, which this audience does
-// not see.
-export function isHiddenDiagnosticAlert(item = {}) {
-  if (diagnosticsVisible) return false;
-  const code = String(item.code || item.event_code || item.raw?.event_code || '')
-    .trim()
-    .toUpperCase();
-  if (MAP_DIAGNOSTIC_RULE_IDS.has(code) || MAP_WARNING_RULE_IDS.has(code)) return true;
-  const type = String(item.type || item.event || item.raw?.type || '')
-    .trim()
-    .toLowerCase();
-  return type === 'node_fault' || type === 'sensor_fault';
 }
 
 /*

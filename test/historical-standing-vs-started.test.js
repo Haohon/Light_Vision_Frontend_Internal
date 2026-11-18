@@ -144,7 +144,8 @@ test('the right panel is the live panel, its rows counted from the hour (user sp
     /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/,
   );
   // The chart below follows the picked row (user, 20 Oct), on its street.
-  assert.match(mapView, /rowTokens=\{historicalMapStatuses\}/);
+  // Stacked rows plot the fault / issue row alone (user, 17 Nov 2026).
+  assert.match(mapView, /rowTokens=\{historicalTrendTokens\}/);
   assert.match(mapView, /groupName=\{selectedParliamentData \? selectedHistoricalGroup : null\}/);
   assert.match(panel, /useHistoricalRowSeries\(/);
   assert.match(panel, /chartDataKey=\{forRow \? 'value' : 'all_faults'\}/);

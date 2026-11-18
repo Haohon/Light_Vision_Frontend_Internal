@@ -164,7 +164,13 @@ const resolveFixedLanternBearing = (device, calculatedBearing, explicitBearing) 
  * @returns {{ multi: Array<{ items, position }>, singles: Array<{ device, index, position }> }}
  */
 export const POLE_GROUP_RADIUS_M = 8;
-export const MAX_ARM_REACH_M = 4;
+// 5 m, was 4 (user, 10 Nov 2026: "why the surrounding is 5 pole arm lantern,
+// but the inside is all separate"). The big Jalan Ampang poles (JAMPG) record
+// their heads 2.4-4.1 m from the centre, so one head 0.1 m past 4 m split a
+// pole into five lone lanterns between its five-armed neighbours. At 5 m
+// Bukit Bintang's split clusters fall from 22 to 4, with no two-arm poles
+// merged (1,272 before and after).
+export const MAX_ARM_REACH_M = 5;
 // Closer than this, a mark is on the pole itself and gives an arm no
 // direction. Marks within LANTERN_STACK_RADIUS_M of each other are fanned
 // apart first, so on a real pole this is only ever a lone record.

@@ -1,11 +1,13 @@
 import { apiGet, apiGetOptional } from './client.js';
+import { foldNodeIntoLantern } from '../features/statistics/blameNodeOnLantern.js';
 
 export const getDashboardSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
+  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/dashboard-summary${query ? `?${query}` : ''}`, {
     fallback: {},
     signal,
-  });
+  }).then(foldNodeIntoLantern);
 };
 export const getLanternOverview = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
@@ -50,6 +52,16 @@ export const getLanternRuleTimeline = ({ signal, ...params } = {}) => {
     signal,
   });
 };
+// One lantern's incidents over a window, for the Historical drawer's Incidents
+// tab (s5-api lanternIncidents): fault periods, group power loss, late power
+// ON, tickets, field reports and per-night outcomes. Fetched when the tab opens.
+export const getLanternIncidents = ({ signal, ...params } = {}) => {
+  const query = new URLSearchParams(params).toString();
+  return apiGet(`/analytics/lantern-incidents${query ? `?${query}` : ''}`, {
+    timeout: 30000,
+    signal,
+  });
+};
 export const getHistoricalIssueMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/historical-issue-map${query ? `?${query}` : ''}`, {
@@ -85,6 +97,13 @@ export const getHistoricalAreaSeries = ({ signal, ...params } = {}) => {
     signal,
   });
 };
+// Groups and lanterns for Historical's search box (s5-api
+// historicalLanternSearch): an in-memory filter of the lantern register.
+export const searchHistoricalLanterns = ({ q, signal } = {}) =>
+  apiGet(`/analytics/historical-lantern-search?q=${encodeURIComponent(q || '')}`, {
+    timeout: 15000,
+    signal,
+  });
 export const getIncidentNightMap = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/incident-night-map${query ? `?${query}` : ''}`, {
@@ -124,18 +143,20 @@ export const getHistoricalIssueTrend = ({ signal, ...params } = {}) => {
 };
 export const getLanternOperations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
+  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/lantern-operations${query ? `?${query}` : ''}`, {
     fallback: {},
     signal,
-  });
+  }).then(foldNodeIntoLantern);
 };
 export const getNightOperationSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
+  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/night-operation-summary${query ? `?${query}` : ''}`, {
     fallback: {},
     timeout: 60000,
     signal,
-  });
+  }).then(foldNodeIntoLantern);
 };
 // Every night with a stored report (operation dates, oldest first). The
 // Statistics calendar offers only these: a summary asked for any other date is
@@ -152,11 +173,12 @@ export const getNightOperationWarnings = ({ signal, ...params } = {}) => {
 };
 export const getNightOperationTrend = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
+  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/night-operation-trend${query ? `?${query}` : ''}`, {
     fallback: { rows: [] },
     timeout: 60000,
     signal,
-  });
+  }).then(foldNodeIntoLantern);
 };
 export const getWarningsByZone = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();

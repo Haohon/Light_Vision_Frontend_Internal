@@ -403,7 +403,7 @@ export const isDayBurnerCondition = (device = {}) => {
   // nothing else. Until 23 Oct the browser also judged one from the raw reading
   // on a copy of the R04 row (over 10 W and 0.1 A while told OFF in the day),
   // so a 13 W standby reading could show DAY BURNER where the engine, needing
-  // over 20 W, raised nothing.
+  // 21 W or more, raised nothing.
   return statusToken === 'DAY_BURNING' || statusToken === 'DAY_BURNER';
 };
 
@@ -457,6 +457,29 @@ export const getLanternFreshness = (device = {}) => {
 };
 
 export const isLanternDataStale = (device = {}) => getLanternFreshness(device) !== 'FRESH';
+
+/*
+ * "Fresh telemetry" (user, 17 Nov 2026, replacing the 12 Nov "since 18:30"
+ * rule): a lantern counts when its last reading is less than 60 minutes old,
+ * at any time of day. Judged at the snapshot's own clock like
+ * isRecordFreshForDisplay, so the area counts match the city count. Mirrors
+ * the API's isFreshTelemetryTime (controllers/analytics/shared.js).
+ */
+export const FRESH_TELEMETRY_WINDOW_MS = 60 * 60 * 1000;
+
+export const freshTelemetrySinceMs = (nowMs = Date.now()) => nowMs - FRESH_TELEMETRY_WINDOW_MS;
+
+export const isFreshTelemetry = (device, nowMs = null) => {
+  const heardMs = getHeartbeatTimeMs(device);
+  if (!Number.isFinite(heardMs)) return false;
+  const evaluatedAtMs = Date.parse(device?.status_evaluated_at || '');
+  const referenceMs = Number.isFinite(nowMs)
+    ? nowMs
+    : Number.isFinite(evaluatedAtMs)
+      ? evaluatedAtMs
+      : Date.now();
+  return !isAheadOfClock(heardMs, referenceMs) && heardMs > freshTelemetrySinceMs(referenceMs);
+};
 
 /**
  * Whether this lantern's own timetable says it should be lit right now.
@@ -801,12 +824,39 @@ const namedForController = (device, result) => {
   return ruleId
     ? {
         ...result,
-        state: 'NODE_FAULT',
-        displayLabel: 'NODE FAULT',
         ruleId,
         isControllerFault: true,
       }
     : result;
+};
+
+/*
+ * User rule 6 Nov 2026: every fault the system detects on a node is blamed
+ * on the lantern ("all blame to lantern fault"). A controller or sensor fault
+ * (R17, R18, R06, R07, R16, R19, R20 and a past night's R08 held off) is
+ * shown, drawn and counted as a LANTERN FAULT -- its own rule id and name
+ * stay, so the card still says what was seen. Node degraded (R05, R21, R22)
+ * keeps its own row, and a day burner its own look. Node fault is only what
+ * an operator reports by hand from the Field report tab (stateDimensions.js).
+ */
+const NODE_DEGRADED_RULES = new Set(['R05', 'R21', 'R22']);
+const DETECTED_NODE_STATES = new Set(['NODE_FAULT', 'SENSOR_FAULT']);
+export const isNodeDegradedRuleId = (ruleId) =>
+  NODE_DEGRADED_RULES.has(
+    String(ruleId || '')
+      .trim()
+      .toUpperCase(),
+  );
+const blamedOnLantern = (device, result) => {
+  if (!result || !DETECTED_NODE_STATES.has(result.state)) return result;
+  const ruleId = result.ruleId || device?.active_rule_id || device?.rule_id || '';
+  if (isNodeDegradedRuleId(ruleId)) return result;
+  return {
+    ...result,
+    state: 'LANTERN_FAULT',
+    displayLabel: 'LANTERN FAULT',
+    detectedOnNode: true,
+  };
 };
 
 /*
@@ -889,15 +939,18 @@ export const getLanternDisplayState = (device = {}) => {
   if (isRecordFreshForDisplay(device)) {
     return applyEveningSwitchOnHold(
       device,
-      namedForController(
+      blamedOnLantern(
         device,
-        withoutHiddenDiagnostic(
+        namedForController(
           device,
-          applyDaytimeStatusWindow(device, {
-            ...getStreetlightV2LiveStatus(device),
-            isStale: false,
-            isFresh: true,
-          }),
+          withoutHiddenDiagnostic(
+            device,
+            applyDaytimeStatusWindow(device, {
+              ...getStreetlightV2LiveStatus(device),
+              isStale: false,
+              isFresh: true,
+            }),
+          ),
         ),
       ),
     );
@@ -923,9 +976,12 @@ export const getLanternDisplayState = (device = {}) => {
 export const getLastKnownLanternDisplayState = (device = {}, options = {}) =>
   applyEveningSwitchOnHold(
     device,
-    namedForController(
+    blamedOnLantern(
       device,
-      withoutHiddenDiagnostic(device, lastKnownLanternDisplayState(device, options)),
+      namedForController(
+        device,
+        withoutHiddenDiagnostic(device, lastKnownLanternDisplayState(device, options)),
+      ),
     ),
   );
 

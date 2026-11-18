@@ -332,6 +332,19 @@ export function getHexBin(lng, lat, radiusMeters) {
   };
 }
 
+// Cell (q, r) of the grid getHexBin bins into: its key, centre and closed
+// ring, the same hexagon the issue focus draws round a column (image 1 of the
+// user's 4 Nov report). Late power ON outlines are filled with these cells.
+export function mapHexCell(q, r, radiusMeters) {
+  const cx = radiusMeters * Math.sqrt(3) * (q + r / 2);
+  const cy = radiusMeters * (3 / 2) * r;
+  const center = [
+    HEX_GRID_ORIGIN_LNG + cx / M_PER_DEG_LNG,
+    HEX_GRID_ORIGIN_LAT + cy / M_PER_DEG_LAT,
+  ];
+  return { key: `${q},${r}`, center, ring: hexPolygonMeters(center, radiusMeters)[0] };
+}
+
 export function buildIssueAreaBaselineBins(devices = [], getLanternPosition, hexRadiusMeters = 45) {
   const bins = new Map();
   devices.forEach((device) => {

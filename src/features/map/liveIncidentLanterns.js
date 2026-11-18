@@ -72,9 +72,16 @@ export function problemNameFor(record = {}, state) {
   const ruleId = normalizeStreetlightRuleId(record?.active_rule_id || record?.rule_id);
   // A past night's R08 whose controller held the lamp off is counted as
   // NODE_FAULT and named as the R17 it is (utils/controllerFault.js).
-  if (state === 'NODE_FAULT' && getControllerFaultRuleId(record, ruleId))
+  if (['NODE_FAULT', 'LANTERN_FAULT'].includes(state) && getControllerFaultRuleId(record, ruleId))
     return CONTROLLER_HELD_OFF_PROBLEM_NAME;
-  if (ruleId && STREETLIGHT_RULES[ruleId]?.state === state && PROBLEM_NAMES[ruleId]) {
+  const ruleState = STREETLIGHT_RULES[ruleId]?.state;
+  // A node rule is counted as the lantern fault it is blamed on (6 Nov) and
+  // keeps its own words.
+  const shownAs =
+    state === 'LANTERN_FAULT' && ['NODE_FAULT', 'SENSOR_FAULT'].includes(ruleState)
+      ? state
+      : ruleState;
+  if (ruleId && shownAs === state && PROBLEM_NAMES[ruleId]) {
     return PROBLEM_NAMES[ruleId];
   }
   return STATE_PROBLEM_NAMES[state] || 'Fault';

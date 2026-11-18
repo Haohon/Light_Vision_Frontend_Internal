@@ -6,6 +6,8 @@ import { join } from 'node:path';
 import {
   LAMP_DARK_BELOW_W,
   LAMP_LIT_ABOVE_W,
+  LANTERN_FAULT_CLEAR_W,
+  isLanternFaultMonitoringPower,
   isDarkByPower,
   isLitByPower,
 } from '../src/utils/engineLampBand.js';
@@ -22,13 +24,30 @@ import {
 test("the band mirrors the engine's, which the API pins to the same numbers", () => {
   // s5-api test/engine-lamp-band.test.js pins the engine's settings to these.
   // Change the band and both fail until both say the same.
-  assert.deepEqual([LAMP_DARK_BELOW_W, LAMP_LIT_ABOVE_W], [15, 20]);
+  // Lit from 21 W since 11 Nov (20 W from 6 Nov, 15 W before).
+  assert.deepEqual([LAMP_DARK_BELOW_W, LAMP_LIT_ABOVE_W], [21, 21]);
+  // A lantern fault clears only from 50 W (user, 18 Nov 2026).
+  assert.equal(LANTERN_FAULT_CLEAR_W, 50);
+});
+
+test('the monitoring band: 21 to under 50 W', () => {
+  assert.equal(isLanternFaultMonitoringPower(20.9), false, 'still the fault band');
+  assert.equal(isLanternFaultMonitoringPower(21), true);
+  assert.equal(isLanternFaultMonitoringPower('32.5'), true);
+  assert.equal(isLanternFaultMonitoringPower(49.9), true);
+  assert.equal(isLanternFaultMonitoringPower(50), false, 'clears from 50 W');
+  assert.equal(isLanternFaultMonitoringPower(null), false);
 });
 
 test('lit and dark as the engine reads a lamp', () => {
   assert.equal(isLitByPower(13), false, '6AA9 all night: a powered driver, lamp dark');
   assert.equal(isDarkByPower(13), true);
-  assert.equal(isLitByPower(15), true);
+  // D14A, 5 Nov: 16.9 W told ON is a lantern fault, not lit (user, 6 Nov).
+  assert.equal(isLitByPower(15), false);
+  assert.equal(isLitByPower(16.9), false);
+  // Lit from 21 W since 11 Nov: 20 W is still dark.
+  assert.equal(isLitByPower(20), false);
+  assert.equal(isLitByPower(21), true);
   assert.equal(isLitByPower('171.9'), true);
   assert.equal(isLitByPower(null), false);
   assert.equal(isDarkByPower(null), false, 'no reading is neither');

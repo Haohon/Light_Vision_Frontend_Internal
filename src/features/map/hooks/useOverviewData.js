@@ -136,11 +136,37 @@ export default function useOverviewData({
       pendingOverviewRef.current = overview;
       return;
     }
+    // A REFRESH of the area already on screen waits for the camera too, even
+    // with lanterns painted before the flight. Reopening an area whose cached
+    // snapshot is past its stale time refetches it, the answer lands about
+    // 200 ms after the click, and that is now mid-flight: measured on Bukit
+    // Bintang (13 Nov), a 311 ms rebuild and a second upload of every lantern
+    // in the middle of the zoom. The area's own data is already drawn, so
+    // nothing is lost by holding it; the camera-settle paths commit
+    // pendingOverviewRef. A first reveal is never held.
+    const scopeKey = visualSelectedParliament || '__city__';
+    if (
+      mapMovingRef.current &&
+      hasDetailOverview &&
+      revealedDetailScopeRef.current === scopeKey &&
+      appliedOverviewPointsRef.current?.length
+    ) {
+      pendingOverviewRef.current = overview;
+      return;
+    }
     // Priority is decided by scope, not by call site: this effect carries the
     // reveal on a refresh (no click) and on any selection whose detail was
     // already cached (the click path's own fetch branch is skipped then).
     commitOverviewSnapshotForScope(overview);
-  }, [commitOverviewSnapshotForScope, overview, mapMovingRef, pendingOverviewRef]);
+  }, [
+    appliedOverviewPointsRef,
+    commitOverviewSnapshotForScope,
+    hasDetailOverview,
+    overview,
+    mapMovingRef,
+    pendingOverviewRef,
+    visualSelectedParliament,
+  ]);
 
   useEffect(() => {
     if (!parliamentVisualTarget) {

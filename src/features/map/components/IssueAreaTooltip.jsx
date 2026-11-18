@@ -1,15 +1,13 @@
 /* eslint-disable react/prop-types */
 import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
-// The infrastructure states are one Site issue row. Node fault is the
-// controller's (stateDimensions.getDeviceFault): its own diagnostics, and a
-// lamp-not-lighting or relay fault the node is to blame for, which the
-// lantern state names NODE_FAULT (utils/controllerFault.js). Each row sums
-// its own property keys.
+// The infrastructure states are one Site issue row. Every fault the system
+// detects on a node is counted as a Lantern fault (user rule 6 Nov 2026, "all
+// blame to lantern fault"), so the node's own states join that row. Each row
+// sums its own property keys.
 const ISSUE_ROWS = [
   [['critical', 'blackoutLanterns', 'assetFault', 'supplyFault'], 'Site issue', 'bg-[#ff334e]'],
-  [['lanternFault'], 'Lantern fault', 'bg-rose-500'],
-  [['nodeFault', 'sensorFault'], 'Node fault', 'bg-purple-400'],
+  [['lanternFault', 'nodeFault', 'sensorFault'], 'Lantern fault', 'bg-rose-500'],
   [['dayBurner'], 'Day burner', 'bg-orange-400'],
 ];
 

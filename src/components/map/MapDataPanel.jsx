@@ -1,5 +1,5 @@
 /* eslint-disable react/prop-types */
-import { memo, useEffect, useMemo, useRef, useState } from 'react';
+import { memo } from 'react';
 import {
   CalendarClock,
   ClockAlert,
@@ -10,12 +10,10 @@ import {
   SlidersHorizontal,
   Wrench,
 } from 'lucide-react';
-import GlowingBadge from '../common/GlowingBadge';
 import MapSidePanel from './MapSidePanel';
 import {
   FilterRow,
   FilterSubRow,
-  PanelEmptyState,
   PanelSection,
   StatusDot,
   SummaryTile,
@@ -28,14 +26,22 @@ import {
   TEXT_MUTED,
   TEXT_STRONG,
 } from './mapPanelStyles';
-import { STATE_FILTER, supplyLossCount } from '../../features/map/stateDimensions';
+import {
+  STATE_FILTER,
+  FILTER_AXIS,
+  STATE_FILTER_LABELS,
+  filterAxisOf,
+  isStackedFilter,
+  supplyLossCount,
+  toggleStackedFilter,
+} from '../../features/map/stateDimensions';
 import { arePanelHintsVisible, isInferredStatusVisible } from '../../utils/mapAudience';
 
 // This panel owns live status and issue filtering: every row below writes the
-// same `selectedMapStatuses` array the map layers read, so the counts on screen
-// and the lanterns left on the map are always the same set.
-const sameStatusSet = (left = [], right = []) =>
-  left.length === right.length && left.every((status) => right.includes(status));
+// same `selectedMapStatuses` array the map layers read. One Operating state
+// row and one Device fault / Site issue / Asset condition row stack (user,
+// 17 Nov 2026): OFF then Lantern fault shows the lanterns that are both
+// (stateDimensions.js toggleStackedFilter).
 
 // Asset conditions: one row per field report type. Project /
 // Construction and Accident pole run for the period set in Settings and are
@@ -63,29 +69,6 @@ const LIFECYCLE_ROWS = [
 
 // The Control Profile section (user spec 2026-10-20): the target each lantern
 // should be at now, and what set it. Every tile is a map filter.
-const CONTROL_TARGET_TILES = [
-  {
-    key: 'ON',
-    token: STATE_FILTER.CONTROL_ON,
-    label: 'ON',
-    dot: 'bg-[#eab308]',
-    filterLabel: 'lanterns the timetable has ON now',
-  },
-  {
-    key: 'DIM',
-    token: STATE_FILTER.CONTROL_DIM,
-    label: 'DIM',
-    dot: 'bg-sky-400',
-    filterLabel: 'lanterns the timetable has dimmed now',
-  },
-  {
-    key: 'OFF',
-    token: STATE_FILTER.CONTROL_OFF,
-    label: 'OFF',
-    dot: 'bg-slate-400',
-    filterLabel: 'lanterns the timetable has OFF now',
-  },
-];
 const CONTROL_SOURCE_TILES = [
   {
     key: 'TIMETABLE',
@@ -123,67 +106,8 @@ function ControlTile({ isActive, onSelect, title, children }) {
   );
 }
 
-const INITIAL_LANTERN_ROWS = 24;
-const LANTERN_ROW_BATCH_SIZE = 48;
-
-const LanternListRow = memo(function LanternListRow({
-  device,
-  getGroupName,
-  getIncidentAge,
-  getLanternDisplayId,
-  getLanternStateInfo,
-  getStateBadgeClass,
-  getStateDotClass,
-  onHoverLantern,
-  onOpenLanternDetails,
-}) {
-  const stateInfo = getLanternStateInfo(device);
-  const key = getLanternDisplayId(device);
-  return (
-    <button
-      onClick={() => onOpenLanternDetails(device)}
-      onMouseEnter={() => onHoverLantern(device)}
-      onMouseLeave={() => onHoverLantern(null)}
-      className={`map-list-row relative w-full p-3 text-left transition-all active:scale-[0.98] ${CARD_INTERACTIVE}`}
-    >
-      <div className="mb-2 flex items-start justify-between gap-3">
-        <span className="min-w-0 flex-1 break-words text-[15px] font-black leading-snug text-slate-900 dark:text-white">
-          {key}
-        </span>
-        <GlowingBadge
-          status={stateInfo.state}
-          className={`shrink-0 ${getStateBadgeClass(stateInfo.state)}`}
-        >
-          {stateInfo.displayLabel}
-        </GlowingBadge>
-      </div>
-      <div className="grid grid-cols-2 gap-2 text-[11px] font-semibold text-slate-600 dark:text-slate-400">
-        <span className="inline-flex items-center gap-1.5 rounded bg-slate-100/50 px-2 py-1 dark:bg-[#111a2b]">
-          <span className={`h-1.5 w-1.5 rounded-full ${getStateDotClass(stateInfo.state)}`} />
-          {getIncidentAge(device)}
-        </span>
-        <span className="break-words rounded bg-slate-100/50 px-2 py-1 text-right leading-4 [overflow-wrap:anywhere] dark:bg-[#111a2b]">
-          {getGroupName(device)}
-        </span>
-      </div>
-    </button>
-  );
-});
-
 function MapDataPanel({
   formatRelativeTime,
-  getGroupName,
-  getIncidentAge,
-  getLanternDisplayId,
-  getLanternStateInfo,
-  getStateBadgeClass,
-  getStateDotClass,
-  activeStatusFilterLabel = '',
-  onClearStatusFilter,
-  lanternListRows,
-  onShowLanternList,
-  onOpenLanternDetails,
-  onHoverLantern,
   openDataSections,
   overviewSummary,
   selectedGroup,
@@ -202,6 +126,9 @@ function MapDataPanel({
   setSelectedWarning,
   onIssueFilterChange,
   isLiveDataLoading = false,
+  // Shown at the top while the data is slow to come (Historical's first build
+  // of a night): what is happening, so the dashes are not read as broken.
+  loadingNote = null,
   // Nothing has loaded: every count is unknown and shown as a dash, never 0.
   isLiveDataUnavailable = false,
   stateCounts = null,
@@ -213,68 +140,15 @@ function MapDataPanel({
   latePowerEveningLabelOverride = null,
   filtersHint = null,
   extraSection = null,
+  // How many lanterns the map shows for stacked rows, or null when unknown
+  // (the city view, or still loading).
+  stackedFilterCount = null,
+  // Of those, how many carry the second row's mark (inside an area, the
+  // Operating state row filters and the other row marks; user, 18 Nov 2026).
+  stackedMarkedCount = null,
 }) {
-  const [lanternRowsRenderState, setLanternRowsRenderState] = useState({ source: null, count: 0 });
-  const lanternRowsIdleRef = useRef(null);
-  const lanternSectionOpen = Boolean(openDataSections.lanterns);
-  const renderedLanternListRows = useMemo(() => {
-    const committedCount =
-      lanternRowsRenderState.source === lanternListRows
-        ? lanternRowsRenderState.count
-        : INITIAL_LANTERN_ROWS;
-    return lanternListRows.slice(0, Math.min(lanternListRows.length, committedCount));
-  }, [lanternListRows, lanternRowsRenderState]);
-
-  useEffect(() => {
-    const cancelPendingBatch = () => {
-      const pending = lanternRowsIdleRef.current;
-      if (!pending) return;
-      if (pending.type === 'idle') window.cancelIdleCallback(pending.id);
-      else window.clearTimeout(pending.id);
-      lanternRowsIdleRef.current = null;
-    };
-    cancelPendingBatch();
-    if (!lanternSectionOpen || lanternListRows.length <= INITIAL_LANTERN_ROWS) {
-      setLanternRowsRenderState({ source: lanternListRows, count: lanternListRows.length });
-      return undefined;
-    }
-
-    let cancelled = false;
-    let count = INITIAL_LANTERN_ROWS;
-    setLanternRowsRenderState({ source: lanternListRows, count });
-    const scheduleNextBatch = () => {
-      const commitBatch = () => {
-        lanternRowsIdleRef.current = null;
-        if (cancelled) return;
-        count = Math.min(lanternListRows.length, count + LANTERN_ROW_BATCH_SIZE);
-        setLanternRowsRenderState({ source: lanternListRows, count });
-        if (count < lanternListRows.length) scheduleNextBatch();
-      };
-      if ('requestIdleCallback' in window) {
-        lanternRowsIdleRef.current = {
-          type: 'idle',
-          id: window.requestIdleCallback(commitBatch, { timeout: 400 }),
-        };
-      } else {
-        lanternRowsIdleRef.current = {
-          type: 'timer',
-          id: window.setTimeout(commitBatch, 32),
-        };
-      }
-    };
-    scheduleNextBatch();
-    return () => {
-      cancelled = true;
-      cancelPendingBatch();
-    };
-  }, [lanternListRows, lanternSectionOpen]);
-
   const toggleSection = (section) => {
-    setOpenDataSections((current) => {
-      const willOpen = !current[section];
-      if (section === 'lanterns' && willOpen) onShowLanternList?.();
-      return { ...current, [section]: willOpen };
-    });
+    setOpenDataSections((current) => ({ ...current, [section]: !current[section] }));
   };
 
   /*
@@ -296,13 +170,14 @@ function MapDataPanel({
     const shown = count(value);
     return typeof shown === 'number' ? shown.toLocaleString() : shown;
   };
-  const isFilterActive = (token) =>
-    sameStatusSet(selectedMapStatuses, [token]) && !selectedOffReason;
-  // Pressing a row shows only its lanterns; pressing it again shows them all.
+  const isFilterActive = (token) => selectedMapStatuses.includes(token) && !selectedOffReason;
+  // Pressing a row shows only its lanterns; pressing it again takes it off.
+  // An Operating state row and an issue row stack; a row replaces the one
+  // picked in its own group.
   const applyStateFilter = (token) => {
     if (!setSelectedMapStatuses) return;
-    const isActive = isFilterActive(token);
-    setSelectedMapStatuses(isActive ? [] : [token]);
+    const base = selectedOffReason ? [] : selectedMapStatuses;
+    setSelectedMapStatuses(toggleStackedFilter(base, token));
     setSelectedOffReason?.(null);
     setSelectedWarning?.(null);
     onIssueFilterChange?.('all');
@@ -345,12 +220,39 @@ function MapDataPanel({
     if (countsPending || n <= 0 || !isInferredStatusVisible()) return base;
     return `${base} · ${n.toLocaleString()} not yet confirmed by a heartbeat`;
   };
+  const isStacked = !selectedOffReason && isStackedFilter(selectedMapStatuses);
+  const stackedLabel = selectedMapStatuses
+    .map((token) => STATE_FILTER_LABELS[token] || token)
+    .join(' + ');
+  const lanternsWord = (n) => `${n.toLocaleString()} ${n === 1 ? 'lantern' : 'lanterns'}`;
+  const operatingLabel = selectedMapStatuses
+    .filter((token) => filterAxisOf(token) === FILTER_AXIS.OPERATING)
+    .map((token) => STATE_FILTER_LABELS[token] || token)
+    .join(' + ');
+  const markedLabel = selectedMapStatuses
+    .filter((token) => filterAxisOf(token) !== FILTER_AXIS.OPERATING)
+    .map((token) => STATE_FILTER_LABELS[token] || token)
+    .join(' + ');
+  const marksRow = !countsPending && Number.isFinite(stackedMarkedCount);
+  const stackedText = marksRow
+    ? `Map shows ${operatingLabel}${Number.isFinite(stackedFilterCount) ? ` · ${lanternsWord(stackedFilterCount)}` : ''} · ${markedLabel} marked on ${stackedMarkedCount.toLocaleString()}`
+    : `Map shows ${stackedLabel}${!countsPending && Number.isFinite(stackedFilterCount) ? ` · ${lanternsWord(stackedFilterCount)}` : ''}`;
+  const clearFilters = () => {
+    setSelectedMapStatuses?.([]);
+    setSelectedOffReason?.(null);
+    setSelectedWarning?.(null);
+    onIssueFilterChange?.('all');
+  };
   const rowFilterProps = (token, label) => {
     const isActive = isFilterActive(token);
     return {
       isActive,
       onSelect: setSelectedMapStatuses ? () => applyStateFilter(token) : undefined,
-      title: isActive ? 'Show every lantern again' : `Show only ${label} on the map`,
+      title: isActive
+        ? isStacked
+          ? 'Take this filter off'
+          : 'Show every lantern again'
+        : `Show only ${label} on the map`,
     };
   };
   const latePowerStreets = counts?.latePowerOnStreets;
@@ -401,10 +303,39 @@ function MapDataPanel({
     >
       <PanelHintsContext.Provider value={showHints}>
         <div className={PANEL_BODY}>
+          {loadingNote && (
+            <p
+              role="status"
+              className="flex items-start gap-2 border-b border-slate-200 bg-amber-50 px-4 py-2 text-[11px] font-semibold text-amber-800 dark:border-white/10 dark:bg-amber-400/10 dark:text-amber-200"
+            >
+              <span className="mt-0.5 inline-block h-2.5 w-2.5 shrink-0 animate-spin rounded-full border-2 border-current border-t-transparent" />
+              {loadingNote}
+            </p>
+          )}
           {filtersHint && (
             <p className="border-b border-slate-200 px-4 py-2 text-[11px] font-semibold text-sky-700 dark:border-white/10 dark:text-sky-300">
               {filtersHint}
             </p>
+          )}
+          {isStacked && !filtersHint && (
+            <div
+              role="status"
+              className="flex items-center gap-2 border-b border-slate-200 bg-sky-50 px-4 py-2 dark:border-white/10 dark:bg-sky-400/10"
+            >
+              <span className="min-w-0 flex-1 text-[11px] font-semibold text-sky-700 dark:text-sky-300">
+                {stackedText}
+              </span>
+              {setSelectedMapStatuses && (
+                <button
+                  type="button"
+                  onClick={clearFilters}
+                  title="Show every lantern again"
+                  className="shrink-0 rounded-md px-2 py-0.5 text-[11px] font-bold text-sky-700 hover:bg-sky-500/10 dark:text-sky-300 dark:hover:bg-sky-400/15"
+                >
+                  Clear
+                </button>
+              )}
+            </div>
           )}
           <PanelSection
             label="Operating state"
@@ -425,7 +356,7 @@ function MapDataPanel({
                 title={
                   selectedFreshness === 'FRESH'
                     ? 'Clear the filter and show lanterns whatever their reading age'
-                    : 'Show only lanterns that reported within the last hour'
+                    : 'Show only lanterns that reported in the last 60 minutes'
                 }
               />
             </div>
@@ -474,9 +405,9 @@ function MapDataPanel({
             </div>
           </PanelSection>
 
-          {/* What should happen (the timetable, or a manual command), apart
-              from what is happening (Operating state above) and why the two
-              may differ (the sections below). No compliance check. */}
+          {/* Where each lantern's control comes from: its timetable, or a
+              manual command. The ON / DIM / OFF target tiles were taken out
+              (user, 4 Nov). No compliance check. */}
           <PanelSection
             label="Control profile"
             iconClassName="text-sky-400"
@@ -488,26 +419,6 @@ function MapDataPanel({
             {counts?.controlLine && (
               <p className={`text-[11px] font-semibold ${TEXT_MUTED}`}>{counts.controlLine}</p>
             )}
-            <p className={`text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>
-              Effective control target
-            </p>
-            <div className="grid grid-cols-3 gap-2">
-              {CONTROL_TARGET_TILES.map((tile) => (
-                <ControlTile key={tile.key} {...rowFilterProps(tile.token, tile.filterLabel)}>
-                  <span
-                    className={`flex items-center justify-center gap-1.5 text-[12px] font-bold ${TEXT_STRONG}`}
-                  >
-                    <StatusDot className={`h-2 w-2 ${tile.dot}`} />
-                    {tile.label}
-                  </span>
-                  <strong
-                    className={`block text-center text-lg font-black leading-none tabular-nums ${TEXT_STRONG}`}
-                  >
-                    {controlCount(counts?.control?.[tile.key])}
-                  </strong>
-                </ControlTile>
-              ))}
-            </div>
             <p className={`text-[10px] font-bold uppercase tracking-wide ${TEXT_MUTED}`}>
               Control source
             </p>
@@ -550,16 +461,17 @@ function MapDataPanel({
             onToggle={() => toggleSection('device')}
             count={deviceFaultTotal}
           >
-            {/* The lantern or its controller is broken. Split by the
-                controller's own outputs: a dark lamp it switched on is the
-                lamp's fault; one it holds off is the controller's. */}
+            {/* User rule 6 Nov 2026: every fault the system detects, on the
+                lamp or on its node, counts as a Lantern fault. Node fault is
+                only what an operator reports from a lantern's Field report
+                tab; any row here or under Site issues can be reported so. */}
             <div className="space-y-1">
               <FilterSubRow
                 {...rowFilterProps(STATE_FILTER.DEVICE_LANTERN, 'lantern faults')}
                 label="Lantern fault"
                 hint={faultFreshnessHint(
                   counts?.deviceFreshness?.LANTERN,
-                  'Told ON with power, the driver draws 5-15 W, but the lamp is not lighting',
+                  'Lamp not lighting when told ON, or a fault found on its node',
                 )}
                 count={count(counts?.device?.LANTERN)}
                 countTone="affected"
@@ -567,10 +479,7 @@ function MapDataPanel({
               <FilterSubRow
                 {...rowFilterProps(STATE_FILTER.DEVICE_NODE, 'node faults')}
                 label="Node fault"
-                hint={faultFreshnessHint(
-                  counts?.deviceFreshness?.NODE,
-                  'Told ON with power, but the lamp drew no current: it failed to turn on',
-                )}
+                hint="Reported from the field (Field report tab)"
                 count={count(counts?.device?.NODE)}
                 countTone="warn"
               />
@@ -724,52 +633,6 @@ function MapDataPanel({
             })()}
           </PanelSection>
 
-          <PanelSection
-            label="Lantern List"
-            accentClass={'bg-sky-400'}
-            count={isLiveDataUnavailable ? null : lanternListRows.length}
-            isOpen={openDataSections.lanterns}
-            onToggle={() => toggleSection('lanterns')}
-          >
-            {selectedParliamentData && activeStatusFilterLabel && (
-              <div className="flex items-center justify-between gap-2 rounded-xl border border-sky-400/50 bg-sky-500/10 px-2.5 py-1.5 text-[11px] font-bold text-sky-700 dark:text-sky-200">
-                <span className="min-w-0 break-words">
-                  {activeStatusFilterLabel} · {lanternListRows.length}
-                </span>
-                <button
-                  type="button"
-                  onClick={() => onClearStatusFilter?.()}
-                  className="shrink-0 rounded px-1.5 py-0.5 text-[10px] font-black uppercase tracking-wide text-cyan-700 transition hover:bg-cyan-500/20 dark:text-cyan-200"
-                >
-                  Clear
-                </button>
-              </div>
-            )}
-            {!selectedParliamentData ? (
-              <PanelEmptyState>Select a parliament to view lanterns.</PanelEmptyState>
-            ) : lanternListRows.length ? (
-              renderedLanternListRows.map((device) => (
-                <LanternListRow
-                  key={getLanternDisplayId(device)}
-                  device={device}
-                  getGroupName={getGroupName}
-                  getIncidentAge={getIncidentAge}
-                  getLanternDisplayId={getLanternDisplayId}
-                  getLanternStateInfo={getLanternStateInfo}
-                  getStateBadgeClass={getStateBadgeClass}
-                  getStateDotClass={getStateDotClass}
-                  onHoverLantern={onHoverLantern}
-                  onOpenLanternDetails={onOpenLanternDetails}
-                />
-              ))
-            ) : (
-              <PanelEmptyState>
-                {activeStatusFilterLabel
-                  ? `No ${activeStatusFilterLabel.toLowerCase()} lanterns in this area.`
-                  : 'No lanterns found for selected parliament.'}
-              </PanelEmptyState>
-            )}
-          </PanelSection>
           {extraSection}
         </div>
       </PanelHintsContext.Provider>

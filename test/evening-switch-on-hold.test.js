@@ -93,9 +93,9 @@ test('a fault before 19:00 still shows as a fault', () => {
     rule_id: 'R18',
     last_seen: new Date(MYT(18, 43, 42)).toISOString(),
   });
-  // R18 is the node's relay, so it is named a node fault (utils/controllerFault.js).
-  assert.equal(getLanternDisplayState(r17).state, 'NODE_FAULT');
-  assert.equal(getLanternIssueState(r17), 'NODE_FAULT');
+  // R18 is the node's relay; since 6 Nov it counts as a lantern fault.
+  assert.equal(getLanternDisplayState(r17).state, 'LANTERN_FAULT');
+  assert.equal(getLanternIssueState(r17), 'LANTERN_FAULT');
 });
 
 test('the switch-on carry-over is not held', () => {

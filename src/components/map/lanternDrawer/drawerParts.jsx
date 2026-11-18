@@ -49,6 +49,8 @@ class DrawerErrorBoundary extends Component {
 const DETAIL_TAB_PRIMARY = 'primary';
 const DETAIL_TAB_HISTORY = 'history';
 const DETAIL_TAB_TELEMETRY = 'telemetry';
+// Historical only (user, 11 Nov 2026): everything that happened to the lantern.
+const DETAIL_TAB_INCIDENTS = 'incidents';
 // Not a tab any more: opened by the Field Report button on the card's header
 // (user spec 2026-10-19), into the same right-hand column.
 const DETAIL_TAB_FIELD_REPORT = 'field-report';
@@ -175,6 +177,7 @@ export {
   CardFact,
   DETAIL_TAB_FIELD_REPORT,
   DETAIL_TAB_HISTORY,
+  DETAIL_TAB_INCIDENTS,
   DETAIL_TAB_PRIMARY,
   DETAIL_TAB_TELEMETRY,
   DetailPanelHeader,

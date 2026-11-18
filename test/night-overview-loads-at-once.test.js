@@ -11,7 +11,16 @@ import test from 'node:test';
  */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const hook = read('src/features/statistics/hooks/useStatisticsData.js');
-const page = read('src/components/StatisticsPage.jsx');
+// The page and the sections moved out of it verbatim (11 Nov 2026): one page.
+const page = [
+  'src/components/StatisticsPage.jsx',
+  'src/features/statistics/components/NightOverviewSection.jsx',
+  'src/features/statistics/components/NightSwitchOnSection.jsx',
+  'src/features/statistics/components/NightLanternsSection.jsx',
+  'src/features/statistics/components/NightHistorySection.jsx',
+]
+  .map(read)
+  .join('\n');
 const overview = read('src/features/statistics/components/NightOverview.jsx');
 const header = read('src/features/statistics/components/StatisticsHeader.jsx');
 

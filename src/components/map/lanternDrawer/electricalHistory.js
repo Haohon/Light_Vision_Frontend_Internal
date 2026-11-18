@@ -12,6 +12,7 @@ import {
   parseHistoryTimestamp,
 } from '../../../features/map/timetableNightClock';
 import { getHistoryMetric, getRowTimestamp } from './drawerTelemetry';
+import { ackCodeLabel } from '../../../features/map/lanternTelemetryTable';
 
 // Minute-of-day (as the timetable profile states it) to its position inside the
 // 18:00-to-18:00 window, so 07:00 lands on the far side of midnight.
@@ -145,6 +146,9 @@ const normalizeElectricalHistoryRows = (rows = []) =>
         // computed from P/(V*I) rather than reported by the controller. Keep the
         // distinction so the tooltip can say which it is showing.
         powerFactorSource: row.pf_source || row.power_factor_source || null,
+        // The reading's ack code (E1 power up ... H2 heartbeat): the tooltip
+        // marks the node's events with a red dot by the time.
+        ackCode: ackCodeLabel(row.ack_code ?? row.ack_code_label ?? row.ack),
       };
     })
     .filter(Boolean)

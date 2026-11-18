@@ -159,8 +159,9 @@ export const PRESET_GROUPS = Object.freeze([
  * One preset per row of the right panel the rule engine can raise from a
  * single reading, with the row it lands in (`panel`). The device fault rows
  * follow the engine's three layers (user rule 29 Oct, streetlightRule
- * EngineWorkbook.js deviceFaultLayerOf), judged on voltage, current, power,
- * zero-cross and lamp command alone; the ON / OFF / DIM output bits are not
+ * EngineWorkbook.js deviceFaultLayerOf), judged on voltage, power, zero-cross
+ * and lamp command alone (the current no longer splits layers 1 and 2 since
+ * 4 Nov, so no told-ON reading falls between them); the ON / OFF / DIM output bits are not
  * checked, so the presets leave them as a real message has them. Each was
  * run through the engine at 22:00 and 11:00
  * (test/simulator-presets.test.js holds the values to the layer bounds).
@@ -184,21 +185,11 @@ export const PRESETS = Object.freeze([
     fields: { ...LIT, ...DARK, ...COMMAND_OFF, ack_code: 'E4', ctrl_mode: 1 },
   },
   {
-    // Between layers 1 and 2: 5-15 W but under 0.1 A. The user accepted it
-    // as a normal OFF on 29 Oct.
-    id: 'between_layers',
-    group: 'normal',
-    label: 'Dark, between the fault layers',
-    panel: 'Operating state › OFF (no fault)',
-    note: 'Told ON at 5-15 W but under 0.1 A matches neither lamp layer, so it shows as a normal OFF. A lamp fault it already has stays until a reading above 20 W.',
-    fields: { ...LIT, current_a: 0.08, power_w: 8, power_factor: 0.42 },
-  },
-  {
     id: 'lantern_fault',
     group: 'device',
     label: 'Lantern fault',
     panel: 'Device faults › Lantern fault',
-    note: 'Layer 1: told ON at 206-260 V, the driver draws 0.1-0.2 A and 5-15 W, but the lamp is dark.',
+    note: 'Told ON at 206-260 V, the lamp draws 5 to under 21 W (at any current) but is dark. The next reading in that range keeps it, under 5 W makes it a normal OFF, 21 to under 50 W keeps it as Monitoring, 50 W or more clears it.',
     fields: { ...LIT, current_a: 0.14, power_w: 10, power_factor: 0.3 },
   },
   {
@@ -210,18 +201,20 @@ export const PRESETS = Object.freeze([
     fields: { ...LIT, ...COMMAND_DIM, current_a: 0.14, power_w: 10, power_factor: 0.3 },
   },
   {
-    id: 'failed_to_turn_on',
+    // R17 ("lamp failed to turn on") is disabled since 6 Nov (user): no current
+    // is a normal OFF, and a node fault is reported from the Field report tab.
+    id: 'no_current',
     group: 'device',
-    label: 'Lamp failed to turn on',
-    panel: 'Device faults › Node fault (warning)',
-    note: 'Layer 2: told ON at 206-260 V, but under 0.1 A and under 5 W -- the lamp never turned on.',
+    label: 'Told ON, no current',
+    panel: 'Operating state › OFF',
+    note: 'Told ON at 206-260 V, but under 5 W: a normal OFF, not a fault. A node fault is reported by hand from the Field report tab.',
     fields: { ...LIT, current_a: 0.004, power_w: 0.5, power_factor: 0.1 },
   },
   {
     id: 'zero_cross',
     group: 'device',
     label: 'Zero-cross sensor fault',
-    panel: 'Device faults › Node fault',
+    panel: 'Device faults › Lantern fault',
     note: 'Mains wave = 0 while a healthy voltage is measured. Needs a lantern whose current sensor has seen it lit in the last 7 days.',
     fields: { ...LIT, zcd: 0 },
   },
@@ -230,17 +223,17 @@ export const PRESETS = Object.freeze([
     id: 'gps_clock',
     group: 'device',
     label: 'Controller clock problem',
-    panel: 'Device faults › Node fault',
+    panel: 'Device faults › Lantern fault',
     note: 'GPS time fix = 0 while dimmed. The engine checks the clock only on a Dim command.',
     fields: { ...LIT, ...COMMAND_DIM, current_a: 0.4, power_w: 90, gps_timefix: 0 },
   },
   {
-    // R04 needs the lamp command at 0 and the lamp lit above 20 W.
+    // R04 needs the lamp command at 0 and the lamp lit (21 W or more).
     id: 'day_burner',
     group: 'device',
     label: 'Light on during the day',
-    panel: 'Device faults › Node fault',
-    note: 'Lit above 20 W with the lamp command at Off. Raised only between 9 AM and 6 PM (8-9 AM counts towards it); at night the same reading raises nothing.',
+    panel: 'Device faults › Lantern fault',
+    note: 'Lit at 21 W or more with the lamp command at Off. Raised only between 9 AM and 6 PM (8-9 AM counts towards it); at night the same reading raises nothing.',
     fields: { ...LIT, ...COMMAND_OFF },
   },
   {
@@ -256,7 +249,7 @@ export const PRESETS = Object.freeze([
     group: 'site',
     label: 'Power cut',
     panel: 'Site issues › Individual supply loss',
-    note: 'An E2 during lit hours (7 PM-7 AM). Outside them it is the scheduled switch-off: not counted, but the drawer card still says "Power cut". Several power cuts on one street make a Group power loss.',
+    note: 'An E2 during lit hours (7 PM-7 AM). Outside them it is the scheduled switch-off: not counted and not an incident. Several power cuts on one street make a Group power loss.',
     fields: {
       ...LIT,
       ack_code: 'E2',
@@ -325,13 +318,13 @@ const PANEL_ROW_BY_RULE = Object.freeze({
   R08: 'Device faults › Lantern fault',
   R09: 'Device faults › Lantern fault',
   R14: 'Device faults › Lantern fault',
-  R17: 'Device faults › Node fault (warning)',
-  R04: 'Device faults › Node fault',
-  R06: 'Device faults › Node fault',
-  R07: 'Device faults › Node fault',
-  R16: 'Device faults › Node fault',
-  R19: 'Device faults › Node fault',
-  R20: 'Device faults › Node fault',
+  R17: 'Device faults › Lantern fault (warning)',
+  R04: 'Device faults › Lantern fault',
+  R06: 'Device faults › Lantern fault',
+  R07: 'Device faults › Lantern fault',
+  R16: 'Device faults › Lantern fault',
+  R19: 'Device faults › Lantern fault',
+  R20: 'Device faults › Lantern fault',
   R05: 'Device faults › Node degraded (warning)',
   R12: 'Site issues › Individual supply loss',
   R13: 'Site issues › Group power loss / Blackout',
@@ -351,7 +344,7 @@ export function panelRowFor(result = {}) {
   if (PANEL_ROW_BY_RULE[ruleId]) return PANEL_ROW_BY_RULE[ruleId];
   const ack = String(result.event?.ack_code || '').toUpperCase();
   if (ruleId === 'R01' && ack === 'E2') {
-    return 'None: outside lit hours a power cut is the scheduled switch-off. The drawer card shows "Power cut".';
+    return 'None: outside lit hours a power cut is the scheduled switch-off, and the drawer shows no incident.';
   }
   if (!ruleId && ack === 'E1')
     return "None from the rule engine. Late power ON is judged from the evening's first E1.";
@@ -538,12 +531,12 @@ export function mapDisplayFor(result) {
     ? `${ruleDisplayName(progress.ruleId) || 'A problem'} seen ${progress.seen} of ${progress.needed} times in a row. It shows on the map after ${progress.needed} in a row.`
     : null;
   if (after.status === 'ACTIVE' && after.active_rule_id && !verdict.is_warning) {
-    // A reading that did not clear the fault: under 20 W, or between the
-    // layers. Say what does, or the result reads like a bug.
+    // A reading that did not clear the fault: under 21 W, or one that cannot
+    // judge the lamp. Say what does, or the result reads like a bug.
     const held = after.action === 'recovery_mismatch_held';
     const note =
       held && ['R08', 'R09', 'R17'].includes(after.active_rule_id)
-        ? 'This problem clears only when the lamp draws more than 20 W, or a reading falls in the other lamp fault layer.'
+        ? "This problem clears only when the lamp draws 50 W or more, or a told-ON reading falls under 5 W. From 21 to under 50 W it stays, marked Monitoring."
         : held && after.active_rule_id === 'R05'
           ? 'This problem clears when the lantern reads a voltage again, or its Voltage sensor bit says OK (1).'
           : pendingNote;

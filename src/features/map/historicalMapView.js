@@ -48,10 +48,10 @@ export const HISTORICAL_LANTERN_MIN_ZOOM = 15.5;
 //   - the pole model is 10.1 m tall, which at zoom 16 is about 4 screen pixels.
 // At KL's latitude the pole is ~20px at 18.25 (the existing
 // AREA_FOCUS_HISTORICAL_ZOOM), ~34px at 19, and its arm only becomes readable
-// past ~18.5. So the drill-down targets 19 and refuses to settle below 18.4.
+// past ~18.5. A single lantern is framed at 19. A group is framed whole, at
+// whatever zoom shows all of it (10 Nov: a floor of 18.4 left a long group's
+// lanterns off screen); its rings and bars say where they are when wider.
 export const HISTORICAL_GROUP_FOCUS_ZOOM = 19;
-
-export const HISTORICAL_GROUP_MIN_FOCUS_ZOOM = 18.4;
 
 export const HISTORICAL_GROUP_MAX_FOCUS_ZOOM = 20;
 

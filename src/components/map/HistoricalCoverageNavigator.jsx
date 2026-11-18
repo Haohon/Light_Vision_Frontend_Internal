@@ -1,5 +1,7 @@
 /* eslint-disable react/prop-types */
 import { lazy, Suspense, useEffect, useMemo, useRef, useState } from 'react';
+import { useQuery } from '@tanstack/react-query';
+import { searchHistoricalLanterns } from '../../api/analytics';
 import { AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
@@ -292,9 +294,32 @@ export default function HistoricalCoverageNavigator({
   selectedFaultType,
   setSelectedFaultType,
   bottomInset,
+  onPickSearchGroup,
+  onPickSearchLantern,
 }) {
   const listScrollRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
+  // Groups and lanterns (user, 10 Nov 2026): asked of the API a moment after
+  // typing stops, from two letters. Areas are matched here.
+  const [searchTerm, setSearchTerm] = useState('');
+  useEffect(() => {
+    const timer = window.setTimeout(() => setSearchTerm(searchQuery.trim()), 250);
+    return () => window.clearTimeout(timer);
+  }, [searchQuery]);
+  const searchEnabled = searchTerm.length >= 2;
+  const lanternSearch = useQuery({
+    queryKey: ['analytics', 'historical-lantern-search', searchTerm.toLowerCase()],
+    queryFn: ({ signal }) => searchHistoricalLanterns({ q: searchTerm, signal }),
+    enabled: searchEnabled,
+    staleTime: 5 * 60_000,
+    refetchOnWindowFocus: false,
+  });
+  const searchGroups = searchEnabled ? lanternSearch.data?.groups || [] : [];
+  const searchLanterns = searchEnabled ? lanternSearch.data?.lanterns || [] : [];
+  const pickResult = (pick, item) => {
+    setSearchQuery('');
+    pick?.(item);
+  };
   const selectedParliamentData = parliaments.find((p) => p.key === selectedParliament);
 
   const filteredParliaments = useMemo(() => {
@@ -358,7 +383,7 @@ export default function HistoricalCoverageNavigator({
           <SidebarSearchInput
             value={searchQuery}
             onChange={setSearchQuery}
-            placeholder="Search area..."
+            placeholder="Search area, group, or lantern..."
           />
         </div>
       )}
@@ -371,6 +396,55 @@ export default function HistoricalCoverageNavigator({
       )}
 
       <div ref={listScrollRef} className={`${PANEL_BODY} p-2`}>
+        {/* Search results: groups and lanterns, under the matching areas */}
+        {!selectedParliamentData && searchQuery.trim() && (
+          <div className="mb-2 space-y-2">
+            {[
+              ['Groups', searchGroups],
+              ['Lanterns', searchLanterns],
+            ].map(([label, rows]) => (
+              <div key={label}>
+                <PanelHeading>{label}</PanelHeading>
+                {rows.length ? (
+                  rows.map((row) =>
+                    label === 'Groups' ? (
+                      <PanelListRow
+                        key={`${row.parlimen}-${row.group_id}`}
+                        onSelect={() => pickResult(onPickSearchGroup, row)}
+                        label={`Group ${row.group_id} in ${row.parlimen}`}
+                        title={row.group_id}
+                        subtitle={`${row.parlimen} · ${row.lanterns} ${row.lanterns === 1 ? 'lantern' : 'lanterns'}`}
+                      />
+                    ) : (
+                      <PanelListRow
+                        key={row.identity_key}
+                        onSelect={() => pickResult(onPickSearchLantern, row)}
+                        label={`Lantern ${row.lantern_id} in ${row.group_id || row.parlimen}`}
+                        title={row.lantern_id}
+                        subtitle={[row.group_id, row.parlimen].filter(Boolean).join(' · ')}
+                      />
+                    ),
+                  )
+                ) : (
+                  <p className={`px-1 py-1 text-[11px] font-semibold ${TEXT_MUTED}`}>
+                    {!searchEnabled
+                      ? 'Type at least 2 letters'
+                      : lanternSearch.isFetching
+                        ? 'Searching…'
+                        : lanternSearch.isError
+                          ? 'Search is unavailable right now'
+                          : `No ${label.toLowerCase()} match`}
+                  </p>
+                )}
+              </div>
+            ))}
+            <PanelHeading>Areas</PanelHeading>
+            {!filteredParliaments.length && (
+              <p className={`px-1 py-1 text-[11px] font-semibold ${TEXT_MUTED}`}>No areas match</p>
+            )}
+          </div>
+        )}
+
         {/* Level 1 — areas */}
         {!selectedParliamentData &&
           filteredParliaments.map((parliament) => (

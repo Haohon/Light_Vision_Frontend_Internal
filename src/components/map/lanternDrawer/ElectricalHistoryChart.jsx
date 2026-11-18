@@ -18,6 +18,7 @@ import {
 import { getMalaysiaDateParts, NIGHT_WINDOW_MS } from '../../../features/map/timetableNightClock';
 import { formatHistoryMetric, getNightWindowStart } from './drawerTelemetry';
 import { buildScheduleBands, getFixedScale, POWER_SCALE, VOLTAGE_SCALE } from './electricalHistory';
+import { ackMeaning, isEventAck } from '../../../features/map/lanternTelemetryTable';
 
 const ElectricalHistoryTooltip = ({ active, payload }) => {
   if (!active || !payload?.length) return null;
@@ -34,10 +35,23 @@ const ElectricalHistoryTooltip = ({ active, payload }) => {
     ],
   ];
 
+  // A node event (E1 power up, E2 power cut, E3 fault, E4 manual override)
+  // gets a red dot in the card's top-right corner, right of the time (user,
+  // 4 Nov); a routine H1 / H2 heartbeat gets none.
+  const event = isEventAck(point.ackCode);
   return (
     <div className="min-w-[148px] rounded-lg border border-cyan-400/40 bg-slate-950/95 px-2.5 py-2 text-white shadow-2xl backdrop-blur-md">
-      <div className="mb-1.5 border-b border-slate-700 pb-1 text-[10px] font-black uppercase tracking-[0.08em] text-cyan-300">
-        {point.dateLabel} · {point.timestamp}
+      <div className="mb-1.5 flex items-center gap-1.5 border-b border-slate-700 pb-1 text-[10px] font-black uppercase tracking-[0.08em] text-cyan-300">
+        <span>
+          {point.dateLabel} · {point.timestamp}
+        </span>
+        {event && (
+          <span
+            role="img"
+            aria-label={`${point.ackCode} ${ackMeaning(point.ackCode) || ''}`.trim()}
+            className="ml-auto h-1.5 w-1.5 shrink-0 rounded-full bg-rose-500 shadow-[0_0_6px_rgba(244,63,94,0.8)]"
+          />
+        )}
       </div>
       <div className="space-y-1">
         {readings.map(([label, value]) => (

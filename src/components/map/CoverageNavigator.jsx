@@ -1,10 +1,9 @@
 /* eslint-disable react/prop-types */
-import { memo, useEffect, useRef, useState } from 'react';
+import { memo, useEffect, useMemo, useRef, useState } from 'react';
 import { RotateCcw, Settings } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
 import {
-  CountTriplet,
   PanelEmptyState,
   PanelHeading,
   PanelListRow,
@@ -80,6 +79,28 @@ function CoverageNavigator({
       ? 'Loading lantern count…'
       : false;
   const [showMapSettings, setShowMapSettings] = useState(false);
+  // The shares cover the picked group, or the whole area when none is picked.
+  const areaGroupTotals = useMemo(() => {
+    const groups = selectedParliamentData?.groups || [];
+    const picked = selectedGroup ? groups.filter((group) => group.name === selectedGroup) : [];
+    return (picked.length ? picked : groups).reduce(
+      (sum, group) => ({
+        ...sum,
+        total: sum.total + (group.total || 0),
+        on: sum.on + (group.on || 0),
+        off: sum.off + (group.off || 0),
+        // Lantern fault + Node fault only (user, 10 Nov).
+        fault: sum.fault + (group.deviceFaults ?? 0),
+      }),
+      {
+        scope: picked.length ? selectedGroup : 'Whole area',
+        total: 0,
+        on: 0,
+        off: 0,
+        fault: 0,
+      },
+    );
+  }, [selectedParliamentData, selectedGroup]);
 
   useEffect(() => {
     if (listScrollRef.current) {
@@ -243,6 +264,45 @@ function CoverageNavigator({
             />
           ))}
 
+        {/* The area's On / Off / Fault shares sit once above its groups, and
+            follow the group picked in the list; the rows themselves carry no
+            counts (user, 5 Nov). */}
+        {selectedParliamentData && areaGroupTotals.total > 0 && (
+          <div
+            // Stays at the top while the group list scrolls under it (user,
+            // 10 Nov). -top-2 cancels the list's own padding, so no row shows
+            // above it; the panel colour behind makes it opaque.
+            className="sticky -top-2 z-10 -mx-2 -mt-2 mb-2 bg-white px-2 pb-1 pt-2 shadow-[0_6px_10px_-8px_rgba(15,23,42,0.35)] dark:bg-[#0b1220]"
+          >
+            <div
+              className={`px-2 py-2 text-center ${WELL}`}
+              title={`${areaGroupTotals.scope}: ${areaGroupTotals.on} on · ${areaGroupTotals.off} off · ${areaGroupTotals.fault} with a lantern or node fault, of ${areaGroupTotals.total} lanterns`}
+            >
+              <div
+                className={`mb-1 truncate text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}
+              >
+                {areaGroupTotals.scope} · {areaGroupTotals.total.toLocaleString()} lanterns
+              </div>
+              <div className="grid grid-cols-3 gap-1">
+                {[
+                  ['On', areaGroupTotals.on, TONE.on],
+                  ['Off', areaGroupTotals.off, TONE.off],
+                  ['Fault', areaGroupTotals.fault, TONE.affected],
+                ].map(([label, value, tone]) => (
+                  <div key={label}>
+                    <div className={`text-[15px] font-black tabular-nums ${tone}`}>
+                      {countsUnknown ? '—' : formatOnShare(value, areaGroupTotals.total)}
+                    </div>
+                    <div className={`text-[10px] font-bold uppercase tracking-wider ${TEXT_MUTED}`}>
+                      {label}
+                    </div>
+                  </div>
+                ))}
+              </div>
+            </div>
+          </div>
+        )}
+
         {selectedParliamentData &&
           selectedParliamentGroups.map((group) => {
             const isActive = selectedGroup === group.name;
@@ -268,13 +328,6 @@ function CoverageNavigator({
                 }
                 title={group.name}
                 subtitle={`${group.total} lanterns · ${health}% active`}
-                trailing={
-                  <CountTriplet
-                    values={[group.on, group.off, group.issues]}
-                    tones={['on', 'off', 'affected']}
-                    title="On · Off · Fault"
-                  />
-                }
               />
             );
           })}

@@ -172,15 +172,15 @@ test('an hour counts faults still standing in it, not only the ones that started
   // ...and the trend's, hour by hour, against the same intervals.
   assert.match(controller, /coalesce\(a\.superseded_at, 'infinity'::timestamptz\) > h\.h_end/);
 
-  // A carried-in fault has to be backed by an observation from inside that
-  // hour, probed on the reading's own clock -- the same axis the hour itself
-  // is measured on, so "was it reporting during this hour" and "was it faulted
-  // during this hour" cannot answer for different hours.
+  // A carried-in fault has to be backed by an observation on the reading's
+  // own clock, from the hour's carry window (user, 17 Nov 2026): since 19:00
+  // through the night (19:00-08:00), the hour itself by day
+  // (historicalCarryFromMs).
   assert.match(
     controller,
-    /FROM canonical_node_observations o\s+WHERE o\.identity_key = e\.identity_key\s+AND o\.source_timestamp >= :from/,
+    /FROM canonical_node_observations o\s+WHERE o\.identity_key = e\.identity_key\s+AND o\.source_timestamp >= :carryFrom/,
   );
-  assert.match(controller, /ON o\.source_timestamp >= h\.h_start/);
+  assert.match(controller, /AND o\.source_timestamp >= h\.carry_from/);
 
   // And the hour buckets themselves run on that clock rather than on ingest.
   assert.match(

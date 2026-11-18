@@ -42,16 +42,6 @@ export const OFF_REASON_OUT_OF_SERVICE = 'out_of_service';
 export const OFF_REASON_LIT_HOURS = 'lit_hours';
 export const OFF_REASON_FAULT = 'fault';
 
-export const OFF_REASON_LABELS = Object.freeze({
-  [OFF_REASON_SCHEDULED]: 'Scheduled OFF',
-  [OFF_REASON_MANUAL_OVERRIDE]: 'Manual override OFF',
-  // The operators' own name for the row; a field report is how a lantern
-  // gets into it today.
-  [OFF_REASON_OUT_OF_SERVICE]: 'Project / construction',
-  [OFF_REASON_LIT_HOURS]: 'Off during lit hours',
-  [OFF_REASON_FAULT]: 'Off with a fault',
-});
-
 // For one lantern already presented as OFF. The group counts and the map
 // filter both ask this, so a row's number and the lanterns it leaves on the
 // map are the same set.

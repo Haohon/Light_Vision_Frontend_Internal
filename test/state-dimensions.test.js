@@ -4,6 +4,7 @@ import assert from 'node:assert/strict';
 import {
   countStateDimensions,
   getDeviceFault,
+  hasReportedFault,
   getLanternLifecycle,
   getOperatingState,
   getSiteCondition,
@@ -113,13 +114,14 @@ test('the controller outputs split a dark lamp between the lamp and the controll
   assert.equal(isControllerHoldingLampOff(null), false, 'no status byte (SELMOS)');
 
   at();
-  assert.equal(getDeviceFault(lampFault('ADAB', '0/1/1')), 'NODE');
+  // Since 6 Nov the controller's hold is counted as the lantern's too.
+  assert.equal(getDeviceFault(lampFault('ADAB', '0/1/1')), 'LANTERN');
   assert.equal(getDeviceFault(lampFault('7C6B', '1/1/1')), 'LANTERN');
   assert.equal(getDeviceFault(lampFault('61CC', '0/0/0')), 'LANTERN');
   assert.equal(getDeviceFault(lampFault('SELM', null)), 'LANTERN');
 });
 
-test('relay, controller and sensor faults are node faults; power and voltage are the site', () => {
+test('relay, controller and sensor faults count as lantern faults (6 Nov); power and voltage are the site', () => {
   at();
   assert.equal(
     getDeviceFault(
@@ -128,11 +130,11 @@ test('relay, controller and sensor faults are node faults; power and voltage are
         pwr: 173.7,
       }),
     ),
-    'NODE',
+    'LANTERN',
   );
   assert.equal(
     getDeviceFault(ruleFault('6B73', 'R17', 'node_fault', 'NODE_FAULT', 'NODE_FAULT')),
-    'NODE',
+    'LANTERN',
   );
   // The failed voltage sensor is Node degraded (device fault layer 3, 29 Oct).
   assert.equal(
@@ -150,7 +152,7 @@ test('relay, controller and sensor faults are node faults; power and voltage are
         effective_command: 'OFF',
       }),
     ),
-    'NODE',
+    'LANTERN',
   );
 
   const cut = ruleFault('ADA5', 'R12', 'power_loss', 'SUPPLY_FAULT', 'POWER_FAULT', {
@@ -249,7 +251,7 @@ test('every count is the set its row filters, and operating state adds up to Reg
   );
   assert.equal(counts.operating.UNKNOWN, 1);
   assert.equal(counts.operating.LIFECYCLE, 1);
-  assert.deepEqual(counts.device, { LANTERN: 1, NODE: 2, NODE_DEGRADED: 0 });
+  assert.deepEqual(counts.device, { LANTERN: 3, NODE: 0, NODE_DEGRADED: 0 });
   assert.equal(counts.site.GROUP_POWER_LOSS, 1);
   assert.equal(counts.site.POWER_LOSS, 1);
   assert.equal(counts.site.OVER_VOLTAGE, 1);
@@ -441,11 +443,66 @@ test('a Node degraded lantern is counted and filtered on its own row', () => {
   ];
   assert.equal(getDeviceFault(devices[0], NOW), 'NODE_DEGRADED');
   assert.equal(getDeviceFault(devices[1], NOW), 'NODE_DEGRADED');
-  assert.equal(getDeviceFault(devices[2], NOW), 'NODE');
+  assert.equal(getDeviceFault(devices[2], NOW), 'LANTERN');
   const counts = countStateDimensions(devices, { at: NOW });
-  assert.deepEqual(counts.device, { LANTERN: 0, NODE: 1, NODE_DEGRADED: 2 });
+  assert.deepEqual(counts.device, { LANTERN: 1, NODE: 0, NODE_DEGRADED: 2 });
   const shown = (token) =>
     devices.filter((device) => matchesStateFilter(device, token, NOW)).length;
   assert.equal(shown(STATE_FILTER.DEVICE_NODE_DEGRADED), 2);
-  assert.equal(shown(STATE_FILTER.DEVICE_NODE), 1);
+  assert.equal(shown(STATE_FILTER.DEVICE_NODE), 0);
+});
+
+// User rule 6 Nov 2026: Node fault holds only what an operator reports by hand
+// from the Field report tab, and every Device faults / Site issues row can be
+// reported so. The report wins its section, keeps the lantern in service and
+// counts whether or not the lantern still reports.
+test('an issue reported by hand counts in its row, in service, one row per section', () => {
+  at();
+  const r17 = ruleFault('6B73', 'R17', 'node_fault', 'NODE_FAULT', 'NODE_FAULT');
+  const reportedNode = { ...r17, field_issue_type: 'node_fault', field_issue_report_id: 9 };
+  assert.equal(getDeviceFault(r17, NOW), 'LANTERN', 'detected: the lantern');
+  assert.equal(getDeviceFault(reportedNode, NOW), 'NODE', 'reported: Node fault');
+  assert.equal(getOperatingState(reportedNode, NOW), getOperatingState(r17, NOW), 'in service');
+
+  // A silent lantern with a report still counts.
+  const silent = {
+    node_id: 'SIL1',
+    identity_key: 'SIL1',
+    last_seen: '2026-10-01T00:00:00.000Z',
+    field_issue_type: 'late_power_on',
+  };
+  assert.equal(getSiteCondition(silent, NOW), 'LATE_POWER_ON');
+  assert.equal(getDeviceFault(silent, NOW), null);
+
+  // A site report leaves the detected device fault alone.
+  const under = { ...r17, field_issue_type: 'under_voltage' };
+  assert.equal(getDeviceFault(under, NOW), 'LANTERN');
+  assert.equal(getSiteCondition(under, NOW), 'UNDER_VOLTAGE');
+
+  // Out of service wins: no fault, no site issue.
+  const out = { ...reportedNode, field_report_id: 3, field_report_type: 'accident' };
+  assert.equal(getDeviceFault(out, NOW), null);
+
+  const group = {
+    ...silent,
+    node_id: 'GRP1',
+    identity_key: 'GRP1',
+    field_issue_type: 'group_power_loss',
+  };
+  const counts = countStateDimensions([r17, reportedNode, silent, under, group], { at: NOW });
+  assert.deepEqual(counts.device, { LANTERN: 2, NODE: 1, NODE_DEGRADED: 0 });
+  assert.equal(counts.site.LATE_POWER_ON, 1);
+  assert.equal(counts.site.UNDER_VOLTAGE, 1);
+  assert.equal(counts.site.GROUP_POWER_LOSS, 1);
+  assert.equal(counts.blackoutGroups, 1, 'a reported group power loss is a group of its own');
+  assert.equal(
+    [r17, reportedNode, silent, under, group].filter((device) =>
+      matchesStateFilter(device, STATE_FILTER.DEVICE_NODE, NOW),
+    ).length,
+    1,
+  );
+  assert.equal(hasReportedFault(reportedNode), true);
+  assert.equal(hasReportedFault(silent), false, 'late power ON is a warning, not a fault');
+  assert.equal(lifecycleOfReport({ id: 1, problem_type: 'node_fault' }), null);
+  assert.equal(lifecycleOfReport({ id: 2, problem_type: 'accident' }), 'ACCIDENT');
 });

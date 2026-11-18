@@ -25,13 +25,13 @@ test('a healthy lantern: Normal, no severity, no incident', () => {
 });
 
 // Device fault layer 2 (user, 29 Oct): a node fault, shown as a warning.
-test('the lamp failed to turn on (R17): Node Faulty, Warning', () => {
+test('the lamp failed to turn on (R17): Lantern Faulty since 6 Nov, Warning', () => {
   const summary = summarizeLanternCard({
     record: { active_rule_id: 'R17' },
     state: 'NODE_FAULT',
     ruleId: 'R17',
   });
-  assert.equal(summary.health, DEVICE_HEALTH.NODE_FAULTY);
+  assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(summary.severity, SEVERITY_WARNING);
   assert.equal(summary.primary.headline, 'Lamp failed to turn on');
   assert.equal(summary.primary.detail, 'Told ON with power, but the lamp drew no current');
@@ -43,15 +43,15 @@ test('lighting that cannot be verified names the current sensor', () => {
     state: 'NODE_FAULT',
     ruleId: 'R17',
   });
-  assert.equal(summary.health, DEVICE_HEALTH.NODE_FAULTY);
+  assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(summary.primary.headline, 'Lighting cannot be verified');
   assert.equal(summary.primary.detail, 'Current measurement unreliable (Isen fault)');
 });
 
-test('a lamp the node holds off is the node, in R17 words', () => {
+test('a lamp the node holds off is the lantern since 6 Nov, in R17 words', () => {
   const record = { active_rule_id: 'R08', node_outputs: '0/0/1' };
   const summary = summarizeLanternCard({ record, state: 'NODE_FAULT', ruleId: 'R08' });
-  assert.equal(summary.health, DEVICE_HEALTH.NODE_FAULTY);
+  assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(summary.primary.detail, 'Told ON with power, but the lamp drew no current');
 });
 
@@ -69,13 +69,13 @@ test('a dark lamp the node switched is the lantern', () => {
   assert.equal(summary.primary.detail, 'Told ON with power, but the lamp is not lighting');
 });
 
-test('day burner and sensor faults: Node Degraded, Warning', () => {
+test('a relay stuck closed is the lantern since 6 Nov; the voltage sensor stays Node Degraded', () => {
   const r17 = summarizeLanternCard({
     record: { active_rule_id: 'R18' },
     state: 'NODE_FAULT',
     ruleId: 'R18',
   });
-  assert.equal(r17.health, DEVICE_HEALTH.NODE_DEGRADED);
+  assert.equal(r17.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(r17.severity, SEVERITY_WARNING);
   assert.equal(r17.primary.headline, "Light won't switch off");
   const r05 = summarizeLanternCard({
@@ -150,7 +150,7 @@ test('the under-voltage warning and late power ON are incidents, not faults', ()
   assert.equal(summary.primary.headline, 'Power arrived 24 min late');
 });
 
-test('the counted fault leads and the rest count as more; node + lantern is Multiple Faults', () => {
+test('the counted fault leads and the rest count as more', () => {
   const record = {
     active_rule_id: 'R08',
     node_outputs: '1/0/0',
@@ -164,7 +164,8 @@ test('the counted fault leads and the rest count as more; node + lantern is Mult
   });
   assert.equal(summary.primary.ruleId, 'R08');
   assert.equal(summary.more.length, 2);
-  assert.equal(summary.health, DEVICE_HEALTH.MULTIPLE);
+  // R06 was the node's; since 6 Nov it is the lantern's too.
+  assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(summary.severity, SEVERITY_MAJOR, 'R08 and R10 Major, R06 Warning');
 });
 
@@ -217,24 +218,24 @@ test('an open Project / Construction report puts its note in the Incident box', 
   assert.equal(fieldReportIncidentOf(null), null);
 });
 
-// A0B6, 29 Oct 07:19: the latest heartbeat is the node's E2 after the lit
-// hours. The card says "Power cut"; no severity, device health Normal.
-test('a power cut in the latest heartbeat is named, without a severity or a device fault', () => {
-  const summary = summarizeLanternCard({
-    record: {},
+// 8F31, 4 Nov 07:15 (user: "power cut outside lit hours, after 7 am and
+// before 7 pm, is not an incident"): its latest heartbeat is an E2 after the
+// switch-off, the rule engine opens nothing, and the card has no incident.
+test('a power cut outside the lit hours is no incident; inside them it is the supply loss', () => {
+  const day = summarizeLanternCard({
+    record: { ack_code: 'E2', active_rule_id: 'R01' },
     state: 'OFF',
-    powerCutAt: '29 Oct, 07:19:43',
+    ruleId: 'R01',
   });
-  assert.equal(summary.health, DEVICE_HEALTH.NORMAL);
-  assert.equal(summary.severity, null);
-  assert.equal(summary.primary.headline, 'Power cut');
-  assert.match(summary.primary.detail, /07:19:43/);
-  // With the supply loss open (R12) the cut is that incident, not a second one.
+  assert.equal(day.health, DEVICE_HEALTH.NORMAL);
+  assert.equal(day.severity, null);
+  assert.equal(day.primary, null);
+  assert.deepEqual(day.incidents, []);
+  // Inside them the engine opens the supply loss (R12): that one incident.
   const night = summarizeLanternCard({
-    record: { active_rule_id: 'R12' },
+    record: { ack_code: 'E2', active_rule_id: 'R12' },
     state: 'CRITICAL',
     ruleId: 'R12',
-    powerCutAt: '29 Oct, 02:00:00',
   });
   assert.equal(night.incidents.length, 1);
   assert.equal(night.primary.headline, 'No power');

@@ -41,6 +41,8 @@ export const ROLE_DEFINITIONS = {
 export const PAGE_PERMISSIONS = {
   map: 'map.view',
   dashboard: 'statistics.view',
+  // The Test module shows the Statistic figures on a map: the same audience.
+  statmap: 'statistics.view',
   lanterns: 'assets.view',
   groups: 'maintenance.view',
   schedules: 'schedules.view',

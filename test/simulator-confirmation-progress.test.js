@@ -39,7 +39,7 @@ test('no progress line once the fault is raised or when one reading is enough', 
   );
 });
 
-test('a lamp fault kept through a 15-20 W reading says what clears it', () => {
+test('a lamp fault kept through a 21-50 W reading says what clears it', () => {
   const held = verdict(
     {
       status: 'ACTIVE',
@@ -51,5 +51,6 @@ test('a lamp fault kept through a 15-20 W reading says what clears it', () => {
   );
   const shown = mapDisplayFor({ verdict: held, evaluated_at: '2026-10-02T13:00:00.000Z' });
   assert.equal(shown.text, 'Lamp not lighting');
-  assert.match(shown.note, /more than 20 W/);
+  assert.match(shown.note, /50 W or more/);
+  assert.match(shown.note, /Monitoring/);
 });

@@ -71,6 +71,10 @@ test('a stale site issue matches the Site issue filter in the daytime', () => {
 
 test('the map filter chooses its axis through isIssueStatusSelection', () => {
   const source = readMapViewSource();
-  assert.match(source, /const state = isIssueStatusSelection\(selectedMapStatuses\)/);
+  // filterTokens: the selection, less a stacked row that only marks (user, 18 Nov 2026).
+  assert.match(
+    source,
+    /const state = isIssueStatusSelection\((selectedMapStatuses|filterTokens)\)/,
+  );
   assert.doesNotMatch(source, /selectedMapStatuses\.some\(isFaultIssueState\)/);
 });

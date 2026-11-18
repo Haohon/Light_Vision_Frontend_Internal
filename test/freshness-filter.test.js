@@ -87,24 +87,13 @@ test('freshness composes with the status filter rather than replacing it', () =>
   assert.ok(FLEET.filter((d) => matchesFreshness(d, 'FRESH')).length > both.length);
 });
 
-test('MapView applies the freshness axis to the map and the sidebar list', () => {
+test('MapView applies the freshness axis to the map', () => {
   const mapView = readMapViewSource();
   assert.match(mapView, /const \[selectedFreshness, setSelectedFreshness\] = useState\(null\)/);
   assert.match(mapView, /const matchesSelectedFreshness = useCallback/);
-  // Composed, not substituted. Whitespace-tolerant: a third axis joined this
-  // chain (the under-voltage warning filter) and wrapped it over several
-  // lines, which is a formatting change, not a change to what it asserts.
-  assert.match(
-    mapView,
-    /matchesSelectedMapFilters = useCallback\(\s*\(device\) =>\s*\(?\s*matchesSelectedMapStatuses\(device\)\s*&&\s*matchesSelectedFreshness\(device\)/,
-  );
-  // The lantern list runs the combined predicate; the map runs its display
-  // twin, which composes freshness the same way and only lets a highlighted
-  // Lantern fault / Node fault row keep the other lanterns drawn.
-  assert.ok(
-    mapView.split('filter(matchesSelectedMapFilters)').length - 1 >= 1,
-    'the lantern list should run the combined predicate',
-  );
+  // Composed, not substituted (whitespace-tolerant): the map's display
+  // predicate composes freshness with the status rows, and only lets a
+  // highlighted Lantern fault / Node fault row keep the other lanterns drawn.
   assert.match(
     mapView,
     /matchesMapDisplayFilters = useCallback\(\s*\(device\) =>\s*\(?\s*\(highlightsDeviceFaults \|\| matchesSelectedMapStatuses\(device\)\)\s*&&\s*matchesSelectedFreshness\(device\)/,
@@ -113,9 +102,6 @@ test('MapView applies the freshness axis to the map and the sidebar list', () =>
     mapView.includes('filter(matchesMapDisplayFilters)'),
     'the map source should run the display predicate',
   );
-  // A short list has to say why it is short.
-  assert.match(mapView, /Reporting < 1h/);
-  assert.match(mapView, /Not reporting > 1h/);
 });
 
 test('clearing the filters clears both axes together', () => {

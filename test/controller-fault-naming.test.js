@@ -64,14 +64,16 @@ const lampFault = (id, nodeOutputs, extra = {}) => ({
 
 // One meaning per rule (user, 22 Oct): a past R08 whose controller held the
 // lamp off is shown as the R17 it is, never as "R08, the node's".
-test('a dark lamp whose controller holds it off is a node fault, in its state and its badge', () => {
+// User rule 6 Nov 2026: every fault detected on the node is the lantern's; the
+// rule keeps its R17 id and words.
+test('a dark lamp whose controller holds it off is a lantern fault, still named R17', () => {
   night();
   const held = getLanternDisplayState(lampFault('7CCD', '0/1/1'));
-  assert.equal(held.state, 'NODE_FAULT');
-  assert.equal(held.displayLabel, 'NODE FAULT');
+  assert.equal(held.state, 'LANTERN_FAULT');
+  assert.equal(held.displayLabel, 'LANTERN FAULT');
   assert.equal(held.ruleId, 'R17');
-  assert.equal(getLanternIssueState(lampFault('7CCD', '0/1/1')), 'NODE_FAULT', 'the marker');
-  assert.equal(getDeviceFault(lampFault('7CCD', '0/1/1')), 'NODE');
+  assert.equal(getLanternIssueState(lampFault('7CCD', '0/1/1')), 'LANTERN_FAULT', 'the marker');
+  assert.equal(getDeviceFault(lampFault('7CCD', '0/1/1')), 'LANTERN');
 
   // ON output set, or not reported, or no status byte at all: the lamp's.
   for (const outputs of ['1/1/1', '0/0/0', null]) {
@@ -84,7 +86,7 @@ test('a dark lamp whose controller holds it off is a node fault, in its state an
   }
 });
 
-test('the relay that will not open is the node too', () => {
+test('the relay that will not open is counted as a lantern fault too (6 Nov)', () => {
   night();
   // R18 is the controller's by its own rule; even a cached record still
   // carrying the old lantern-fault status is shown as the node's.
@@ -99,8 +101,8 @@ test('the relay that will not open is the node too', () => {
     null,
     'not a renamed rule: R18 is the node by its own meaning',
   );
-  assert.equal(getLanternDisplayState(relay).state, 'NODE_FAULT');
-  assert.equal(getDeviceFault(relay), 'NODE');
+  assert.equal(getLanternDisplayState(relay).state, 'LANTERN_FAULT');
+  assert.equal(getDeviceFault(relay), 'LANTERN');
 });
 
 test('the rule line and the hover popup name the controller, not the lantern', () => {
@@ -120,7 +122,7 @@ test('the rule line and the hover popup name the controller, not the lantern', (
   );
 });
 
-test('Live Incidents lists it under Node fault, by the problem the crew must fix', () => {
+test('Live Incidents lists it under Lantern fault (6 Nov), by the problem the crew must fix', () => {
   night();
   const rows = faultIncidentLanterns(
     [
@@ -145,7 +147,7 @@ test('Live Incidents lists it under Node fault, by the problem the crew must fix
   const row = (id) => rows.find((entry) => entry.id === id);
   assert.deepEqual(
     [row('7CCD').bucketLabel, row('7CCD').problem],
-    ['Node fault', "Controller won't switch lamp on"],
+    ['Lantern fault', "Controller won't switch lamp on"],
   );
   assert.deepEqual(
     [row('7C6B').bucketLabel, row('7C6B').problem],
@@ -153,7 +155,7 @@ test('Live Incidents lists it under Node fault, by the problem the crew must fix
   );
   assert.deepEqual(
     [row('61D4').bucketLabel, row('61D4').problem],
-    ['Node fault', "Light won't switch off"],
+    ['Lantern fault', "Light won't switch off"],
   );
   assert.equal(
     problemNameFor(lampFault('7CCD', '0/1/1'), 'NODE_FAULT'),
@@ -164,7 +166,7 @@ test('Live Incidents lists it under Node fault, by the problem the crew must fix
 test("DBKL still sees these lanterns as faults -- named as the node's -- while R17 stays hidden", () => {
   night();
   setMapDiagnosticsVisible(false);
-  assert.equal(getLanternDisplayState(lampFault('7CCD', '0/1/1')).state, 'NODE_FAULT');
+  assert.equal(getLanternDisplayState(lampFault('7CCD', '0/1/1')).state, 'LANTERN_FAULT');
   const r18 = lampFault('6B73', '0/0/1', {
     rule_id: 'R17',
     active_rule_id: 'R17',

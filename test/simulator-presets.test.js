@@ -13,19 +13,14 @@ const preset = (id) => PRESETS.find((entry) => entry.id === id).fields;
 const toldOn = (f) => [1, 2].includes(f.lamp_ctrl);
 const normalVolts = (f) => f.voltage_v >= 206 && f.voltage_v <= 260;
 
-// The engine's device fault layers (s5-api deviceFaultLayerOf, user rule 29 Oct).
+// The engine's device fault layers (s5-api deviceFaultLayerOf): since 6 Nov,
+// 5 to under 20 W at 0.04-0.2 A is a lantern fault; any other reading under
+// 20 W is a normal OFF.
 const layerOf = (f) => {
   if (f.zcd === 0) return null;
-  if (
-    toldOn(f) &&
-    normalVolts(f) &&
-    f.current_a >= 0.1 &&
-    f.current_a <= 0.2 &&
-    f.power_w >= 5 &&
-    f.power_w <= 15
-  )
-    return 'LANTERN';
-  if (toldOn(f) && normalVolts(f) && f.current_a < 0.1 && f.power_w < 5) return 'NODE';
+  const inBand = f.current_a >= 0.04 && f.current_a <= 0.2;
+  if (toldOn(f) && normalVolts(f) && f.power_w < 20)
+    return inBand && f.power_w >= 5 ? 'LANTERN' : 'OFF';
   if (f.voltage_v === 0 && f.power_w === 0 && f.vsensor !== 1) return 'VSEN';
   return null;
 };
@@ -34,9 +29,8 @@ test('the device fault presets sit inside their layer', () => {
   assert.equal(layerOf(preset('lantern_fault')), 'LANTERN');
   assert.equal(layerOf(preset('lantern_fault_dim')), 'LANTERN');
   assert.equal(preset('lantern_fault_dim').lamp_ctrl, 2);
-  assert.equal(layerOf(preset('failed_to_turn_on')), 'NODE');
+  assert.equal(layerOf(preset('no_current')), 'OFF');
   assert.equal(layerOf(preset('voltage_sensor')), 'VSEN');
-  assert.equal(layerOf(preset('between_layers')), null, 'the accepted gap matches no layer');
   assert.equal(layerOf(preset('lit')), null);
 });
 
@@ -51,8 +45,8 @@ test('every preset belongs to a group and names its panel row', () => {
 
 test('the form matches a preset until a value is changed', () => {
   assert.equal(matchingPreset(emptyFields()).id, 'lit');
-  assert.equal(matchingPreset({ ...preset('failed_to_turn_on') }).id, 'failed_to_turn_on');
-  assert.equal(matchingPreset({ ...preset('failed_to_turn_on'), power_w: 3 }), null);
+  assert.equal(matchingPreset({ ...preset('no_current') }).id, 'no_current');
+  assert.equal(matchingPreset({ ...preset('no_current'), power_w: 3 }), null);
 });
 
 const result = (verdict, ack = 'H1') => ({
@@ -65,7 +59,7 @@ test('the result names the right panel row the engine put the lantern in', () =>
     panelRowFor(
       result({ rule_id: 'R17', lifecycle_after: { status: 'ACTIVE', active_rule_id: 'R17' } }),
     ),
-    'Device faults › Node fault (warning)',
+    'Device faults › Lantern fault (warning)',
   );
   assert.equal(
     panelRowFor(

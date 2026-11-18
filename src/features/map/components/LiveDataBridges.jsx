@@ -4,6 +4,7 @@ import { keepPreviousData, useQuery } from '@tanstack/react-query';
 import { getLatestHeartbeats } from '../../../api/devices';
 import { getStoredSelmosRawTelemetryBulk } from '../../../api/selmos';
 import { queryKeys } from '../../../query/queryKeys';
+import { useUiStore } from '../../../store';
 import { shareUnchangedRows } from '../../../utils/shareUnchangedRows';
 
 // Keep TanStack Query notifications in a tiny child. Live heartbeat messages
@@ -47,10 +48,13 @@ export const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({
   enabled = true,
   onSnapshot,
 }) {
+  // Needs a sign-in: asked once the server has confirmed the session (403 on
+  // an expired remembered session, 13 Nov 2026).
+  const accountVerified = useUiStore((state) => state.accountVerified);
   const { data } = useQuery({
     queryKey: queryKeys.selmos.rawTelemetryBulk,
     queryFn: () => getStoredSelmosRawTelemetryBulk(),
-    enabled,
+    enabled: enabled && accountVerified,
     // The whole 40k-node table per call, and nodes report every ~15 minutes
     // (SELMOS_RAW_REFRESH_MINUTES); an open drawer fetches its own lantern
     // live, so this only has to seed first paint.

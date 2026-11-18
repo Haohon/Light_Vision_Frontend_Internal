@@ -74,8 +74,9 @@ test('standby draw is not lit', () => {
 
 // The engine's lamp band (23 Oct; until then a 30 W line of its own).
 test("real lamp output is lit, on the engine's lamp band", () => {
-  assert.equal(LAMP_DARK_BELOW_W, 15);
-  // Lit from 15 W, as the engine reads a lamp, so the boundary itself is ON.
+  assert.equal(LAMP_DARK_BELOW_W, 21);
+  // Lit from 21 W (since 11 Nov), as the engine reads a lamp, so the boundary
+  // itself is ON.
   assert.equal(isLitByMeasuredPower(LAMP_DARK_BELOW_W), true);
   assert.equal(isLitByMeasuredPower(173.8), true);
 });

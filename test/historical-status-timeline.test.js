@@ -65,7 +65,10 @@ test("a heartbeat row shows its lamp from its own reading; a fault is the engine
   assert.equal(overVoltageRow.ruleId, null);
   // 13 W is a powered driver with its lamp dark (the engine's band).
   assert.equal(classifyHeartbeatRow(lit(0, { power_w: 13, irms: 0.14 })).state, 'OFF');
-  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 15 })).state, 'ON');
+  // Lit from 21 W since 11 Nov (20 W from 6 Nov): 16.9 W and 20 W are dark.
+  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 16.9 })).state, 'OFF');
+  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 20 })).state, 'OFF');
+  assert.equal(classifyHeartbeatRow(lit(0, { power_w: 21 })).state, 'ON');
 });
 
 /*
@@ -800,4 +803,28 @@ test('segments still tile the window once engine faults are composed in', () => 
   assert.equal(total, timeline.durationMs);
   assert.equal(timeline.summary.faultEpisodes, 2);
   assert.deepEqual(timeline.summary.ruleIds, ['R08', 'R11']);
+});
+
+// User, 18 Nov 2026: a lantern fault clears only from 50 W; a heartbeat at 21
+// to under 50 W while it stands is tagged Monitoring (amber), and stays a
+// lantern fault on the band.
+test('a lantern fault held at 21-50 W marks its heartbeats monitoring', () => {
+  const timeline = buildHistoricalStatusTimeline({
+    rows: [
+      lit(1, { power_w: 14.2, irms: 0.08 }),
+      lit(2, { power_w: 32.5, irms: 0.15 }),
+      lit(3, { power_w: 49.9, irms: 0.21 }),
+      lit(4, { power_w: 50, irms: 0.22 }),
+      lit(6, { power_w: 30, irms: 0.14 }),
+    ],
+    ruleIntervals: [{ rule_id: 'R08', status: 'LANTERN_FAULT', from: at(1), to: at(4) }],
+    windowStartMs: WINDOW_START,
+    windowEndMs: WINDOW_END,
+  });
+  assert.deepEqual(
+    timeline.points.map((point) => point.monitoring),
+    [false, true, true, false, false],
+    'under 21 W is the fault itself; 50 W cleared it; 30 W with no fault standing is a normal ON',
+  );
+  assert.equal(timeline.monitoringCount, 2);
 });

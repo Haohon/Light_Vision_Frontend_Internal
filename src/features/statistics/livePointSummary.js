@@ -121,6 +121,12 @@ const summarizeLivePoints = (points, fallbackSummary = {}, zones = []) => {
     counts.on = number(fallbackSummary.active_tonight);
   }
 
+  // Every fault detected on a node is the lantern's (user rule 6 Nov 2026,
+  // blameNodeOnLantern.js). Points are already classified that way; the API's
+  // counts are folded here.
+  counts.faulty += counts.node_fault;
+  counts.node_fault = 0;
+
   counts.active = counts.on + counts.dim;
   counts.issues =
     counts.critical +

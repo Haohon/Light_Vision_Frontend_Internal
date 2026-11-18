@@ -382,6 +382,52 @@ function DataTable({ title, rows, columns, emptyText }) {
   );
 }
 
+/*
+ * Reports paused (user, 18 Nov 2026: "stop the process for report module ...
+ * the module and everything can stay, just it stop processing from now on").
+ * While true the page asks the API for nothing -- not the night's summary,
+ * not the 14-night trend, not the full report the CSV / Excel / PDF exports
+ * fetch -- and says so. The night review itself keeps running: the Statistic
+ * page (Last Night, Test, 7 / 30 Days), the Test map and the Live Map's 19:00
+ * carry-over read the same stored nights. Set to false to switch Reports back
+ * on; nothing else needs to change.
+ */
+export const REPORTS_PAUSED = true;
+
+function PausedReports() {
+  return (
+    <div className="h-full overflow-y-auto bg-slate-50 text-slate-950 dark:bg-[#07111f] dark:text-slate-100">
+      <div className="mx-auto max-w-[1520px] space-y-5 p-4 sm:p-6">
+        <header className="flex items-center gap-3 border-b border-slate-200 pb-5 dark:border-slate-800">
+          <div className="grid h-11 w-11 place-items-center rounded-lg border border-blue-200 bg-blue-50 text-blue-700 dark:border-blue-900/60 dark:bg-blue-950/40 dark:text-blue-200">
+            <BarChart3 className="h-6 w-6" />
+          </div>
+          <div>
+            <h1 className="text-3xl font-black tracking-normal text-slate-950 dark:text-white">
+              Reports & Analytics
+            </h1>
+            <p className="mt-1 text-sm font-semibold text-slate-600 dark:text-slate-400">
+              Daily last-night reports from completed stored analytics
+            </p>
+          </div>
+        </header>
+        <div
+          role="status"
+          className="rounded-xl border border-amber-300 bg-amber-50 p-5 dark:border-amber-500/30 dark:bg-amber-500/10"
+        >
+          <div className="text-base font-black text-amber-900 dark:text-amber-200">
+            Reports are paused
+          </div>
+          <p className="mt-1 max-w-3xl text-sm font-semibold text-amber-800 dark:text-amber-200/80">
+            This page does not load or export reports for now. Last night&apos;s figures are still
+            on the Statistic page (Last Night and Test).
+          </p>
+        </div>
+      </div>
+    </div>
+  );
+}
+
 export default function ReportsPage() {
   const [operationDate, setOperationDate] = useState(getDefaultOperationDate);
   const [exporting, setExporting] = useState(null);
@@ -398,6 +444,7 @@ export default function ReportsPage() {
       }),
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
+    enabled: !REPORTS_PAUSED,
   });
 
   const historyQuery = useQuery({
@@ -405,6 +452,7 @@ export default function ReportsPage() {
     queryFn: ({ signal }) => getNightOperationTrend({ days: 14, summary_only: 'true', signal }),
     placeholderData: keepPreviousData,
     staleTime: 5 * 60 * 1000,
+    enabled: !REPORTS_PAUSED,
   });
 
   const report = reportQuery.data || {};
@@ -453,6 +501,7 @@ export default function ReportsPage() {
   // A designed A4 document built from the report's figures, not a print of
   // this screen (features/reports/nightReportPdf.js, loaded on demand).
   const downloadPdf = async () => {
+    if (REPORTS_PAUSED) return;
     setExporting('pdf');
     setPdfError(null);
     try {
@@ -476,6 +525,7 @@ export default function ReportsPage() {
   };
 
   const exportReport = async (type) => {
+    if (REPORTS_PAUSED) return;
     setExporting(type);
     try {
       const fullReport = await getNightOperationSummary({ operation_date: operationDate });
@@ -493,6 +543,8 @@ export default function ReportsPage() {
       setExporting(null);
     }
   };
+
+  if (REPORTS_PAUSED) return <PausedReports />;
 
   return (
     <div className="h-full overflow-y-auto bg-slate-50 text-slate-950 dark:bg-[#07111f] dark:text-slate-100">
