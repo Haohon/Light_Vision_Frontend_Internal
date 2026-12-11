@@ -20,25 +20,6 @@ const PARLIAMENT_COLORS = {
 
 const KL_PARLIAMENTS = Object.keys(PARLIAMENT_COLORS).sort((a, b) => a.localeCompare(b));
 
-// Badges for the switch-on problem table (switchOnProblems).
-const SWITCH_ON_PROBLEM_BADGES = Object.freeze({
-  late_on: {
-    label: 'Late on',
-    status: 'LATE_ON',
-    className: 'bg-amber-500/10 text-amber-700 dark:text-amber-300',
-  },
-  never_on: {
-    label: 'Never on all night',
-    status: 'NEVER_ON',
-    className: 'bg-rose-500/10 text-rose-700 dark:text-rose-300',
-  },
-  early_off: {
-    label: 'Early off',
-    status: 'EARLY_OFF',
-    className: 'bg-violet-500/10 text-violet-700 dark:text-violet-300',
-  },
-});
-
 const PERIODS = [
   // Shown as "Now": everything on this tab is the live
   // state at this moment, not a count since midnight. The value stays 'today'.
@@ -48,24 +29,6 @@ const PERIODS = [
   { label: '30 Nights', value: '30days', range: '30d' },
   { label: 'Last Night', value: 'night', range: 'night' },
 ];
-
-const STATUS_COLORS = {
-  on: '#10b981',
-  dim: '#facc15',
-  off: '#94a3b8',
-  critical: '#7f1d1d',
-  faulty: '#ef4444',
-  day_burner: '#f97316',
-  node_fault: '#f97316',
-  sensor_fault: '#f59e0b',
-  asset_fault: '#f472b6',
-  blackout: '#dc2626',
-  power_loss: '#3b82f6',
-  offline: '#64748b',
-};
-
-// The live map's operating-state dots.
-const NIGHT_OPERATING_COLORS = Object.freeze({ ON: '#f59e0b', OFF: '#3b82f6', UNKNOWN: '#64748b' });
 
 const STATUS_LABELS = {
   on: 'ON',
@@ -103,9 +66,6 @@ export {
   INITIAL_CHART_DIMENSION,
   KL_PARLIAMENTS,
   NIGHT_HISTORY_CHART_TITLES,
-  NIGHT_OPERATING_COLORS,
   PERIODS,
-  STATUS_COLORS,
   STATUS_LABELS,
-  SWITCH_ON_PROBLEM_BADGES,
 };

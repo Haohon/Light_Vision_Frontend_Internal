@@ -95,23 +95,6 @@ const getBackendOutcomeEvidence = (row = {}) => {
   };
 };
 
-/*
-| The warning bucket's label is read off the catalogue instead of typed here,
-| so adding a second isWarning rule renames the bucket rather than quietly
-| filing a new condition under "Under-voltage". Today R10 is the only one.
-*/
-// Amber like every warning: the lantern is working (Node degraded).
-const NODE_DEGRADED_COLOR = '#f59e0b';
-const WARNING_RULE_LABEL =
-  Object.values(STREETLIGHT_RULES)
-    .filter((rule) => rule?.isWarning)
-    .map((rule) => rule.label)
-    .join(' / ') || 'Supply warning';
-// How the night's numbers are counted, in words.
-const NIGHT_DIMENSIONS_EXPLANATION =
-  "Counted the way the Live Map counts. Operating state: ON = lit (21 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: every fault the system detects, on the lamp or on its node, is a Lantern fault; Node fault counts only the faults an operator reported by hand from a lantern's Field report tab, and any other row can be reported that way too. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss (every lantern that lost power, power cut or E2, including the ones in a group), late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open out-of-service field report is counted under Asset conditions and raises no fault.";
-const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised from 2 W to under 21 W, whatever the current, and cleared at 50 W or more; from 21 to under 50 W it stays, marked Monitoring. Pending identifies records kept from an earlier confirmation policy.`;
-
 const V2_STATE_TO_NIGHT_OUTCOME = Object.freeze({
   CRITICAL: 'CRITICAL',
   BLACKOUT: 'BLACKOUT',
@@ -344,9 +327,5 @@ export {
   getBackendOutcomeEvidence,
   getV2NightOutcome,
   isConfirmedFailedToTurnOff,
-  NIGHT_DIMENSIONS_EXPLANATION,
-  NIGHT_OUTCOME_EXPLANATION,
-  NODE_DEGRADED_COLOR,
   SENSOR_EVIDENCE_TYPES,
-  WARNING_RULE_LABEL,
 };
