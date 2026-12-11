@@ -399,8 +399,9 @@ test('a refresh in the light theme never flashes the dark basemap (user, 4 Dec 2
 });
 
 test('the page loads faster: positions beside the report, the saved night first (user, 7 Dec 2026)', async () => {
-  const { isUsableNightCache, savedNightFor, NIGHT_CACHE_MAX_AGE_MS, packNight, unpackNight } =
-    await import('../src/features/statmap/nightCache.js');
+  const { isUsableNightCache, savedNightFor, NIGHT_CACHE_MAX_AGE_MS } = await import(
+    '../src/features/statmap/nightCache.js'
+  );
   const now = Date.parse('2026-12-07T02:00:00Z');
   const saved = {
     savedAt: now - 60_000,

@@ -151,7 +151,7 @@ test("a de-energised reading is a power loss only on the engine's word", () => {
 test('the panel counts the warning under Site issues, never as a device fault', () => {
   // User rule 2026-10-13: under- and over-voltage are one Site issues row.
   // Under-voltage is still a warning on a lit lantern: it is counted under ON
-  // and no device fault, and it stays out of Live Incidents.
+  // and no device fault.
   const panel = read('src/components/map/MapDataPanel.jsx');
   assert.match(panel, /label="Under-voltage \/ Over-voltage"/);
   assert.match(panel, /const underVoltage = Number\(counts\?\.site\?\.UNDER_VOLTAGE \|\| 0\)/);
@@ -160,9 +160,6 @@ test('the panel counts the warning under Site issues, never as a device fault', 
     dimensions,
     /getStreetlightRuleWarning\(device\)\?\.ruleId === 'R10'\) return SITE_UNDER_VOLTAGE/,
   );
-  const incidents = read('src/features/map/liveIncidentLanterns.js');
-  assert.ok(!incidents.includes('SITE_UNDER_VOLTAGE,'), 'not an incident');
-
   // The city view, which has no warning points, takes the API's count.
   const mapView = readMapViewSource();
   assert.match(mapView, /overviewSummary\?\.warning_counts\?\.under_voltage/);

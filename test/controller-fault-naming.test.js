@@ -9,7 +9,6 @@ import {
   getStreetlightRuleLabelFor,
 } from '../src/utils/streetlightRulePresentation.js';
 import { getDeviceFault } from '../src/features/map/stateDimensions.js';
-import { faultIncidentLanterns, problemNameFor } from '../src/features/map/liveIncidentLanterns.js';
 import {
   problemExplanationOf,
   PROBLEM_EXPLANATIONS,
@@ -119,47 +118,6 @@ test('the rule line and the hover popup name the controller, not the lantern', (
   assert.equal(
     getRuleStatePresentation(lamp, getLanternDisplayState(lamp)).label,
     'Lantern fault while on',
-  );
-});
-
-test('Live Incidents lists it under Lantern fault (6 Nov), by the problem the crew must fix', () => {
-  night();
-  const rows = faultIncidentLanterns(
-    [
-      lampFault('7CCD', '0/1/1'),
-      lampFault('7C6B', '1/1/1'),
-      lampFault('61D4', null, {
-        rule_id: 'R18',
-        active_rule_id: 'R18',
-        effective_command: 'OFF',
-        pwr: 173.7,
-      }),
-    ],
-    {
-      describe: (device) => ({
-        key: device.node_id,
-        id: device.node_id,
-        group: device.group_id,
-        parlimen: 'SEPUTEH',
-      }),
-    },
-  );
-  const row = (id) => rows.find((entry) => entry.id === id);
-  assert.deepEqual(
-    [row('7CCD').bucketLabel, row('7CCD').problem],
-    ['Lantern fault', "Controller won't switch lamp on"],
-  );
-  assert.deepEqual(
-    [row('7C6B').bucketLabel, row('7C6B').problem],
-    ['Lantern fault', 'Lamp not lighting'],
-  );
-  assert.deepEqual(
-    [row('61D4').bucketLabel, row('61D4').problem],
-    ['Lantern fault', "Light won't switch off"],
-  );
-  assert.equal(
-    problemNameFor(lampFault('7CCD', '0/1/1'), 'NODE_FAULT'),
-    "Controller won't switch lamp on",
   );
 });
 
