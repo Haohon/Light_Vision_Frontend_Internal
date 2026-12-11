@@ -2,15 +2,14 @@
 |--------------------------------------------------------------------------
 | Incident night marker glyphs
 |--------------------------------------------------------------------------
-| The incident map draws each lantern as a status light (user, 4 Dec 2026:
-| "rather than this balloon pin"): a glowing dot on the lantern itself, drawn
-| by circle layers in IncidentMapLayers --
+| The incident map draws each lantern as a status light: a glowing dot on the
+| lantern itself, drawn by circle layers in IncidentMapLayers --
 |   affected   -> red light
 |   recovered  -> green light
 | with a ring for the last nights: cyan for New, a violet double ring for
 | Reoccurring, none for Continuous, the usual case.
 |
-| The only sprites left are the white glyphs drawn inside the light once the
+| The only sprites are the white glyphs drawn inside the light once the
 | map is zoomed into a street: the incident type for a lantern still affected,
 | a check for one that recovered. One marker per lantern, never clustered.
 |--------------------------------------------------------------------------

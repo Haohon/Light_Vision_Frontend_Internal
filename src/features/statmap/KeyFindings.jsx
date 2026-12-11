@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
- * Up to three sentences about the night (statMapData nightFindings), as the
- * alert strips of the approved command-centre picture. Each one shows what
+ * Up to three sentences about the night (statMapData nightFindings), as
+ * alert strips. Each one shows what
  * it is about when pressed: the road group, the area, or the blackout group.
  */
 import { AlertTriangle, ZapOff } from 'lucide-react';

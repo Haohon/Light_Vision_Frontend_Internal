@@ -8,11 +8,11 @@ export default function MapStatusNotices({
 }) {
   return (
     <>
-      {/* The live data's own notice, in plain words (user, 20 Oct QA): a
-          failed load is said to be one, its counts are dashes rather than 0,
-          request detail is in the tooltip for whoever needs it. A failed
-          refresh with older data still on screen is not shown (user, 2 Nov):
-          the map keeps its data and retries every minute on its own. */}
+      {/* The live data's own notice, in plain words: a failed load is said
+          to be one, its counts are dashes rather than 0, request detail is in
+          the tooltip for whoever needs it. A failed refresh with older data
+          still on screen is not shown: the map keeps its data and retries
+          every minute on its own. */}
       {!usesHistoricalSnapshot && liveDataStatus.unavailable && (
         <div
           role="alert"

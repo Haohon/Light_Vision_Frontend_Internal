@@ -21,7 +21,7 @@ const clockTime = (ms) =>
     timeZone: 'Asia/Kuala_Lumpur',
   });
 
-// Node Fault Matrix 7/8 (user, 19 Oct): its lighting cannot be verified.
+// Node Fault Matrix 7/8: its lighting cannot be verified.
 // Judged as UNKNOWN; shown Unverified. The packed map payload carries the
 // flag, a full point carries display_state.
 // The same lantern without its open field report: how the rule engine sees
@@ -48,7 +48,7 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
   const faulty = String(node.health_state || '').toUpperCase() === 'FAULTY';
   const inferred = node.state_source === 'schedule' && node.state_confirmed === false;
   const reason = String(node.state_reason || '');
-  // Node Fault Matrix 7/8 (user, 19 Oct): told to light, at mains, but its
+  // Node Fault Matrix 7/8: told to light, at mains, but its
   // current sensor reads nothing and has not read a lit lamp for a week, so
   // whether it is lit cannot be checked. Judged as UNKNOWN, shown Unverified.
   if (operating === 'UNKNOWN' && isLightingUnverified(node)) {
@@ -57,8 +57,8 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       text: 'UNVERIFIED: switched on and on mains, but its current sensor reads nothing and has not seen the lamp lit for 7 days, so whether it is lit cannot be checked. The node needs replacing.',
     };
   }
-  // UNKNOWN is otherwise only a lantern with no valid heartbeat for 48 hours
-  // (user rule 2026-10-16); every other case is ON or OFF.
+  // UNKNOWN is otherwise only a lantern with no valid heartbeat for 48 hours;
+  // every other case is ON or OFF.
   if (operating === 'UNKNOWN') {
     return {
       inferred: false,
@@ -77,8 +77,8 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       };
     }
     if (reason === 'cycle_start_last_state') {
-      // User rule 2026-10-16: no heartbeat 18:00-19:00, so the state it ended
-      // last night's cycle in, until 19:30. Written before 30 Oct only.
+      // No heartbeat 18:00-19:00, so the state it ended last night's cycle
+      // in, until 19:30. Written before 30 Oct only.
       const window = Number.isFinite(sinceMs)
         ? ` between ${clockTime(sinceMs - SWITCH_ON_EVIDENCE_MS)} and ${clockTime(sinceMs)}`
         : ' in the hour before it';
@@ -97,7 +97,7 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       };
     }
     if (reason === 'cycle_start_not_lighting') {
-      // User, 22 Oct: a lamp with an open "not lighting" fault is not assumed
+      // A lamp with an open "not lighting" fault is not assumed
       // lit at its switch-on.
       return {
         inferred,
@@ -105,14 +105,14 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       };
     }
     if (reason === 'cycle_start_power_loss') {
-      // User, 28 Oct: power loss is never ON.
+      // Power loss is never ON.
       return {
         inferred,
         text: `OFF at its switch-on (${at(node.state_since)}): its power loss is still open. A reading with the supply back will set it.`,
       };
     }
     if (reason === 'cycle_start_no_recent_reading') {
-      // User rule 2026-10-30: no heartbeat in the hour before its switch-on,
+      // No heartbeat in the hour before its switch-on,
       // so OFF until its first heartbeat of the cycle, however last night's
       // cycle ended.
       const window = Number.isFinite(sinceMs)
@@ -134,7 +134,7 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       text: `Switched OFF at ${at(node.state_since)} by its timetable. Not yet confirmed by a heartbeat.${kept}`,
     };
   }
-  // User rule, 22 Oct: ON is the lantern switched on; an open fault overrides
+  // ON is the lantern switched on; an open fault overrides
   // the command -- not operating is OFF, will not switch off is ON.
   if (reason.endsWith('not_operating_fault')) {
     return {
@@ -154,7 +154,7 @@ const describeStoredOperatingState = (node = {}, formatTime = (value) => String(
       text: `OFF · no power since its reading at ${at(node.state_since)}${faulty ? ' · power loss open' : ''}. It follows its command again once the supply returns.`,
     };
   }
-  // User rule 2026-10-07: nothing is ON before its switch-on. 8ECA, 22 Oct
+  // Nothing is ON before its switch-on. 8ECA, 22 Oct
   // 18:46: its lamp flickered on while its street power came up.
   if (reason === 'held_until_switch_on') {
     return {

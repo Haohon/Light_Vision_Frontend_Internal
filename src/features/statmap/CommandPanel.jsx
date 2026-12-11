@@ -1,10 +1,9 @@
 /* eslint-disable react/prop-types */
 /*
- * The Analytic map's one panel look (user, 4 Dec 2026, the command-centre
- * layout): a glass box with a thin cyan edge, bracket corners, and a heading
- * bar -- icon, title in capitals, a quiet note at the right. Dark navy in the
- * dark theme, white in the light one (user, 4 Dec 2026: "the light mode is
- * not able to function").
+ * The Analytic map's one panel look (the command-centre layout): a glass box
+ * with a thin cyan edge, bracket corners, and a heading bar -- icon, title in
+ * capitals, a quiet note at the right. Dark navy in the dark theme, white in
+ * the light one.
  */
 
 const CORNER = 'pointer-events-none absolute h-2.5 w-2.5 border-sky-500/60 dark:border-sky-400/70';

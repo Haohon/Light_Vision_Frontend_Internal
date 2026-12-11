@@ -27,8 +27,8 @@ import {
 } from '../../features/map/lanternCardSummary';
 
 /*
- * The hover card on a lantern (user, 28 Oct: "make it more modern ... match
- * our system theme"). It follows the Lantern Details card: the cyan glass
+ * The hover card on a lantern, in the system theme. It follows the Lantern
+ * Details card: the cyan glass
  * panel, cyan section labels, and the incident named in plain words by the
  * same lanternCardSummary helpers -- never a rule id the operator would have
  * to look up -- so hovering a lantern and opening it say the same thing.

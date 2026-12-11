@@ -55,8 +55,8 @@ import { reportIdentitySet, withFieldReportHidden } from '../fieldReportMapPatch
  * lantern, with a note either way.
  *
  * Project / construction and accident pole reports also run for a lifecycle
- * period (Settings > Asset conditions; user, 2026-10-15): the operator gives a
- * start date, a duration or an expiry date, and remarks. At its end the
+ * period (Settings > Asset conditions): the operator gives a start date, a
+ * duration or an expiry date, and remarks. At its end the
  * lantern stays out of service exactly as it is until the operator submits
  * the Asset Lifecycle Review: update / restore, extend, decommission or
  * replace.
@@ -218,9 +218,9 @@ async function uploadPhotos(reportId, files, kind) {
   return failed;
 }
 
-// "Asset Lifecycle Review" (the user's operator input card, 2026-10-15): the
-// four answers at the end of a project / construction or accident pole
-// period. Until one is submitted the marker and status stay as they are.
+// "Asset Lifecycle Review": the four answers at the end of a project /
+// construction or accident pole period. Until one is submitted the marker
+// and status stay as they are.
 const REVIEW_ACTIONS = [
   { id: 'restore', label: 'Update / Restore asset status' },
   { id: 'extend', label: 'Extend lifecycle (status unchanged)' },
@@ -278,7 +278,7 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
   const [newStatus, setNewStatus] = useState('in_service');
   const [replacementNodeId, setReplacementNodeId] = useState('');
   const [remarks, setRemarks] = useState('');
-  // The site's latest photos, taken at the review (user, 21 Oct).
+  // The site's latest photos, taken at the review.
   const [files, setFiles] = useState([]);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -503,7 +503,7 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
   );
 }
 
-// A decommissioned lantern can be taken off the live map (user, 2026-10-16).
+// A decommissioned lantern can be taken off the live map.
 // It stays listed under Asset conditions > Decommissioned, where picking the
 // row shows it again, and search still finds it.
 function MapVisibilityControl({ report, canManage, onChanged }) {
@@ -518,7 +518,8 @@ function MapVisibilityControl({ report, canManage, onChanged }) {
       const saved = await setFieldReportMapVisibility(report.id, !hidden);
       // The live map follows at once (fieldReportMapPatch.js). Its next
       // regular refresh confirms it: asked for at once, an overview answered
-      // from the API's overlay of before the click put the old state back.
+      // from the API's overlay of before the click would put the old state
+      // back.
       const nowHidden = saved?.hidden_from_map ?? !hidden;
       queryClient.setQueriesData({ queryKey: queryKeys.analytics.overviews }, (data) =>
         withFieldReportHidden(data, reportIdentitySet(report), nowHidden),
@@ -558,9 +559,9 @@ function OpenReport({ node, report, canManage, onChanged, identities, lastReadin
   const [error, setError] = useState('');
   const reviewed = isReviewedReportType(report.problem_type);
   const showReview = reviewed && (report.review_due || closing === 'review');
-  // An issue added by hand keeps the lantern in service (6 Nov).
+  // An issue added by hand keeps the lantern in service.
   const isIssue = isFieldIssueReportType(report.problem_type);
-  // The report's life on one axis and its events (user, 23 Nov 2026).
+  // The report's life on one axis and its events.
   const timeline = useFieldReportTimeline({ report, identities, lastReadingMs });
 
   // The node has sent a reading since the report: maybe fixed or replaced.
@@ -741,18 +742,17 @@ function NewReportForm({ node, onChanged }) {
   const [error, setError] = useState('');
   const [replacementNode, setReplacementNode] = useState('');
   const periods = useLifecyclePeriods();
-  // A Device faults / Site issues row, added by hand (6 Nov): in service.
+  // A Device faults / Site issues row, added by hand: in service.
   const isIssue = isFieldIssueReportType(problemType);
-  // A lantern installed or replaced (16 Nov): recorded, not reported.
+  // A lantern installed or replaced: recorded, not reported.
   const isInstallation = problemType === INSTALLATION_REPORT_TYPE;
   const highlightDays = periods?.newly_installed?.days ?? 90;
   const reviewed = isReviewedReportType(problemType);
   const period = reviewed ? periods?.[problemType] || null : null;
-  // Duration and expiry date are one choice, shown both ways (user,
-  // 2026-10-15: "start date + duration / expiry date + remarks"). null means
+  // Duration and expiry date are one choice, shown both ways. null means
   // untouched: the category's default from Settings. Once typed in, the text
   // is the operator's own, empty included, so it can be cleared and retyped
-  // from the keyboard (user, 2026-10-16).
+  // from the keyboard.
   const [durationText, setDurationText] = useState(null);
   const defaultDays = period?.days ?? (problemType === 'accident' ? 30 : 90);
   const minDays = period?.min ?? 7;

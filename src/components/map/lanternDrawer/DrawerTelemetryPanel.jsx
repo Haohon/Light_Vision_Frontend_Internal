@@ -4,8 +4,8 @@ import { DETAIL_TAB_TELEMETRY } from './drawerTabs';
 import { RadioTower, Zap } from 'lucide-react';
 
 /*
- * Moved verbatim out of LanternDetailsDrawer.jsx (11 Nov 2026, codebase quality pass):
- * every value it reads is a prop of the same name.
+ * Moved verbatim out of LanternDetailsDrawer.jsx. Every value it reads is a
+ * prop of the same name.
  */
 export default function DrawerTelemetryPanel({
   activeDetailTab,
@@ -57,8 +57,7 @@ export default function DrawerTelemetryPanel({
             </span>
           )}
         </DetailPanelHeader>
-        {/* The electrical readings the card used to carry
-            (user spec 2026-10-19: on this tab only), from
+        {/* The electrical readings, on this tab only, from
             the same reading as the card's Last Update. */}
         <div className="mb-1.5 min-w-0 rounded-lg border border-amber-400/20 bg-amber-50/45 px-2 py-1 dark:border-amber-400/20 dark:bg-slate-950/40">
           <div className="flex items-center gap-1.5">

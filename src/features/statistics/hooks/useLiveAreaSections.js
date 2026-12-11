@@ -16,11 +16,11 @@ import { readCachedAreaRows, writeCachedAreaRows } from '../liveAreaRowsCache';
  * holds costs nothing, and one fetched here is ready when the map opens it.
  *
  * A few areas at a time: each is a few hundred KB built server-side, and a
- * burst of them is what starved the map's own click (live-warmup-starves-
- * scoped-request). Only the first `concurrency` areas not yet settled are
- * enabled; as each settles the hook renders again and the next one starts.
+ * burst of them starves the map's own click. Only the first `concurrency`
+ * areas not yet settled are enabled; as each settles the hook renders again
+ * and the next one starts.
  * One at a time by default; the Statistic page, which has no map click to
- * starve, asks for three (26 Nov 2026: one at a time took ~7 s for 11 areas).
+ * starve, asks for three (one at a time takes ~7 s for 11 areas).
  *
  * `firstPaint`: until every area has its own answer, an area not yet fetched
  * is counted from its last visit's row (liveAreaRowsCache.js) when every such
@@ -64,8 +64,8 @@ export default function useLiveAreaSections(
   const [cached] = useState(() => (firstPaint ? readCachedAreaRows() : {}));
 
   const dataStamp = results.map((result) => `${result.status}:${result.dataUpdatedAt}`).join('|');
-  // Each area is counted once per payload (3 Dec 2026). Recounting every area
-  // whenever one more arrived counted 1 + 2 + ... + 11 = 66 areas for 11, and
+  // Each area is counted once per payload. Recounting every area whenever
+  // one more arrives would count 1 + 2 + ... + 11 = 66 areas for 11, and
   // the counting is the slow part (~1.6 s of the main thread against ~0.14 s).
   const rowsByArea = useRef(new Map());
   const counted = useMemo(() => {

@@ -49,7 +49,7 @@ export const SelmosRawTelemetryBridge = memo(function SelmosRawTelemetryBridge({
   onSnapshot,
 }) {
   // Needs a sign-in: asked once the server has confirmed the session (403 on
-  // an expired remembered session, 13 Nov 2026).
+  // an expired remembered session).
   const accountVerified = useUiStore((state) => state.accountVerified);
   const { data } = useQuery({
     queryKey: queryKeys.selmos.rawTelemetryBulk,

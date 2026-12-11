@@ -9,8 +9,8 @@ import { normalizeLanternOverview } from '../src/features/map/mapData.js';
 import { isHiddenFromMap } from '../src/features/map/stateDimensions.js';
 
 /*
- * Hide from map / Show on map (user, 23 Nov 2026: "not working"): the
- * overview payloads already in the browser take the change at once.
+ * Hide from map / Show on map: the overview payloads already in the browser
+ * take the change at once.
  */
 
 const report = {

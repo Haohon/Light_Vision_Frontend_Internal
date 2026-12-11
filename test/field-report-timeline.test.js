@@ -12,7 +12,7 @@ import {
 } from '../src/features/map/fieldReportTimeline.js';
 
 /*
- * The Field Report timeline (user, 23 Nov 2026): one report's life on one
+ * The Field Report timeline: one report's life on one
  * axis, what its dates say, and its events newest first.
  */
 

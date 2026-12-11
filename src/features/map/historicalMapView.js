@@ -24,7 +24,7 @@ const getMalaysiaHour = (date = new Date()) =>
 // Where the view opens.
 //
 // Inside the operational window (18:00-07:00) it opens on the hour under way:
-// at 21:15 the 21:00-22:00 window (user, 27 Nov 2026), at 02:40 the 02:00 one
+// at 21:15 the 21:00-22:00 window, at 02:40 the 02:00 one
 // of the night that began the evening before. Outside it, during the day, it
 // opens on 18:00, the start of the night that just ended.
 //
@@ -48,8 +48,8 @@ export const HISTORICAL_LANTERN_MIN_ZOOM = 15.5;
 
 // Where a group drill-down lands.
 //
-// Two thresholds have to be cleared before a lantern is actually visible, and
-// clearing only the first is what made the drill-down land on a red slab:
+// Two thresholds have to be cleared before a lantern is actually visible;
+// clearing only the first lands the drill-down on a red slab:
 //   - the issue-area hex columns draw up to HISTORICAL_LANTERN_MIN_ZOOM + 0.5
 //     (16.0), so below that the density bar covers the very lantern you opened
 //     the group to inspect;
@@ -57,14 +57,14 @@ export const HISTORICAL_LANTERN_MIN_ZOOM = 15.5;
 // At KL's latitude the pole is ~20px at 18.25 (the existing
 // AREA_FOCUS_HISTORICAL_ZOOM), ~34px at 19, and its arm only becomes readable
 // past ~18.5. A single lantern is framed at 19. A group is framed whole, at
-// whatever zoom shows all of it (10 Nov: a floor of 18.4 left a long group's
+// whatever zoom shows all of it (a floor of 18.4 leaves a long group's
 // lanterns off screen); its rings and bars say where they are when wider.
 export const HISTORICAL_GROUP_FOCUS_ZOOM = 19;
 
 export const HISTORICAL_GROUP_MAX_FOCUS_ZOOM = 20;
 
-// Matches the live map's single-lantern camera in `flyToPoint`, so inspecting a
-// lantern is framed the same way in all three tabs.
+// Matches the live map's group camera (GROUP_ORIENTATION in
+// mapCameraFraming.js).
 export const HISTORICAL_GROUP_FOCUS_PITCH = 54;
 
 export const HISTORICAL_GROUP_FOCUS_BEARING = -18;
@@ -143,16 +143,11 @@ export const quantizeHistoricalViewport = (viewport) => {
 /*
  * How many hours either side of the cursor are warmed.
  *
- * This was 1, so stepping two hours in quick succession outran the prefetch and
- * paid the full request again. A snapshot hour is ~1.2MB and cached for 30
- * minutes, so warming three each way costs one burst of requests and then
- * covers a normal scrub entirely from cache.
+ * The server keeps the whole night warm
+ * (analyticsController.warmHistoricalNights), so an hour costs ~20 ms and
+ * ~12 KB on the wire. Warming the rest of the night, one hour at a time and
+ * nearest first, makes every step after it come straight from the cache.
  */
-//
-// 12 since 21 Oct (performance pass): the server keeps the whole night warm
-// (analyticsController.warmHistoricalNights), so an hour costs ~20 ms and
-// ~12 KB on the wire. Warming the rest of the night, one hour at a time and
-// nearest first, makes every step after it come straight from the cache.
 export const HISTORICAL_PREFETCH_RADIUS_HOURS = 12;
 
 export const HISTORICAL_CACHE_STALE_MS = 30 * 60_000;

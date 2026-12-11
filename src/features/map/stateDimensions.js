@@ -1,8 +1,8 @@
 /*
- * The four state dimensions the live map's right panel is built on (user rule
- * 2026-10-13). Each lantern has exactly one value on each, and every count in
- * the panel and every filter it applies to the map comes from these functions,
- * so a row's number is always the set of lanterns it shows.
+ * The four state dimensions the live map's right panel is built on. Each
+ * lantern has exactly one value on each, and every count in the panel and
+ * every filter it applies to the map comes from these functions, so a row's
+ * number is always the set of lanterns it shows.
  *
  *   Operating state   ON / OFF / UNKNOWN -- is it lit
  *   Device health     Lantern fault / Node fault (or none) -- is the lantern
@@ -36,16 +36,16 @@ export const OPERATING_ON = 'ON';
 export const OPERATING_OFF = 'OFF';
 export const OPERATING_UNKNOWN = 'UNKNOWN';
 // Project / Construction / Accident: out of service under a field report
-// (user rule 2026-10-14, drawn violet). An operating state of its own, so ON,
-// OFF, it and UNKNOWN add up to every lantern.
+// (drawn violet). An operating state of its own, so ON, OFF, it and UNKNOWN
+// add up to every lantern.
 export const OPERATING_LIFECYCLE = 'LIFECYCLE';
 
 export const DEVICE_LANTERN = 'LANTERN';
 export const DEVICE_NODE = 'NODE';
-// Node degraded, a warning row under Node fault: since 29 Oct the voltage
-// sensor reading 0 V while the zero-cross sees mains (R05, device fault layer
-// 3). R21 / R22 (27 Oct, the node reporting a failed command while the lamp
-// obeyed) are no longer raised, the control path not being checked.
+// Node degraded, a warning row under Node fault: the voltage sensor reading
+// 0 V while the zero-cross sees mains (R05, device fault layer 3). R21 / R22
+// (the node reporting a failed command while the lamp obeyed) are not
+// raised, the control path not being checked.
 export const DEVICE_NODE_DEGRADED = 'NODE_DEGRADED';
 const NODE_DEGRADED_RULE_IDS = new Set(['R05', 'R21', 'R22']);
 const ruleIdOf = (device = {}) =>
@@ -65,13 +65,13 @@ export const LIFECYCLE_ACCIDENT = 'ACCIDENT';
 export const LIFECYCLE_DECOMMISSIONED = 'DECOMMISSIONED';
 
 /*
- * Issues an operator adds by hand from a lantern's Field report tab (user rule
- * 6 Nov 2026). Every fault the system detects on a node counts as a Lantern
- * fault, so Node fault is fed only by these; any Device faults or Site issues
- * row can be reported this way. The API stamps an open one on the lantern as
+ * Issues an operator adds by hand from a lantern's Field report tab. Every
+ * fault the system detects on a node counts as a Lantern fault, so Node
+ * fault is fed only by these; any Device faults or Site issues row can be
+ * reported this way. The API stamps an open one on the lantern as
  * `field_issue_type` (lanternFieldReportService). It keeps the lantern in
- * service, wins its section over what was detected -- one row per section,
- * as before -- and counts whether or not the lantern still reports.
+ * service, wins its section over what was detected -- one row per section
+ * -- and counts whether or not the lantern still reports.
  */
 export const FIELD_ISSUE_TYPES = Object.freeze({
   lantern_fault: Object.freeze({ section: 'device', row: 'LANTERN' }),
@@ -225,19 +225,17 @@ export const isOperatingStateInferred = (device = {}) =>
 export { isControllerHoldingLampOff };
 
 /*
- * The rule engine's device fault layers (user, 29 Oct), on the reading's own
- * numbers, the control path not checked:
+ * The rule engine's device fault layers, on the reading's own numbers, the
+ * control path not checked:
  *
  * Lantern fault: told ON / DIM at 206-260 V, drawing 2 to under 21 W at any
- * current (2 W since 23 Nov, 5 W before; the current ignored since 12 Nov,
- * 0.04-0.2 A 5-12 Nov) but the lamp dark
- * (R08 / R09), and R14 damage to the pole and lantern assembly.
+ * current but the lamp dark (R08 / R09), and R14 damage to the pole and
+ * lantern assembly.
  *
  * Node fault: told ON / DIM at 206-260 V and under the lantern fault band --
- * the lamp failed to turn on (R17, a warning; disabled since 6 Nov, a normal
- * OFF now) -- or a day burner (R04), the zero-cross
- * or clock wrong (R07, R06). Past nights' R08 with the ON output clear count
- * here too (Historical only).
+ * the lamp failed to turn on (R17, a warning; disabled, so a normal OFF) --
+ * or a day burner (R04), the zero-cross or clock wrong (R07, R06). Past
+ * nights' R08 with the ON output clear count here too (Historical only).
  *
  * Node degraded: the voltage sensor reads 0 V while the zero-cross sees mains
  * (R05).
@@ -252,9 +250,9 @@ export const getDeviceFault = (device = {}, at = Date.now()) => {
 };
 
 /*
- * What the system detected (user rule 6 Nov 2026, "all blame to lantern
- * fault"): every fault on the node -- controller, sensors, day burner -- is a
- * Lantern fault; only the voltage sensor reading 0 V keeps Node degraded.
+ * What the system detected: every fault on the node -- controller, sensors,
+ * day burner -- is a Lantern fault; only the voltage sensor reading 0 V keeps
+ * Node degraded.
  */
 export const getDetectedDeviceFault = (device = {}, at = Date.now()) => {
   if (!device || getLanternLifecycle(device) || !hasUsableReading(device, at)) return null;
@@ -273,10 +271,10 @@ export const getDetectedDeviceFault = (device = {}, at = Date.now()) => {
 };
 
 /*
- * Late power ON (user rule 2026-10-14): the supply reached the lantern after
- * the switch-on time in its own timetable, so it could not light on time. The
- * API judges it from the node's first power-up of the evening
- * (latePowerOnService) and sends the minutes on the late lanterns only. It is
+ * Late power ON: the supply reached the lantern after the switch-on time in
+ * its own timetable, so it could not light on time. The API judges it from
+ * the node's first power-up of the evening (latePowerOnService) and sends
+ * the minutes on the late lanterns only. It is
  * judged against the timetable, not other lanterns, so it is not a supply
  * loss: one late lantern on a punctual street is late too.
  */
@@ -320,9 +318,9 @@ export const getDetectedSiteCondition = (device = {}, at = Date.now()) => {
 
 /*
  * Individual supply loss is every lantern that lost power -- a power cut or
- * E2 -- alone or inside a blackout group (user, 28 Oct). The site condition
- * stays one per lantern, so Site issues still counts each lantern once; only
- * this row also takes the group's lanterns.
+ * E2 -- alone or inside a blackout group. The site condition stays one per
+ * lantern, so Site issues still counts each lantern once; only this row also
+ * takes the group's lanterns.
  */
 export const isSupplyLossSite = (site) =>
   site === SITE_POWER_LOSS || site === SITE_GROUP_POWER_LOSS;
@@ -383,10 +381,10 @@ export const isStateFilterToken = (token) =>
   Object.values(STATE_FILTER).includes(token) || token === 'DIM';
 
 /*
- * Stacked filters (user, 17 Nov 2026): one Operating state row and one row
- * from Device faults, Site issues or Asset conditions stack, so OFF then
- * Lantern fault leaves only the lanterns that are both. Picking another row on
- * the same axis replaces it. Control Profile stays a filter on its own.
+ * Stacked filters: one Operating state row and one row from Device faults,
+ * Site issues or Asset conditions stack, so OFF then Lantern fault leaves
+ * only the lanterns that are both. Picking another row on the same axis
+ * replaces it. Control Profile stays a filter on its own.
  */
 const OPERATING_FILTER_TOKENS = new Set([
   STATE_FILTER.ON,
@@ -445,8 +443,7 @@ export function matchesEveryFilterAxis(tokens = [], matchesToken) {
 /*
  * Every count the panel's four sections show, from one pass over the lanterns
  * the panel is about. `blackoutGroups` are the live groups in that scope: the
- * Group power loss row counts groups (user rule 2026-10-08), its lanterns go
- * in the hint.
+ * Group power loss row counts groups, its lanterns go in the hint.
  */
 // A field report's lifecycle row, for counting reports the browser holds no
 // point for (the city view carries only fault points).

@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
  * An area's name on the Analytic map, with the picked figure's count for it
- * in a bubble (user, 4 Dec 2026: the modern map design). An issue figure with
+ * in a bubble. An issue figure with
  * none there shows a tick. Pressing the tag picks the area, as a click on the
  * area does.
  */

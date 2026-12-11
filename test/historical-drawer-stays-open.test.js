@@ -6,8 +6,8 @@ import {
   reresolveHistoricalSelection,
 } from '../src/features/map/historicalSelection.js';
 
-// User, 6 Nov 2026: a healthy lantern opened from the area's lantern view
-// (7C8F, Seputeh, Normal) closed itself a moment later, every time the hour's
+// A healthy lantern opened from the area's lantern view (7C8F, Seputeh,
+// Normal, 6 Nov) closed itself a moment later, every time the hour's
 // fault records were rebuilt -- it was never one of them.
 test('a lantern opened from the area view stays open when the fault records change', () => {
   const opened = { id: '7C8F', historical_source: HISTORICAL_SOURCE_AREA, operating: 'OFF' };
@@ -25,7 +25,7 @@ test('a lantern opened from a fault pole follows its record', () => {
   const next = reresolveHistoricalSelection(opened, new Map([['ADAB', refreshed]]));
   assert.equal(next.sampled_at, refreshed.sampled_at);
   assert.equal(next.last_heartbeat_at, refreshed.sampled_at);
-  // No longer an issue under the new records: closed.
+  // Not an issue in the new records: closed.
   assert.equal(reresolveHistoricalSelection(opened, new Map([['X', { id: 'X' }]])), null);
   // Poles not built at this zoom: kept.
   assert.equal(reresolveHistoricalSelection(opened, new Map()), opened);

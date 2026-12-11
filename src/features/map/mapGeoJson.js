@@ -38,10 +38,11 @@ export const EMPTY_LANTERN_COLLECTION = Object.freeze({
  * every fault in the area, and a provisional point carries a stored status
  * hint rather than a classified state, so neither can honour a filter. Handed
  * one anyway they turn "nothing matches" into a map full of lanterns that do
- * not match: pressing Site issue in SETIAWANGSA, which has 0 of them, painted
- * all 399 of its lantern faults instead of clearing the map. With no filter,
- * an in-flight snapshot now combines the issue bootstrap with placeholders,
- * so the latter cannot hide the only points that carry fault icons.
+ * not match: pressing Site issue in SETIAWANGSA, which has 0 of them, would
+ * paint all 399 of its lantern faults instead of clearing the map. With no
+ * filter, an in-flight snapshot combines the issue bootstrap with
+ * placeholders, so the latter cannot hide the only points that carry fault
+ * icons.
  *
  * So while any filter is applied the scoped collection is the only answer,
  * and empty is a legitimate one.
@@ -100,8 +101,8 @@ export function selectLiveLanternCollection({
 }
 
 /*
- * `presentation` is how a live area draws its lanterns (user rule 2026-10-13,
- * operating state apart from health):
+ * `presentation` is how a live area draws its lanterns (operating state
+ * apart from health):
  *
  *   'operating'  the first layer: ON or OFF only, from getLanternOperatingState
  *                -- a faulty lantern by whether it is lit -- and no fault
@@ -113,11 +114,9 @@ export function selectLiveLanternCollection({
  *                drawn in its operating colour as 'operating' draws it; the
  *                ones `isHighlighted` names also carry `highlighted` (a red
  *                ring) and keep their fault on the issue axis, so the
- *                overview sprite still marks them below FAULT_OVERVIEW_MAX_ZOOM
- *                (user, 2026-10-16: "not red markers when zoomed in -- their
- *                operating state, with a red ring").
+ *                overview sprite still marks them below FAULT_OVERVIEW_MAX_ZOOM.
  *
- * Without it (the city view, Historical) the lantern is drawn as before: its
+ * Without it (the city view, Historical) the lantern is drawn by its
  * display state's ON/OFF/FAULT, with the issue axis feeding the sprite.
  */
 // The stored operating states the first layer draws (lanternStateService):
@@ -333,8 +332,8 @@ export function getHexBin(lng, lat, radiusMeters) {
 }
 
 // Cell (q, r) of the grid getHexBin bins into: its key, centre and closed
-// ring, the same hexagon the issue focus draws round a column (image 1 of the
-// user's 4 Nov report). Late power ON outlines are filled with these cells.
+// ring, the same hexagon the issue focus draws round a column. Late power ON
+// outlines are filled with these cells.
 export function mapHexCell(q, r, radiusMeters) {
   const cx = radiusMeters * Math.sqrt(3) * (q + r / 2);
   const cy = radiusMeters * (3 / 2) * r;
@@ -431,7 +430,7 @@ function getBaselineHexBins(baselineGeoJson, hexRadiusMeters) {
 
 // `acceptAnyState` bins every feature given, whatever its state: the
 // Historical panel's rows (ON, Late power ON, Accident pole ...) raise bars of
-// their own lanterns, named by `label` (user, 2026-10-20).
+// their own lanterns, named by `label`.
 export function buildIssueAreaGeoJson(
   lanternsGeoJson,
   hexRadiusMeters = 45,
@@ -497,14 +496,14 @@ export function buildIssueAreaGeoJson(
       // the bin's registered lanterns that are faulted, on the four bands in
       // ISSUE_DENSITY_BANDS ("< 25% / 25-49% / 50-74% / 75-100%").
       //
-      // The dominant fault type used to win here, which broke the reading in
-      // two ways: two bins with the same density looked like different
+      // Letting the dominant fault type win here would break the reading in
+      // two ways: two bins with the same density would look like different
       // severities purely because different rules fired in them, and the
       // density legend's own filter (`colorFilter` below) compares against a
-      // band colour, so it could never match a bar that had been painted a
-      // fault-type colour instead. Which lanterns count into a bin is the
-      // issue-type filter's job (`allowedIssueStates` above); how full the bin
-      // is, is this colour's job.
+      // band colour, so it could never match a bar painted a fault-type
+      // colour instead. Which lanterns count into a bin is the issue-type
+      // filter's job (`allowedIssueStates` above); how full the bin is, is
+      // this colour's job.
       const densityBand = getIssueDensityBand(faultPct);
       const color = densityBand.color;
 

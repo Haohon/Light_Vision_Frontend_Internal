@@ -15,9 +15,10 @@ import {
  * The confirmation trend, split out so recharts is not on the historical
  * panel's critical path.
  *
- * recharts builds a ~341 kB chunk. While the whole panel imported it, switching
- * to Historical could not render EITHER sidebar until that chunk arrived -- the
- * mode's Suspense boundary had nothing to show and the operator got a bare map.
+ * recharts builds a ~341 kB chunk. If the whole panel imported it, switching
+ * to Historical could not render EITHER sidebar until that chunk arrives -- the
+ * mode's Suspense boundary would have nothing to show and the operator would
+ * get a bare map.
  * Everything else in the panel (the headline number, the fault-type list, the
  * time control, the area list) needs none of it, so the chart loads on its own
  * and fills in behind them.

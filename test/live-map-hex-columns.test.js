@@ -44,8 +44,8 @@ test('live 3D hex columns are restricted to critical faults', () => {
  * registered lanterns that are faulted, on the four ISSUE_DENSITY_BANDS bands,
  * and never the colour of whichever fault type happens to dominate the bin.
  *
- * The dominant type used to win, which meant two bins with the same density
- * looked like different severities, and the density legend's filter -- which
+ * Letting the dominant type win would make two bins with the same density
+ * look like different severities, and the density legend's filter -- which
  * compares against a band colour -- could never match a bar painted with a
  * fault-type colour.
  */
@@ -104,7 +104,7 @@ test('colour follows the density band, not the fault type', () => {
   ];
   const seen = [];
   for (const [faulted, total, expectedBand] of bands) {
-    // LANTERN_FAULT previously forced #f43f5e at every density.
+    // LANTERN_FAULT gets its band's colour too, not a fixed #f43f5e.
     const props = colorFor('LANTERN_FAULT', faulted, total);
     assert.equal(props.densityBand, expectedBand, `${faulted}/${total}`);
     assert.equal(
@@ -144,8 +144,8 @@ test('the density legend filter now matches the bars it describes', () => {
   assert.equal(other.features.length, 0, 'filtering by another band drops it');
 });
 
-// 8 Dec 2026, user: "i want to modify the threshold x < 25, 25>=x<50,
-// 50>=x<75, 75>=x<100".
+// The density bands are quarters: x < 25, 25 <= x < 50, 50 <= x < 75,
+// 75 <= x <= 100.
 test('the density bands are quarters, edges included where the user put them', () => {
   assert.deepEqual(
     ISSUE_DENSITY_BANDS.map((band) => band.label),

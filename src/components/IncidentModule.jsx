@@ -33,10 +33,8 @@ import { useUiStore } from '../store';
  * which share one period selector so both halves of the tab always describe the
  * same window.
  *
- * Labels here are the words an operator uses. The page previously advertised its
- * own specification section numbers — "Spec Section 10", "Parlimen & Hotspot
- * Aggregation (Spec §9)", "Authority: SL Engine V2" — which tell a reader
- * nothing about what they are looking at.
+ * Labels here are the words an operator uses, not specification section
+ * numbers, which tell a reader nothing about what they are looking at.
  */
 
 const TABS = [

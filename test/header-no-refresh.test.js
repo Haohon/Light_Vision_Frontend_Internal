@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// 8 Dec 2026, user: "i think this refresh button do nothing right, we can
-// remove it" (the circular-arrow button beside the theme toggle).
+// The header has no refresh button (a circular-arrow button beside the theme
+// toggle): it did nothing.
 test('header: no refresh button, on a computer or in the phone menu', () => {
   const header = readFileSync(new URL('../src/components/Header.jsx', import.meta.url), 'utf8');
   assert.doesNotMatch(header, /RefreshCw/);

@@ -15,10 +15,10 @@ export async function resolve(specifier, context, next) {
 );
 
 /*
- * The Historical drawer's Telemetry tab listed the map record itself (label,
- * display_color, historical_index... 63 fields) where the live tab lists the
- * lantern's heartbeat in the 22 documented fields (30 Oct). It now shows the
- * newest heartbeat by the end of the reviewed window, in the live tab's shape.
+ * The Historical drawer's Telemetry tab shows the newest heartbeat by the end
+ * of the reviewed window, in the live tab's shape (the 22 documented fields),
+ * not the map record itself (label, display_color, historical_index... 63
+ * fields).
  */
 const {
   canonicalHistoryRowToTelemetry,

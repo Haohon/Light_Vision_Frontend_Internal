@@ -12,8 +12,8 @@ import { Source, useMap } from 'react-map-gl/mapbox';
  * setData has already happened by then: Mapbox is showing data the screen
  * never committed. <Source> records that data as its last props, and
  * LanternLayers is memoised, so nothing renders it again until its data
- * changes -- which, with most of the fleet silent, can be a long time. That is
- * the reported "the previous parliament's lanterns stay on the map".
+ * changes -- which, with most of the fleet silent, can be a long time, and
+ * the previous parliament's lanterns stay on the map.
  *
  * So react-map-gl is given one constant empty collection, which it creates the
  * source with and never updates, and the real data is applied here in an

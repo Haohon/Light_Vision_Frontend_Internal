@@ -1,13 +1,11 @@
 /*
- * Parliament borders drawn once each (8 Dec 2026, user, with a reference map:
- * "u can see it is blended well, not like our current map border line,
- * 1 parliament can have 3-4 color").
+ * Parliament borders drawn once each.
  *
- * Every parliament used to draw its whole outline, so each shared border was
+ * If every parliament drew its whole outline, each shared border would be
  * drawn twice, once in each neighbour's colour, on top of each other: 1,138
  * of the file's 1,563 border pieces lie within a metre of a neighbour's. The
- * colour drawn last showed through, which changed along one outline, and the
- * two blended at the edges. Here each border is one line in one colour.
+ * colour drawn last would show through, changing along one outline, and the
+ * two would blend at the edges. Here each border is one line in one colour.
  *
  * Who draws a shared border: the parliaments in BORDER_OWNERS order, first
  * come first. The first four touch none of each other, so each keeps its

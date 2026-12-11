@@ -1,13 +1,6 @@
 /**
  * Definitions for the Incident Analytics tab.
  *
- * Every number on that tab used to be computed at its point of use, which is
- * how the same word ended up meaning two different things: "recurrence rate"
- * was `repeat_lanterns / episodes` in the Repeated Issues table and
- * `repeat_incidents / incidents` in the Parlimen Hotspots cards, and neither
- * ratio was between comparable quantities. Both rendered as a percentage that
- * was always 0%.
- *
  * A metric shown to an operator needs one definition, in one place, with the
  * sentence that explains it sitting next to the arithmetic. Everything the tab
  * displays is defined here, including which backend window it is honestly able
@@ -18,8 +11,7 @@
  * Reporting windows.
  *
  * `days` is sent to the backend as a real `date_from`/`date_to` filter, so the
- * selector actually changes the query. It previously only changed the label on
- * a fixed all-time number.
+ * selector actually changes the query.
  */
 export const ANALYTICS_PERIODS = [
   { id: '7d', label: '7 days', days: 7 },
@@ -93,10 +85,8 @@ export const isTestbedLabel = (label) => label === TESTBED_LABEL;
 /**
  * How many fault episodes in the window make a lantern a repeat offender.
  *
- * "Chronic" was rendered as a red flame badge with no definition anywhere on
- * the page, and it was assigned by two different code paths using two different
- * thresholds (>= 3 episodes in one, >= 2 in the other) over two different data
- * sources. One threshold table, applied once.
+ * One threshold table, applied once, so "Chronic" means the same everywhere
+ * on the page.
  */
 export const RELIABILITY_BANDS = [
   {
@@ -170,8 +160,7 @@ export const METRIC_HELP = {
 
 /**
  * Durations here run from minutes to weeks, so raw minutes are unreadable —
- * the page previously printed "9130 min" and "0 min" side by side. Seconds in,
- * largest sensible unit out.
+ * "9130 min" beside "0 min". Seconds in, largest sensible unit out.
  */
 export const formatFaultDuration = (seconds) => {
   const total = Number(seconds);
@@ -204,8 +193,8 @@ export const formatCount = (value) => {
 
 /**
  * Severity ramp for a share, used by the "still faulty" bar. A bar needs a
- * defined full-scale value; the old one multiplied the percentage by two, so
- * anything at or above 50% rendered as completely full.
+ * defined full-scale value; doubling the percentage would render anything at
+ * or above 50% as completely full.
  */
 export const shareTone = (percent) => {
   const value = Number(percent) || 0;

@@ -30,7 +30,7 @@ import {
 | where the cursor is. Everything past "now" is drawn as unavailable rather
 | than hidden, so a partly-elapsed day reads as partly elapsed.
 |
-| A drag moves the map while the pointer is still down (user, 4 Dec 2026):
+| A drag moves the map while the pointer is still down:
 | every new position goes to onScrub, which shows a cached hour at once and
 | paces the ones that need a request (historicalScrub.js), so a fast sweep
 | does not queue one per hour crossed. Release commits the final position.
@@ -43,9 +43,8 @@ const percent = (offsetMinutes) => (offsetMinutes / HISTORICAL_RAIL_MINUTES) * 1
 
 // Ticks stay hourly, but only every SECOND hour carries a label.
 //
-// All 25 hours used to be labelled at 8px. Across a rail that is often under
-// 1000px that is ~40px per label for a 5-character stamp, so they touched --
-// and the labels were too small to read even where they did not. Thirteen
+// Across a rail that is often under 1000px, 25 labels get ~40px each for a
+// 5-character stamp, so they touch. Thirteen
 // labels at a legible size is enough to place any point on a 24-hour rail,
 // and the unlabelled hour ticks still let the eye count the gaps.
 const LABEL_EVERY_MINUTES = 2 * HISTORICAL_TICK_MAJOR_MINUTES;
@@ -74,7 +73,7 @@ const LABELLED_TICKS = Object.freeze(TICKS.filter((tick) => tick.label));
  * Edge labels anchor to the edge instead of centring on it.
  *
  * A centred label at 0% or 100% has half its width outside the rail, so the
- * first and last stamps were clipped by the rounded border.
+ * first and last stamps would be clipped by the rounded border.
  */
 const labelAnchor = (offsetMinutes) => {
   if (offsetMinutes === 0) return { style: { left: '0%' }, className: 'text-left' };
@@ -296,9 +295,8 @@ function HistoricalTimelineRail({
           />
         ))}
 
-        {/* Midnight: only the line lives on the track. Its date label used to
-            sit here too, at 8px, and overlapped both the ticks and whichever
-            hour stamp was nearest -- it is now its own row below. */}
+        {/* Midnight: only the line lives on the track. Its date label is its
+            own row below, clear of the ticks and the nearest hour stamp. */}
         <span
           aria-hidden="true"
           className="absolute top-3 h-6 w-px bg-amber-400/80"
@@ -337,7 +335,7 @@ function HistoricalTimelineRail({
       {/* Which calendar day each stretch belongs to. The rail crosses midnight,
           so "02:00" alone does not say which date it is. Two labels are enough:
           the start date, and the date the remainder of the rail belongs to. A
-          third at the right edge repeated the midnight badge verbatim. */}
+          third at the right edge would repeat the midnight badge. */}
       <div className="relative mt-1 h-4">
         <span className="absolute left-0 whitespace-nowrap text-[11px] font-bold uppercase tracking-wide text-slate-500 dark:text-slate-400">
           {formatHistoricalDateLabel(historicalDate)}

@@ -188,11 +188,10 @@ export default function useSelectedLanternData({
       }
 
       // A native lantern's card reads its own heartbeats from the per-lantern
-      // history and Kafka queries. This used to call /devices/heatmap-replay:
-      // a city-wide 24 h scan that ignores the lantern (the card kept junk
-      // rows from it), 2-4 minutes per call and re-sent on every Kafka
-      // heartbeat. On 16 Oct about 30 of them filled the database pool and
-      // sign-in timed out.
+      // history and Kafka queries, never /devices/heatmap-replay: a city-wide
+      // 24 h scan that ignores the lantern, 2-4 minutes per call. Re-sent on
+      // every Kafka heartbeat, about 30 of them filled the database pool on
+      // 16 Oct and sign-in timed out.
       setSelectedNodeHistory([]);
       setSelectedNodeHistoryLoading(false);
       setSelectedNodeHistoryError(null);

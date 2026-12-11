@@ -5,8 +5,8 @@ import { DETAIL_TAB_HISTORY } from './drawerTabs';
 import { formatNightWindowLabel } from './drawerTelemetry';
 
 /*
- * Moved verbatim out of LanternDetailsDrawer.jsx (11 Nov 2026, codebase quality pass):
- * every value it reads is a prop of the same name.
+ * Moved verbatim out of LanternDetailsDrawer.jsx. Every value it reads is a
+ * prop of the same name.
  */
 export default function DrawerHistoryPanel({
   activeDetailTab,
@@ -33,7 +33,7 @@ export default function DrawerHistoryPanel({
         resetKey={`${selectedNodeKey}:${activeDetailTab}`}
         message="Unable to show the heartbeat history for this lantern."
       >
-        {/* No date box here (user, 3 Dec 2026): the chart shows the newest
+        {/* No date box here: the chart shows the newest
             night, the reviewed one in Historical. */}
         <DetailPanelHeader
           title="Heartbeat History"

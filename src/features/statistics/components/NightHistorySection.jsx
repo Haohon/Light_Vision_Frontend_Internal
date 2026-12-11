@@ -19,8 +19,8 @@ import {
 } from 'recharts';
 
 /*
- * Moved verbatim out of StatisticsPage.jsx (11 Nov 2026, codebase quality
- * pass): every value it reads is a prop of the same name.
+ * Moved verbatim out of StatisticsPage.jsx. Every value it reads is a prop of
+ * the same name.
  */
 export default function NightHistorySection({
   displayScope,
@@ -187,9 +187,9 @@ export default function NightHistorySection({
               Daily Telemetry Reporting Rate
             </div>
             {/* This series is operational_uptime_pct / uptime_pct, which the
-              backend returns equal to heartbeat_reporting_rate_pct. It has
-              never been lit time, so it is no longer titled as though it
-              were, and the bare 95% line no longer implies an uptime SLA. */}
+              backend returns equal to heartbeat_reporting_rate_pct. It is not
+              lit time, so it is not titled as though it were, and the 95%
+              line is not an uptime SLA. */}
             <div className="mb-3 text-xs font-semibold text-slate-500">
               Share of lanterns that reported telemetry each night. Not a lit rate.
             </div>

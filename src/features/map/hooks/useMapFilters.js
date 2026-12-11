@@ -111,7 +111,7 @@ export default function useMapFilters({
    */
   //
   // `state` is the operating state: the index paints an area's first layer,
-  // which shows ON or OFF only (user rule 2026-10-13).
+  // which shows ON or OFF only.
   const getPositionIndexAxes = useCallback(
     (device) => {
       const state = getMapLanternOperatingState(device);
@@ -126,24 +126,21 @@ export default function useMapFilters({
   // exactly the lanterns that row counts.
   //
   // ON and OFF run on the operating state the area's first layer paints, a
-  // faulty lantern by whether it is lit (user rule 2026-10-13), so a stale or
-  // faulty lantern drawn OFF is matched by the OFF filter like any other unlit
-  // one. Fault and its rows run on the issue axis.
+  // faulty lantern by whether it is lit, so a stale or faulty lantern drawn
+  // OFF is matched by the OFF filter like any other unlit one. Fault and its
+  // rows run on the issue axis.
   //
   // The right panel's rows (stateDimensions.js) carry their own tokens, and
   // the panel counts its rows with the same matchesStateFilter, so a row's
   // number is the set of lanterns it leaves on the map.
   //
   // With a group picked in the left list the panel counts only its lanterns,
-  // so a row picked then matches only them too (user, 3 Nov: Late power ON 18
-  // on SP_KLS lit up every late lantern in Seputeh).
+  // so a row picked then matches only them too.
   /*
-   * Stacked rows inside a live area (user, 18 Nov 2026: "when I press OFF it
-   * shows OFF, then Lantern fault: it shows the OFF lanterns that have a
-   * lantern fault together with the other OFF"): the Operating state row
-   * filters the map, and the second row only marks the lanterns of that set
-   * that match it (isHighlightedLantern, 'highlight' below). The city view
-   * holds fault points only, so there the two rows still narrow together.
+   * Stacked rows inside a live area: the Operating state row filters the
+   * map, and the second row only marks the lanterns of that set that match it
+   * (isHighlightedLantern, 'highlight' below). The city view holds fault
+   * points only, so there the two rows still narrow together.
    */
   const marksStackedRow = Boolean(
     !usesHistoricalSnapshot && visualSelectedParliament && isStackedFilter(selectedMapStatuses),
@@ -190,8 +187,8 @@ export default function useMapFilters({
   const matchesSelectedFreshness = useCallback(
     (device) => {
       if (!selectedFreshness) return true;
-      // The Fresh telemetry tile's own set: reported in the last 60 minutes
-      // (user, 17 Nov 2026). Never reported belongs with not fresh.
+      // The Fresh telemetry tile's own set: reported in the last 60 minutes.
+      // Never reported belongs with not fresh.
       const isFresh = isFreshTelemetry(device);
       return selectedFreshness === 'FRESH' ? isFresh : !isFresh;
     },
@@ -220,12 +217,12 @@ export default function useMapFilters({
   );
 
   /*
-   * How a live area draws its lanterns (user rule 2026-10-13: operating state
-   * apart from health). Its first layer shows every lantern ON or OFF only --
-   * a faulty one by whether it is lit -- with no red and no fault sprites.
-   * Fault markers come in only with a fault filter: Fault, one of its rows,
-   * or OFF's "Off with a fault". The city view and Historical keep drawing
-   * faults as they always have (presentation undefined).
+   * How a live area draws its lanterns, operating state apart from health.
+   * Its first layer shows every lantern ON or OFF only -- a faulty one by
+   * whether it is lit -- with no red and no fault sprites. Fault markers come
+   * in only with a fault filter: Fault, one of its rows, or OFF's "Off with a
+   * fault". The city view and Historical draw faults (presentation
+   * undefined).
    */
   // Late power ON is not a fault: its lanterns are lit or not like any other,
   // and a device fault some of them also have would put red markers on a view
@@ -243,13 +240,12 @@ export default function useMapFilters({
     ) ||
     activeOffReason === OFF_REASON_FAULT;
   /*
-   * Lantern fault and Node fault highlight rather than filter (user rule
-   * 2026-10-13): inside a live area every lantern stays on the map, drawn ON
-   * or OFF as on the first layer, and only the lanterns of the row picked get
-   * their fault marker.
+   * Lantern fault and Node fault highlight rather than filter: inside a live
+   * area every lantern stays on the map, drawn ON or OFF as on the first
+   * layer, and only the lanterns of the row picked get their fault marker.
    */
   // The Site issue rows do the same, except Group power loss / Blackout,
-  // which still shows only its lanterns (user, 2026-10-16).
+  // which still shows only its lanterns.
   const highlightsDeviceFaults = Boolean(
     !usesHistoricalSnapshot &&
       visualSelectedParliament &&
@@ -269,8 +265,7 @@ export default function useMapFilters({
     [selectedGroup, selectedMapStatuses],
   );
   // Group power loss / Blackout filters the map to its lanterns, but draws
-  // them as the other rows do: operating colour with a red ring, not red
-  // (user, 2026-10-16).
+  // them as the other rows do: operating colour with a red ring, not red.
   const ringsSiteIssues = Boolean(
     !usesHistoricalSnapshot &&
       visualSelectedParliament &&

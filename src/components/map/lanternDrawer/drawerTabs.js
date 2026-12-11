@@ -10,8 +10,8 @@ import { hasPermission } from '../../../features/account/accountPermissions.js';
 const DETAIL_TAB_PRIMARY = 'primary';
 const DETAIL_TAB_HISTORY = 'history';
 const DETAIL_TAB_TELEMETRY = 'telemetry';
-// Not a tab any more: opened by the Field Report button on the card's header
-// (user spec 2026-10-19), into the same right-hand column.
+// Not a tab: opened by the Field Report button on the card's header, into
+// the same right-hand column.
 const DETAIL_TAB_FIELD_REPORT = 'field-report';
 
 function drawerAccess(accountUser) {
@@ -19,21 +19,21 @@ function drawerAccess(accountUser) {
   const isDbkl = accountUser?.role === 'dbkl';
   return {
     canManageFieldReports,
-    // Adding a report (DBKL too since 1 Dec 2026); closing, reviewing or hiding
+    // Adding a report (DBKL too); closing, reviewing or hiding
     // one stays with incidents.manage.
     canAddFieldReports: canManageFieldReports || hasPermission(accountUser, 'fieldreports.create'),
     // DBKL sees the card's four tiles and the incident only: the "Lantern
-    // Details" header does not open the other details (user, 4 Nov).
+    // Details" header does not open the other details.
     canOpenCardDetails: !isDbkl,
-    // Nor the Telemetry tab, Live or Historical (user, 1 Dec 2026); every other
+    // Nor the Telemetry tab, Live or Historical; every other
     // role, the administrator included, keeps it.
     canSeeTelemetry: !isDbkl,
   };
 }
 
 /*
- * The right-hand column's tabs. The first one is whatever this column showed
- * before it had tabs -- the Active Timetable live, the 24-hour timeline on
+ * The right-hand column's tabs. The first one is the column's main view --
+ * the Active Timetable live, the 24-hour timeline on
  * the Historical page -- and stays mounted when another tab is on top, so it
  * keeps holding the column's height: switching tabs never resizes the
  * drawer or moves the Lantern Details card.
@@ -52,8 +52,8 @@ function drawerDetailTabs({ historyContext, isNarrowDrawer, canSeeTelemetry }) {
     },
     { id: DETAIL_TAB_HISTORY, label: 'History' },
     ...(canSeeTelemetry ? [{ id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' }] : []),
-    // The Incidents tab moved to the Incident details drawer (user, 30 Nov
-    // 2026), where it takes the place of the incident's own timeline.
+    // No Incidents tab: a lantern's incidents are in the Incident details
+    // drawer, in place of the incident's own timeline.
   ];
 }
 

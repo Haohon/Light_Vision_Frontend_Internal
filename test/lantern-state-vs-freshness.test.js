@@ -16,14 +16,14 @@ import { buildLanternPointsGeoJson } from '../src/features/map/mapGeoJson.js';
 /*
 | Lantern state and data freshness are two independent facts.
 |
-| The map used to collapse them: a lantern silent for more than an hour was
-| rewritten to OFFLINE, which the three-status projection then painted as a
-| blue OFF lantern. A lit lantern that missed an hour of heartbeats therefore
-| read as switched off, and a standing fault disappeared from the map -- node
-| 8EA4 showed OFF at 01:00 with its last reading (235.66 V, 0.751 A, 170.6 W)
-| plainly describing a lit lantern.
+| Collapsing them is wrong: a lantern silent for more than an hour rewritten
+| to OFFLINE is painted by the three-status projection as a blue OFF lantern,
+| so a lit lantern that missed an hour of heartbeats reads as switched off and
+| a standing fault disappears from the map -- node 8EA4 showed OFF at 01:00
+| with its last reading (235.66 V, 0.751 A, 170.6 W) plainly describing a lit
+| lantern.
 |
-| The rule now: state changes only when a new valid heartbeat is classified.
+| The rule: state changes only when a new valid heartbeat is classified.
 | Silence is reported as staleness beside the retained state.
 */
 
@@ -111,8 +111,8 @@ test('the retention cap still bounds how old a last-known state may be', () => {
   const ancient = { ...silentButLit(), last_seen: iso(9 * 24 * HOURS) };
   assert.equal(getLastKnownLanternDisplayState(ancient).state, 'OFFLINE');
   // Just inside the cap a state is still worth showing. Asserted on a latched
-  // fault rather than a lit state, because a lit state cannot reach 30 hours
-  // any more: a 09:00 has passed in between and the morning reset has taken
+  // fault rather than a lit state, because a lit state cannot reach 30 hours:
+  // a 09:00 has passed in between and the morning reset has taken
   // it (post-window-lit-reset.test.js). The cap is the bound being tested
   // here, so the fixture has to be one the reset does not answer first.
   const old = {
@@ -159,7 +159,7 @@ test('the offline threshold is the boundary, not a state', () => {
 | the same record. When it did not, CHERAS reported 1,211 ON at city level and
 | 0 ON in every one of its group rows.
 |
-| The two ways that broke, both fixed here:
+| The two ways it breaks, both guarded here:
 */
 
 test('a meaningless provider token cannot shadow the resolved state', () => {
@@ -262,9 +262,9 @@ test('reading the resolved label is never materially slower than re-deriving it'
   time(stamped.slice(0, 2000));
   time(derived.slice(0, 2000));
 
-  // Best of three each: since 23 Oct the derived path no longer re-judges the
-  // reading against copied rule rows, so the two cost about the same and a
-  // shared CI machine flips which one wins (67 ms vs 55 ms on GitHub, 26 Oct).
+  // Best of three each: the derived path does not re-judge the reading
+  // against copied rule rows, so the two cost about the same and a shared CI
+  // machine flips which one wins (67 ms vs 55 ms on GitHub).
   // Allow that noise; a stamped path that really got slow is still caught.
   const best = (fleet) => Math.min(time(fleet), time(fleet), time(fleet));
   const stampedMs = best(stamped);

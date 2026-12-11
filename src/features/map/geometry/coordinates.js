@@ -6,10 +6,6 @@
 | map converts between metres and degrees on a flat local approximation rather
 | than paying for true geodesics. 111320 is the length in metres of one degree
 | of latitude; longitude is scaled by cos(latitude) at the point of interest.
-|
-| These functions were previously duplicated between MapView.jsx and
-| Lanterns.jsx. The copies agreed, but nothing enforced that -- and a divergence
-| would have drawn the same pole differently on two screens.
 |--------------------------------------------------------------------------
 */
 

@@ -19,8 +19,8 @@ export const STREETLIGHT_RULES = Object.freeze({
     color: '#fb923c',
   },
   // R05/R07 rank below the lamp and relay faults (35), as RULE_CATALOG does in
-  // the API: a sensor fault no longer hides one (Node Fault Matrix, 19 Oct).
-  // Node degraded since 29 Oct (device fault layer 3): 0 V with the zero-cross on.
+  // the API: a sensor fault does not hide one (Node Fault Matrix).
+  // Node degraded (device fault layer 3): 0 V with the zero-cross on.
   R05: {
     label: 'Voltage sensor failed',
     state: 'SENSOR_FAULT',
@@ -109,7 +109,7 @@ export const STREETLIGHT_RULES = Object.freeze({
     color: '#9ca3af',
   },
   // Workbook R18, control stuck ON: the controller's (Node Degraded), not the
-  // lamp's -- one meaning per rule (user, 22 Oct).
+  // lamp's -- one meaning per rule.
   R18: {
     label: 'Control stuck ON',
     state: 'NODE_FAULT',
@@ -144,7 +144,7 @@ export const STREETLIGHT_RULES = Object.freeze({
     priority: 20,
     color: '#c084fc',
   },
-  // Node Degraded (user, 27 Oct): the node reports its command failed, but
+  // Node Degraded: the node reports its command failed, but
   // the lamp did what it was told. Drawn as the node problem (NODE_FAULT);
   // a warning in severity, counted on its own panel row and night line.
   // Kept in step with RULE_CATALOG.R21 / R22 in the API.
@@ -374,15 +374,15 @@ export const getStreetlightRulePresentation = (record = {}) => {
  * say about this lantern". The hover popup and the details drawer both read
  * it, so the two can never disagree about the same record.
  *
- * The case that made them disagree: when a lantern goes stale the engine can
- * no longer evaluate it, so it downgrades the lifecycle from ACTIVE to UNKNOWN
- * while still shipping the rule it last held (node 7D13 arrives as
- * lifecycle_status UNKNOWN + active_rule_id R18, last seen 7h ago). The popup
- * printed that retained "R18 · Relay stuck closed" and read as a live fault;
- * the drawer collapsed everything that was not ACTIVE/CANDIDATE into "NORMAL"
- * and claimed the opposite. Both were wrong in the same way: a lantern the
- * engine cannot evaluate has not been cleared, and its last rule is history
- * rather than a current finding. `isRetained` is what says so.
+ * The hard case: when a lantern goes stale the engine cannot evaluate it, so
+ * it downgrades the lifecycle from ACTIVE to UNKNOWN while still shipping the
+ * rule it last held (node 7D13 arrives as lifecycle_status UNKNOWN +
+ * active_rule_id R18, last seen 7h ago). Printing that retained "R18 · Relay
+ * stuck closed" reads as a live fault; collapsing everything that is not
+ * ACTIVE/CANDIDATE into "NORMAL" claims the opposite. Both are wrong in the
+ * same way: a lantern the engine cannot evaluate has not been cleared, and
+ * its last rule is history rather than a current finding. `isRetained` is
+ * what says so.
  */
 export const getRuleStatePresentation = (record = {}, stateInfo = null) => {
   const rule = getStreetlightRulePresentation(record);
@@ -534,12 +534,10 @@ export const getStreetlightRuleWarning = (record = {}) => {
  *      than its rule row): the lamp lit or dark by its own reading, on the
  *      engine's lamp band (engineLampBand.js). Never a fault.
  *
- * Until 23 Oct this re-judged readings itself, ahead of the engine's verdict:
- * a supply fault, a power loss or a voltage-sensor fault from the raw voltage
- * (its own 120 / 206 / 260 V rows), a day burner and a "won't switch off" from
- * copies of the R04 and R18 rows, and ON / OFF on the retired V2 engine's
- * 10 W line -- so the map could show a fault the engine never raised, or call
- * a lamp the engine read as dark lit.
+ * Re-judging readings here, ahead of the engine's verdict (a supply fault
+ * from the raw voltage, a day burner from a copy of the R04 row, ON / OFF on
+ * another watt line), would let the map show a fault the engine never
+ * raised, or call a lamp the engine read as dark lit.
  */
 const POWER_KEYS = ['pwr', 'power', 'active_power', 'powerW', 'power_consumption'];
 

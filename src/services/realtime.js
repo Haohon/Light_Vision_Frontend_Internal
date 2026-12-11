@@ -293,7 +293,7 @@ const scheduleDetailOverviewInvalidation = (update = {}) => {
  * A timetable switch-on or switch-off (s5-api lanternStateService, emitted as
  * lantern-state:cycle-update): thousands of lanterns change state at once, so
  * open maps fetch now instead of waiting out the one-minute cooldown above
- * (user, 20 Oct: switch on at 19:00, not two minutes later). A random spread
+ * (switch on at 19:00, not two minutes later). A random spread
  * keeps every open tab from asking in the same instant. A fetch already
  * running when the event arrives may carry the states from before it, so
  * anything still older than the event is asked for again once it settles.

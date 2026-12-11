@@ -1,8 +1,7 @@
 /*
  * How a night's blackout group is put into words, shared by the Analytic
  * page's leaderboard (statmap/BlackoutLeaderboard.jsx) and its night
- * timeline, so they say the same. (The Statistic page's old Blackout groups
- * list went with its old Last Night report on 10 Dec 2026.)
+ * timeline, so they say the same.
  */
 
 export const clock = (value) => {

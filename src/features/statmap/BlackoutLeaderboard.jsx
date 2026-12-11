@@ -1,22 +1,19 @@
 /* eslint-disable react/prop-types */
 /*
- * Last night's blackout groups as a top-10 board on the Test map (user,
- * 18 Nov 2026): "use this last night blackout group leader board, and show
- * the top 10 blackout group with maybe the earliest, and when user click
- * every row, they can see directly in the map with their area and individual
- * lantern just like how live map do".
+ * Last night's blackout groups as a top-10 board on the Analytic map.
+ * Pressing a row shows the group on the map, its area and each lantern, as
+ * the Live map does.
  *
  * The groups and their numbers are the Statistic page's own (its Blackout
  * groups list): the lanterns counted on a group are the ones that lost power.
  *
- * Since 19 Nov each order puts its own figure at the right of the row and
+ * Each order puts its own figure at the right of the row and
  * draws its own bar (RankedBoard.jsx): Earliest shows the time the power
  * went and the night bar with the dark spell on it; Most lanterns and
  * Longest dark show the count or the minutes, with a bar against the top
  * group's.
  *
- * Since 4 Dec 2026 it is a panel of the command-centre layout (left column)
- * instead of a board floating over the map.
+ * It is a panel of the command-centre layout (left column).
  */
 import { ZapOff } from 'lucide-react';
 import { clock, darkMinutes, howItEnded } from '../statistics/blackoutGroupText';

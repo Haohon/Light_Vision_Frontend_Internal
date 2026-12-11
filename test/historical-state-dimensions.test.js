@@ -13,7 +13,7 @@ import {
 import { STATE_FILTER } from '../src/features/map/stateDimensions.js';
 
 // The Historical right panel reads the API's classification of the hour
-// (user spec 2026-10-20); these are the live panel's rows over those tokens.
+// these are the live panel's rows over those tokens.
 const FIELDS = [
   'identity_key',
   'lantern_id',
@@ -134,7 +134,7 @@ test('the counts are the set each filter shows', () => {
 
 // The chart of a picked row plots countForToken of each hour's counts, so its
 // point at the reviewed hour must be the row's own figure: the lanterns the
-// filter shows, or the groups for Group power loss (user, 2026-10-20).
+// filter shows, or the groups for Group power loss.
 test('a picked row charts the number its filter shows', () => {
   const records = decodeHistoricalPoints(FIELDS, [
     row(),
@@ -176,7 +176,7 @@ test('a picked row charts the number its filter shows', () => {
   assert.equal(countForTokens(counts, []), null);
 });
 
-// Node degraded (user, 27 Oct): its own row in Historical as on the live map,
+// Node degraded: its own row in Historical as on the live map,
 // drawn red as the node problem it is.
 test('Historical: a Node degraded lantern has its own row and is drawn as a node fault', () => {
   const records = [
@@ -202,9 +202,9 @@ test('Historical: a Node degraded lantern has its own row and is drawn as a node
   );
 });
 
-// The API's own field order takes the one-literal-per-lantern decoder (20 Nov
-// 2026: the city's ~40,000 lanterns took 220-300 ms field by field). It must
-// give exactly what the field-by-field fill gave.
+// The API's own field order takes the one-literal-per-lantern decoder (field
+// by field, the city's ~40,000 lanterns take 220-300 ms). It must give exactly
+// what the field-by-field fill gives.
 const API_FIELDS = [...FIELDS, 'last_heartbeat_at'];
 const referenceDecode = (fields, points) =>
   points.map((values, index) => {
@@ -226,7 +226,7 @@ test('the API field order decodes exactly as the field-by-field fill did', () =>
     [...row({ identity_key: 'A3', device: 'LANTERN', rule_id: 'R08', fresh: true }), undefined],
     ['A4', 'A4'],
   ];
-  // An API from before 27 Nov 2026 sends no review_due: none is due.
+  // A response without review_due: none is due.
   assert.deepEqual(
     decodeHistoricalPoints(API_FIELDS, points),
     referenceDecode(API_FIELDS, points).map((record) => ({ ...record, review_due: null })),
@@ -247,9 +247,8 @@ test('an unknown field order still decodes by name', () => {
   assert.equal(record.lon, 101.5);
 });
 
-// Since 27 Nov 2026 the API sends review_due last: the Pending Review row
-// counted 0 (and its filter showed nothing) whenever the lanterns were here,
-// though the API's own counts had 16.
+// The API sends review_due last. Dropped by the decoder, it left the Pending
+// Review row at 0 (and its filter empty) though the API's own counts had 16.
 const API_FIELDS_WITH_REVIEW = [...API_FIELDS, 'review_due'];
 
 test('the API field order with review_due decodes as the field-by-field fill did', () => {

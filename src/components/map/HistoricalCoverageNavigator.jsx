@@ -31,16 +31,15 @@ const TrendChartPlaceholder = ({ label }) => (
   </div>
 );
 
-// The hex bars always stand for every fault (user spec 2026-10-20: the right
-// panel is now the live one, so the per-type bar selector went with the old
-// layout).
+// The hex bars always stand for every fault: the right panel is the live one,
+// with no per-type bar selector.
 const ALL_FAULTS = { key: 'ALL_FAULTS', label: 'All Faults', color: '#06b6d4' };
 
 /*
  * The faults-per-hour section of the Historical right panel: the hour's fault
  * count against the day before, the trend chart (a click moves to that
- * hour) and the peak hour. The "Reviewing" card that ended it was removed
- * (user, 4 Dec 2026): the rail's stamp already says which hour is shown. It sits under the
+ * hour) and the peak hour. No "Reviewing" card: the rail's stamp already
+ * says which hour is shown. It sits under the
  * live panel's sections, which MapView renders for the reviewed hour.
  */
 export function HistoricalTrendSection({
@@ -50,7 +49,7 @@ export function HistoricalTrendSection({
   historicalMapBaseParams,
   parliamentName = null,
   // The panel rows picked, and their name: the chart then plots that row's
-  // figure hour by hour (user, 2026-10-20), from the same classification.
+  // figure hour by hour, from the same classification.
   rowTokens = [],
   rowLabel = null,
   groupName = null,
@@ -258,7 +257,7 @@ export function HistoricalTrendSection({
  */
 export default function HistoricalCoverageNavigator({
   historicalHour,
-  // The window's start inside the hour on 15- / 30-minute steps (23 Oct).
+  // The window's start inside the hour on 15- / 30-minute steps.
   historicalWindowMinute = 0,
   isSnapshotFetching,
   parliaments,
@@ -277,7 +276,7 @@ export default function HistoricalCoverageNavigator({
 }) {
   const listScrollRef = useRef(null);
   const [searchQuery, setSearchQuery] = useState('');
-  // Groups and lanterns (user, 10 Nov 2026): asked of the API a moment after
+  // Groups and lanterns: asked of the API a moment after
   // typing stops, from two letters. Areas are matched here.
   const [searchTerm, setSearchTerm] = useState('');
   useEffect(() => {

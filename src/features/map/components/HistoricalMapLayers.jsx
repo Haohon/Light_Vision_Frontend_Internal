@@ -34,8 +34,8 @@ export default function HistoricalMapLayers({
   showsHistoricalLanterns,
   showOutOfServiceMarks = false,
 }) {
-  // The lantern open in the card, ringed in green as Live rings its own (user,
-  // 30 Nov 2026) -- on its fault-bar mark, or where it stands in the lantern view.
+  // The lantern open in the card, ringed in green as Live rings its own -- on
+  // its fault-bar mark, or where it stands in the lantern view.
   const lanternRing = useMemo(
     () =>
       isHistoricalMode
@@ -53,7 +53,7 @@ export default function HistoricalMapLayers({
   );
 
   // A group picked in the left list: each of its lanterns ringed in green, as
-  // the live map rings its picked group (user, 10 Nov). In the lantern view
+  // the live map rings its picked group. In the lantern view
   // every lantern of the group; with the fault bars, the group's faults --
   // the only lanterns that view draws.
   const groupRings = useMemo(() => {
@@ -242,7 +242,7 @@ export default function HistoricalMapLayers({
         )}
 
       {/* The reviewed hour's lanterns, drawn exactly as the live map
-          draws its own (user spec 2026-10-20). */}
+          draws its own. */}
       {showsHistoricalLanterns && (
         <LanternLayers
           isDarkMode={isBasemapDark}

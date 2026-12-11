@@ -2,12 +2,11 @@
  * Whether Mapbox may compile its shader programs ahead of first use
  * (its `precompilePrograms` option).
  *
- * Off since 8 Oct: compiling every program up front froze the page right
- * after a reload, measured on this server's software GPU (SwiftShader), where
- * a compile is slow and blocks. Left off everywhere, though, every operator's
- * first trip to lantern level compiled the 3D programs mid-flight; on the VM
- * that was most of a 1.5 s flight (user, 19 Nov 2026: the Live Map's zoom is
- * not as smooth as the Test map's).
+ * Compiling every program up front freezes the page right after a reload on
+ * a software GPU (SwiftShader, measured on this server), where a compile is
+ * slow and blocks. Left off everywhere, though, every operator's first trip
+ * to lantern level compiles the 3D programs mid-flight; on the VM that took
+ * most of a 1.5 s flight.
  *
  * Mapbox only precompiles in idle moments and pauses while the camera moves.
  * With KHR_parallel_shader_compile (a real GPU) the compile does not block

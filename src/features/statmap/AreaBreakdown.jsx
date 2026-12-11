@@ -1,9 +1,8 @@
 /* eslint-disable react/prop-types */
 /*
- * The picked figure in each of the eleven areas, most first (user, 4 Dec
- * 2026: one by-area chart that follows the tile picked, in place of a chart
- * per section). A bar picks its area, as the old charts' bars did; pressing
- * it again goes back to all Kuala Lumpur.
+ * The picked figure in each of the eleven areas, most first: one by-area
+ * chart that follows the tile picked. A bar picks its area; pressing it
+ * again goes back to all Kuala Lumpur.
  */
 import { areaFigureRows, shareText } from './statMapData';
 

@@ -6,7 +6,7 @@ import { readFileSync } from 'node:fs';
  * 4 Nov: a tab left open overnight kept showing its admin account while
  * /field-reports and /selmos/stored-raw-telemetry answered 403 "Authentication
  * required" -- the 12 h session had expired and the page checked it only on
- * load and focus. A refused request now has the session checked at once.
+ * load and focus. A refused request has the session checked at once.
  */
 const events = [];
 globalThis.window = {

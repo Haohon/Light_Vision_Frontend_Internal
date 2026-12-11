@@ -3,15 +3,13 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 /*
- * The 7- and 30-day charts draw as soon as the period is clicked (user,
- * 28 Oct: "why is this loading so long ... show directly when user click 7
- * and 30 days"). They rode the period's main request, which also waited for
- * the city overview, and the API rebuilt every night each time: 30 days took
- * 271 s beside the backup.
+ * The 7- and 30-day charts draw as soon as the period is clicked. Riding the
+ * period's main request, they also waited for the city overview, and the API
+ * rebuilt every night each time: 30 days took 271 s beside the backup.
  */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const hook = read('src/features/statistics/hooks/useStatisticsData.js');
-// The page and the 7/30-night section moved out of it verbatim (11 Nov 2026).
+// The page and the 7/30-night section split out of it.
 const page = [
   'src/components/StatisticsPage.jsx',
   'src/features/statistics/components/NightHistorySection.jsx',

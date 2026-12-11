@@ -54,7 +54,8 @@ const OFFLINE_STATE_INFO = { state: 'OFFLINE', displayLabel: 'OFFLINE', isStale:
 
 // The same device objects are classified by several independent memos
 // (parliament rollups, group snapshots, search, issue points, map states), so a
-// city-wide commit used to run five separate 38k-lantern classification passes.
+// city-wide commit would otherwise run five separate 38k-lantern classification
+// passes.
 // Classification is pure apart from two time thresholds, so the result is
 // cached per device object until the earlier of those thresholds is crossed.
 const lanternStateInfoCache = new WeakMap();
@@ -94,7 +95,7 @@ export const getLanternStateInfo = (device) => {
  * deadlines as getLanternStateInfo: both read one reading, its age and the
  * clock boundaries. The live map classifies every drawn lantern's issue state
  * on each refresh, and most refreshes hand back the same record objects --
- * 7 ms of the ~53 ms a Seputeh refresh cost (4,770 lanterns, 2026-10-12).
+ * 7 ms of the ~53 ms a Seputeh refresh costs (4,770 lanterns).
  */
 export const getCachedLanternIssueState = (device) => {
   if (!device || typeof device !== 'object') return getLanternIssueState(device);
@@ -133,8 +134,8 @@ export const getLanternCountedState = (device) => {
 };
 
 /*
- * The lantern's operating state, ON or OFF, whatever its health (user rule
- * 2026-10-13: operating state is kept apart from health state).
+ * The lantern's operating state, ON or OFF, whatever its health: operating
+ * state is kept apart from health state.
  *
  * A healthy lantern is ON when it is presented lit. A faulty one -- a fault
  * on the issue axis, the one getLanternCountedState counts -- is lit or not

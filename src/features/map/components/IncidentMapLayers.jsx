@@ -4,8 +4,7 @@ import { INCIDENT_NIGHT_STATUS } from '../../incidents/incidentNightMap';
 import { RINGED_HISTORIES } from '../incidentNightIcons';
 
 /*
- * Status lights (user, 4 Dec 2026: "rather than this balloon pin ... can u
- * make this first"): each lantern is a glowing dot on the lantern itself, so
+ * Status lights: each lantern is a glowing dot on the lantern itself, so
  * nothing stands up off the road and every light can be clicked.
  *   colour  how the night ended -- red still affected, green recovered
  *   ring    the last 7 nights   -- cyan with two pulse rings for New, a violet

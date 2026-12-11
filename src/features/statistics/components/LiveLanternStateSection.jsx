@@ -88,14 +88,12 @@ function IssueGroup({ title, total, children }) {
 
 /*
  * Today's live figures, counted exactly as the Live map's right panel counts
- * them (user, 23 Nov 2026: "we dont call sensor fault or supply fault
- * already ... please update to use current name and data"). Each area's
+ * them, in its names. Each area's
  * payload is the one the Live map and Parliament Health load
- * (useLiveAreaSections, a shared query cache), so the three agree. The old
- * single-state categories (Critical, Supply Fault, Sensor Fault, Offline,
- * Day burner) are gone from here: a detected node fault counts as a Lantern
- * fault since 6 Nov, and ON / OFF / out of service / unknown add up to every
- * lantern.
+ * (useLiveAreaSections, a shared query cache), so the three agree. There are
+ * no single-state categories (Critical, Supply Fault, Sensor Fault, Offline,
+ * Day burner) here: a detected node fault counts as a Lantern fault, and
+ * ON / OFF / out of service / unknown add up to every lantern.
  */
 export default function LiveLanternStateSection({
   areaNames = [],
@@ -103,9 +101,9 @@ export default function LiveLanternStateSection({
   selectedParliament,
 }) {
   // Every area at once -- the API answers each from its warm cache in
-  // milliseconds and the payloads travel compressed (3 Dec 2026; three at a
-  // time since 26 Nov) -- and the last visit's figures on screen until this
-  // visit's are all in (26 Nov 2026: the section waited ~7 s on every visit).
+  // milliseconds and the payloads travel compressed -- and the last visit's
+  // figures on screen until this visit's are all in, so the section does not
+  // wait ~7 s on every visit.
   const { rows, loading, failed, provisionalAt } = useLiveAreaSections(areaNames, {
     enabled: true,
     concurrency: Math.max(3, areaNames.length),
@@ -164,8 +162,7 @@ export default function LiveLanternStateSection({
     [`operating_${OPERATING_OFF}`]: live.inferred_OFF,
   };
   // The Live map's four operating states, which add up to every lantern: the
-  // bar draws them end to end and the tiles below name them (user, 2 Dec
-  // 2026: the separate Operating state card and its donut showed the same).
+  // bar draws them end to end and the tiles below name them.
   const operatingStates = OPERATING_SECTION.rows.map((row) => ({
     key: row.key,
     label: row.label,

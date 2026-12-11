@@ -2,9 +2,9 @@ import { readdirSync, readFileSync } from 'node:fs';
 
 /*
  * A source file and the files split out of it (LanternDetailsDrawer.jsx and
- * StatisticsPage.jsx, 30 Oct 2026). Each split-out file carries the line
+ * StatisticsPage.jsx). Each split-out file carries the line
  * "Moved verbatim out of <name>.", so a test that pins code finds it wherever
- * it lives now, as tests/helpers/mapViewSource.js does for MapView.
+ * it lives, as test/helpers/mapViewSource.js does for MapView.
  */
 const root = new URL('../../', import.meta.url);
 

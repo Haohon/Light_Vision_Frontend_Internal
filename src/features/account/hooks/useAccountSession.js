@@ -14,8 +14,8 @@ export default function useAccountSession() {
     queryFn: ({ signal }) => getAccountSession({ signal }),
     staleTime: 60_000,
     // Every account is checked again while the page stays open, not only on
-    // load and focus: a tab left open past its 12 h session kept showing the
-    // account while its protected requests failed with 403 (4 Nov). The
+    // load and focus: a tab left open past its 12 h session would keep
+    // showing the account while its protected requests fail with 403. The
     // control room's 30-day session needs it far less often.
     refetchInterval: (currentQuery) =>
       currentQuery.state.data?.user?.role === 'control_room'

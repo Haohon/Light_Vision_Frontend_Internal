@@ -6,8 +6,8 @@ import { LANTERN_ON_COLORS, LANTERN_OFF_COLORS } from '../src/features/map/lante
 
 /*
  * A lit lantern reads as emitting rather than as a warm dark patch. The effect
- * is applied to the disc a lantern ALREADY draws, because the glow layer stack
- * this replaced was removed for fill-rate reasons: extra wide blurred layers
+ * is applied to the disc a lantern ALREADY draws, not to a glow layer stack of
+ * its own, for fill-rate reasons: extra wide blurred layers
  * multiply by the lanterns on screen, and a parliament is 6-7k of them.
  *
  * These are source assertions in the style of operational-map-status.test.js,
@@ -68,8 +68,8 @@ test('OFF and FAULT keep the shadow they had', () => {
 });
 
 test('the glow adds no extra lantern layer', () => {
-  // The invariant the removed bloom stack violated: one disc per lantern,
-  // plus the close-zoom pool that predates this change.
+  // The invariant: one disc per lantern, plus the close-zoom pool. A separate
+  // bloom layer stack would break it.
   const circleLayerIds = [...layers.matchAll(/id="(lantern-[a-z-]+)"/g)].map((m) => m[1]);
   assert.deepEqual(
     circleLayerIds.filter((id) => id.includes('shadow')).sort(),

@@ -69,15 +69,15 @@ export default function MapModeBar({
                     // Live -> Historical while Live is looking at lanterns (a
                     // lantern open, an area open, or zoomed in to the poles)
                     // keeps the place: same camera, same area with its
-                    // lanterns, same lantern (liveHistoricalCarry.js, user
-                    // 27 Nov 2026). Historical -> Live keeps it the same way
-                    // (user, 30 Nov 2026: the lanterns must not disappear).
-                    // Run before the mode changes: each reads the selection
-                    // and camera of the mode being left.
+                    // lanterns, same lantern (liveHistoricalCarry.js).
+                    // Historical -> Live keeps it the same way, so the
+                    // lanterns do not disappear. Run before the mode changes:
+                    // each reads the selection and camera of the mode being
+                    // left.
                     //
                     // Through Incidents the place is parked on the way in and
-                    // brought back on the way out, to Live or Historical
-                    // (user, 3 Dec 2026: the lantern must not disappear).
+                    // brought back on the way out, to Live or Historical, so
+                    // the lantern does not disappear.
                     if (key === 'incidents') parkForIncidents?.();
                     const keepsPlace =
                       (key === 'history' &&
@@ -122,7 +122,7 @@ export default function MapModeBar({
                     // Hourly steps on entry: the granularity the snapshot
                     // itself has, so a press always changes the map. Until the
                     // operator picks a time, the hour under way (21:15 opens
-                    // 21:00-22:00, user 27 Nov 2026).
+                    // 21:00-22:00).
                     if (key === 'history') {
                       setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
                       alignHistoricalTimeToNow?.();
@@ -153,7 +153,7 @@ export default function MapModeBar({
             </div>
           )}
           {/* The Incidents tab picks its operation night the same way and in
-              the same place (user, 3 Dec 2026), not in the right panel. */}
+              the same place, not in the right panel. */}
           {isIncidentMode && (
             <div className="mt-2">
               <HistoricalDateBar

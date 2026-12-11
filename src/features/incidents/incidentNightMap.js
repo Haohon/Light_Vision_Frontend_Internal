@@ -21,8 +21,7 @@ const DAY_MS = 24 * 60 * 60 * 1000;
 
 /**
  * The 24 h the incident drawer's Incidents chart opens on: the operation
- * night's day, 18:00 to 18:00 Malaysia time -- the window the Historical
- * drawer's Incidents tab opened on before it moved (user, 30 Nov 2026).
+ * night's day, 18:00 to 18:00 Malaysia time.
  */
 export const incidentNightWindow = (date) => {
   const hour = String(HISTORICAL_OPERATION_START_HOUR).padStart(2, '0');
@@ -75,7 +74,7 @@ export const INCIDENT_NIGHT_STATUS = Object.freeze({
 });
 
 /*
- * Each lantern's last nights (user, 3 Dec 2026), from the API's
+ * Each lantern's last nights, from the API's
  * `night_pattern`: one character per night, oldest first, the selected night
  * last -- F a fault night, . a clean night, ? no data. A run is a stretch of
  * fault nights with no clean night between them; a night with no data never
@@ -178,8 +177,8 @@ export const incidentNightHistoryWords = (record, date) => {
 
 /*
  * Mirrors INCIDENT_TYPES in the backend incidentNightMapController: the
- * Historical / live panel's Device faults and Site issues rows, in its words
- * (user, 30 Nov 2026), filed as the Historical classifier files them. One
+ * Historical / live panel's Device faults and Site issues rows, in its words,
+ * filed as the Historical classifier files them. One
  * type per lantern -- a power loss first, then the device faults, then the
  * other site issues.
  */
@@ -310,7 +309,7 @@ export const normalizeIncidentNightResponse = (response) => {
       history: historyOf(properties.history),
       fault_runs: Number(properties.fault_runs || 0),
       night_pattern: String(properties.night_pattern || ''),
-      // Repeated now means Reoccurring; the API sends both.
+      // Repeated means Reoccurring; the API sends both.
       repeated: historyOf(properties.history) === 'reoccurring',
       occurrences_window: Number(properties.occurrences_window || 0),
     };
@@ -483,7 +482,7 @@ const parliamentKeyOf = (name) =>
     .trim();
 
 /**
- * The navigator's area list (user, 1 Dec 2026): every one of Kuala Lumpur's
+ * The navigator's area list: every one of Kuala Lumpur's
  * eleven parliaments, at 0 when it had no incident that night, and no row for
  * records whose parliament is not one of them ("Unknown"). Areas with
  * incidents keep their order; the empty ones follow, A-Z. While a search is

@@ -5,7 +5,7 @@ import { HelpCircle } from 'lucide-react';
 /**
  * A small "?" affordance that explains one piece of domain vocabulary.
  *
- * Every unexplained label on the Incident page was a place an operator had to
+ * An unexplained label on the Incident page is a place an operator has to
  * guess. This renders the explanation on hover, on focus, and on tap, and also
  * sets `title` so the text survives when the popover cannot be shown.
  */

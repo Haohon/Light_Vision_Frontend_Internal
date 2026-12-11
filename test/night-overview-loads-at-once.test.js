@@ -3,16 +3,14 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 /*
- * Last Night opens at once and keeps its layout while it loads (user, 27 Oct:
- * "the layout changes a lot ... all show 0 and after loading finish got
- * value"). The night came as one 47.8 MB answer, 47.7 MB of it a row per
- * lantern, and until it landed the overview drew the older outcome cards with
- * zeros.
+ * Last Night opens at once and keeps its layout while it loads, with no cards
+ * at 0 until the data lands. As one 47.8 MB answer, 47.7 MB of it a row per
+ * lantern, the night was slow to land.
  */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const hook = read('src/features/statistics/hooks/useStatisticsData.js');
 const page = read('src/components/StatisticsPage.jsx');
-// Since 10 Dec 2026 the night is drawn as charts (the old "Test" tab).
+// The night is drawn as charts.
 const glance = read('src/features/statistics/components/NightGlanceTab.jsx');
 const header = read('src/features/statistics/components/StatisticsHeader.jsx');
 
@@ -27,7 +25,7 @@ test('the night summary comes without its lantern rows, which load on their own'
     hook,
     /enabled: isNight && Boolean\(nightSummaryQuery\.data\) && !nightSummaryQuery\.isPlaceholderData/,
   );
-  // Nor does the primary batch fetch the night any more.
+  // Nor does the primary batch fetch the night.
   assert.doesNotMatch(hook, /isNight\s*\?\s*getNightOperationSummary/);
 });
 

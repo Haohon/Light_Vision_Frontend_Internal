@@ -34,12 +34,12 @@ test('an update without scope safely invalidates all detail snapshots, not the i
 });
 
 test('both detail views poll, the scoped one never slower than the city-wide safety net', () => {
-  // The unscoped fetch used to return `false` -- no poll at all -- and leaned
-  // entirely on the realtime socket push, which defers while the tab is
-  // hidden. A dropped event left city-wide fault status stale indefinitely, so
-  // it now carries a bounded safety-net poll of its own. A blank parliament
-  // counts as unscoped. Both now poll once a minute, the server's own revision
-  // cadence: polling the scoped view faster only re-downloads the same revision.
+  // The unscoped fetch carries a bounded safety-net poll of its own rather
+  // than leaning only on the realtime socket push, which defers while the tab
+  // is hidden: a dropped event would leave city-wide fault status stale
+  // indefinitely. A blank parliament counts as unscoped. Both poll once a
+  // minute, the server's own revision cadence: polling the scoped view faster
+  // only re-downloads the same revision.
   assert.equal(
     getMapDetailOverviewRefreshInterval('Parlimen Bandar Tun Razak'),
     MAP_SCOPED_DETAIL_REFRESH_MS,
@@ -75,8 +75,7 @@ test('every fault state is either reachable from a filter or a declared diagnost
 
   // The filters are a dispatch grouping, not the classification: the site's
   // own infrastructure faults collapse into one Site issue row, so a filter's
-  // `states` is what it counts and `state` is only its representative. This
-  // used to assert one filter per fault state, which the grouping broke.
+  // `states` is what it counts and `state` is only its representative.
   const filtered = new Set(
     ISSUE_AREA_TYPE_FILTERS.flatMap(
       (filter) => filter.states || (filter.state ? [filter.state] : []),

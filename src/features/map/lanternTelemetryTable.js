@@ -70,7 +70,7 @@ const STATUS_RESOLVERS = Object.freeze({
     if (value === 0) return { text: 'No mains', tone: 'bad' };
     return null;
   },
-  // The bit alone is not the fault (user, 29 Oct): the rule engine's layer 3
+  // The bit alone is not the fault: the rule engine's layer 3
   // is -- 0 V and 0 W with the zero-cross seeing mains, in lit hours, and the
   // bit not reading 1. Nodes report 0 while the supply is switched off at
   // dawn, so a 0 is "Failed" only when the engine raised it (R05).

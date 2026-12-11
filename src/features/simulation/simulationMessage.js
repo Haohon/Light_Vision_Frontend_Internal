@@ -158,10 +158,10 @@ export const PRESET_GROUPS = Object.freeze([
 /*
  * One preset per row of the right panel the rule engine can raise from a
  * single reading, with the row it lands in (`panel`). The device fault rows
- * follow the engine's three layers (user rule 29 Oct, streetlightRule
- * EngineWorkbook.js deviceFaultLayerOf), judged on voltage, power, zero-cross
- * and lamp command alone (the current no longer splits layers 1 and 2 since
- * 4 Nov, so no told-ON reading falls between them); the ON / OFF / DIM output bits are not
+ * follow the engine's three layers (streetlightRuleEngineWorkbook.js
+ * deviceFaultLayerOf), judged on voltage, power, zero-cross and lamp command
+ * alone (the current does not split layers 1 and 2, so no told-ON reading
+ * falls between them); the ON / OFF / DIM output bits are not
  * checked, so the presets leave them as a real message has them. Each was
  * run through the engine at 22:00 and 11:00
  * (test/simulator-presets.test.js holds the values to the layer bounds).
@@ -201,7 +201,7 @@ export const PRESETS = Object.freeze([
     fields: { ...LIT, ...COMMAND_DIM, current_a: 0.14, power_w: 10, power_factor: 0.3 },
   },
   {
-    // R17 ("lamp failed to turn on") is disabled since 6 Nov (user): no current
+    // R17 ("lamp failed to turn on") is disabled: no current
     // is a normal OFF, and a node fault is reported from the Field report tab.
     id: 'no_current',
     group: 'device',
@@ -566,7 +566,7 @@ function mapDisplayWithoutFault(result) {
 }
 
 // Which OFF row of Status & Issues the lantern lands in. Mirrors
-// overviewOffReason in s5-api (analyticsController.js): a manual override is
+// overviewOffReason in s5-api (analytics/overviewStatus.js): a manual override is
 // manual control (ctrl_mode 1) holding the lamp command at 0 with mains
 // present while the timetable says ON. In timetable-off hours the same
 // reading is the routine dawn/dusk switching and counts as Scheduled OFF.

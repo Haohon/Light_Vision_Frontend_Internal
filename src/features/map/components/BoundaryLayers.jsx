@@ -47,10 +47,10 @@ function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, sele
       )}
       {borderLines && (
         <Source id="parliament-borders" type="geojson" data={borderLines}>
-          {/* User, 2 Nov: no borders once a parliament is picked -- the
-              outline sat over its lanterns. The layer stays mounted and is
-              hidden by visibility. Each border is one line now, so it is
-              drawn solid: nothing under it to blend with. */}
+          {/* No borders once a parliament is picked: the outline sits over
+              its lanterns. The layer stays mounted and is hidden by
+              visibility. Each border is one line, so it is drawn solid:
+              nothing under it to blend with. */}
           <Layer
             id="parliament-line"
             type="line"

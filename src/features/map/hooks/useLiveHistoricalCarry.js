@@ -11,7 +11,7 @@ const GIVE_UP_MS = 30_000;
 
 /*
  * Live -> Historical keeps the place, the area, its lanterns and the open
- * lantern (liveHistoricalCarry.js, user 27 Nov 2026).
+ * lantern (liveHistoricalCarry.js).
  *
  * `carryLiveIntoHistorical` runs inside the mode button's click, before the
  * mode changes, and says whether the camera stays. The rest happens once
@@ -20,12 +20,12 @@ const GIVE_UP_MS = 30_000;
  *     (useParliamentData), which is why this hook is called after that one;
  *   - the lantern's card opens once the area's records for the hour are in.
  *
- * `carryHistoricalIntoLive` is the way back (user, 30 Nov 2026): the camera
- * stays, the area stays open, and Historical's open lantern is opened in Live
- * -- its card and green ring, camera untouched -- once Live has it on hand.
+ * `carryHistoricalIntoLive` is the way back: the camera stays, the area stays
+ * open, and Historical's open lantern is opened in Live -- its card and green
+ * ring, camera untouched -- once Live has it on hand.
  *
- * Through Incidents (user, 3 Dec 2026): `parkForIncidents` remembers Live's or
- * Historical's place -- lantern, area and camera -- as Incidents opens, and
+ * Through Incidents: `parkForIncidents` remembers Live's or Historical's
+ * place -- lantern, area and camera -- as Incidents opens, and
  * `restoreFromIncidents` brings it back in whichever of the two is opened
  * next, by the same pending paths as a direct switch.
  */

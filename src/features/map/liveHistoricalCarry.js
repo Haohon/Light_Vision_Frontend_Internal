@@ -1,12 +1,8 @@
 /*
- * What the Live map hands to Historical when the operator switches tab
- * (user, 27 Nov 2026).
+ * What the Live map hands to Historical when the operator switches tab.
  *
- * "If user click a lantern or zoom in to a layer that shows the lantern, then
- * when switch from live to historical, the historical shall also showing the
- * area with the lantern showing."
- *
- * So a switch from Live that is looking at lanterns keeps:
+ * A switch from Live that is looking at lanterns (one clicked, or zoomed in
+ * to a layer that shows them) keeps:
  *   - the place: the camera does not move;
  *   - the area: the clicked lantern's own area, else the area Live has open,
  *     else the area under the middle of the screen;
@@ -15,16 +11,14 @@
  *     opens on that hour.
  *
  * A switch from the city overview (nothing picked, zoomed out to the hex
- * bars) carries nothing and lands on the default city camera, as before.
+ * bars) carries nothing and lands on the default city camera.
  *
- * And back (user, 30 Nov 2026): "when user switch again to live, the lantern
- * shall not disappear, and still showing the zoom level with lantern
- * showing". Historical -> Live keeps the same three, by the same rule
- * (resolveLiveHistoricalCarry with Historical's open lantern and area): the
- * camera stays, the area stays open, and the lantern Historical had open is
- * opened in Live, ring and card, once Live has it on hand
- * (findCarriedLiveLantern). Historical rings its open lantern in the same
- * green as Live (historicalSelectionRingGeoJson).
+ * And back, so the lantern does not disappear: Historical -> Live keeps the
+ * same three, by the same rule (resolveLiveHistoricalCarry with Historical's
+ * open lantern and area): the camera stays, the area stays open, and the
+ * lantern Historical had open is opened in Live, ring and card, once Live
+ * has it on hand (findCarriedLiveLantern). Historical rings its open lantern
+ * in the same green as Live (historicalSelectionRingGeoJson).
  */
 import { FULL_MAP_LANTERN_ZOOM } from './mapViewSettings.js';
 import { isPointInsideFeature, normalizeName } from './lanternAreas.js';

@@ -123,8 +123,8 @@ export default function useLiveLanternLayers({
     // counts (showFullMapIssueBars) are both switched off the moment a
     // parliament is selected, and liveLanternsGeoJson only falls back to this
     // collection when the scoped points are empty. Building a second full
-    // point GeoJSON over every visible lantern on each parliament commit was
-    // pure waste -- and it landed right on the camera animation.
+    // point GeoJSON over every visible lantern on each parliament commit would
+    // be pure waste -- and it would land right on the camera animation.
     if (
       !isHistoricalMode &&
       !showLiveIssueColumns &&
@@ -264,21 +264,19 @@ export default function useLiveLanternLayers({
   // The gap it fills is NOT "no points at all". Clicking a parliament paints
   // the issue-only bootstrap immediately, so the collection is already
   // non-empty -- a few hundred red fault markers -- while every OFF lantern in
-  // the area is still missing. Keying this off an empty collection meant the
-  // index never ran in the one case it was built for: the operator saw faults
+  // the area is still missing. Keyed off an empty collection, the index would
+  // never run in the one case it was built for: the operator would see faults
   // floating on bare ground and nothing else.
   //
-  // Nor is the test "the scoped snapshot is in hand" (`hasDetailOverview`),
-  // which is what this used to ask. Those two came apart, and the badge is
-  // what showed it: "scoped data held (5,152 pts) but not drawn". The snapshot
-  // can be fully downloaded and parsed while the map is still painting the
-  // city bootstrap's issue points for the area -- `visibleLanternScope` falls
-  // back to them whenever the applied `lanterns` do not yet resolve to the
-  // selection, which is every frame between the response landing and the
-  // commit reaching rendered state. `hasDetailOverview` flips true at the
-  // START of that window, so the index paint was switched off for exactly the
-  // stretch it exists to cover, and the operator watched 815 faults hang on
-  // bare ground with all 5,152 positions sitting unused in localStorage.
+  // Nor is the test "the scoped snapshot is in hand" (`hasDetailOverview`).
+  // The snapshot can be fully downloaded and parsed while the map is still
+  // painting the city bootstrap's issue points for the area --
+  // `visibleLanternScope` falls back to them whenever the applied `lanterns`
+  // do not yet resolve to the selection, which is every frame between the
+  // response landing and the commit reaching rendered state.
+  // `hasDetailOverview` flips true at the START of that window, so it would
+  // switch the index paint off for exactly the stretch it exists to cover
+  // (815 faults on bare ground, all 5,152 positions unused in localStorage).
   //
   // So the test is whether this area's network is actually ON SCREEN.
   // `isShowingIssueOnlyFallback` is that signal, and it is already computed
@@ -325,8 +323,7 @@ export default function useLiveLanternLayers({
     issueAreaLanternsGeoJson.features.length,
   );
   // A picked hexagon draws its own cell only, on purpose: that is not a network
-  // still loading, and the position index must not fill the area back in
-  // (10 Nov, with the badge below).
+  // still loading, and the position index must not fill the area back in.
   const hasScopedNetworkCoverage =
     selectedParliamentExpectedTotal <= 0 ||
     Boolean(lanternHexScope?.countedCell) ||
@@ -479,12 +476,10 @@ export default function useLiveLanternLayers({
    */
   const renderedLanternCount = liveLanternsGeoJson.features.length;
   // Not under a status filter: drawing 13 site issues of 4,770 lanterns is the
-  // filter working, and the badge said "held but not drawn" over it. The
-  // !hasDetailOverview test below still catches a snapshot that has not come.
-  // A picked hexagon narrows the map to its one cell on purpose (lanternHexScope),
-  // so drawing a few of the area's lanterns is the request, not a load that
-  // stalled: the badge said "Loading full network, showing 0 of 4,724" over
-  // every picked hexagon (user, 10 Nov: "please disable this").
+  // filter working, not a stalled load. The !hasDetailOverview test below
+  // still catches a snapshot that has not come. A picked hexagon narrows the
+  // map to its one cell on purpose (lanternHexScope), so drawing a few of the
+  // area's lanterns is the request, not a load that stalled.
   const isParliamentNetworkUnderRendered = Boolean(
     !hasMapFilters &&
       !lanternHexScope &&

@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * User, 1 Dec 2026: the parliament list and the Operating state rows look like
+ * The parliament list and the Operating state rows look like
  * the Site issues rows -- no box, outline or gap between rows; the box shows
  * only on hover (and stays on the selected row).
  */

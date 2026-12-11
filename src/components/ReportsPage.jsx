@@ -383,12 +383,11 @@ function DataTable({ title, rows, columns, emptyText }) {
 }
 
 /*
- * Reports paused (user, 18 Nov 2026: "stop the process for report module ...
- * the module and everything can stay, just it stop processing from now on").
- * While true the page asks the API for nothing -- not the night's summary,
+ * Reports paused: the module stays, but while true the page asks the API for
+ * nothing -- not the night's summary,
  * not the 14-night trend, not the full report the CSV / Excel / PDF exports
  * fetch -- and says so. The night review itself keeps running: the Statistic
- * page (Last Night, Test, 7 / 30 Days), the Test map and the Live Map's 19:00
+ * page (Last Night, 7 / 30 Nights), the Analytic map and the Live Map's 19:00
  * carry-over read the same stored nights. Set to false to switch Reports back
  * on; nothing else needs to change.
  */

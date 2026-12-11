@@ -1,15 +1,15 @@
 #!/bin/sh
 # Deploys the v2 frontend from inside the s5-web-v2 container, which serves
-# ./dist on :4200 (added 7 Dec 2026):
+# ./dist on :4200:
 #
 #   docker exec -w /app s5-web-v2 sh scripts/deploy-v2-container.sh            build, swap in, check
 #   docker exec -w /app s5-web-v2 sh scripts/deploy-v2-container.sh rollback   put the previous build back
 #
-# scripts/deploy-v2.sh does the same job but cannot run on this server: the
-# host has no node_modules (they live in the container's volume) and the
-# container (node:20-alpine) has no bash or curl. Do not use `npm run build`
-# on the live server either: it starts with `rm -rf dist`, so /v2/ answers
-# 404 for the ~26 s the build takes, and open pages lose their lazy chunks.
+# It runs inside the container because the host has no node_modules (they
+# live in the container's volume), and it is plain sh because the container
+# (node:20-alpine) has no bash or curl. Do not use `npm run build` on the live
+# server: it starts with `rm -rf dist`, so /v2/ answers 404 for the ~26 s the
+# build takes, and open pages lose their lazy chunks.
 #
 # The build goes to dist-next and is swapped in only when it is complete.
 # Asset files younger than KEEP_DAYS are carried over (cp -p keeps their

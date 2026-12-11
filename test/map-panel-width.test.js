@@ -6,9 +6,8 @@ import { MAP_PANEL_WIDTH, mapPanelInsetClass } from '../src/components/map/mapPa
 import { getMapViewportPadding } from '../src/features/map/mapCameraFraming.js';
 
 /*
- * User, 1 Dec 2026: the map module's left and right side panels a little
- * narrower -- 288 px from 320 -- in Live, Historical and Incidents alike, with
- * everything that clears them following.
+ * The map module's left and right side panels are 288 px wide in Live,
+ * Historical and Incidents alike, with everything that clears them following.
  */
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -40,7 +39,7 @@ test('the loading placeholder and the Statistic page use the same width', () => 
     /style=\{\{ width: MAP_PANEL_WIDTH, bottom: bottomInset \}\}/,
   );
   assert.doesNotMatch(readSource('src/components/map/MapPanelPrimitives.jsx'), /w-\[320px\]/);
-  // The Statistic page's area list follows the map (user, 1 Dec 2026).
+  // The Statistic page's area list follows the map.
   assert.match(
     readSource('src/features/statistics/components/ParliamentSidebar.jsx'),
     /const PANEL_WIDTH = MAP_PANEL_WIDTH;/,

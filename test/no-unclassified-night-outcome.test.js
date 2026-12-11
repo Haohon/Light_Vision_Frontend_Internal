@@ -3,11 +3,10 @@ import test from 'node:test';
 import { readSplitSource } from './helpers/splitSource.js';
 
 /*
- * There is no "Unclassified Telemetry" night outcome (user, 27 Oct). Checked
- * that morning: of 880 nights in it, 879 were healthy lamps -- a lit DIM
- * reading, or a lit E1 power-up, which no rule names normal. The night replay
- * now files such a night as normal (s5-api nightOperationV2ReplayService), and
- * the stored nights were corrected the same way.
+ * There is no "Unclassified Telemetry" night outcome. Of 880 nights in it
+ * (27 Oct), 879 were healthy lamps -- a lit DIM reading, or a lit E1 power-up,
+ * which no rule names normal. The night replay files such a night as normal
+ * (s5-api nightOperationV2ReplayService), and the stored nights match.
  */
 const statistics = readSplitSource('src/components/StatisticsPage.jsx');
 

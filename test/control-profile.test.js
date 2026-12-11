@@ -15,7 +15,7 @@ import {
   STATE_FILTER,
 } from '../src/features/map/stateDimensions.js';
 
-// The Control Profile section (user spec 2026-10-20): every lantern on P0.
+// The Control Profile section: every lantern on P0.
 const myt = (iso) => Date.parse(`${iso}+08:00`);
 const P0 = getControlProfiles().profiles[0];
 

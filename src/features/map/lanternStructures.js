@@ -164,12 +164,11 @@ const resolveFixedLanternBearing = (device, calculatedBearing, explicitBearing) 
  * @returns {{ multi: Array<{ items, position }>, singles: Array<{ device, index, position }> }}
  */
 export const POLE_GROUP_RADIUS_M = 8;
-// 5 m, was 4 (user, 10 Nov 2026: "why the surrounding is 5 pole arm lantern,
-// but the inside is all separate"). The big Jalan Ampang poles (JAMPG) record
-// their heads 2.4-4.1 m from the centre, so one head 0.1 m past 4 m split a
-// pole into five lone lanterns between its five-armed neighbours. At 5 m
-// Bukit Bintang's split clusters fall from 22 to 4, with no two-arm poles
-// merged (1,272 before and after).
+// 5 m, not 4: the big Jalan Ampang poles (JAMPG) record their heads 2.4-4.1 m
+// from the centre, so at 4 m one head 0.1 m past it splits a pole into five
+// lone lanterns between its five-armed neighbours. At 5 m Bukit Bintang's
+// split clusters fall from 22 to 4, with no two-arm poles merged (1,272
+// either way).
 export const MAX_ARM_REACH_M = 5;
 // Closer than this, a mark is on the pole itself and gives an arm no
 // direction. Marks within LANTERN_STACK_RADIUS_M of each other are fanned
@@ -287,12 +286,12 @@ export const planLanternPoles = (devices = [], positionOf = getLanternPosition) 
  * Given the previous layout, it is reused when no lantern moved: a live
  * refresh replaces the record objects of the lanterns that reported but
  * leaves where they stand alone, and rebuilding the layout for every drawn
- * lantern on each one was ~13 ms of the ~53 ms the refresh cost (Seputeh,
- * 4,770 lanterns, measured 2026-10-12). Reuse needs the same records in the
- * same order with the same position, stack order, pole id, street and arm
- * slot each -- everything the two passes read -- so the result is exactly
- * what a rebuild would give. The replacement records are added to the same
- * maps; the old ones stay valid for any render still holding them.
+ * lantern on each one is ~13 ms of the ~53 ms the refresh costs (Seputeh,
+ * 4,770 lanterns). Reuse needs the same records in the same order with the
+ * same position, stack order, pole id, street and arm slot each --
+ * everything the two passes read -- so the result is exactly what a rebuild
+ * would give. The replacement records are added to the same maps; the
+ * previous ones stay valid for any render still holding them.
  */
 const sameMarkInputs = (previous, next) => {
   const a = getLanternPosition(previous);
@@ -345,20 +344,20 @@ export const buildLanternMarkLayout = (devices = [], previous = null) => {
 };
 
 /*
- * The 3D poles, built around the marks (user rule 2026-10-12: a lantern's
- * location must not move with the zoom). A multi-arm pole stands at the
- * centre of its lanterns' marks and each arm reaches out to its own lantern's
- * mark, so every lamp head is drawn directly above the disc on the ground --
- * entry.reach is that distance, typically 1.2-3.4 m. Records stacked on one
- * spot have already been fanned apart (buildLanternMarkPositions), so their
- * arms point at the fan.
+ * The 3D poles, built around the marks (a lantern's location must not move
+ * with the zoom). A multi-arm pole stands at the centre of its lanterns'
+ * marks and each arm reaches out to its own lantern's mark, so every lamp
+ * head is drawn directly above the disc on the ground -- entry.reach is that
+ * distance, typically 1.2-3.4 m. Records stacked on one spot have already
+ * been fanned apart (buildLanternMarkPositions), so their arms point at the
+ * fan.
  *
  * Only an arm whose lantern stands at the pole itself, or one an operator has
- * turned by hand (bearingOverrides), takes the old fixed layout: perpendicular
+ * turned by hand (bearingOverrides), takes the fixed layout: perpendicular
  * to the road, spread round the pole, at LANTERN_ARM_HEAD_REACH_M. A
- * single-arm pole stands on its lantern's mark and faces the road, as before.
+ * single-arm pole stands on its lantern's mark and faces the road.
  *
- * `positionOf` must be the mark position the map draws (MapView's
+ * `positionOf` must be the mark position the map draws (useLanternScope's
  * getGroundLanternPosition); the default is the recorded coordinate.
  */
 export const buildLanternStructures = (

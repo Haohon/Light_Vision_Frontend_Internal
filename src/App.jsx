@@ -16,8 +16,8 @@ import { clearCachedLiveMapOverviews } from './features/map/firstPaintCache';
 import LoginPage from './components/LoginPage';
 import './App.css';
 
-// Start the current route chunk immediately. Previously it did not begin
-// downloading until after account-session validation completed.
+// Start the current route chunk immediately, without waiting for the
+// account-session check to complete.
 preloadPageModule(getPageFromPath()).catch(() => {});
 
 const MapView = lazy(() => preloadPageModule('map'));
@@ -95,11 +95,10 @@ export default function App() {
   const syncAutoTheme = useUiStore((state) => state.syncAutoTheme);
   const accountUser = useUiStore((state) => state.accountUser);
   const accountReady = useUiStore((state) => state.accountReady);
-  // The Analytic module is a full-screen map too (user, 17 Nov 2026).
+  // The Analytic module is a full-screen map too.
   const isMapPage = currentPage === 'map' || currentPage === 'statmap';
   // Only the Live Map keeps dark chrome in the light theme. The Analytic page
-  // follows the theme like Statistic does (user, 4 Dec 2026: "the light mode
-  // is not able to function").
+  // follows the theme like Statistic does.
   const keepsDarkChrome = currentPage === 'map';
   const sessionQuery = useAccountSession();
   const canSimulate = hasPermission(accountUser, 'simulation.run');
@@ -113,9 +112,9 @@ export default function App() {
   const diagnosticsVisible =
     accountUser?.role !== 'dbkl' || hasPermission(accountUser, 'map.diagnostics');
   setMapDiagnosticsVisible(diagnosticsVisible);
-  // DBKL sees no "not yet confirmed" ring or counts (user, 26 Oct).
+  // DBKL sees no "not yet confirmed" ring or counts.
   setInferredStatusVisible(accountUser?.role !== 'dbkl');
-  // Nor the explanation lines under the status panel's rows (user, 3 Nov).
+  // Nor the explanation lines under the status panel's rows.
   setPanelHintsVisible(accountUser?.role !== 'dbkl');
 
   // The audience changed without a sign-out here -- another tab signed in as

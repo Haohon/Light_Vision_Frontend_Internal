@@ -21,7 +21,7 @@ export const FIELD_REPORT_PROBLEM_LABELS = Object.freeze({
 });
 
 /*
- * "Newly installed" (user, 16 Nov 2026): the lantern was installed or replaced
+ * "Newly installed": the lantern was installed or replaced
  * at a given time. Saved closed (as replaced, at that time), so the lantern is
  * listed under Asset conditions > Newly Installed from then for the highlight
  * period and stays in service.
@@ -29,7 +29,7 @@ export const FIELD_REPORT_PROBLEM_LABELS = Object.freeze({
 export const INSTALLATION_REPORT_TYPE = 'newly_installed';
 
 /*
- * Issues an operator adds by hand (user rule 6 Nov 2026): every row of the
+ * Issues an operator adds by hand: every row of the
  * right panel's Device faults and Site issues sections. Every fault the system
  * detects on a node counts as a Lantern fault, so Node fault is fed only by
  * these. Such a report keeps the lantern in service -- no X, its own ON / OFF
@@ -67,9 +67,9 @@ export const SITE_ISSUE_TYPES = Object.freeze([
 export const isFieldIssueReportType = (type) =>
   Object.prototype.hasOwnProperty.call(FIELD_ISSUE_LABELS, String(type || ''));
 
-// The out-of-service types a new report or a review can choose (user, 6 Nov
-// 2026: "Node found broken" is meaningless -- a broken node is a Node fault
-// report now). node_issue keeps its label for the reports already open.
+// The out-of-service types a new report or a review can choose. "Node found
+// broken" is not one: a broken node is a Node fault report. node_issue keeps
+// its label for the reports already open.
 export const OFFERED_LIFECYCLE_TYPES = Object.freeze(['project', 'accident', 'decommissioned']);
 
 export const FIELD_REPORT_LIFECYCLE_ROW = Object.freeze({
@@ -80,8 +80,8 @@ export const FIELD_REPORT_LIFECYCLE_ROW = Object.freeze({
 });
 
 // The types that run for a lifecycle period (Settings > Asset conditions;
-// the user's lifecycle table, 2026-10-15: Project / Construction 90 days,
-// Accident pole 30). At its end the lantern stays out of service as it is
+// by default Project / Construction 90 days, Accident pole 30). At its end
+// the lantern stays out of service as it is
 // until an operator reviews it: update / restore, extend, decommission or
 // replace. Decommissioned is permanent.
 export const REVIEWED_REPORT_TYPES = Object.freeze(['project', 'accident']);

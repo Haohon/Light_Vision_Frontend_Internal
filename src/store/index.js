@@ -63,7 +63,7 @@ export const useUiStore = create((set) => ({
   // The page starts from the account remembered in the browser (accountReady)
   // so it paints at once, but that session may have expired overnight: a
   // request that needs a sign-in waits for this, or it is refused with 403
-  // before the sign-in screen appears (user, 13 Nov 2026).
+  // before the sign-in screen appears.
   accountVerified: false,
   canManageUsers:
     initialAccountSession?.can_manage_users === true ||

@@ -1,10 +1,8 @@
 /* eslint-disable react/prop-types */
 /*
- * One look for the Test map's two top-10 lists, Blackout groups and Most
- * Fault Lanterns. User, 19 Nov 2026: "i want to show very clear to user that
- * which is the highest to lowest, not just row by row without a clear
- * direction on getting the info". So every list says its order in four ways
- * at once:
+ * One look for the Analytic map's two top-10 lists, Blackout groups and Most
+ * Fault Lanterns. Every list says clearly that it runs highest to lowest,
+ * in four ways at once:
  *
  *   - a line under the order buttons says what sits at the top
  *     ("Most faulty lanterns at the top"), with an arrow down;
@@ -15,14 +13,13 @@
  *     amount to compare (Earliest) draws the night instead, 19:00 -> 07:00,
  *     with the row's dark spell on it.
  *
- * Since 4 Dec 2026 (the command-centre layout) the list sits inside a panel
- * (CommandPanel) instead of floating over the map; the panel carries its
- * title.
+ * The list sits inside a panel of the command-centre layout (CommandPanel);
+ * the panel carries its title.
  */
 import { ArrowDown } from 'lucide-react';
 
 // Written out whole so the build finds every class. Light theme first, then
-// the dark theme's (user, 4 Dec 2026: light mode on the Analytic page).
+// the dark theme's.
 const ACCENTS = {
   violet: {
     icon: 'text-violet-600 dark:text-violet-300',

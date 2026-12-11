@@ -57,8 +57,7 @@ export default function useCameraFits({
    *
    * getFullMapCameraOptions is what first load jumps to and what
    * resetSelection returns to, so Historical and Incidents entering through
-   * here open at exactly the framing an operator already knows from Live --
-   * rather than the wider KL_DEFAULT_BOUNDS fit they used to borrow.
+   * here open at exactly the framing an operator already knows from Live.
    *
    * It is fitted against the same panel padding every caller passes, and
    * carries that padding, so the outline is framed identically each time.

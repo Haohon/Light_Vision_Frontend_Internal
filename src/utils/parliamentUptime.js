@@ -39,15 +39,14 @@ const displayParliamentName = (canonicalName) => {
   return `Parlimen ${title}`;
 };
 
-// The report's own window, in minutes, or the 12-hour night it has always
-// been when the response does not carry one.
+// The report's own window, in minutes, or the 12-hour night when the
+// response does not carry one.
 //
-// This used to be the literal 720. That happened to match -- a live response's
-// window is 11:00Z to 23:00Z, exactly 12 hours -- but a hard-coded denominator
-// and a backend-computed numerator are two halves of one division that can
-// drift apart silently. If the reporting window is ever widened (the historical
-// map's operational day was just moved to a 24-hour 18:00-to-18:00 span), every
-// percentage here would be wrong by that factor with nothing to signal it.
+// A live response's window is 11:00Z to 23:00Z, exactly 12 hours, but a
+// hard-coded denominator and a backend-computed numerator are two halves of
+// one division that can drift apart silently. If the reporting window is ever
+// widened, every percentage here would be wrong by that factor with nothing
+// to signal it.
 export const DEFAULT_NIGHT_WINDOW_MINUTES = 720;
 
 export const getPossibleMinutesPerLantern = (window = null) => {
@@ -62,13 +61,13 @@ export const getPossibleMinutesPerLantern = (window = null) => {
 /*
 | Whether the backend is sending the evidence-based fields.
 |
-| The API and this frontend deploy separately, so this must not assume the new
-| shape: until the API image carrying `lit_uptime_pct` is rolled out, the old
-| aliased figures are all there is and the views fall back to them.
+| The API and this frontend deploy separately, so this must not assume the
+| shape: from an API without `lit_uptime_pct`, the aliased figures are all
+| there is and the views fall back to them.
 |
 | `lit_uptime_pct` is deliberately NULL for a parliament with no heartbeats at
 | all, so presence is tested with `in`, not truthiness -- otherwise a fleet
-| where the first row happens to be silent would look like an old backend.
+| where the first row happens to be silent would look like a backend without it.
 */
 export const hasEvidenceBasedUptime = (rows = []) =>
   rows.some((row) => row && typeof row === 'object' && 'lit_uptime_pct' in row);

@@ -4,9 +4,8 @@ import { MAP_DETAIL_OVERVIEW_GC_MS } from '../map/liveMapOverviewQuery.js';
 
 /*
  * Each area's Live Lantern State counts from the last visit, so a reload
- * paints the figures at once while the areas are fetched again (26 Nov 2026:
- * "it now need to wait some time to load data" -- every visit waited for all
- * 11 area payloads, ~7 s). A row is the area's few dozen counts
+ * paints the figures at once while the areas are fetched again (all 11 area
+ * payloads take ~7 s). A row is the area's few dozen counts
  * (liveAreaSectionRow), never its points, so the slot is a few KB.
  *
  * Kept as long as an area payload stays in memory (MAP_DETAIL_OVERVIEW_GC_MS),

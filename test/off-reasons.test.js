@@ -37,7 +37,7 @@ test('the OFF rows add up to the OFF figure', () => {
 });
 
 test('dark lanterns with a fault are a row of OFF, taken before manual and scheduled', () => {
-  // OFF counts every unlit lantern, faulty ones included (2026-10-13); the
+  // OFF counts every unlit lantern, faulty ones included; the
   // API's reason counts never include a fault, so the row adds to them.
   const split = splitOperationalOff(
     { off: 100, offFault: 7, offScheduled: 20, offManualOverride: 1, offOutOfService: 2 },

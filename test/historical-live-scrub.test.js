@@ -10,10 +10,9 @@ import {
 } from '../src/features/map/historicalScrub.js';
 
 /*
- * The Historical map used to change only when the rail's cursor was released
- * (user, 4 Dec 2026: "even no release, also can see the changing of the
- * map"). It now follows the drag: cached hours at once, uncached ones paced so
- * a sweep does not queue a request for every hour it crosses.
+ * The Historical map follows the rail's cursor while it is dragged, not only
+ * when it is released: cached hours at once, uncached ones paced so a sweep
+ * does not queue a request for every hour it crosses.
  */
 
 const fakeClock = () => {

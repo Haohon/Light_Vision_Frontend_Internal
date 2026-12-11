@@ -14,10 +14,10 @@
  *                    the lamp was commanded OFF
  *
  * A fourth comes from the browser: `fault`, a lantern with a fault that is
- * dark. OFF counts every unlit lantern, faulty ones included (user rule
- * 2026-10-13, operating state apart from health), and the API names a reason
- * only on the OFF lanterns it counts, which never include a fault -- so the
- * fault row adds to its counts rather than overlapping them.
+ * dark. OFF counts every unlit lantern, faulty ones included (operating state
+ * apart from health), and the API names a reason only on the OFF lanterns it
+ * counts, which never include a fault -- so the fault row adds to its counts
+ * rather than overlapping them.
  *
  * An OFF lantern with none of these is off while its timetable says ON, and
  * the data does not say why: it has not reported since, or a fault is not

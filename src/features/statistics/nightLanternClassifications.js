@@ -1,8 +1,6 @@
 /*
  * Every lantern of the night classified for the Statistics report tables
- * (38,212 city-wide), moved verbatim out of StatisticsPage.jsx's memo (11 Nov
- * 2026, codebase quality pass). Pure: the page memoises it on the same three
- * inputs as before.
+ * (38,212 city-wide). Pure: the page memoises it on its three inputs.
  */
 import {
   ANALYTICS_FAULT_TYPES,

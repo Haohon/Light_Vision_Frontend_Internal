@@ -3,8 +3,8 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * User, 2 Dec 2026: the Statistic page's "Active Incidents in Scope" card is
- * removed. Operating state takes the full row, donut beside its four rows.
+ * The Statistic page has no "Active Incidents in Scope" card. Operating state
+ * takes the full row, donut beside its four rows.
  */
 
 const read = (path) => readFileSync(new URL(`../src/${path}`, import.meta.url), 'utf8');

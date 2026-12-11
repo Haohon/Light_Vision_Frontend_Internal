@@ -12,7 +12,7 @@ const ACCOUNT_SESSION_CACHE_MAX_AGE_MS = 24 * 60 * 60 * 1000;
  * another tab silently changes this tab's account too -- but this tab's own
  * cached session (sessionStorage, per tab) still names the previous one, and
  * it is what the app renders from before the server answers. A DBKL account
- * was first-painted as the administrator that way (Seputeh 61 issues against
+ * would be first-painted as the administrator that way (Seputeh 61 issues against
  * its own 26) for the few seconds until the session check. A cached session
  * whose user is not the browser's current owner is therefore not trusted, and
  * useAccountSession re-checks the moment another tab changes the owner.

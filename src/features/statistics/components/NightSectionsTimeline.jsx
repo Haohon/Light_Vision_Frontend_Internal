@@ -7,13 +7,12 @@ import { ResponsiveContainer } from './StatisticsResponsiveContainer';
 import { LIVE_SECTIONS } from '../liveAreaSections';
 
 /*
- * The 7/30-day Night Outcome Timeline on the live map's sections (user, 10 Nov
- * 2026): ONE chart, every row a line ("I want 1 line chart, but can see
- * different"), each night counted by the API's nightStateDimensions.
+ * The 7/30-day Night Outcome Timeline on the live map's sections: ONE chart,
+ * every row a line, each night counted by the API's nightStateDimensions.
  *
  * Told apart by: colour per row, a line style per section, and a legend
  * grouped by section where a click hides or shows a line. ONE y-axis, every
- * line at its own value (user, 11 Nov: two scales were misleading). UNKNOWN
+ * line at its own value (two scales would mislead). UNKNOWN
  * runs to ~34k against faults in the hundreds; hiding it from the legend
  * rescales the axis to the rest.
  */

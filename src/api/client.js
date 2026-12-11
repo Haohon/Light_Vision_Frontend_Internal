@@ -29,14 +29,12 @@ export class ApiError extends Error {
  * 1. UNIMPLEMENTED_ROUTES - routes this backend has never served. Incidents
  *    and parliament summaries are synthesised client-side from /alerts and
  *    /devices, so a request to these would always 404. Skipping them is
- *    permanent and intentional. (/maintenance was here too until the API
- *    gained real ticket and crew endpoints under it.)
+ *    permanent and intentional.
  *
  * 2. routeCooldowns - a circuit breaker for routes that 404 at runtime. These
- *    MUST expire: a transient 404 during an API rolling restart used to
- *    blacklist a route for the entire browser session, so the client kept
- *    failing locally without ever retrying the network, and the only recovery
- *    was a manual page reload.
+ *    MUST expire: otherwise a transient 404 during an API rolling restart
+ *    would blacklist a route for the whole browser session, and only a manual
+ *    page reload would recover it.
  */
 const UNIMPLEMENTED_ROUTES = new Set(['/incidents', '/parlimens']);
 
@@ -143,7 +141,7 @@ export async function apiFetch(path, options = {}) {
       // The session expired or was revoked while the page stayed open: say so,
       // so the account check runs now (useAccountSession) and the sign-in
       // screen replaces a page whose protected requests would only keep
-      // failing (4 Nov: a tab open overnight, its admin session 12 h old).
+      // failing (e.g. a tab open overnight, its admin session 12 h old).
       if (
         response.status === 403 &&
         data?.error === SESSION_REQUIRED_ERROR &&

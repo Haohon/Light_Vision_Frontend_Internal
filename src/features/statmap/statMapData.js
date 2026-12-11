@@ -1,10 +1,10 @@
 /*
- * The Test module (user, 17 Nov 2026): Statistic on a map.
+ * The Analytic module: Statistic on a map.
  *
- * The whole of last night, judged exactly as the Statistic page judges it
- * (user, 17 Nov: "it shall show the summary of the whole night, not by
- * hourly"): the night report's per-lantern rows (s5-api nightOperationSummary,
- * classifyNightLantern), the very rows Statistic's Lantern Details load:
+ * The whole of last night, not hour by hour, judged exactly as the Statistic
+ * page judges it: the night report's per-lantern rows (s5-api
+ * nightOperationSummary, classifyNightLantern), the very rows Statistic's
+ * Lantern Details load:
  *
  *   Operating state   ON = lit at some reading of the night, OFF = reported
  *                     but never lit, UNKNOWN = no reading all night
@@ -32,9 +32,9 @@ import { buildRoadNightOutcomes, getNightOutcomeBucket } from '../../utils/parli
  * The two stores name one night by different days. The night report's
  * operation_date is the MORNING it ends (2026-11-17 = 16 Nov 19:00 -> 17 Nov
  * 07:00; night_operation_lantern_daily.window_from), the Historical store's
- * the EVENING it starts (its 18:00 date). Reading one as the other asked for
- * the positions of a night not yet begun: every lantern came back unplaced
- * (user, 17 Nov: "why all 0?").
+ * the EVENING it starts (its 18:00 date). Reading one as the other would ask
+ * for the positions of a night not yet begun: every lantern would come back
+ * unplaced.
  */
 export const eveningOfNight = (reportDate) => (reportDate ? shiftIsoDate(reportDate, -1) : null);
 
@@ -122,9 +122,7 @@ export function positionIndex(points = []) {
 // --- What each chart row means on a lantern --------------------------------
 
 /*
- * The night's sections, row for row as the Statistic Night Overview shows
- * them (StatisticsPage nightDimensionGroups; user, 17 Nov: "please use
- * correct how the data we shown in last night"):
+ * The night's sections, row for row:
  *
  *   Operating state   ON, OFF, UNKNOWN / OFFLINE (a night has no out-of-
  *                     service operating state; its lanterns are under Asset
@@ -133,7 +131,7 @@ export function positionIndex(points = []) {
  *   Site issues       Group power loss / Blackout -- counted in GROUPS, its
  *                     lanterns beside the number
  *                     Individual supply loss -- EVERY lantern that lost
- *                     power, in a group or alone (user, 28 Oct)
+ *                     power, in a group or alone
  *                     Late power ON
  *                     Under-voltage / Over-voltage, one row
  *   Asset conditions  Project / Construction, Accident pole, Decommissioned
@@ -297,8 +295,8 @@ export function buildAreaIndex(boundaries) {
     .filter((area) => area.name && area.polygons.length);
 }
 
-// Where an area's name tag sits on the map (user, 4 Dec 2026: the modern map
-// design): the centre of its largest polygon. A bent area can have its
+// Where an area's name tag sits on the map: the centre of its largest
+// polygon. A bent area can have its
 // centre outside itself; then the middle of its widest stretch across the
 // centre's latitude, which is always inside.
 const ringCentre = (ring) => {
@@ -513,8 +511,8 @@ export function areaBounds(areaIndex = [], name) {
 // --- Last night's blackout groups (the leaderboard) -------------------------
 
 /*
- * User, 18 Nov 2026: the Statistic page's "Blackout groups" of last night as
- * a top-10 board on the Test map; a row shows its group on the map, its
+ * The Statistic page's "Blackout groups" of last night as
+ * a top-10 board on the Analytic map; a row shows its group on the map, its
  * outline and every lantern, as the Live Map draws a group.
  *
  * Each group is the night report's own (/night-operation-summary
@@ -688,9 +686,8 @@ export function nightSpan(group, reportDate) {
 // --- Where to send a crew first ----------------------------------------------
 
 /*
- * Built as the old Last Night report's list of the same name was (gone
- * 10 Dec 2026; buildRoadNightOutcomes): road groups ranked by how many of their lanterns
- * were Faulty last night -- a device fault, or a power loss / over-voltage
+ * Built by buildRoadNightOutcomes: road groups ranked by how many of their
+ * lanterns were Faulty last night -- a device fault, or a power loss / over-voltage
  * the Live Map lists as an incident -- by count, not by percentage.
  */
 export const ROAD_BOARD_SIZE = 10;
@@ -780,7 +777,7 @@ export function sharesOfTop(values = []) {
   return values.map((value) => (top > 0 && Number.isFinite(value) ? Math.max(0, value) / top : 0));
 }
 
-// --- The command-centre layout (user, 4 Dec 2026) ----------------------------
+// --- The command-centre layout -----------------------------------------------
 
 /*
  * "For the test map module, can we do something like the image ... where the

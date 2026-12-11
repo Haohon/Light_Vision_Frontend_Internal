@@ -12,10 +12,9 @@ import { readFileSync } from 'node:fs';
 | population:
 |
 |   stale x0.42   set when a stale lantern was a rare exception worth
-|                 discounting. Since state and freshness were split
-|                 (2026-09-10) a silent lantern keeps its state and is merely
-|                 marked stale -- and this fleet is 100% stale (SEGAMBUT
-|                 4411/4411; the city 39,815/40,489).
+|                 discounting. A silent lantern keeps its state and is
+|                 merely marked stale -- and this fleet is 100% stale
+|                 (SEGAMBUT 4411/4411; the city 39,815/40,489).
 |   OFF   x0.80   set when OFF was "the largest population, held back a
 |                 little". After the 09:00 morning reset it is ~94% of the map.
 |   zoom          the overview stops, 0.8-2.1px, against fault sprites that are

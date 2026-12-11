@@ -1,8 +1,7 @@
 /*
  * The Statistics page's three Excel exports (Today, the 7/30-day night
- * history, last night), moved verbatim out of StatisticsPage.jsx (11 Nov 2026,
- * codebase quality pass): the page passes in the values each one reads, and
- * nothing else changed. A value missing here is a lint error (no-undef), never
+ * history, last night): the page passes in the values each one reads. A
+ * value missing here is a lint error (no-undef), never
  * a silent blank column.
  */
 import { downloadSectionedXlsx } from '../../utils/excelExport';

@@ -16,8 +16,7 @@ const normalizeName = (value = '') =>
 
 // Width of the column a hidden panel leaves: its corner tab.
 const HIDDEN_WIDTH = 44;
-// The Live Map panel's width and solid surface (user, 1 Dec 2026: "align
-// with the live map in terms of width and color").
+// The Live Map panel's width and solid surface.
 const PANEL_WIDTH = MAP_PANEL_WIDTH;
 
 /*
@@ -25,7 +24,7 @@ const PANEL_WIDTH = MAP_PANEL_WIDTH;
  * menu bar, the left edge and the bottom of the window, the same header,
  * search box and equal-height rows. The page beside it scrolls; the panel does
  * not. Each row names its lanterns and issues only -- no On · Off · Fault
- * counts beside it (user, 3 Nov).
+ * counts beside it.
  */
 export default function ParliamentSidebar({
   filteredParliamentOptions,

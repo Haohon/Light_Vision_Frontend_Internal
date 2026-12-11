@@ -24,10 +24,10 @@ export const FULL_MAP_LANTERN_ZOOM = 15.35;
  * Whether lanterns can be picked (clicked, hovered) at the camera's zoom right
  * now. Read from the map at the moment of the click, never from
  * isFullMapLanternZoom: that state only follows the camera at settle, and a
- * selection committed at settle with the camera already at pole zoom used to
- * leave it off -- every lantern on screen then ignored clicks until the
- * operator zoomed out and back in (reported 2026-10-12, "sometimes cannot
- * click the lantern"). Same threshold as that flag's hysteresis floor.
+ * selection committed at settle with the camera already at pole zoom can
+ * leave it off -- every lantern on screen would then ignore clicks until the
+ * operator zoomed out and back in. Same threshold as that flag's hysteresis
+ * floor.
  */
 export const isLanternPickZoom = (map) => Number(map?.getZoom?.()) >= FULL_MAP_LANTERN_ZOOM - 0.35;
 
@@ -85,12 +85,10 @@ export const POSITION_INDEX_REWRITE_MS = 60_000;
 
 // Let Mapbox finish the visible basemap tile/layout pass before React swaps
 // large GeoJSON sources back in. The fallback keeps slow networks responsive.
-// Lantern points used to be withheld for the whole parliament camera flight
-// so a multi-thousand-point commit could not land mid-animation. On the
-// common path the snapshot is already cached when the press happens, so that
-// only ever bought dead time: the map sat on the previous scope for
-// ~870ms before the effect appeared. Flip this to true to restore the old
-// defer-until-settle behaviour.
+// true: lantern points are withheld for the whole parliament camera flight,
+// so a multi-thousand-point commit cannot land mid-animation. false: a
+// snapshot already cached at the press is painted first and the camera flies
+// after it, so the map does not sit on the previous scope for ~870ms.
 export const MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES = true;
 
 // Upper bound on how long the camera waits for its lantern commit to paint.
@@ -105,10 +103,8 @@ export const CAMERA_IDLE_FALLBACK_MS = 120;
 // the finished view.
 export const OVERVIEW_RECONCILE_DELAY_MS = 900;
 
-// Click-to-zoom lengths match the Test map's (user, 19 Nov 2026: "why this
-// test module can so smooth, but the live map cannot"): 1000 ms in, 900 ms
-// back out. They were 750 / 700 / 600 ms, short enough that one slow frame
-// read as a jump.
+// Click-to-zoom lengths match the Test map's: 1000 ms in, 900 ms back out.
+// At 600-750 ms one slow frame reads as a jump.
 export const PARLIAMENT_CAMERA_DURATION_MS = 1000;
 // After a parliament click the area's lanterns appear once, complete; a load
 // slower than this shows what has arrived instead of a bare area (MapView).
@@ -207,8 +203,8 @@ export const MAP_STYLE = { width: '100%', height: '100%' };
 // hiding the layers that communicate the lantern's live state.
 export const isCameraHeavyLayer = () => false;
 
-// The fixed city camera. Only a fallback now -- for a map that has not been
-// laid out yet -- since a fixed zoom framed KL differently on every screen.
+// The fixed city camera. Only a fallback -- for a map that has not been
+// laid out yet -- since a fixed zoom frames KL differently on every screen.
 export const FULL_MAP_CAMERA_OPTIONS = {
   center: [KL_CENTER.longitude, KL_CENTER.latitude],
   zoom: KL_CENTER.zoom,
@@ -246,9 +242,8 @@ export const KL_CITY_OUTLINE = Object.freeze([
 const CITY_FIT_PASSES = 8;
 
 // Where the outline's middle sits, as a share of the visible frame: a touch
-// left of and above its exact middle (user reference, 1 Dec 2026 -- at
-// 2553x1212 that is 16 px left and 25 px up; before, at -18 deg, it was 5 %
-// left and 4.3 % down).
+// left of and above its exact middle (from a reference screenshot: at
+// 2553x1212 that is 16 px left and 25 px up).
 const CITY_FRAME_OFFSET = Object.freeze({ x: -0.009, y: -0.026 });
 
 // The outline's bounding box on screen through `tr`, or null if any point

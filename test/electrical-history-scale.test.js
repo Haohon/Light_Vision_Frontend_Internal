@@ -16,10 +16,10 @@ export async function resolve(specifier, context, next) {
 );
 
 /*
- * The drawer's electrical history chart fitted each axis to the night's own
- * readings: A38D, a lamp drawing 0-13 W all night, had its power drawn as high
- * as 245 V and looked exactly like a healthy lantern at 176 W (testers,
- * 3 Nov 2026). Both axes are now fixed.
+ * Both axes of the drawer's electrical history chart are fixed. Fitted to the
+ * night's own readings, A38D, a lamp drawing 0-13 W all night, had its power
+ * drawn as high as 245 V and looked exactly like a healthy lantern at 176 W
+ * (3 Nov 2026).
  */
 const { getFixedScale, normalizeElectricalHistoryRows, POWER_SCALE, VOLTAGE_SCALE } = await import(
   '../src/components/map/lanternDrawer/electricalHistory.js'
@@ -72,7 +72,7 @@ test('the chart draws both axes on the fixed scales and their own ticks', () => 
 });
 
 /*
-| 4 Nov (user): a node event -- E1 power up, E2 power cut, E3 fault, E4 manual
+| A node event -- E1 power up, E2 power cut, E3 fault, E4 manual
 | override -- gets a red dot by the time in the tooltip; a routine H1 / H2
 | heartbeat keeps the plain one. 8F31's first reading of 2 Nov was an E1.
 */

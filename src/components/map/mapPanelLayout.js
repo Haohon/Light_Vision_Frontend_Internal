@@ -19,8 +19,7 @@
 
 // Both side panels are the same width in every mode, which is what lets the
 // bottom elements use one shared inset.
-// 288 (user, 1 Dec 2026: "narrow a little bit"), from 320. The insets below
-// are this plus 28 px (lg) or 40 px (xl).
+// 288 px. The insets below are this plus 28 px (lg) or 40 px (xl).
 export const MAP_PANEL_WIDTH = 288;
 
 // Gap kept between the viewport edge and anything docked against it.

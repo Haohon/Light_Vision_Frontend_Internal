@@ -1,6 +1,6 @@
 /*
 |--------------------------------------------------------------------------
-| Live scrubbing on the Historical rail (user, 4 Dec 2026)
+| Live scrubbing on the Historical rail
 |--------------------------------------------------------------------------
 | The map follows the cursor while the pointer is still held down, not only
 | when it is released. What a position costs decides how soon it is shown:

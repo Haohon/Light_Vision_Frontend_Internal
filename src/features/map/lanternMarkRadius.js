@@ -46,39 +46,35 @@ const SHARED_MARK_TOP_ZOOM = 22;
  *
  * The two curves are legitimately far apart -- at zoom 18.5 the normal shadow
  * is ~8m across the ground where a shared mark has to fit inside a 2.4m arm
- * gap -- so a mark that switches from one to the other switches by ~8x. It
- * used to do that in a single frame, at the moment `shared_pole` appeared in
- * the data, which is the same moment the 3D model appears: the operator saw
- * an evenly spread glow collapse into a small dot with nothing in between,
- * reported as "not smooth transition ... suddenly becoming a small dot when
- * we able to visible the 3d lantern moment".
+ * gap -- so a mark that switches from one to the other switches by ~8x. Done
+ * in a single frame, at the moment `shared_pole` appears in the data (the
+ * same moment the 3D model appears), an evenly spread glow would collapse
+ * into a small dot with nothing in between.
  *
  * So the change is spread over a zoom RANGE. The range starts at the zoom the
  * ground marks separate at (LIVE_3D_LANTERN_MIN_ZOOM - 0.35, MapView's own
  * hysteresis) and runs upwards, so BELOW it every lantern is drawn at the same
- * size as every other one -- which is the second thing that was reported:
- * "some shadows is super small, like just a dot, but others is evenly equal
- * ... follow the majority size for every lantern". A ramp placed below that
- * zoom is free of overlap (the marks are still coincident down there) but it
- * buys that by making a shared pole a pinprick among full discs for a zoom
- * level and a half, on the street views where uniformity is what an operator
- * reads coverage from.
+ * size as every other one. A ramp placed below that zoom is free of overlap
+ * (the marks are still coincident down there) but it buys that by making a
+ * shared pole a pinprick among full discs for a zoom level and a half, on the
+ * street views where uniformity is what an operator reads coverage from.
  *
  * Running upwards instead, the marks come apart while they are still full
  * size -- one blob, exactly as below -- and shrink onto their own heads as the
- * gap between them widens. The end of the ramp is set where the original
- * measurement was taken (zoom 19.6, arms 14.8px apart): from there on a mark
- * is about half the gap and neighbours on one pole are cleanly separate. The
- * cost is the stretch below it, where two marks on one pole overlap as they
- * did before any of this -- an operator wanting to click one of them
- * individually zooms in, which is where the 3D model tells them apart anyway.
+ * gap between them widens. The end of the ramp is set where the gap was
+ * measured (zoom 19.6, arms 14.8px apart): from there on a mark is about
+ * half the gap and neighbours on one pole are cleanly separate. The cost is
+ * the stretch below it, where two marks on one pole overlap -- an operator
+ * wanting to click one of them individually zooms in, which is where the 3D
+ * model tells them apart anyway.
  *
  * It only works because `shared_pole` is set at every zoom the points are
- * drawn at (isSharedPoleMark in MapView, from coincident coordinates rather
- * than from the 3D structures, which exist only at close zoom). While the
- * flag itself appeared at a threshold, no ramp could help: the value jumped
- * because the BRANCH changed, not because the curve did -- and the structure
- * threshold commits after a gesture settles, so that jump could land anywhere.
+ * drawn at (isSharedPoleMark in useLanternScope, from coincident coordinates
+ * rather than from the 3D structures, which exist only at close zoom). A
+ * flag that appeared at a threshold would defeat any ramp: the value would
+ * jump because the BRANCH changed, not because the curve did -- and the
+ * structure threshold commits after a gesture settles, so that jump could
+ * land anywhere.
  */
 export const SHARED_MARK_RAMP_START_ZOOM = LIVE_3D_LANTERN_MIN_ZOOM - 0.35;
 export const SHARED_MARK_RAMP_END_ZOOM = 19.6;
@@ -138,14 +134,14 @@ export const evaluateZoomCurve = (curve, zoom) => {
 
 /*
  * `shared_pole` is set per feature by buildLanternPointsGeoJson, from the
- * WeakSet MapView's isSharedPoleMark reads. `statusFactors` folds the ON/OFF
- * scaling in here rather than through statusShadowScale, which cannot walk a
- * stop whose value is already an expression.
+ * WeakSet useLanternScope's isSharedPoleMark reads. `statusFactors` folds the
+ * ON/OFF scaling in here rather than through statusShadowScale, which cannot
+ * walk a stop whose value is already an expression.
  *
  * The shared branch ends up status-neutral in radius -- the ON glow's extra
  * reach is the very thing that makes neighbouring marks merge -- but it gets
  * there gradually: while the ramp is still running the mark is mostly a normal
- * disc and keeps most of its glow, which is what keeps the handover invisible.
+ * disc and keeps most of its glow, which is what keeps the change invisible.
  * Colour and opacity always vary by status, so a lit lantern on a shared pole
  * still reads as lit at every zoom.
  */

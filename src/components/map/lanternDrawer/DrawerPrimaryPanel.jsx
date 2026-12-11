@@ -6,8 +6,8 @@ import { DetailPanelHeader, DrawerErrorBoundary } from './drawerParts';
 import { DETAIL_TAB_PRIMARY } from './drawerTabs';
 
 /*
- * Moved verbatim out of LanternDetailsDrawer.jsx (11 Nov 2026, codebase quality pass):
- * every value it reads is a prop of the same name.
+ * Moved verbatim out of LanternDetailsDrawer.jsx. Every value it reads is a
+ * prop of the same name.
  */
 export default function DrawerPrimaryPanel({
   activeDetailTab,

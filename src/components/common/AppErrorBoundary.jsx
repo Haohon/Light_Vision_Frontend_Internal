@@ -5,7 +5,7 @@ import { Component } from 'react';
  * Last line of defence around the whole application.
  *
  * MapView performs geometry maths on API-shaped data, so a single malformed
- * coordinate reaching a render path used to unmount the entire React tree to a
+ * coordinate reaching a render path would unmount the entire React tree to a
  * blank white screen -- on a display that runs unattended 24/7. Catching here
  * keeps a readable recovery affordance on screen instead.
  */

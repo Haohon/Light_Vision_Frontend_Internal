@@ -11,13 +11,12 @@ import { useCallback } from 'react';
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
 export default function useModeCameraFocus({ cameraPaddingRef, mapRef }) {
-  // Frame a historical group so every lantern in it is on screen (user, 10
-  // Nov: "it brings me somewhere far from those lanterns"). The camera used to
-  // be clamped to zoom 18.4 or closer at the middle of the group's bounds; a
-  // group along a long or curved road has its middle on empty ground, so not
-  // one of its lanterns was in view. Now: the bounds are fitted at the tilt
-  // and heading the camera ends at (cameraForBounds, pitch-aware), with no
-  // floor, and never closer than HISTORICAL_GROUP_MAX_FOCUS_ZOOM.
+  // Frame a historical group so every lantern in it is on screen. A group
+  // along a long or curved road has its middle on empty ground, so a close
+  // zoom at the middle of its bounds can show none of its lanterns. The
+  // bounds are fitted at the tilt and heading the camera ends at
+  // (cameraForBounds, pitch-aware), with no floor, and never closer than
+  // HISTORICAL_GROUP_MAX_FOCUS_ZOOM.
   const focusHistoricalGroup = useCallback(
     (bounds) => {
       const map = mapRef.current;
@@ -86,12 +85,10 @@ export default function useModeCameraFocus({ cameraPaddingRef, mapRef }) {
     (records = []) => {
       const map = mapRef.current;
       // The markers and the camera have to agree on what counts as a position,
-      // so both ask incidentNightMap's own test. The weaker one that used to be
-      // here -- finite lon/lat -- let the night's (0, 0) rows through: DEFAULT,
-      // NULL and RND TESTING 01, all filed under the Unknown area that the
-      // navigator lists like any other. Their bounds ran from null island to
-      // Kuala Lumpur, so selecting that area pulled the camera back to most of
-      // the globe. A selection with no mapped position now leaves the camera
+      // so both ask incidentNightMap's own test. Finite lon/lat alone lets the
+      // night's (0, 0) rows through (DEFAULT, NULL and RND TESTING 01), and
+      // bounds from null island to Kuala Lumpur pull the camera back to most
+      // of the globe. A selection with no mapped position leaves the camera
       // where it is, which is the honest answer to "show me this".
       const points = (Array.isArray(records) ? records : [records]).filter(
         hasUsableIncidentCoordinates,

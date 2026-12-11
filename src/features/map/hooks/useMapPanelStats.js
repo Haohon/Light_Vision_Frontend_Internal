@@ -140,15 +140,15 @@ export default function useMapPanelStats({
           center: group.center,
         }));
       // Inside an area a blackout outline is a fault marker, so the first
-      // layer leaves it out (user rule 2026-10-13: ON/OFF only until a fault
-      // filter is picked). It comes back with Fault or Site issue -- a
-      // blackout is a site issue -- or OFF's "Off with a fault", and the group
-      // picked in the panel is always drawn.
+      // layer leaves it out (ON/OFF only until a fault filter is picked). It
+      // comes back with Fault or Site issue -- a blackout is a site issue --
+      // or OFF's "Off with a fault", and the group picked in the panel is
+      // always drawn.
       if (visualSelectedParliament && !showsSiteIssueMarkers) {
         groups = groups.filter((group) => group.id === selectedAffectedRoad);
       }
       // A group picked in the left list: only the blackout lanterns in it,
-      // counted by them (user, 3 Nov).
+      // counted by them.
       positions = collectMemberPositions(
         groups.map((group) => group.id),
         selectedGroup ? [panelMapLanterns] : [lanterns, bootstrapOverview?.points],
@@ -170,7 +170,7 @@ export default function useMapPanelStats({
     const signature = blackoutZoneSignature(groups, positions, selectedId);
     const cached = blackoutZonesCacheRef.current;
     if (cached.zones && cached.signature === signature) return cached.zones;
-    // The map's own 45 m cells, as late power ON's below (user, 4 Nov).
+    // The map's own 45 m cells, as late power ON's below.
     const zones = buildMapCellZones(groups, positions, {
       radiusM: CITY_ISSUE_HEX_RADIUS_M,
       selectedId,
@@ -213,8 +213,8 @@ export default function useMapPanelStats({
     selectedParliamentData,
   ]);
 
-  // Their outline (GroupZoneLayers), only while Late power ON is the filter
-  // (user, 2 Nov), and only on the live map: Historical has no groups yet.
+  // Their outline (GroupZoneLayers), only while Late power ON is the filter,
+  // and only on the live map: Historical has no groups yet.
   const showsLatePowerOnZones =
     !isHistoricalMode &&
     !isIncidentMode &&
@@ -229,7 +229,7 @@ export default function useMapPanelStats({
     if (cached.zones && cached.signature === signature) return cached.zones;
     // The map's own 45 m cells its late lanterns stand in, the ones their
     // peers are found in, every group in one layer; a group's patches up to
-    // LATE_POWER_ON_BRIDGE_CELLS apart are drawn as one (user, 5 Nov).
+    // LATE_POWER_ON_BRIDGE_CELLS apart are drawn as one.
     const zones = buildMapCellZones(groups, positions, {
       radiusM: CITY_ISSUE_HEX_RADIUS_M,
       bridgeCells: LATE_POWER_ON_BRIDGE_CELLS,
@@ -241,7 +241,7 @@ export default function useMapPanelStats({
   // Open field reports, for the city view's lifecycle rows: the city view
   // holds only fault points, and a lantern out of service is not one.
   // Needs a sign-in: asked once the server has confirmed the session, not on
-  // the remembered one, which may have expired (403, 13 Nov 2026).
+  // the remembered one, which may have expired (403).
   const accountVerified = useUiStore((state) => state.accountVerified);
   const openFieldReportsQuery = useQuery({
     queryKey: queryKeys.fieldReports.open,
@@ -253,7 +253,7 @@ export default function useMapPanelStats({
   });
 
   /*
-   * The four sections' counts (user rule 2026-10-13).
+   * The four sections' counts.
    *
    * Inside an area every count comes from its full network, the lanterns the
    * filters run on, and the rows show a dash until that network is in.
@@ -287,13 +287,13 @@ export default function useMapPanelStats({
     }
     if (selectedParliamentData || visualSelectedParliament) {
       if (isAreaNetworkPartial) return { ...counts, loading: true };
-      // Reported in the last 60 minutes (user, 17 Nov 2026).
+      // Reported in the last 60 minutes.
       counts.fresh = panelMapLanterns.filter((device) => isFreshTelemetry(device)).length;
       return counts;
     }
     // The city view holds no late lantern (they are not fault points), so it
     // takes the API's count of them -- corrected for the lanterns with a site
-    // issue reported by hand, which the city points do carry (user, 6 Nov):
+    // issue reported by hand, which the city points do carry:
     // one reported late that was not detected late adds itself, one detected
     // late but reported as another site issue moves there.
     if (latePowerOn?.ready) {
@@ -407,9 +407,8 @@ export default function useMapPanelStats({
    * While a parliament flight is in the air, the panel keeps showing what it
    * showed at the click instead of turning to dashes. The area's lanterns are
    * applied when the camera stops, and the panel switches to the area in that
-   * same render. Before, it went blank for the whole flight (user, 13 Nov:
-   * "a little second with this loading scene ... load directly"). After the
-   * flight, a genuinely partial area still shows as loading.
+   * same render. After the flight, a genuinely partial area still shows as
+   * loading.
    */
   const settledStateCountsRef = useRef(null);
   useEffect(() => {

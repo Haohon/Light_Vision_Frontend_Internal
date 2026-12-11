@@ -16,14 +16,10 @@ const v2 = (fields) => ({
 
 /*
  * The live status is the rule engine's verdict, never one of the browser's
- * own (user, 23 Oct: no copies of the rules outside the engine). In order: the
- * overview's resolved status, an ACTIVE fault rule, a NORMAL R01 / R02 / R03
- * verdict; a record no verdict covers is the lamp lit or dark by its reading
- * on the engine's lamp band (engineLampBand.js: lit from 15 W), never a
- * fault. Until 23 Oct the browser also re-judged readings ahead of the engine:
- * a supply fault, power loss or sensor fault from the raw voltage, a day
- * burner and a "won't switch off" from copies of the R04 / R18 rows, ON / OFF
- * on the retired V2 engine's 10 W line, and an invented R16 for anything else.
+ * own (no copies of the rules outside the engine). In order: the overview's
+ * resolved status, an ACTIVE fault rule, a NORMAL R01 / R02 / R03 verdict; a
+ * record no verdict covers is the lamp lit or dark by its reading on the
+ * engine's lamp band (engineLampBand.js: lit from 21 W), never a fault.
  */
 
 test('legacy and raw telemetry can report operation but cannot claim a fault status', () => {
@@ -47,8 +43,7 @@ test('a record the engine has not settled shows its lamp, never an invented rule
 });
 
 test("a bare reading is lit or dark by the engine's lamp band", () => {
-  // From 21 W lit (since 11 Nov; 20 W from 6 Nov, 15 W before), whatever a
-  // provider's own text says; under it dark.
+  // From 21 W lit, whatever a provider's own text says; under it dark.
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'off', pwr: 21.2 }).state, 'ON');
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 20.2 }).state, 'OFF');
   assert.equal(getStreetlightV2LiveStatus({ lamp_state: 'on', pwr: 16.9 }).state, 'OFF');
@@ -223,7 +218,7 @@ test('the browser never judges a day burner or a stuck-ON control from a reading
     'DAY_BURNER',
   );
   const r18 = getStreetlightV2LiveStatus(v2({ lifecycle_status: 'ACTIVE', active_rule_id: 'R18' }));
-  // R18 is the controller's (Rule Matrix: Node Degraded), user 22 Oct.
+  // R18 is the controller's (Rule Matrix: Node Degraded).
   assert.equal(r18.state, 'NODE_FAULT');
   assert.equal(r18.ruleId, 'R18');
 });
@@ -348,10 +343,10 @@ test('lamp_ctrl=0 or standby power <= 10 W strictly evaluates as OFF even if dim
 
 test('a cleared V2 decision is not overridden by stale legacy power-loss heartbeat evidence', () => {
   // Real SEPUTEH / RND TEST GROUP shape: the Rule Engine V2 row is not an
-  // ACTIVE fault (lifecycle UNKNOWN, power_loss_status NORMAL), but the legacy
+  // ACTIVE fault (lifecycle UNKNOWN, power_loss_status NORMAL), but the
   // /devices/latest-heartbeats feed still reports the group's resolved feeder
   // event. The map merges that heartbeat over the point row, so honouring the
-  // legacy fields painted the lantern CRITICAL while the backend status
+  // feed's fields painted the lantern CRITICAL while the backend status
   // counters — built from the same V2 decision — reported it as OFF.
   const v2Row = {
     lantern_id: 'RND TESTING 02',
@@ -398,8 +393,8 @@ test('a cleared V2 decision is not overridden by stale legacy power-loss heartbe
     'CRITICAL',
   );
 
-  // A record with no engine verdict has no power-cut fallback of its own any
-  // more (23 Oct): a dark lamp, and the engine's R12 where there is one.
+  // A record with no engine verdict has no power-cut fallback of its own: a
+  // dark lamp, and the engine's R12 where there is one.
   assert.equal(
     getStreetlightV2LiveStatus({
       lantern_id: 'LEGACY-01',
@@ -426,7 +421,7 @@ test("the browser holds no supply rows of its own: the supply is the engine's to
   // A NORMAL verdict stands whatever the raw voltage on the record: 87B2's
   // 22 V, under-voltage, over-voltage, and below 120 V with or without a
   // zero-cross. The engine holds an impossible reading and raises R10, R11,
-  // R12 or R05 itself; the browser used to raise them from the record.
+  // R12 or R05 itself; the browser does not raise them from the record.
   for (const vrms of [22.07, 120, 205.99, 206, 236.68, 260, 260.01, 300, 3.2]) {
     const result = normal({ vrms, zcd: 0 });
     assert.equal(result.state, 'ON', `${vrms} V`);

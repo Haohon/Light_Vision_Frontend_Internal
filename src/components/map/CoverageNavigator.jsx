@@ -61,7 +61,7 @@ function CoverageNavigator({
   setSearchQuery,
   setShowZonesPanel,
   showZonesPanel,
-  // Map controls that used to live in the right-click quick tab.
+  // Map controls.
   activeIssueColorFilter,
   setActiveIssueColorFilter,
   mapType,
@@ -89,7 +89,7 @@ function CoverageNavigator({
         total: sum.total + (group.total || 0),
         on: sum.on + (group.on || 0),
         off: sum.off + (group.off || 0),
-        // Lantern fault + Node fault only (user, 10 Nov).
+        // Lantern fault + Node fault only.
         fault: sum.fault + (group.deviceFaults ?? 0),
       }),
       {
@@ -229,7 +229,7 @@ function CoverageNavigator({
         )}
       </div>
 
-      {/* Eleven area rows of one equal height (user, 2 Nov). */}
+      {/* Eleven area rows of one equal height. */}
       <div
         ref={listScrollRef}
         className={`${PANEL_BODY} p-2 ${selectedParliamentData ? '' : 'flex flex-col gap-1'}`}
@@ -244,8 +244,8 @@ function CoverageNavigator({
               onSelect={() => selectParliament(parliament)}
               onPrefetch={() => prefetchParliament?.(parliament.key)}
               countsUnavailable={countsUnknown}
-              // Just the name and how much of the area is lit (user, 2 Nov):
-              // the On/Off/Fault counts and the lantern/issue line are gone.
+              // Just the name and how much of the area is lit: no On/Off/Fault
+              // counts and no lantern/issue line.
               showCountLine={false}
               fill
               meta={
@@ -266,11 +266,11 @@ function CoverageNavigator({
 
         {/* The area's On / Off / Fault shares sit once above its groups, and
             follow the group picked in the list; the rows themselves carry no
-            counts (user, 5 Nov). */}
+            counts. */}
         {selectedParliamentData && areaGroupTotals.total > 0 && (
           <div
-            // Stays at the top while the group list scrolls under it (user,
-            // 10 Nov). -top-2 cancels the list's own padding, so no row shows
+            // Stays at the top while the group list scrolls under it.
+            // -top-2 cancels the list's own padding, so no row shows
             // above it; the panel colour behind makes it opaque.
             className="sticky -top-2 z-10 -mx-2 -mt-2 mb-2 bg-white px-2 pb-1 pt-2 shadow-[0_6px_10px_-8px_rgba(15,23,42,0.35)] dark:bg-[#0b1220]"
           >
@@ -337,9 +337,9 @@ function CoverageNavigator({
         )}
       </div>
 
-      {/* Map controls, moved here when the right-click quick tab was removed.
-          Reset stays on the surface because it is the way out of any view; the
-          rest sits behind the settings toggle so the list keeps its height. */}
+      {/* Map controls. Reset stays on the surface because it is the way out
+          of any view; the rest sits behind the settings toggle so the list
+          keeps its height. */}
       <div className={`${PANEL_STRIP} border-t p-2.5`}>
         <div className="grid grid-cols-2 gap-2">
           <button type="button" onClick={() => resetSelection?.()} className={PANEL_BUTTON}>

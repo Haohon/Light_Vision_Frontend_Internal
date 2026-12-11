@@ -8,8 +8,7 @@ import {
   isQuickRightClick,
 } from '../src/features/statmap/statMapSteps.js';
 
-// 8 Dec 2026, user: "for the analytic map, i want the flow left and right
-// click same with the live map module".
+// The Analytic map's left and right clicks follow the Live map's.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = read('src/components/StatisticMapPage.jsx');
 

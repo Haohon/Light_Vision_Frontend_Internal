@@ -5,8 +5,8 @@ import { readFileSync } from 'node:fs';
 import { PERIODS } from '../src/features/statistics/statisticsConstants.js';
 
 /*
- * User, 2 Dec 2026: the Statistic page's "Today" tab is called "Now" -- it
- * shows the live state at this moment. Its internal value stays 'today'.
+ * The Statistic page's live tab is called "Now", not "Today" -- it shows the
+ * live state at this moment. Its internal value is 'today'.
  */
 
 test('the first period is shown as Now and still asks for today', () => {

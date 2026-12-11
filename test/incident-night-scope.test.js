@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * User, 30 Nov 2026: with a parliament picked on the Incidents tab's left
+ * With a parliament picked on the Incidents tab's left
  * panel, the right panel's figures -- the summary tiles, the Incident status
  * and Incident type counts -- are that parliament's only (and a picked
  * group's), as the map's markers are. The left panel still lists every

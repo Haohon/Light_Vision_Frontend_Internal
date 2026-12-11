@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * Statistic page, Live lantern state (user, 3 Dec 2026: "Figures from 10:51 ·
- * updating" -- speed it up). Each area is counted once per payload, not again
- * every time another area arrives, and all eleven are fetched together.
+ * Statistic page, Live lantern state, kept fast: each area is counted once per
+ * payload, not again every time another area arrives, and all eleven are
+ * fetched together.
  */
 
 const read = (path) => readFileSync(new URL(path, import.meta.url), 'utf8');

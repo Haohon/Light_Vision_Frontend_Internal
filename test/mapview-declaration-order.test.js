@@ -9,8 +9,7 @@ import { mapViewFiles } from './helpers/mapViewSource.js';
 | throws "Cannot access before initialization" the moment the component
 | renders, which takes the whole Live Map down.
 |
-| Two of these were introduced while chasing the "only issue icons" bug. These
-| names are the ones that moved, so pin them.
+| These are the names at risk, so pin them.
 */
 const PINNED = [
   'selectedParliamentExpectedTotal',

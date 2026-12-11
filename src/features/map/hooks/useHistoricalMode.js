@@ -64,12 +64,11 @@ export default function useHistoricalMode({
   const historicalMapBaseParams = useMemo(() => {
     // The reviewed hour's scope is the SELECTION, never the camera.
     //
-    // This request used to carry the live viewport, so the same hour returned a
-    // different dataset at every zoom level -- measured 2,056 features across
-    // KL, 320 zoomed to a district, 7 zoomed to a street. Every pan refetched,
-    // and `keepPreviousData` meant resetting the view kept showing the
-    // zoomed-in numbers until a new request landed, so the hex bars and the
-    // "faults active at this hour" total changed just from moving the camera.
+    // Carrying the live viewport, the same hour would return a different
+    // dataset at every zoom level -- measured 2,056 features across KL, 320
+    // zoomed to a district, 7 zoomed to a street -- every pan would refetch,
+    // and the hex bars and the "faults active at this hour" total would
+    // change just from moving the camera.
     //
     // Scoping to the selected area (or to the whole city when nothing is
     // selected) makes the hour one stable dataset: zoom and pan never refetch
@@ -96,14 +95,14 @@ export default function useHistoricalMode({
       // Only a lantern with a heartbeat in this hour can contribute an issue.
       // This excludes silent lanterns carrying an older latched fault.
       // Historical faults must come from the persisted V2 rule-engine replay.
-      // Do not request the legacy telemetry snapshot: it can infer CRITICAL
+      // Do not request the telemetry snapshot: it can infer CRITICAL
       // from raw voltage/status fields without a V2 rule activation.
       aggregate: false,
       issues_only: true,
     };
   }, [historicalAreaBounds, historicalDate]);
   // The window the step reviews: the whole hour, or a 15- / 30-minute window
-  // inside it (user, 23 Oct). Every Historical request carries it.
+  // inside it. Every Historical request carries it.
   const historicalWindow = useMemo(
     () => historicalWindowParams(historicalStepMinutes, historicalMinute),
     [historicalMinute, historicalStepMinutes],
@@ -171,10 +170,10 @@ export default function useHistoricalMode({
       historicalMapParams,
     ],
     enabled: isHistoricalMode && Boolean(historicalMapParams),
-    // No abort signal. Moving off an hour used to abort its request, the
-    // server finished it anyway, and the next step or prefetch asked for the
-    // same finished hour again -- on 2026-09-25 four hours were requested 24
-    // times in one hour. Completed, it lands in the cache instead.
+    // No abort signal. An aborted hour is still finished by the server, and
+    // the next step or prefetch asks for it again -- on 2026-09-25 four hours
+    // were requested 24 times in one hour. Completed, it lands in the cache
+    // instead.
     queryFn: () => getHistoricalIssueMap(historicalMapParams),
     select: normalizeHistoricalSnapshot,
     staleTime: HISTORICAL_CACHE_STALE_MS,
@@ -323,8 +322,8 @@ export default function useHistoricalMode({
   //
   // One hour at a time, nearest first, and a newer call supersedes an older
   // chain between requests. The site is served over HTTP/1.1: seven parallel
-  // hours took every browser connection to the API, and since these requests
-  // are no longer aborted, a scrub that started a parallel burst on every step
+  // hours take every browser connection to the API, and since these requests
+  // are not aborted, a scrub that started a parallel burst on every step
   // would stack them. A superseded chain only finishes the hour already in
   // flight.
   const historicalPrefetchGenerationRef = useRef(0);
@@ -375,8 +374,8 @@ export default function useHistoricalMode({
   // On 15- and 30-minute steps, the three windows ahead of the one on screen
   // and the one before, once it has landed and one at a time, so a step
   // finds the next one ready. The API cuts them from the night in memory
-  // since 2 Nov (about 10 ms each; it was a 1-4 s query apiece). The same
-  // offsets and start as the panel's windows (useHistoricalAreaState, 20 Nov).
+  // (about 10 ms each). The same offsets and start as the panel's windows
+  // (useHistoricalAreaState).
   const historicalMapLanded = historicalMapQuery.isSuccess && !historicalMapQuery.isPlaceholderData;
   useEffect(() => {
     if (
@@ -462,17 +461,15 @@ export default function useHistoricalMode({
   /*
    * Warm the neighbouring hours as soon as the cursor lands.
    *
-   * This used to wait for the current hour's request to settle
-   * (`historicalMapQuery.isFetching` in the guard) and for `data` to exist, so
-   * the ~4s fetch and the prefetch ran strictly one after the other: stepping
-   * again during that window always paid full price. The requests are
-   * independent, so they overlap now. The short delay is still there to let a
-   * fast multi-step scrub settle on an hour before spending requests on its
+   * It does not wait for the current hour's request to settle or for `data`
+   * to exist: the requests are independent, so they overlap, and stepping
+   * again during the ~4s fetch does not pay full price. The short delay lets
+   * a fast multi-step scrub settle on an hour before spending requests on its
    * neighbours.
    */
   // Whole hours only on the hourly step: on 15- and 30-minute steps nothing
-  // draws them, and each hour change started up to 25 hourly maps (~400 KB
-  // each) on the connections the windows on screen were waiting for (2 Nov).
+  // draws them, and each hour change would start up to 25 hourly maps
+  // (~400 KB each) on the connections the windows on screen wait for.
   useEffect(() => {
     if (!isHistoricalMode || Number(historicalStepMinutes) < 60) return undefined;
     const prefetchTimer = window.setTimeout(() => {

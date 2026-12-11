@@ -1,12 +1,11 @@
 /*
- * Hide from map / Show on map takes effect on the live map at once (user,
- * 23 Nov 2026: "the show on map and hide function is not working").
+ * Hide from map / Show on map takes effect on the live map at once.
  *
  * The map draws a decommissioned lantern from its overview point's
- * field_report_hidden. After the click the map asked for the overview again,
- * but the API answered from its overlay built before the change, so the
- * lantern stayed (or stayed away) until the next minute's poll and the button
- * looked dead. The API now waits for a fresh overlay after a report write;
+ * field_report_hidden. An overview asked for straight after the click can be
+ * answered from the API's overlay built before the change, so the lantern
+ * would stay (or stay away) until the next minute's poll and the button
+ * would look dead. The API waits for a fresh overlay after a report write;
  * this sets the flag on the overview payloads already in the browser, so
  * the lantern goes or comes back the moment the API confirms the change.
  *

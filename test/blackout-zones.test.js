@@ -61,8 +61,8 @@ const build = (groups, byGroup, options = {}) =>
 const cellOf = ([lng, lat]) => getHexBin(lng, lat, 45).key;
 
 /*
-| 4 Nov (user): blackout follows late power ON -- "design and use the same
-| hexa tiles for it". The ground is the map's cells its lanterns stand in,
+| A blackout group is drawn like late power ON, on the same hex tiles. The
+| ground is the map's cells its lanterns stand in,
 | inside one rounded line, each lantern a small ring.
 */
 test("the group is the map's cells its lanterns stand in, inside one line", () => {

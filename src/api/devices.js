@@ -11,9 +11,9 @@ export const getNodeLocations = (options) => apiGet('/devices/nodes_locations', 
 // cost the API a scan of the night's heartbeats and the browser 0.86 MB a poll.
 export const getLatestHeartbeats = () =>
   apiGet('/devices/latest-heartbeats?status_counts=0', { timeout: 30000 });
-// `signal` is a fetch option, not a filter: left in `params` it was serialised
-// into the URL as "signal=[object AbortSignal]" and the request could never be
-// cancelled.
+// `signal` is a fetch option, not a filter: left in `params` it would be
+// serialised into the URL as "signal=[object AbortSignal]" and the request
+// could never be cancelled.
 export const getHeartbeatHistory = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGet(`/devices/heatmap-replay${query ? `?${query}` : ''}`, { signal });

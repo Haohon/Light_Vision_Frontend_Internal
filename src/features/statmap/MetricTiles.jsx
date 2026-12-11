@@ -1,8 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
- * One tile per figure of the night, above the map (user, 4 Dec 2026): the
- * row of small readouts in the approved command-centre picture. A tile is
- * what the old section chips were -- pressing one shows that figure on the
+ * One tile per figure of the night, above the map: a row of small readouts.
+ * Pressing a tile shows that figure on the
  * map and in the by-area chart -- so every figure is visible at once and the
  * one on the map glows in its own colour, over the panel surface of the
  * theme in force (--cc-surface, set on the page).

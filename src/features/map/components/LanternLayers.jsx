@@ -72,34 +72,28 @@ export const SELECTION_RING_STROKE_WIDTH = [
 
 // A lantern renders as a circle shadow: one soft, bounded disc on the ground
 // under the pole, plus a small crisp core at the pole itself. Two layers, and
-// deliberately no glow -- no bloom tier, no density field, no light pool.
+// deliberately no glow -- no bloom tier, no density field.
 //
 // The distinction matters for more than looks. A glow is unbounded by design:
 // it has to spill past its own radius and accumulate with its neighbours to
-// read as light, which is why the previous versions needed several wide,
-// heavily-blurred layers per lantern (and, at one point, a heatmap pass) and
-// why a parliament of 6-7k lanterns pushed tens of millions of blended pixels
-// per frame. A shadow keeps its edge, so one disc per lantern is the whole
-// effect -- roughly a third of the fill of what it replaces, which is what
-// lets a whole parliament appear on the frame it is clicked.
+// read as light, which takes several wide, heavily-blurred layers per lantern,
+// and a parliament of 6-7k lanterns then pushes tens of millions of blended
+// pixels per frame. A shadow keeps its edge, so one disc per lantern is the
+// whole effect, which is what lets a whole parliament appear on the frame it
+// is clicked.
 
-// The shadow has two scales, which is how the light stack this replaced was
-// built and why dropping to one disc made it look small. The two answer
+// The shadow has two scales, because one disc looks too small. The two answer
 // different questions:
 //
 //   * At overview zoom a parliament's poles are only a few pixels apart, so
-//     the disc has to stay modest or 6-7k of them merge into a blanket. This
-//     is the old overview halo's job (it ran 2.2 -> 7px), scaled up somewhat
-//     since it is now the only thing at that zoom rather than one of three.
+//     the disc has to stay modest or 6-7k of them merge into a blanket.
 //   * From street level up the poles are far apart on screen and the disc is
-//     what gives a lantern a physical footprint on the ground. This is the old
-//     light pool's job, and it went out to 42px at z20 -- far wider than
-//     anything a single curve reaching 34px could do.
+//     what gives a lantern a physical footprint on the ground, wider than a
+//     single curve can reach.
 //
 // So the base disc grows steeply with zoom, and a second, much wider and much
-// fainter pool comes in at POOL_MIN_ZOOM. The pool is bounded to close zoom
-// exactly as it was before, where few enough lanterns are on screen that its
-// width costs nothing.
+// fainter pool comes in at POOL_MIN_ZOOM. The pool is bounded to close zoom,
+// where few enough lanterns are on screen that its width costs nothing.
 // Radius grows exponentially with zoom rather than linearly. A linear ramp
 // spreads the same increase evenly across zoom levels, but the ground does
 // not: each zoom level halves how many metres a pixel covers, so a linear
@@ -118,11 +112,6 @@ export const SELECTION_RING_STROKE_WIDTH = [
 // there, but that comes from their spacing, not from each disc being wide
 // enough to swallow its neighbours -- which is the difference between reading
 // as lit coverage and reading as one filled blob.
-//
-// A note on why this is modest: for several rounds the numbers here were
-// pushed much higher to force a merged look, and none of it was visible
-// because the layer itself was failing to render (see the filter above). The
-// values below are set against what is actually on screen.
 const SHADOW_RADIUS = [
   'interpolate',
   ['exponential', 1.5],
@@ -168,9 +157,9 @@ const SHADOW_OPACITY = [
 ];
 
 // The wide ground pool, one scale up from the base disc and on the same
-// exponential curve. Close zoom only, as it was before the shadow rewrite: at
-// this radius it would be pure overdraw across a whole parliament, and at that
-// zoom there is nothing for it to add.
+// exponential curve. Close zoom only: at this radius it would be pure
+// overdraw across a whole parliament, and at that zoom there is nothing for it
+// to add.
 const POOL_MIN_ZOOM = 16.5;
 const POOL_RADIUS = [
   'interpolate',
@@ -188,18 +177,15 @@ const POOL_RADIUS = [
 const POOL_OPACITY = ['interpolate', ['linear'], ['zoom'], 17, 0.06, 18.5, 0.11, 20, 0.08];
 
 // The pole. Small and sharp against its own shadow, and the layer that has to
-// stay clickable.
-// Back to the old inner-dot sizing (0.7 -> 2 -> 18px). It was the most
-// visible element of the previous stack, and at anything less it reads as a
-// pinprick in the middle of the widened disc rather than as the pole.
+// stay clickable. At anything less it reads as a pinprick in the middle of
+// the widened disc rather than as the pole.
 const CORE_RADIUS = [
   'interpolate',
   ['exponential', 1.5],
   ['zoom'],
   // The overview stops carry a whole parliament at once -- 4-7k poles seen
-  // from 11-12 -- and at 0.8-2.1px the network read as empty ground next to
-  // the fault sprites, which are solid icons ten times that size. Lifted here
-  // only; 14 and up are untouched, so the close-up look is unchanged.
+  // from 11-12 -- and at 0.8-2.1px the network reads as empty ground next to
+  // the fault sprites, which are solid icons ten times that size.
   8,
   1.2,
   10,
@@ -218,7 +204,7 @@ const CORE_RADIUS = [
   19,
 ];
 
-// Near-solid, as the user's palette draws it (2026-10-15), but just under
+// Near-solid, as the palette draws it, but just under
 // full strength so the fault sprites -- the one marker that never fades --
 // still stand out from the network around them; eased a little at pole zoom,
 // where the 3D model above it carries the lantern too.
@@ -234,13 +220,12 @@ const OFF_SHADOW_OPACITY_FACTOR = 0.8;
 // darker patch of ground in a warmer hue.
 //
 // This is done by nudging the disc a lantern ALREADY draws rather than by
-// adding a bloom layer on top of it. That distinction is the whole reason the
-// glow stack was removed (see the note above the shadow constants): extra wide
-// blurred layers multiply fill rate by the number of lanterns on screen, and a
-// parliament is 6-7k of them. A wider, softer, slightly stronger version of an
-// existing disc costs one more `match` on a property the expression already
-// reads -- no new layer, no new draw call, no additional overdraw beyond the
-// ~10% of radius added here.
+// adding a bloom layer on top of it (see the note above the shadow
+// constants): extra wide blurred layers multiply fill rate by the number of
+// lanterns on screen, and a parliament is 6-7k of them. A wider, softer,
+// slightly stronger version of an existing disc costs one more `match` on a
+// property the expression already reads -- no new layer, no new draw call, no
+// additional overdraw beyond the ~10% of radius added here.
 //
 // Kept deliberately small. Past roughly 1.2x radius the discs on a dense
 // street stop reading as individual lanterns and merge into the blanket the
@@ -343,9 +328,7 @@ const staleOpacity = (base) => {
 // ["zoom"] anywhere except as the input to a top-level "step"/"interpolate"
 // ("zoom expression may only be used as input to a top-level..."), and a
 // rejected filter takes the whole layer down silently -- no marker, no error
-// on screen, just nothing drawn. That is exactly what happened here: the
-// shadow layer was invisible for several rounds of tuning while its numbers
-// changed underneath.
+// on screen, just nothing drawn.
 //
 // So the two zoom ranges are two layers instead, using layer-level
 // minzoom/maxzoom, which are plain properties rather than expressions:
@@ -378,9 +361,8 @@ const FAULT_OVERVIEW_ICON_SIZE = [
 // The X on an out-of-service lantern. Unlike the fault sprites it is drawn at
 // every zoom, because at street level it is the only thing that says the
 // lantern is not in use -- its disc underneath is an ordinary OFF. About the
-// size of a lantern dot (user, 2026-10-16: "quite bigger, adjust a bit
-// smaller"): the 34 px sprite is 12 px at zoom 15 (dots ~9 px) and 20 px at
-// 18 (dots 22 px); it was 19 and 25.
+// size of a lantern dot: the 34 px sprite is 12 px at zoom 15 (dots ~9 px)
+// and 20 px at 18 (dots 22 px).
 const OUT_OF_SERVICE_ICON_SIZE = [
   'interpolate',
   ['linear'],
@@ -398,9 +380,9 @@ const OUT_OF_SERVICE_ICON_SIZE = [
 ];
 
 /*
- * Newly Installed (user, 2026-10-15, "Option B"): the dot keeps its operating
- * colour, with a green ring around it and a small green badge at its top
- * right. Both scale with the dot, from CORE_RADIUS.
+ * Newly Installed: the dot keeps its operating colour, with a green ring
+ * around it and a small green badge at its top right. Both scale with the
+ * dot, from CORE_RADIUS.
  */
 const NEWLY_INSTALLED_GREEN = '#22c55e';
 const NEWLY_INSTALLED_FILTER = ['==', ['get', 'newly_installed'], true];
@@ -415,10 +397,10 @@ const NEW_RING_WIDTH = scaleCurve(CORE_RADIUS, 0.32);
 const NEW_BADGE_RADIUS = scaleCurve(CORE_RADIUS, 0.42);
 
 /*
- * A lantern the selected Device fault or Site issue row names (user,
- * 2026-10-16): drawn in its operating colour like every other lantern, with
- * a red ring around it rather than as a red dot. Inside the green Newly
- * Installed ring, so a lantern can show both.
+ * A lantern the selected Device fault or Site issue row names: drawn in its
+ * operating colour like every other lantern, with a red ring around it
+ * rather than as a red dot. Inside the green Newly Installed ring, so a
+ * lantern can show both.
  */
 const FILTER_MATCH_RED = '#ef4444';
 const FILTER_MATCH_FILTER = ['==', ['get', 'highlighted'], true];
@@ -457,7 +439,7 @@ function LanternLayers({
   suppressLanternsDuringParliamentTransition = false,
   // The X marks on out-of-service lanterns. Off by default: such a lantern is
   // its violet Project / Construction / Accident dot like any other; the X
-  // shows only while an Asset conditions row is picked (user, 16 Nov 2026).
+  // shows only while an Asset conditions row is picked.
   showOutOfServiceMarks = false,
 }) {
   const pointLayerMinZoom = Number.isFinite(pointMinZoom) ? Math.max(0, pointMinZoom - 0.3) : 0;
@@ -488,8 +470,7 @@ function LanternLayers({
           layout={{ visibility: lanternLayerVisibility(showLanternShadows) }}
           paint={{
             'circle-color': LANTERN_SHADOW_COLOR,
-            // Pool radius was never OFF-scaled; keep it that way and add
-            // only the ON glow.
+            // The pool radius is not OFF-scaled; it adds only the ON glow.
             'circle-radius': sharedAwareRadius(POOL_RADIUS, 3.3, { on: ON_GLOW_RADIUS_FACTOR }),
             'circle-blur': shadowBlur(0.55),
             'circle-opacity': staleOpacity(shadowOpacity(POOL_OPACITY)),
@@ -558,16 +539,15 @@ function LanternLayers({
             // Deliberately NOT stale-aware, unlike every other disc here.
             // This dot says "there is a pole at this coordinate", which no
             // amount of radio silence makes less true; the shadow under it is
-            // what expresses the state, and that still fades. While staleness
-            // was rare the distinction did not matter. Now that it is the
-            // normal condition, fading the core meant an operator opening a
-            // parliament in daylight saw its faults floating on bare ground:
-            // 4137 OFF lanterns painted at 0.365 opacity in a 1.8px dot,
-            // against full-opacity fault sprites.
-            // A solid dot in its status colour, with no ring (user palette,
-            // 2026-10-15) -- except a state inferred from the lit cycle and
-            // not yet confirmed by a heartbeat (lanternStateService), or a
-            // fault carried over, which keeps its half-transparent white ring.
+            // what expresses the state, and that still fades. Staleness is the
+            // normal condition, and a faded core would leave an operator
+            // opening a parliament in daylight seeing its faults floating on
+            // bare ground: 4137 OFF lanterns painted at 0.365 opacity in a
+            // 1.8px dot, against full-opacity fault sprites.
+            // A solid dot in its status colour, with no ring -- except a
+            // state inferred from the lit cycle and not yet confirmed by a
+            // heartbeat (lanternStateService), or a fault carried over, which
+            // keeps its half-transparent white ring.
             'circle-opacity': CORE_OPACITY,
             'circle-stroke-width': ['case', ['boolean', ['get', 'inferred'], false], 1.2, 0],
             'circle-stroke-color': '#ffffff',
@@ -666,7 +646,7 @@ function LanternLayers({
       </DynamicLanternPointSource>
 
       {/* Selection sources stay tiny and independent from the main lantern
-          source. Changing a group highlight no longer re-uploads every point. */}
+          source. Changing a group highlight does not re-upload every point. */}
       <Source id="lantern-selection-source" type="geojson" data={EMPTY_SELECTION_DATA} buffer={0}>
         <Layer
           id="lantern-selection-highlight"

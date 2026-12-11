@@ -48,10 +48,10 @@ const LIVE_ROWS = [
 
 test('the denominator comes from the report window, not a fixed 12 hours', () => {
   // The live window happens to be exactly 12 hours, which is why a hard-coded
-  // 720 went unnoticed.
+  // 720 would go unnoticed.
   assert.equal(getPossibleMinutesPerLantern(LIVE_WINDOW), DEFAULT_NIGHT_WINDOW_MINUTES);
 
-  // A 24-hour window -- the span the historical map's operational day now uses
+  // A 24-hour window -- the span the historical map's operational day uses
   // -- must double it. Against a hard-coded 720 every percentage would have
   // been wrong by a factor of two with nothing to signal it.
   assert.equal(

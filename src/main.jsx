@@ -13,7 +13,7 @@ import { reloadForFailedChunk } from './utils/chunkRecovery.js';
 // the new index is live, and a download can fail while the server is
 // overloaded. Recover once by loading the current entry document. The error is
 // cancelled only when that reload happens: cancelled without one, the import
-// resolved to undefined and React crashed reading `.default` (19 Oct). Left
+// resolves to undefined and React crashes reading `.default`. Left
 // alone it rejects, and the page that needed it shows the error screen.
 window.addEventListener('vite:preloadError', (event) => {
   if (reloadForFailedChunk()) event.preventDefault();

@@ -1,15 +1,14 @@
 /* eslint-disable react/prop-types */
 /*
- * The Statistic page's Last Night tab (the "Test" tab of 17 Nov 2026 until
- * 10 Dec 2026, when it replaced the old Last Night report): last night at a
+ * The Statistic page's Last Night tab: last night at a
  * glance -- big figures and one clear chart per card, little text. Follows the
  * area picked in the left list: all Kuala Lumpur, or one parliament, whose
  * leaderboards then go down to its roads. Data: the Last Night tab's own
  * summary and per-lantern rows (nightGlance.js).
  *
  * Every chart is drawn at its real width in pixels (ChartBox), so its text
- * keeps one size on any screen (user, 18 Nov: "it is too big now"; a viewBox
- * scaled to a 2,500-px screen had grown the labels threefold), and answers the
+ * keeps one size on any screen (a viewBox scaled to a 2,500-px screen would
+ * grow the labels threefold), and answers the
  * mouse with a highlighted column and a small tooltip, as the 7/30-day charts
  * do.
  */
@@ -290,8 +289,8 @@ function DonutPaths({ cx, cy, r0, r1, segments, gap = 0.012, active = null, onHo
 // --- SLA ---------------------------------------------------------------------------------
 
 /*
- * The viewer ticks which issues count as failures (user, 2 Dec 2026, from the
- * "SLA Issue Picker" prototype); Worked is always counted and No signal never
+ * The viewer ticks which issues count as failures; Worked is always counted
+ * and No signal never
  * is. The choice lives on screen only: it starts at the default and goes back
  * to it on reload. The rules are nightSla's (nightGlance.js).
  */
@@ -1636,8 +1635,8 @@ export default function NightGlanceTab({
   scopeLabel,
   areaName,
   byRoad,
-  // 10 Dec 2026: this is the Last Night tab now, and a night picked in the
-  // calendar is drawn here too, so the words follow the night on screen.
+  // This is the Last Night tab, and a night picked in the calendar is drawn
+  // here too, so the words follow the night on screen.
   heading = 'Last night at a glance',
   nightPhrase = 'last night',
 }) {

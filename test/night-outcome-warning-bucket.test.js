@@ -20,8 +20,9 @@ import { readSplitSource } from './helpers/splitSource.js';
  * no branch in getV2NightOutcome and fell through to the NO_DATA catch-all at
  * the bottom. It was also missing from the Warnings count for the same reason.
  *
- * This mirrors getV2NightOutcome in StatisticsPage.jsx. It is a copy, so the
- * source is asserted below to keep the two from drifting apart.
+ * This mirrors getV2NightOutcome (nightOutcome.js, split out of
+ * StatisticsPage.jsx). It is a copy, so the source is asserted below to keep
+ * the two from drifting apart.
  */
 
 const normalizeToken = (value) =>

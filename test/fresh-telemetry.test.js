@@ -2,8 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { freshTelemetrySinceMs, isFreshTelemetry } from '../src/utils/lanternStatus.js';
 
-// User, 17 Nov 2026: Fresh telemetry = a reading less than 60 minutes old,
-// at any time of day. Same rule as the API's isFreshTelemetryTime.
+// Fresh telemetry = a reading less than 60 minutes old, at any time of day.
+// Same rule as the API's isFreshTelemetryTime.
 const myt = (value) => Date.parse(`${value}+08:00`);
 const heardAt = (value) => ({ last_seen: new Date(myt(value)).toISOString() });
 

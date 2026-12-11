@@ -9,7 +9,7 @@ export const queryKeys = {
     dashboard: (params = {}) => ['analytics', 'dashboard', params],
     overviews: ['analytics', 'overview'],
     overview: (params = {}) => ['analytics', 'overview', params],
-    // A picked night adds its operation date; "Last Night" keeps the old key.
+    // A picked night adds its operation date; "Last Night" has none.
     statistics: (period, parliament, nightDate = null) =>
       nightDate
         ? ['analytics', 'statistics', period, parliament, nightDate]

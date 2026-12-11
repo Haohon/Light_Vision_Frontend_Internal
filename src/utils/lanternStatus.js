@@ -1,6 +1,5 @@
 // ============================================================
 // LANTERN LOGIC - State Decision & Priority
-// Per: Lantern Logic Handover Guide v1.2
 // ============================================================
 
 import { controllerRuleOf } from './controllerFault.js';
@@ -290,7 +289,7 @@ export const compareLanternPriority = (left = {}, right = {}) => {
 
 export const isBackendLanternFaulty = (heartbeat) => {
   // Once the backend classifier has supplied a health decision, it is the
-  // authority.  Do not let the old browser heuristic (reported dim 100 with
+  // authority.  Do not let a browser heuristic (reported dim 100 with
   // low measured power) turn a backend-normal OFF lantern into a fault.
   // SELMOS dim is a command/reporting value and is not proof of light output.
   if (hasBackendHealthAuthority(heartbeat)) {
@@ -332,8 +331,8 @@ const getBackendLampState = (heartbeat) => {
 const stateFromBackendHealth = (heartbeat) => {
   // Rule Engine V2 outranks legacy supply/E2 evidence. The realtime heartbeat
   // feed can still carry a stale power_loss_status/mains_status for a feeder
-  // event the engine has already cleared; trusting it here made the asset list
-  // disagree with the backend's own status counters.
+  // event the engine has already cleared; trusting it here would make the
+  // asset list disagree with the backend's own status counters.
   const v2 = getStreetlightRulePresentation(heartbeat);
   if (hasStreetlightV2Authority(heartbeat)) {
     if (v2.isActive && v2.state) {
@@ -400,10 +399,9 @@ export const isDayBurnerCondition = (device = {}) => {
       device?.current_state,
   );
   // A day burner is the rule engine's R04, stated by the backend above, and
-  // nothing else. Until 23 Oct the browser also judged one from the raw reading
-  // on a copy of the R04 row (over 10 W and 0.1 A while told OFF in the day),
-  // so a 13 W standby reading could show DAY BURNER where the engine, needing
-  // 21 W or more, raised nothing.
+  // nothing else. Judging one in the browser from the raw reading (over 10 W
+  // and 0.1 A while told OFF in the day) would let a 13 W standby reading
+  // show DAY BURNER where the engine, needing 21 W or more, raises nothing.
   return statusToken === 'DAY_BURNING' || statusToken === 'DAY_BURNER';
 };
 
@@ -459,9 +457,8 @@ export const getLanternFreshness = (device = {}) => {
 export const isLanternDataStale = (device = {}) => getLanternFreshness(device) !== 'FRESH';
 
 /*
- * "Fresh telemetry" (user, 17 Nov 2026, replacing the 12 Nov "since 18:30"
- * rule): a lantern counts when its last reading is less than 60 minutes old,
- * at any time of day. Judged at the snapshot's own clock like
+ * "Fresh telemetry": a lantern counts when its last reading is less than 60
+ * minutes old, at any time of day. Judged at the snapshot's own clock like
  * isRecordFreshForDisplay, so the area counts match the city count. Mirrors
  * the API's isFreshTelemetryTime (controllers/analytics/shared.js).
  */
@@ -574,7 +571,7 @@ export const nextMorningResetMs = (at = Date.now()) => {
 const POST_WINDOW_RESET_LIT_STATES = new Set(['ON', 'DIM']);
 
 /**
- * The evening switch-on hold (user rule, 2026-10-07): no lantern is shown lit
+ * The evening switch-on hold: no lantern is shown lit
  * before the 19:00 switch-on. From 19:00 its latest reading decides as before,
  * so a lantern that lit at 18:53 shows ON at 19:00 with no new heartbeat.
  *
@@ -688,10 +685,10 @@ const RETAINED_ISSUE_STATES = new Set([
  * still lit at 05:30 whether or not its radio spoke. It stops being right once
  * that window has closed. Lanterns are commanded off during the day, so a
  * retained ON at 11:00 is not a state we still believe -- it is last night
- * reprinted, and it left lit lanterns all over the daytime map with
+ * reprinted, and it would leave lit lanterns all over the daytime map with
  * 17-hour-old heartbeats behind them.
  *
- * Three terms:
+ * The terms:
  *
  *   * nothing fresh has arrived to say otherwise -- a lantern genuinely
  *     reporting ON at 11:00 is a day burner, not a leftover, and is
@@ -701,17 +698,17 @@ const RETAINED_ISSUE_STATES = new Set([
  *     keeps the answer stable once given: the state does not come back at
  *     19:00 on the strength of a heartbeat from before the reset;
  * There is deliberately no exception for a lantern whose own timetable still
- * expects it lit. There used to be, for a group on a later profile -- but the
- * expectation columns are written with the row, not evaluated per instant, so
+ * expects it lit (a group on a later profile): the expectation columns are
+ * written with the row, not evaluated per instant, so
  * a lantern that went quiet at 07:10 carries last night's `expected_on: true,
  * expected_pwm: 100` into the morning with it. Measured at 09:15 on
  * 2026-09-15: 128 of the 145 lit-state records claimed expected-on, against
  * 215 in the whole 40,490-lantern fleet. The field meant to prove the
- * lantern's window was still open was the same leftover as the state it was
- * protecting, and it held 117 stale lanterns lit across the morning map.
+ * lantern's window is still open is the same leftover as the state it would
+ * protect, and it held 117 stale lanterns lit across the morning map.
  *
  * During the daytime window all stale/offline states reset to OFF. Outside
- * that window, the original retention rule still applies: only retained lit
+ * that window, the retention rule applies: only retained lit
  * states reset after the morning boundary, while night-time fault states are
  * preserved until fresh telemetry or the retention cap changes them.
  */
@@ -814,7 +811,7 @@ const withoutHiddenDiagnostic = (device, result) => {
  * A past night's R08 whose controller held the lamp off is the R17 it is
  * (utils/controllerFault.js): a NODE_FAULT shown with R17's id, so the
  * marker, the card's badge, the lists and the panel's Node fault row all name
- * the controller (user, 22 Oct: one meaning per rule). Live lanterns carry the
+ * the controller (one meaning per rule). Live lanterns carry the
  * engine's own R17; R18 is a node fault by its own rule. Applied after the
  * audience filter on purpose: renaming a record must not hide it.
  */
@@ -831,8 +828,8 @@ const namedForController = (device, result) => {
 };
 
 /*
- * User rule 6 Nov 2026: every fault the system detects on a node is blamed
- * on the lantern ("all blame to lantern fault"). A controller or sensor fault
+ * Every fault the system detects on a node is blamed on the lantern. A
+ * controller or sensor fault
  * (R17, R18, R06, R07, R16, R19, R20 and a past night's R08 held off) is
  * shown, drawn and counted as a LANTERN FAULT -- its own rule id and name
  * stay, so the card still says what was seen. Node degraded (R05, R21, R22)
@@ -861,15 +858,15 @@ const blamedOnLantern = (device, result) => {
 
 /*
  * Whether a lantern with a fault is lit -- its operating state, kept apart
- * from its health (user rule 2026-10-13). The live map's first layer inside an
+ * from its health. The live map's first layer inside an
  * area shows every lantern ON or OFF, a faulty one included, and draws fault
  * markers only once Fault is picked; so a fault needs its own ON/OFF, judged
  * from the reading behind it rather than from the rule that fired.
  *
  *   * A power cut (CRITICAL, BLACKOUT) has no mains, so the lamp is OFF.
  *   * Otherwise the measured lamp power decides, on the engine's lamp band
- *     (engineLampBand.js: lit from 15 W) -- the line the lamp-fault rule draws
- *     (a lamp switched on below 15 W is not lighting) and the night switch-on
+ *     (engineLampBand.js: lit from 21 W) -- the line the lamp-fault rule draws
+ *     (a lamp switched on below 21 W is not lighting) and the night switch-on
  *     evidence uses. The
  *     controller's lamp state is not enough on its own: 24 R08 lanterns read
  *     lamp 'on' at under 15 W on 13 Oct, switched on and dark.
@@ -960,7 +957,7 @@ export const getLanternDisplayState = (device = {}) => {
 };
 
 /**
- * The retained last-known state, which is what every view now shows for a
+ * The retained last-known state, which is what every view shows for a
  * lantern that has stopped reporting.
  *
  * Connectivity is reported separately (getLanternFreshness): a silent radio
@@ -1072,7 +1069,7 @@ const lastKnownLanternDisplayState = (
   // evidence never overrides it, whatever rule it holds. V2's own power loss
   // is R12 / R13, read below. The fleet heartbeat feed marks every E2
   // power_loss_status ACTIVE, the 07:00 scheduled supply-off included, and
-  // merged over an R10 / R11 / R08 lantern it moved that lantern to
+  // merged over an R10 / R11 / R08 lantern it would move that lantern to
   // Individual supply loss on the map (30 Oct: 386 of Seputeh's).
   const v2LastKnown = getStreetlightRulePresentation(device);
   const hasV2Decision = hasStreetlightV2Authority(device);
@@ -1093,10 +1090,10 @@ const lastKnownLanternDisplayState = (
   // fields. SELMOS can report a different status for the very same report
   // timestamp (see selectCanonicalSelmosLatestRows in the API), and nodes
   // currently carry a raw status of 'faulty' that V2 has cleared. Falling
-  // through to the legacy health/token mapping below made the details card
-  // contradict both the API projection and streetlight_rule_states, e.g.
+  // through to the legacy health/token mapping below would make the details
+  // card contradict both the API projection and streetlight_rule_states, e.g.
   // rendering "R08 - Lantern fault while on / ACTIVE" for a lantern the engine
-  // had recorded as NORMAL on the identical heartbeat.
+  // has recorded as NORMAL on the identical heartbeat.
   if (hasClearedV2Decision) {
     const clearedLampState = getBackendLampState(device);
     if (['ON', 'DIM', 'OFF'].includes(clearedLampState)) {
@@ -1512,7 +1509,7 @@ export const calculateLanternState = (heartbeat) => {
 };
 
 /**
- * Legacy function for backward compatibility
+ * Kept for existing callers (Lanterns.jsx).
  * Use calculateLanternState() for new code
  */
 export const deriveLanternStatus = (heartbeat, activeAlert) => {

@@ -360,13 +360,13 @@ export const StatusDot = memo(function StatusDot({ className = '', color }) {
  * One navigable row in a WHERE list: leading mark, title, sub-line, trailing
  * counts, chevron. Identical in all three left-hand panels.
  *
- * The sub-line runs the full width under the title and the counts (user, 27
- * Oct: it was cut short with "..."); beside the three count columns it had
- * room for about 15 characters and wrapped over three lines.
+ * The sub-line runs the full width under the title and the counts; beside
+ * the three count columns it would have room for about 15 characters and
+ * wrap over three lines.
  *
  * `fill`: one fixed height for every row, whatever its text, with a larger
- * title -- for a short list of equal rows. (Rows that shared the panel's
- * height came out ~87 px each on a tall screen: too big, user 2 Nov.)
+ * title -- for a short list of equal rows. (Rows that share the panel's
+ * height come out ~87 px each on a tall screen: too big.)
  */
 export const PanelListRow = memo(function PanelListRow({
   lead,

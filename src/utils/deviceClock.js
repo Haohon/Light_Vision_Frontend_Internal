@@ -5,10 +5,10 @@
  * pins both to 120 s, so change them together.
  *
  * Node clocks run a second or two ahead of ours, and an operator's PC clock
- * can run behind. A 0 s allowance turned a reading that had just arrived into
+ * can run behind. A 0 s allowance turns a reading that has just arrived into
  * "from the future": the rule engine held 3,470 such readings on 21 Oct
- * (D1A8's power-up never cleared its "No power"), and here it drew the lantern
- * OFFLINE.
+ * (D1A8's power-up never cleared its "No power"), and here it would draw the
+ * lantern OFFLINE.
  */
 export const DEVICE_CLOCK_AHEAD_TOLERANCE_MS = 120_000;
 

@@ -9,7 +9,7 @@ import {
 } from '../src/features/map/stateDimensions.js';
 import { historicalPresentationFor } from '../src/features/map/historicalStateDimensions.js';
 
-// User, 17 Nov 2026: OFF then Lantern fault shows only the lanterns that are
+// OFF then Lantern fault shows only the lanterns that are
 // both; a row replaces the one picked in its own group.
 const { OFF, ON, UNKNOWN, DEVICE_LANTERN, SITE_VOLTAGE, NEWLY_INSTALLED, CONTROL_MANUAL } =
   STATE_FILTER;
@@ -44,7 +44,7 @@ test('stacked filters: a lantern must match every group picked', () => {
   assert.equal(matchesEveryFilterAxis([OFF, DEVICE_LANTERN], matchOne), true);
   assert.equal(matchesEveryFilterAxis([ON, DEVICE_LANTERN], matchOne), false);
   assert.equal(matchesEveryFilterAxis([OFF, SITE_VOLTAGE], matchOne), false);
-  // Within one group any row is enough (legacy multi-row selections).
+  // Within one group any row is enough (multi-row selections).
   assert.equal(matchesEveryFilterAxis([ON, OFF], matchOne), true);
   assert.equal(matchesEveryFilterAxis([UNKNOWN], matchOne), false);
   assert.equal(matchesEveryFilterAxis([], matchOne), true);

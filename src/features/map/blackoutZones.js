@@ -2,7 +2,7 @@
  * Group zones: the ground drawn round each blackout and late power ON group
  * on the Live and Historical maps (GroupZoneLayers).
  *
- * Both kinds (user, 4 Nov) are the map's own cells -- getHexBin's 45 m grid,
+ * Both kinds are the map's own cells -- getHexBin's 45 m grid,
  * the cells of the 3D issue columns and the ones s5-api finds a group's peers
  * in (blackoutClusterService.standTogether) -- that hold a member, every group
  * of a kind in one layer, each patch of touching cells inside one rounded
@@ -111,11 +111,11 @@ const touchingPatches = (ownCells) => {
 };
 
 /*
- * The bridges that make one group's patches one patch (late power ON, user
- * 5 Nov: "group as a whole group"): patches joined closest pair first (a
- * spanning tree), each join the straight line of cells between the two
- * nearest cells, when they are at most `maxCells` apart. Patches further
- * apart -- linked only by their gateway -- keep their own lines.
+ * The bridges that make one group's patches one patch (late power ON):
+ * patches joined closest pair first (a spanning tree), each join the
+ * straight line of cells between the two nearest cells, when they are at
+ * most `maxCells` apart. Patches further apart -- linked only by their
+ * gateway -- keep their own lines.
  */
 const groupBridges = (ownCells, maxCells) => {
   const patches = touchingPatches(ownCells);
@@ -186,12 +186,12 @@ const CELL_LINE_PADDING_M = 15;
 const CELL_LINE_SMOOTHING = 3;
 
 /*
- * The line round a patch (user, 4 Nov: "the outside curly line that makes it
- * a group"): its outside ring pushed CELL_LINE_PADDING_M out from every edge
- * (a mitred offset; the cells are on each edge's left, so out is its right),
- * then rounded with a closed cubic B-spline. A corner the spline cuts is at
- * most a sixth of an edge in, so the line stays clear of every cell, and two
- * patches -- at least one 45 m cell edge apart -- never cross.
+ * The line round a patch: its outside ring pushed CELL_LINE_PADDING_M out
+ * from every edge (a mitred offset; the cells are on each edge's left, so
+ * out is its right), then rounded with a closed cubic B-spline. A corner the
+ * spline cuts is at most a sixth of an edge in, so the line stays clear of
+ * every cell, and two patches -- at least one 45 m cell edge apart -- never
+ * cross.
  */
 const groupLine = (ring) => {
   const plane = localPlane(ring[0]);
@@ -221,13 +221,13 @@ const groupLine = (ring) => {
 };
 
 /*
- * The cells that hold a group's members, every group in one layer (user,
- * 4 Nov: late power ON first, then blackout). A cell two groups share is
- * drawn once and touching groups make one patch inside one rounded line
- * (groupLine), so no outline stands inside another and no lantern gets a
- * circle of its own; a group's peers are in touching cells, so its cells hang
- * together. Each group keeps its card, on its own cells. A group none of whose
- * members can be placed is drawn as the cell of its `center`, with no ring.
+ * The cells that hold a group's members, every group in one layer. A cell
+ * two groups share is drawn once and touching groups make one patch inside
+ * one rounded line (groupLine), so no outline stands inside another and no
+ * lantern gets a circle of its own; a group's peers are in touching cells,
+ * so its cells hang together. Each group keeps its card, on its own cells. A
+ * group none of whose members can be placed is drawn as the cell of its
+ * `center`, with no ring.
  *
  * @param groups  [{ id, name, count, clock, parlimen, center: {lat, lng} }]
  * @param positionsByGroup Map<group id, Array<[lng, lat]>>
@@ -235,7 +235,7 @@ const groupLine = (ring) => {
  * @param options.selectedId the group the operator picked, drawn stronger
  * @param options.bridgeCells join a group's patches at most this many cells
  *   apart into one, through cells that are filled but not drawn (late power
- *   ON, user 5 Nov); 0, the default, joins nothing
+ *   ON); 0, the default, joins nothing
  * @returns {{ zones, hexes, members, labels }} three FeatureCollections for
  *   the ground layers, and one label per group: `top` (north-most corner of
  *   its cells, where the card stands), `centre`, and `bounds`

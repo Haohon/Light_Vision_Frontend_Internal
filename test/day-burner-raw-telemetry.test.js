@@ -15,11 +15,8 @@ import { getLanternDisplayState } from '../src/utils/lanternStatus.js';
  * the browser re-derived the state -- and its fallback had no day-burner row at
  * all, settling on ON from measured power.
  *
- * Until 23 Oct the browser then judged a day burner itself, on a copy of the
- * workbook DAY_BURNER row with the retired V2 engine's 10 W line. A day burner
- * is now the rule engine's R04 alone (user, 23 Oct: no copies of the rules
- * outside the engine): a classified record shows it, a bare reading cannot
- * make one.
+ * A day burner is the rule engine's R04 alone (no copies of the rules outside
+ * the engine): a classified record shows it, a bare reading cannot make one.
  */
 
 // Recent enough to count as a live reading; the day-burner window is read from
@@ -89,7 +86,7 @@ const mustNotBeDayBurner = [
   ['no zero-cross detection', { zcd: 0 }],
   ['standby draw at or below 10 W', { pwr: 6, irms: 0.02 }],
 ];
-// The workbook's DAY_BURNER row (21 Oct) is the symptom alone: commanded OFF,
+// The workbook's DAY_BURNER row is the symptom alone: commanded OFF,
 // lit, in daylight, with no proven actuator failure. An OFF_CTRL bit set (the
 // OFF command reported successful) does not take it out of the row.
 

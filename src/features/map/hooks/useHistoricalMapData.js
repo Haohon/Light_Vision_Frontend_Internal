@@ -113,7 +113,7 @@ export default function useHistoricalMapData({
   // "confirmed at or before the cursor" (see isStandingAtHistoricalCursor).
   const historicalCursorFeatures = useMemo(() => {
     const features = asArray(historicalMapQuery.data?.data?.features);
-    // The API cuts the window itself now (23 Oct): narrow only while a wider
+    // The API cuts the window itself: narrow only while a wider
     // response -- the hour held on screen as the window loads -- stands in.
     const servedSpan = Number(historicalMapQuery.data?.span) || 60;
     if (!features.length || servedSpan <= historicalStepMinutes) {
@@ -364,7 +364,7 @@ export default function useHistoricalMapData({
 
   // A record describes one hour. When the reviewed hour (or the fault filter)
   // changes, re-resolve the open drawer against the new record set and close it
-  // if that lantern no longer had an issue.
+  // if that lantern has no issue there.
   // A lantern opened from the area's lantern view is kept (historicalSelection.js).
   useEffect(() => {
     if (!historicalRecordByIdentity.size) return;
@@ -525,8 +525,8 @@ export default function useHistoricalMapData({
     // that precedes the flight, and the operator is looking at individual
     // lanterns at that point rather than at density.
     if (selectedHistoricalGroup) return emptyFeatureCollection;
-    // A panel row picked: the bars are that row's lanterns at this hour (user,
-    // 2026-10-20), from the same classified records the row counts.
+    // A panel row picked: the bars are that row's lanterns at this hour, from
+    // the same classified records the row counts.
     if (historicalMapStatuses.length) {
       if (!historicalArea.matches) return emptyFeatureCollection;
       const label = historicalMapStatuses

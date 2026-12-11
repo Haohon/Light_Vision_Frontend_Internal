@@ -4,13 +4,13 @@
  * requestIdleCallback is not "after the flight". A camera animation leaves
  * idle gaps between its frames, and each caller here also passes a timeout
  * that forces the task to run once it expires. So a task queued just before a
- * parliament click ran in the middle of the zoom. Measured on Bukit Bintang
- * (13 Nov): the area's first-paint session write took 250 ms in the middle
- * of the flight, and the frames it held up are the stutter that was reported.
+ * parliament click can run in the middle of the zoom. Measured on Bukit
+ * Bintang: the area's first-paint session write took 250 ms in the middle of
+ * the flight, and the frames it held up show as a stutter.
  *
  * A flight calls holdIdleWorkFor() with its own length. Until then, a task
  * whose idle slot arrives is put back, and it runs once the hold is over.
- * With no hold, it runs exactly as the plain requestIdleCallback did.
+ * With no hold, it runs exactly as a plain requestIdleCallback would.
  */
 let heldUntilMs = 0;
 

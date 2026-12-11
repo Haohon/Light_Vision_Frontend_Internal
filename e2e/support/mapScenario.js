@@ -54,7 +54,7 @@ export function readMapDrawing(page) {
         .map((layer) => layer.id);
       // The area boundaries are added when their GeoJSON file lands, which
       // races the lantern data: they end up below every lantern layer or
-      // above them all (found 26 Oct, an app bug of its own). Their order is
+      // above them all (an app bug of its own). Their order is
       // left out so that race cannot flip the result; everything else keeps
       // its exact drawing order.
       const isBoundary = (id) => id.startsWith('parliament-');

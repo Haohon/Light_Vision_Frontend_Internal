@@ -63,16 +63,15 @@ export default function StatisticsPage() {
 
   const isToday = period === 'today';
   // Last Night (and a night picked in the calendar) is drawn as charts
-  // (NightGlanceTab) since 10 Dec 2026 (john: "replace the test as the real
-  // last night"). It has no numbered sections, so no section indicator.
+  // (NightGlanceTab). It has no numbered sections, so no section indicator.
   const isNight = period === 'night';
   const historicalNightDays = period === '7days' ? 7 : period === '30days' ? 30 : 0;
   const isHistoricalNightPeriod = historicalNightDays > 0;
   const reportSections = useMemo(() => {
     if (isToday) {
       return [
-        // The Now tab's two sections. Energy Trend and Energy were listed here
-        // but are not drawn on this tab (2 Dec 2026).
+        // The Now tab's two sections. Energy Trend and Energy are not drawn
+        // on this tab.
         { id: 'live-lantern-state', number: '01', label: 'Live State', icon: Activity },
         { id: 'lantern-operation-visuals', number: '02', label: 'Operation Visuals', icon: Clock3 },
       ];
@@ -157,13 +156,11 @@ export default function StatisticsPage() {
     /*
      * Every metric below comes straight off the trend rows.
      *
-     * This used to follow up with one getNightOperationSummary call per date
-     * (batched 8 at a time), which was pure duplication: verified field by
-     * field against a live response, all 13 metrics were already identical in
-     * the trend row. Worse, /night-operation-trend builds itself by awaiting
-     * getStoredNightSummary once per date sequentially, so the follow-up asked
-     * the API to redo work it had just finished -- ~1.8s on 7 days and ~7s on
-     * 30, plus 7-30 extra requests, for no new information.
+     * No getNightOperationSummary call per date follows: all 13 metrics are
+     * already identical in the trend row, and /night-operation-trend builds
+     * itself by awaiting getStoredNightSummary once per date, so a follow-up
+     * would ask the API to redo work it has just finished -- ~1.8s on 7 days
+     * and ~7s on 30, plus 7-30 extra requests, for no new information.
      */
     const initialMetrics = {};
     allTrendRows.forEach((row) => {
@@ -349,7 +346,7 @@ export default function StatisticsPage() {
       selectedParliament
         ? [selectedParliament]
         : // "Unknown" (no area recorded) is not an area the Live map can open:
-          // asked for it, the API answers with the whole city (10 Nov).
+          // asked for it, the API answers with the whole city.
           parliamentOptions
             .filter((item) => number(item.total) > 0 && normalizeName(item.name) !== 'UNKNOWN')
             .map((item) => item.name),
@@ -520,15 +517,15 @@ export default function StatisticsPage() {
           incompleteTelemetry: number(nightSummary.incomplete_telemetry),
           noData: number(nightSummary.no_data),
         };
-  // A blackout group's lanterns are Critical Faults, one each (user, 8 Oct);
+  // A blackout group's lanterns are Critical Faults, one each;
   // the groups have their own card. An R13 lantern -- the area rule has never
   // fired -- is counted with them rather than on a Blackout row of its own.
   const nightCriticalCount =
     number(nightOutcomeCounts.critical) + number(nightOutcomeCounts.blackout);
   const nightBlackoutGroupList = asArray(state.nightSummary.blackout_groups);
   /*
-   * The night on the live map's four lines (user rule 2026-10-13: the night's
-   * counts are defined as the live map defines them). Worked out by the API
+   * The night on the live map's four lines: the night's counts are defined
+   * as the live map defines them. Worked out by the API
    * (nightStateDimensions) for the night and area on screen; the Excel export
    * reads them.
    */

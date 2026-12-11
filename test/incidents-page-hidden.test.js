@@ -3,7 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * User, 1 Dec 2026: the Incidents module is hidden from every role, the
+ * The Incidents module is hidden from every role, the
  * administrator included, for now. It leaves the menu, its address opens the
  * Live Map, and its page is not downloaded ahead of time.
  */

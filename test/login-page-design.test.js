@@ -3,10 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * User, 9 Dec 2026, on login mockup B: "i want thi design, but the word like
- * keeping kauala lumpurs etc. use back our current login word". So the page
- * has the lamp-post street on the left and a light form on the right, and
- * keeps every word the old login page used.
+ * The login page follows mockup B: the lamp-post street on the left and a
+ * light form on the right, with the current login wording, not the mockup's
+ * sample words.
  */
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
@@ -57,7 +56,7 @@ test('the scene draws five glowing lamp posts and is hidden from screen readers'
 });
 
 test('the heading stays readable: fixed colours, no theme repainting', () => {
-  // theme-light (src/index.css) repaints these classes, which hid the old heading.
+  // theme-light (src/index.css) repaints these classes, which would hide the heading.
   assert.doesNotMatch(code, /theme-light|theme-dark|useUiStore\(\(state\) => state\.theme\)/);
   assert.doesNotMatch(code, /\btext-white\b|\btext-slate-[345]00\b|\bbg-slate-9\d\d\b|\bdark:/);
   assert.match(page, /<h2 className="[^"]*text-\[#0f172a\]/);

@@ -10,9 +10,9 @@ import {
  * Rows below are the real 2026-09-09 aggregates from night_operation_lantern_daily,
  * so the arithmetic is pinned against the fleet rather than invented numbers.
  *
- * The metric this replaces divided lit time by the whole 720-minute night, so
- * ~6 heartbeats per lantern put every parliament under 25% while the lanterns
- * were lit for ~99.8% of every minute actually observed.
+ * Dividing lit time by the whole 720-minute night is wrong: ~6 heartbeats per
+ * lantern put every parliament under 25% while the lanterns were lit for
+ * ~99.8% of every minute actually observed.
  */
 
 const LIVE_WINDOW = { from: '2026-09-08T11:00:00.000Z', to: '2026-09-08T23:00:00.000Z' };
@@ -74,7 +74,7 @@ test('a parliament with no evidence at all reports null, never zero', () => {
     ],
     LIVE_WINDOW,
   );
-  // 0 would render as "every lantern dark" -- the exact misreading this replaces.
+  // 0 would render as "every lantern dark" -- the exact misreading to avoid.
   assert.equal(combined[0].lit_uptime_pct, null);
   assert.notEqual(combined[0].lit_uptime_pct, 0);
 });
@@ -107,7 +107,7 @@ test('evidence fields are detected, not assumed', () => {
   // A fleet whose first row is silent still counts as the new shape, because
   // `lit_uptime_pct` is present-but-null rather than absent.
   assert.equal(hasEvidenceBasedUptime([{ name: 'X', lit_uptime_pct: null }]), true);
-  // The old backend shape must fall back rather than render blanks.
+  // A response without the evidence fields must fall back, not render blanks.
   assert.equal(
     hasEvidenceBasedUptime([
       { name: 'X', operational_uptime_pct: 14.6, reporting_availability_pct: 14.6 },
@@ -137,7 +137,7 @@ test('rows from the old backend still merge exactly as before', () => {
   const combined = combineParliamentUptimeRows(legacy, LIVE_WINDOW);
   assert.equal(combined.length, 1);
   assert.equal(combined[0].total_lanterns, 4661);
-  // No evidence fields present -> uptime is null, and the legacy figures stand.
+  // No evidence fields present -> uptime is null, and the operational figures stand.
   assert.equal(combined[0].lit_uptime_pct, null);
   assert.ok(combined[0].operational_uptime_pct > 0);
 });

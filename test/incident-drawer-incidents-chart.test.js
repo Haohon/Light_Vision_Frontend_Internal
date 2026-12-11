@@ -9,10 +9,9 @@ import {
 import { drawerDetailTabs } from '../src/components/map/lanternDrawer/drawerTabs.js';
 
 /*
- * User, 30 Nov 2026: the lantern drawer's Incidents tab (24 h / 7 d / 30 d
- * chart) is removed from Historical and takes the place of the incident's
- * own 7-day timeline in the Incident details drawer; the maintenance action
- * stays under it.
+ * The Incidents chart (24 h / 7 d / 30 d) is not a lantern drawer tab; it
+ * stands in the Incident details drawer in place of the incident's own 7-day
+ * timeline, with the maintenance action under it.
  */
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

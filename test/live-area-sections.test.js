@@ -61,9 +61,9 @@ test('a stored night maps onto the same keys; rows a night does not count stay n
   assert.ok(Object.values(nightSectionValues(null)).every((value) => value === null));
 });
 
-// Statistics' Live Lantern State (user, 23 Nov 2026: "we dont call sensor
-// fault or supply fault already ... please update to use current name and
-// data"): the cards add the areas' rows up, as the Live map counts them.
+// Statistics' Live Lantern State uses the Live map's names and data (no Sensor
+// Fault or Supply Fault): the cards add the areas' rows up, as the Live map
+// counts them.
 const CUT_AT = Date.parse('2026-10-12T23:30:00.000Z');
 const powerCut = (id, extra = {}) => ({
   classification_authority: 'streetlight_rule_engine_v2',

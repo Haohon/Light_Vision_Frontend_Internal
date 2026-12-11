@@ -20,7 +20,7 @@ import {
 */
 
 // `span` names the hours the date selects; the Incidents tab passes its
-// operation night, 19:00 -> 07:00 (user, 3 Dec 2026).
+// operation night, 19:00 -> 07:00.
 function HistoricalDateBar({
   historicalDate,
   onSelectDate,
@@ -32,15 +32,14 @@ function HistoricalDateBar({
   /*
    * Laid out as three centred parts: icon, the date, then the span it covers.
    *
-   * The date input previously sat on its natural width. A native date field
-   * reserves room for its own picker indicator and for the widest rendering of
-   * the locale's format, which left a gap before the divider that read as the
-   * pill being left-heavy. It is given an explicit width and centred text
-   * instead, so the two halves balance around the divider.
+   * A native date field reserves room for its own picker indicator and for the
+   * widest rendering of the locale's format, which leaves a gap before the
+   * divider that reads as the pill being left-heavy. So the input has an
+   * explicit width and centred text, and the two halves balance around the
+   * divider.
    *
-   * The span text was 9px against the date's 12px, small enough to read as an
-   * afterthought rather than the other half of one control. It now sits at the
-   * same 11px floor the timeline rail below it uses.
+   * The span text sits at the same 11px floor the timeline rail below it
+   * uses, so it reads as the other half of one control.
    */
   return (
     <div className="flex items-center justify-center gap-2.5 rounded-xl border border-slate-700 bg-slate-900/95 px-3 py-2 shadow-xl backdrop-blur">

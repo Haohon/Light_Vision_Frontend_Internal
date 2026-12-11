@@ -1,6 +1,5 @@
 /*
- * The Lantern Details card's headline (user spec 2026-10-19, after the Node
- * Fault Matrix):
+ * The Lantern Details card's headline, after the Node Fault Matrix:
  *
  *   Device health  Normal / Node Degraded / Node Faulty / Lantern Faulty /
  *                  Multiple Faults / Unknown
@@ -31,8 +30,7 @@ export const DEVICE_HEALTH = Object.freeze({
   UNKNOWN: 'Unknown',
 });
 
-// The Rule Matrix's severities (user, 22 Oct: one name, category and
-// severity per rule).
+// The Rule Matrix's severities: one name, category and severity per rule.
 export const SEVERITY_WARNING = 'Warning';
 export const SEVERITY_MAJOR = 'Major';
 export const SEVERITY_CRITICAL = 'Critical';
@@ -45,9 +43,9 @@ const ASSET = 'asset';
 const SITE = 'site';
 
 /*
- * Two lines on the card (user mock-ups, 20 Oct): what it means for the
- * lantern, then the evidence behind it -- "Lantern out of service / No load
- * detected while expected ON". `text` joins them for lists and tooltips.
+ * Two lines on the card: what it means for the lantern, then the evidence
+ * behind it -- "Lantern out of service / No load detected while expected
+ * ON". `text` joins them for lists and tooltips.
  */
 const incident = (key, part, severity, headline, detail, extra = {}) => ({
   key,
@@ -59,17 +57,16 @@ const incident = (key, part, severity, headline, detail, extra = {}) => ({
   ...extra,
 });
 
-// Plain words (user, 22 Oct): the workbook's "Control failed OFF / ON" reads
+// Plain words: the workbook's "Control failed OFF / ON" reads
 // backwards -- it names the position the control is stuck in.
 const CONTROL_FAILED_OFF = 'Told ON with power, but the lamp drew no current';
 
 /*
- * User rule 6 Nov 2026 ("all blame to lantern fault"): every fault the system
- * detects on the node is the lantern's -- the card says Lantern Faulty, as the
- * panel counts it under Lantern fault. The rule's own words stay. Only the
- * voltage sensor (R05) and the failed-result-bit rules (R21, R22) keep Node
- * Degraded; Node Faulty comes from a fault reported by hand
- * (reportedIssueIncident).
+ * Every fault the system detects on the node is the lantern's -- the card
+ * says Lantern Faulty, as the panel counts it under Lantern fault. The rule's
+ * own words stay. Only the voltage sensor (R05) and the failed-result-bit
+ * rules (R21, R22) keep Node Degraded; Node Faulty comes from a fault
+ * reported by hand (reportedIssueIncident).
  */
 const DETECTED_ON_NODE = LANTERN;
 
@@ -127,7 +124,7 @@ const RULE_INCIDENTS = Object.freeze({
     "Light won't switch off",
     'Told OFF, but the controller will not switch the lamp off',
   ],
-  // A warning since 29 Oct (user: the node fault "shows warning state").
+  // A warning: this node fault shows a warning state.
   R17: [DETECTED_ON_NODE, SEVERITY_WARNING, 'Lamp failed to turn on', CONTROL_FAILED_OFF],
   R16: [
     DETECTED_ON_NODE,
@@ -147,7 +144,7 @@ const RULE_INCIDENTS = Object.freeze({
     'Lantern out of service',
     'Control and current sensor both failed: lamp state unknown',
   ],
-  // Node degraded (user, 27 Oct): the lamp works; only the node's own
+  // Node degraded: the lamp works; only the node's own
   // result bit reports the command failed.
   R21: [
     NODE_DEGRADED,
@@ -241,8 +238,7 @@ export function incidentForRule(ruleId, record = {}) {
 /*
  * The incident the lantern is counted for. The rule names it only when it is
  * the rule behind that state: a stale lantern keeps its last rule id, so the
- * id alone is not proof of the current fault (liveIncidentLanterns.js does
- * the same).
+ * id alone is not proof of the current fault.
  */
 export function primaryIncidentOf(record = {}, state = '', ruleId = null) {
   if (!isFaultIssueState(state)) return null;
@@ -253,7 +249,7 @@ export function primaryIncidentOf(record = {}, state = '', ruleId = null) {
     id &&
     (ruleState === state ||
       (['NODE_FAULT', 'LANTERN_FAULT'].includes(state) && controllerRule) ||
-      // A node rule shown as the lantern fault it is counted as (6 Nov).
+      // A node rule shown as the lantern fault it is counted as.
       (state === 'LANTERN_FAULT' && ['NODE_FAULT', 'SENSOR_FAULT'].includes(ruleState)))
   ) {
     return incidentForRule(controllerRule || id, record);
@@ -354,7 +350,7 @@ export function summarizeLanternCard({
   // A power cut (E2) is an incident only as the supply loss the rule engine
   // opens for it inside the lit hours (R12 / R13). From 07:00 to 19:00 it is
   // the feeder's switch-off: no incident, so the box reads "No active
-  // incident" (user, 4 Nov; on 29 Oct the card still said "Power cut").
+  // incident".
 
   // The counted fault leads; the rest follow by severity.
   const [first, ...rest] = incidents;
@@ -391,8 +387,8 @@ export function summarizeLanternCard({
 
 /*
  * A lantern out of service under a Project / Construction field report: the
- * Incident box leads with the report's note -- why it is out (user, 21 Oct:
- * "Converted to Telco pole") -- rather than "Cannot be judged". Node issue
+ * Incident box leads with the report's note -- why it is out, such as
+ * "Converted to Telco pole" -- rather than "Cannot be judged". Node issue
  * reports are listed under Project / Construction too. Null for any other
  * report, a closed one, or one with no note.
  */
@@ -420,9 +416,8 @@ export function fieldReportIncidentOf(report) {
 }
 
 /*
- * An issue an operator reported by hand from the Field report tab (user rule
- * 6 Nov 2026): the card names it as the panel counts it. Node fault is only
- * ever this.
+ * An issue an operator reported by hand from the Field report tab: the card
+ * names it as the panel counts it. Node fault is only ever this.
  */
 const REPORTED_ISSUES = Object.freeze({
   lantern_fault: [LANTERN, SEVERITY_MAJOR, 'Lantern fault'],

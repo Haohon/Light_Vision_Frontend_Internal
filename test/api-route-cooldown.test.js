@@ -9,9 +9,9 @@ import {
 } from '../src/api/client.js';
 
 /*
- * A transient 404 used to blacklist a route for the whole browser session:
- * apiFetch threw locally without ever touching the network again, so a rolling
- * API restart left the client permanently blind until the operator reloaded.
+ * A transient 404 must not blacklist a route for the whole browser session:
+ * if apiFetch threw locally without touching the network again, a rolling API
+ * restart would leave the client blind until the operator reloaded.
  */
 
 const withClockAt = (timestamp, run) => {
@@ -86,7 +86,7 @@ test('routes this backend never implements stay permanently suppressed', () => {
     assert.equal(isRouteKnownUnavailable('/incidents'), true);
   });
 
-  // Maintenance has real endpoints now: tickets and crews must reach the API.
+  // Maintenance has real endpoints: tickets and crews must reach the API.
   assert.equal(isRouteKnownUnavailable('/maintenance/tickets'), false);
   assert.equal(isRouteKnownUnavailable('/maintenance/crews'), false);
 });

@@ -207,8 +207,8 @@ export default function MapSidePanels({
       )}
 
       {/* RIGHT for Historical = the live panel's sections for the reviewed
-          hour (user spec 2026-10-20). Its rows filter only in an area's
-          lantern view; in the city and over the hex bars they are counts. */}
+          hour. Its rows filter only in an area's lantern view; in the city
+          and over the hex bars they are counts. */}
       {isHistoricalMode && (
         <MapDataPanel
           bottomInset={sidePanelBottomInset}

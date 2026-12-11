@@ -70,12 +70,12 @@ function TimetableChart({
    * reported series still wins the moment it genuinely spans more hours. What
    * it may not do is replace a night of readings with the current one.
    *
-   * This used to be `reportedPoints.length <= 1`, which counted the synthetic
-   * point: a lantern whose only stored dim level is the live one scored 2 and
-   * won. Since that stored row lands a beat after the derived track (SELMOS
+   * A plain `reportedPoints.length <= 1` would count the synthetic point: a
+   * lantern whose only stored dim level is the live one would score 2 and
+   * win. Since that stored row lands a beat after the derived track (SELMOS
    * telemetry resolves to a single canonical row, and the non-SELMOS heartbeat
-   * history yields almost nothing per lantern), the chart drew the full night
-   * and then dropped to two dots at the live reading a second later.
+   * history yields almost nothing per lantern), the chart would draw the full
+   * night and then drop to two dots at the live reading a second later.
    */
   const usingDerivedSeries = shouldUseDerivedDutySeries(reportedPoints, derivedPoints);
   /*
@@ -143,8 +143,8 @@ function TimetableChart({
   const baselineY = yFor(0);
   const areaPath = `${stepped} V ${baselineY} H ${xFor(expectedPoints[0].minutes)} Z`;
   // Stepped, like the expected line: a reading holds until the next one. A
-  // straight segment between an unlit hour and a lit one drew a ramp that
-  // looked like a dimming curve and was only interpolation.
+  // straight segment between an unlit hour and a lit one would draw a ramp
+  // that looks like a dimming curve and is only interpolation.
   const actualPath = actualPoints.reduce((path, point, index) => {
     const x = xFor(point.minutes);
     const y = yFor(point.value);

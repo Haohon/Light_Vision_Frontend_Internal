@@ -4,7 +4,7 @@
 //
 // DIM IS NOT A SEPARATE STATUS. A dimmed lantern is lit, so it counts as ON
 // everywhere -- the status tiles already sum on + dim -- and it is drawn as ON
-// too. Rather than paint the merged state with the old bright ON colours, the
+// too. Rather than paint the merged state in bright ON colours, the
 // whole pair takes DIM's warmer, dimmer values: that is what these lanterns
 // actually do at night, and a lantern running at reduced output should not look
 // the same as one at full output. Both keys are kept in every match expression
@@ -18,7 +18,7 @@ export const LANTERN_ON_COLORS = Object.freeze({
   glowMid: '#eab308',
   glowInner: '#f2bd2e',
   // The one the sidebars use for dots, badges and count text, and the map's
-  // dot (user palette, 2026-10-15).
+  // dot.
   ui: '#eab308',
   // Ground shadow: warm, and lifted toward the core so a lit lantern reads as
   // emitting rather than as a darker warm patch. Still clearly below the core's
@@ -62,12 +62,11 @@ export const LANTERN_FAULT_COLORS = Object.freeze({
   shadow: '#a81f36',
 });
 
-// The user's palette (2026-10-15): ON #EAB308 yellow, OFF #3B82F6 blue,
+// The palette: ON #EAB308 yellow, OFF #3B82F6 blue,
 // Project / Construction / Accident #A855F7 violet, Unknown #92400E brown.
 //
-// UNKNOWN is brown (user rule 2026-10-14): no validated reading for 48 h, or a
-// lit cycle started with none in the last day, so whether it is on is not
-// known. Before, it was drawn as OFF.
+// UNKNOWN is brown: no validated reading for 48 h, or a lit cycle started
+// with none in the last day, so whether it is on is not known.
 export const LANTERN_UNKNOWN_COLORS = Object.freeze({
   head: '#5b3a1e',
   glass: '#c08457',
@@ -78,8 +77,8 @@ export const LANTERN_UNKNOWN_COLORS = Object.freeze({
   shadow: '#78350f',
 });
 
-// Project / Construction / Accident is violet (user rule 2026-10-14): out of
-// service under a field report.
+// Project / Construction / Accident is violet: out of service under a field
+// report.
 export const LANTERN_LIFECYCLE_COLORS = Object.freeze({
   head: '#5b21b6',
   glass: '#c4b5fd',
@@ -188,9 +187,9 @@ export const LANTERN_3D_GLASS_COLOR = staleAware(
 //
 // ON is a deliberate exception. A lit lantern is emitting light, so its disc is
 // lifted toward its core colour and drawn slightly wider, softer and stronger
-// (ON_GLOW_* in LanternLayers) to read as a glow. What it is NOT is the old
-// bloom stack: the effect is still ONE disc per lantern, not stacked tiers, so
-// the fill-rate ceiling that forced the glow layers out still holds.
+// (ON_GLOW_* in LanternLayers) to read as a glow. What it is NOT is a bloom
+// stack: the effect is still ONE disc per lantern, not stacked tiers, so the
+// fill-rate ceiling that rules out glow layers still holds.
 export const LANTERN_SHADOW_COLOR = statusColor(
   LANTERN_ON_COLORS.shadow,
   LANTERN_OFF_COLORS.shadow,

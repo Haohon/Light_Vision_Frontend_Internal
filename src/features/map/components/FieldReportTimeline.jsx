@@ -23,10 +23,9 @@ import {
 import { OUT_OF_SERVICE_COLOR } from '../outOfServiceIcon';
 
 /*
- * The Field Report timeline (user, 23 Nov 2026, from the "Field report
- * timeline" design): a status line with the one figure that matters, the
- * report's life on one bar drawn to scale, what its dates say, and its events
- * newest first. The data is fieldReportTimeline.js; this draws it.
+ * The Field Report timeline: a status line with the one figure that matters,
+ * the report's life on one bar drawn to scale, what its dates say, and its
+ * events newest first. The data is fieldReportTimeline.js; this draws it.
  */
 
 const SECTION_LABEL =

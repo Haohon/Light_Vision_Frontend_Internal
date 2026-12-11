@@ -11,7 +11,7 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
 | The Historical panel carries two measures that are NOT interchangeable, and
-| it used to present one while the map showed the other.
+| it must present the one the map shows.
 |
 |   STANDING  lanterns faulted AT the reviewed hour -- what the map draws and
 |             the trend plots. 10 Sep 2026 18:00: 4,126.
@@ -19,9 +19,8 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 |             once at its starting hour. 10 Sep 2026: 2,006.
 |
 | Most faults standing at any hour began before the window, so STARTED is
-| routinely far smaller. Showing it as the headline put 2,006 directly above a
-| map of 4,126, and the per-type filter list built from the same summary
-| disagreed with the map on every row.
+| routinely far smaller. Showing it as the headline puts 2,006 directly above
+| a map of 4,126.
 |
 | The fixtures below are the real 2026-09-10 API response, trimmed.
 */
@@ -112,7 +111,7 @@ const panel = readFileSync(
 );
 const mapView = readMapViewSource();
 
-// The Historical request parameters moved out of MapView (26 Oct).
+// The Historical request parameters live in useHistoricalMode.js.
 const historicalMode = readFileSync(
   new URL('../src/features/map/hooks/useHistoricalMode.js', import.meta.url),
   'utf8',
@@ -130,21 +129,21 @@ test('historical requests use the V2 replay, not raw telemetry heuristics', () =
 });
 
 test('the right panel is the live panel, its rows counted from the hour (user spec 2026-10-20)', () => {
-  // The fault-type list went with the old layout: the hex bars stand for all
+  // There is no fault-type list: the hex bars stand for all
   // faults, and the live panel's sections count the reviewed hour.
   assert.doesNotMatch(panel, /HISTORICAL_FAULT_OPTIONS/);
   assert.match(panel, /const selectedFaultType = ALL_FAULTS\.key/);
   assert.match(mapView, /\{isHistoricalMode && \(\s*<MapDataPanel/);
   assert.match(mapView, /stateCounts=\{historicalArea\.counts\}/);
-  // Its rows filter everywhere (user, 20 Oct): a picked row raises bars of
+  // Its rows filter everywhere: a picked row raises bars of
   // its own lanterns, or narrows an area's lantern view.
   assert.match(mapView, /setSelectedMapStatuses=\{setHistoricalMapStatuses\}/);
   assert.match(
     historicalMapData,
     /if \(historicalMapStatuses\.length\) \{\s*if \(!historicalArea\.matches\) return emptyFeatureCollection;/,
   );
-  // The chart below follows the picked row (user, 20 Oct), on its street.
-  // Stacked rows plot the fault / issue row alone (user, 17 Nov 2026).
+  // The chart below follows the picked row, on its street.
+  // Stacked rows plot the fault / issue row alone.
   assert.match(mapView, /rowTokens=\{historicalTrendTokens\}/);
   assert.match(mapView, /groupName=\{selectedParliamentData \? selectedHistoricalGroup : null\}/);
   assert.match(panel, /useHistoricalRowSeries\(/);

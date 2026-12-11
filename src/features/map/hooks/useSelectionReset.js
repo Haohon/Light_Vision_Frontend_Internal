@@ -153,10 +153,10 @@ export default function useSelectionReset({
         setFocusedIssueArea(null);
         setIsLanternDetailExpanded(false);
         setSearchQuery('');
-        // Back at the KL view every filter goes too (user, 22 Oct): a status
-        // or control row picked in an area (e.g. Node fault) left the city
-        // filtered after the right-click home. The same set as the panel's
-        // Clear, plus Historical's rows and the city issue filters.
+        // Back at the KL view every filter goes too: a status or control row
+        // picked in an area (e.g. Node fault) would leave the city filtered
+        // after the right-click home. The same set as the panel's Clear, plus
+        // Historical's rows and the city issue filters.
         setSelectedMapStatuses([]);
         setSelectedOffReason(null);
         setSelectedFreshness(null);

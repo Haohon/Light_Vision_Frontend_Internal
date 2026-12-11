@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { smoothCameraEasing } from '../src/features/map/mapViewSettings.js';
 
 // The Live Map's camera curve is Mapbox's default, cubic-bezier(0.25, 0.1,
-// 0.25, 1), as the Test map's flights use (user, 19 Nov 2026). It must move
-// off at once: the smoothstep it replaced had covered 2.8% of the way at 10%
-// of the time, which read as a pause after the click.
+// 0.25, 1), as the Analytic map's flights use. It must move off at once: a
+// smoothstep covers only 2.8% of the way at 10% of the time, which reads as
+// a pause after the click.
 test('camera easing: Mapbox default curve, moving from the first frame', () => {
   assert.equal(smoothCameraEasing(0), 0);
   assert.equal(smoothCameraEasing(1), 1);

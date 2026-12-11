@@ -8,10 +8,10 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 | Reported 2026-10-12: with Seputeh selected, "Fresh < 1h" drew two faults
 | instead of the area's 19 fresh lanterns, and the Under-voltage row (counted
 | from the area's lantern list) had vanished -- the applied lantern list was
-| the city's issue-only bootstrap. The reconciliation guard only covered the
-| selection's own fallback branch (isShowingIssueOnlyFallback), so a list
-| replaced wholesale went uncorrected and, with a filter on, the "Loading
-| full network" badge could not say so either.
+| the city's issue-only bootstrap. A guard on the selection's own fallback
+| branch alone (isShowingIssueOnlyFallback) leaves a list replaced wholesale
+| uncorrected and, with a filter on, the "Loading full network" badge cannot
+| say so either.
 |
 | MapView is one very long component, so this pins the guard by its source,
 | as the other MapView tests do.

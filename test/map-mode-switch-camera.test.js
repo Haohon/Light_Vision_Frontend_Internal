@@ -9,16 +9,15 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
  * Live, Historical and Incidents are three views of one city, so switching
- * between them must not move the ground. This took three attempts:
+ * between them must not move the ground. Three ways to break it:
  *
- *   1. Historical/Incidents borrowed fitToAllLanterns, which fits the
- *      KL_DEFAULT_BOUNDS box -- ~z11.35 against the z12.18 of the default
- *      camera -- so those modes opened visibly wider than Live.
- *   2. Incidents fitted its own records instead. Two of 4,470 features carry
- *      (0, 0), so the bounds ran from null island to Kuala Lumpur and the
- *      camera pulled back to the whole globe.
- *   3. Live kept fitToAllLanterns while the other two used the default camera,
- *      which just moved the inconsistency onto Live.
+ *   1. fitToAllLanterns fits the KL_DEFAULT_BOUNDS box -- ~z11.35 against the
+ *      z12.18 of the default camera -- so a mode using it opens visibly wider.
+ *   2. Fitting Incidents' own records: two of 4,470 features carry (0, 0), so
+ *      the bounds run from null island to Kuala Lumpur and the camera pulls
+ *      back to the whole globe.
+ *   3. One mode keeping fitToAllLanterns while the others use the default
+ *      camera just moves the inconsistency onto that mode.
  *
  * The invariant: one camera, taken by every mode.
  */

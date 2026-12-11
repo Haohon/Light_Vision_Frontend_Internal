@@ -3,9 +3,9 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 import { HINTS_AS_HOVER, hintTitle } from '../src/components/map/panelHintsContext.js';
 
-// 8 Dec 2026, user: "remove all this sub word from the live map right side bar
-// for every role" (the line "Switched off · 693 not yet confirmed by a
-// heartbeat" under a row of the Status & Issues panel).
+// The live map's right panel draws no sub line under a row for any role (such
+// as "Switched off · 693 not yet confirmed by a heartbeat" under a Status &
+// Issues row); the hint moves into the row's hover tooltip.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('panel hints: in hover mode the hint leads the row tooltip', () => {

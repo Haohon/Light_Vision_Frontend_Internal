@@ -37,6 +37,6 @@ test('an active R17 is presented as a node fault', () => {
 });
 
 test('R17 is named in plain words', () => {
-  // The device fault layers' words (user, 29 Oct).
+  // The device fault layers' words.
   assert.equal(getStreetlightRuleLabel('R17'), 'Lamp failed to turn on');
 });

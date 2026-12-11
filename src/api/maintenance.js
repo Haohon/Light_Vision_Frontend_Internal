@@ -3,8 +3,7 @@
  *
  * Tickets live on the server (/api/maintenance/tickets), shared by everyone.
  * The rule engine opens and closes the automatic ones; see
- * maintenanceTicketService.js in s5-api. This replaces the board the browser
- * used to assemble from the newest 100 alerts and keep in localStorage.
+ * maintenanceTicketService.js in s5-api.
  */
 
 import { apiDelete, apiGet, apiPatch, apiPost } from './client.js';

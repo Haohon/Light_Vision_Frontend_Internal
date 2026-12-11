@@ -1,10 +1,9 @@
 /*
- * Statistics in the light theme (user, 10 Nov 2026: "the white theme matches
- * other components, it makes users hard to view").
+ * Statistics in the light theme.
  *
- * The page drew white cards on a near-white page (slate-50), with slate-200
- * borders and slate-400/500 secondary text -- about 2.6:1 against white, below
- * the 4.5:1 that normal text needs. Everything ran together.
+ * Without these rules the page draws white cards on a near-white page
+ * (slate-50), with slate-200 borders and slate-400/500 secondary text -- about
+ * 2.6:1 against white, below the 4.5:1 that normal text needs.
  *
  * Here, for the light theme only (the app root carries .theme-light; dark mode
  * uses the separate dark: classes and is untouched):
@@ -67,9 +66,8 @@
   stroke: #cbd5e1;
 }
 
-/* Dark theme: axis labels light enough to read on the dark cards (user,
-   12 Nov: the area names in slate-600 were hard to see). The area names
-   beside the bars are brighter than the scale numbers. */
+/* Dark theme: axis labels light enough to read on the dark cards. The area
+   names beside the bars are brighter than the scale numbers. */
 .theme-dark .stats-page .recharts-cartesian-axis-tick-value,
 .theme-dark .stats-page .recharts-polar-angle-axis-tick-value {
   fill: #94a3b8;
@@ -84,9 +82,8 @@
 }
 
 /* Dark theme: the grey captions, table headers and lantern ids (slate-500 and
-   dark:slate-500/600) read below 4.5:1 on the dark cards (user, 12 Nov:
-   "any word colour need to be changed" on every period tab); lifted to
-   slate-400. Text that names its own dark colour keeps it. */
+   dark:slate-500/600) read below 4.5:1 on the dark cards, so they are lifted
+   to slate-400. Text that names its own dark colour keeps it. */
 .theme-dark .stats-page .text-slate-500:not([class*='dark:text-']),
 .theme-dark .stats-page .dark\:text-slate-500,
 .theme-dark .stats-page .dark\:text-slate-600 {

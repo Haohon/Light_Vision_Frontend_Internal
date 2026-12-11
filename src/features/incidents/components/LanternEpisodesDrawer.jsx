@@ -15,14 +15,10 @@ import { formatDateTime } from '../incidentPresentation';
 /**
  * The recovery timeline behind "View episodes".
  *
- * The button used to be wired to nothing: `RepeatedIssuesView` accepted an
- * `onSelectLantern` prop that its parent never passed, so clicking it did
- * nothing at all. The data path behind it was broken too — it asked the
- * fault-history *list* for `query=<node>`, a parameter that endpoint does not
- * accept, and got back the unfiltered first page of the whole estate.
- *
  * This reads the per-device episode route, which is what actually answers
- * "how many times has this lantern failed, and did each repair hold?".
+ * "how many times has this lantern failed, and did each repair hold?". The
+ * fault-history *list* does not accept `query=<node>`, and would answer with
+ * the unfiltered first page of the whole estate.
  */
 export default function LanternEpisodesDrawer({ lantern, onClose }) {
   const identityKey = lantern?.identity_key || lantern?.node_id;

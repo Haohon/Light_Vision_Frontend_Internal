@@ -7,11 +7,11 @@ import { MAP_LEVEL, getLevelOrientation } from '../src/features/map/mapCameraFra
 import { FULL_MAP_CAMERA_OPTIONS } from '../src/features/map/mapViewSettings.js';
 
 /*
- * User, 1 Dec 2026 ("can we make the default map at this?"): the Live Map
- * opens, and Reset view returns, on the operator's reference view -- KL seen
- * from the east, tilted 54 deg and turned to -82 deg, the city filling the
- * space between the panels a touch left of and above its middle. The camera
- * was fitted from their screenshot's eleven parliament labels (~4 px rms);
+ * The Live Map opens, and Reset view returns, on the operator's reference
+ * view -- KL seen from the east, tilted 54 deg and turned to -82 deg, the city
+ * filling the space between the panels a touch left of and above its middle.
+ * The camera was fitted from their screenshot's eleven parliament labels
+ * (~4 px rms);
  * the same fit on the earlier default's screenshot gave back its 58 / -18.
  */
 

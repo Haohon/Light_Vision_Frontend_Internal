@@ -2,8 +2,7 @@
 
 /*
  * The login page's picture: a night street of glowing lamp posts in front of
- * a city skyline (9 Dec 2026, user picked login mockup B, "i want thi
- * design"). Drawn in SVG, so it needs no image file and stays sharp at any
+ * a city skyline. Drawn in SVG, so it needs no image file and stays sharp at any
  * size. Decoration only: none of it is live data, because the login page is
  * shown to people who have not signed in.
  */
@@ -50,9 +49,8 @@ const WINDOWS = [
   [690, 560, 0.6],
 ];
 
-// Lamp posts, front to back: pole centre, pole top, size. The poles are a
-// little shorter than the mockup's (tops 70 lower), so the lamps stay clear
-// of the headline on laptop screens.
+// Lamp posts, front to back: pole centre, pole top, size. The poles are kept
+// a little short, so the lamps stay clear of the headline on laptop screens.
 const LAMPS = [
   { x: 120, top: 470, size: 1 },
   { x: 300, top: 530, size: 0.86 },

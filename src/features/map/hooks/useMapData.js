@@ -60,8 +60,8 @@ export default function useMapData({
   // without calling fetchLiveMapOverview again. Persist that same compact
   // preview so the next hard refresh can still draw parliament lanterns.
   // Still the session slot (its initialData) until the live response lands:
-  // never written back, since re-writing the slot renewed its own age and
-  // kept a stale copy standing across reloads (21 Oct).
+  // never written back, since re-writing the slot would renew its own age
+  // and keep a stale copy standing across reloads.
   const bootstrapIsSlot =
     Boolean(cachedBootstrapOverview) &&
     fastOverviewQuery.dataUpdatedAt === cachedBootstrapOverview.updatedAt;
@@ -98,12 +98,11 @@ export default function useMapData({
     // current evaluation.
     refetchOnMount: 'always',
     /*
-     * Never refreshed while the camera flies to the area (user, 19 Nov: the
-     * Live Map's zoom "cannot be as smooth as the test module"). Switching to
-     * an area whose snapshot was over a minute old asked for it again at the
+     * Never refreshed while the camera flies to the area. Switching to an
+     * area whose snapshot is over a minute old would ask for it again at the
      * click (TanStack refetches a stale query on a key change), and the
-     * download's parse and structural compare landed mid-flight: ~130 ms of a
-     * revisit flight on the VM, for up to 4.5 MB. While held, the cached
+     * download's parse and structural compare would land mid-flight: ~130 ms
+     * of a revisit flight on the VM, for up to 4.5 MB. While held, the cached
      * snapshot counts as fresh and the minute timer is off; a stale one is
      * asked for as soon as the camera has landed (below).
      */
@@ -187,9 +186,9 @@ export default function useMapData({
     roadsQuery.error;
 
   /*
-   * Whether the live numbers can be trusted, for the map's own notice (user,
-   * 20 Oct QA: a failed load drew "0 lanterns" everywhere, read as an empty
-   * fleet). `unavailable`: nothing has loaded, so every count is unknown.
+   * Whether the live numbers can be trusted, for the map's own notice: a
+   * failed load must not draw "0 lanterns" everywhere, read as an empty
+   * fleet. `unavailable`: nothing has loaded, so every count is unknown.
    * `refreshFailed`: an earlier answer is still shown, but the latest refresh
    * failed, so it is as old as `shownAt`. Both clear on the next good poll.
    */

@@ -117,12 +117,9 @@ export const getHistoricalTrendPoint = (trendData, hour) =>
 | Historical time stepping
 |--------------------------------------------------------------------------
 | The step is the window reviewed: a whole hour, or a 15- or 30-minute window
-| inside it (user, 23 Oct: "see by 15 minute and 30 minute and 1 hour window
-| data change"). The map, the panel and the lantern snapshot are each asked
-| for that window -- `hour`, plus `minute` and `span` below an hour
-| (historicalWindowParams). Until then every request was a whole hour and the
-| 15- and 30-minute steps only moved the cursor. `snapshotHour` is the hour a
-| position falls in.
+| inside it. The map, the panel and the lantern snapshot are each asked for
+| that window -- `hour`, plus `minute` and `span` below an hour
+| (historicalWindowParams). `snapshotHour` is the hour a position falls in.
 |--------------------------------------------------------------------------
 */
 
@@ -166,17 +163,15 @@ export const historicalCountsOnlyParams = (params) =>
     : null;
 
 /*
- * 9 Dec 2026, user: "if i select the lantern fault filter at historical map
- * view, then i scroll fastly for example like 18.00 straight away to 05.00,
- * it is slow ... make it fast and smooth with no wait".
+ * A fast drag across the night with a row picked (say Lantern fault, 18:00
+ * straight to 05:00) must not wait.
  *
- * The city with a row picked draws only that row's lanterns (hex bars), yet
- * each hour downloaded every lantern of the city: ~620 KB, and a fast drag
- * queued one per hour crossed on the browser's six connections, the panel's
- * small counts waiting behind them. The API now sends only the lanterns
- * matching the picked rows (s5-api historicalPointMatch.js, `match`), a few
- * KB an hour, so the whole night is warmed and a drag reads every hour from
- * the cache.
+ * The city with a row picked draws only that row's lanterns (hex bars). Every
+ * lantern of the city is ~620 KB an hour, and a fast drag would queue one per
+ * hour crossed on the browser's six connections, the panel's small counts
+ * waiting behind them. The API sends only the lanterns matching the picked
+ * rows (s5-api historicalPointMatch.js, `match`), a few KB an hour, so the
+ * whole night is warmed and a drag reads every hour from the cache.
  */
 
 /**
@@ -413,8 +408,7 @@ export const getHistoricalMaxOffset = (operationDate, now = new Date()) => {
 | night, 1381 of 1682 were confirmed before the hour even started. Selecting
 | only the records whose `confirmed_at` falls inside the chosen quarter would
 | answer a different question (new confirmations in that quarter) and drop
-| those 1381, which is the standing-versus-discrete confusion this map has
-| already been fixed for once.
+| those 1381: the standing-versus-discrete confusion.
 |
 | So: standing at T = confirmed at or before T. A fault confirmed at 22:30 is
 | correctly absent at 22:15 and present at 22:45, and one confirmed at 19:00 is
@@ -478,10 +472,9 @@ export const isStandingAtHistoricalCursor = (properties, cursorEndMs) => {
 | inside that hour, OR when it was already carrying an unresolved fault and
 | kept reporting inside that hour. The second half is what makes an hour a
 | state of the network rather than a list of the hour's new alarms: an R12
-| power loss that latched at 19:00 and was still being re-confirmed every 15
-| minutes used to appear in the 19:00 bucket and in no bucket after it, so
-| 01:00 read as zero critical faults while the lantern's own card read
-| "R12 - Power loss - ACTIVE, ongoing since 19:00".
+| power loss that latched at 19:00 and is still re-confirmed every 15 minutes
+| counts at 01:00 too, as the lantern's own card reads "R12 - Power loss -
+| ACTIVE, ongoing since 19:00".
 |
 | The reporting half is not decoration. A lantern that has gone silent keeps
 | its last fault in the event log forever, and counting that would put a fault

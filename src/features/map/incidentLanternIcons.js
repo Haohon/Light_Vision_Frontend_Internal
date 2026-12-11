@@ -238,11 +238,10 @@ const incidentLanternImage = (kind) => {
  * This runs from applyBasemapStructure, which runs on every style load AND
  * from the `styledata` handler -- an event Mapbox fires for every addSource,
  * addLayer and setPaintProperty. Returning to the Live Map re-adds every
- * source and layer the map owns, so that handler fired ~19 times in one
- * remount. The old body removed and re-added all eight images on each of
- * those, and each getImageData was a ~50ms GPU readback: eleven sprites across
- * the three register* helpers, nineteen times over, was the whole of the
- * multi-second freeze on returning from another module.
+ * source and layer the map owns, so that handler fires ~19 times in one
+ * remount. Removing and re-adding the images on each of those, each
+ * getImageData a ~50ms GPU readback, would freeze the page for seconds on
+ * returning from another module.
  *
  * Only a real style swap (satellite) drops style images, and that path calls
  * this again with hasImage false, so the guard cannot leave a sprite missing.

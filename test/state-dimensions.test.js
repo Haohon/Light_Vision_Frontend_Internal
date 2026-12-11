@@ -16,7 +16,7 @@ import {
 } from '../src/features/map/stateDimensions.js';
 
 /*
-| The right panel's four sections (user rule 2026-10-13). Every row is a set
+| The right panel's four sections. Every row is a set
 | of lanterns the map can show, so the counts and the filters must be the same
 | function -- and a lantern is in exactly one row of each section.
 */
@@ -114,7 +114,7 @@ test('the controller outputs split a dark lamp between the lamp and the controll
   assert.equal(isControllerHoldingLampOff(null), false, 'no status byte (SELMOS)');
 
   at();
-  // Since 6 Nov the controller's hold is counted as the lantern's too.
+  // The controller's hold is counted as the lantern's too.
   assert.equal(getDeviceFault(lampFault('ADAB', '0/1/1')), 'LANTERN');
   assert.equal(getDeviceFault(lampFault('7C6B', '1/1/1')), 'LANTERN');
   assert.equal(getDeviceFault(lampFault('61CC', '0/0/0')), 'LANTERN');
@@ -136,7 +136,7 @@ test('relay, controller and sensor faults count as lantern faults (6 Nov); power
     getDeviceFault(ruleFault('6B73', 'R17', 'node_fault', 'NODE_FAULT', 'NODE_FAULT')),
     'LANTERN',
   );
-  // The failed voltage sensor is Node degraded (device fault layer 3, 29 Oct).
+  // The failed voltage sensor is Node degraded (device fault layer 3).
   assert.equal(
     getDeviceFault(
       ruleFault('8E90', 'R05', 'sensor_fault', 'SENSOR_FAULT', 'NODE_FAULT', {
@@ -240,8 +240,8 @@ test('every count is the set its row filters, and operating state adds up to Reg
   ];
   const counts = countStateDimensions(devices, { blackoutGroups: [{ name: 'BG-1' }], at: NOW });
   assert.equal(counts.total, 10);
-  // User rule 2026-10-14: a lantern under a field report is its own operating
-  // state, so ON, OFF, it and UNKNOWN add up to every lantern.
+  // A lantern under a field report is its own operating state, so ON, OFF, it
+  // and UNKNOWN add up to every lantern.
   assert.equal(
     counts.operating.ON +
       counts.operating.OFF +
@@ -270,7 +270,7 @@ test('every count is the set its row filters, and operating state adds up to Reg
   assert.equal(shown(STATE_FILTER.DEVICE_LANTERN), counts.device.LANTERN);
   assert.equal(shown(STATE_FILTER.DEVICE_NODE), counts.device.NODE);
   // Individual supply loss is every lantern that lost power, the group's
-  // members too (user, 28 Oct).
+  // members too.
   assert.equal(shown(STATE_FILTER.SITE_POWER_LOSS), supplyLossCount(counts.site));
   assert.equal(
     shown(STATE_FILTER.SITE_POWER_LOSS),
@@ -429,7 +429,7 @@ test('a decommissioned lantern hidden from the map is counted only under Decommi
   assert.equal(counts.hiddenFromMap, 1);
 });
 
-// Node degraded (user, 27 Oct): the node reports a failed command while the
+// Node degraded: the node reports a failed command while the
 // lamp did what it was told (R21 / R22). Its own warning row, not Node fault.
 test('a Node degraded lantern is counted and filtered on its own row', () => {
   at();
@@ -452,7 +452,7 @@ test('a Node degraded lantern is counted and filtered on its own row', () => {
   assert.equal(shown(STATE_FILTER.DEVICE_NODE), 0);
 });
 
-// User rule 6 Nov 2026: Node fault holds only what an operator reports by hand
+// Node fault holds only what an operator reports by hand
 // from the Field report tab, and every Device faults / Site issues row can be
 // reported so. The report wins its section, keeps the lantern in service and
 // counts whether or not the lantern still reports.

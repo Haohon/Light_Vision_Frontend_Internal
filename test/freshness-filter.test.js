@@ -128,8 +128,8 @@ test('the freshness tiles are the control, and show their own pressed state', ()
     /setSelectedFreshness\(selectedFreshness === freshness \? null : freshness\)/,
   );
   assert.match(panel, /isActive=\{selectedFreshness === 'FRESH'\}/);
-  // The "Not reporting > 1h" tile gave way to the UNKNOWN / OFFLINE row
-  // (2026-10-13): the panel shows Registered assets and Fresh telemetry.
+  // Not reporting is the UNKNOWN / OFFLINE row, not a tile: the panel shows
+  // Registered assets and Fresh telemetry.
   assert.match(panel, /label="Fresh telemetry"/);
   assert.match(panel, /label="Registered assets"/);
 });

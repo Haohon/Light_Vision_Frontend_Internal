@@ -1,5 +1,5 @@
 // Recovery from a code chunk that failed to download: a tab opened before a
-// deployment asking for a chunk the new build no longer has, or a download that
+// deployment asking for a chunk the new build does not have, or a download that
 // failed while the server was overloaded. The browser keeps a failed module
 // import, so the only retry is a reload -- done at most once per 30 s, so a
 // chunk that keeps failing ends on the error screen instead of a reload loop.

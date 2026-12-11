@@ -206,7 +206,7 @@ test('lanterns inside the padded box are modelled and those outside are not', ()
 });
 
 test('the same hour yields the same tree whatever the camera is doing', () => {
-  // The tree is built from the response, and the response no longer varies with
+  // The tree is built from the response, and the response does not vary with
   // the camera; this pins that the builder itself adds no camera dependency.
   const rows = [
     feature({ group_id: 'BT_A', status: 'LANTERN_FAULT' }, 101.7, 3.15),

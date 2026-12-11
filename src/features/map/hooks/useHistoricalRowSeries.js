@@ -19,9 +19,9 @@ const seriesQuery = (date, parliament, group, enabled) => ({
     parliament || null,
     (parliament && group) || null,
   ],
-  // No abort signal: a row cleared before its night's hours arrived threw
-  // away seconds of the server's work, and the next pick asked for it again.
-  // Finished, it lands in the cache for every row (20 Nov 2026).
+  // No abort signal: a row cleared before its night's hours arrive would
+  // throw away seconds of the server's work, and the next pick would ask for
+  // it again. Finished, it lands in the cache for every row.
   queryFn: () =>
     getHistoricalAreaSeries({
       date,
@@ -36,9 +36,9 @@ const seriesQuery = (date, parliament, group, enabled) => ({
 
 /*
  * A picked panel row's figure for every hour of the night, and of the night
- * before for the "vs yesterday" comparison (user, 2026-10-20: the chart
- * follows the row). Points are { hour, time, value } in night order, the
- * shape the trend chart draws; an hour not reached yet is null.
+ * before for the "vs yesterday" comparison. Points are { hour, time, value }
+ * in night order, the shape the trend chart draws; an hour not reached yet
+ * is null.
  */
 export default function useHistoricalRowSeries({
   enabled = false,
@@ -48,7 +48,7 @@ export default function useHistoricalRowSeries({
   tokens = [],
   // Not asked for yet: the picked row's lanterns for the hour on screen come
   // first. The two nights' 24 hours cost the API seconds each, and asked for
-  // alongside they held the row's bars and counts back (20 Nov 2026: 7.5 s).
+  // alongside they hold the row's bars and counts back (7.5 s).
   // A series already in the cache still shows at once.
   wait = false,
 }) {

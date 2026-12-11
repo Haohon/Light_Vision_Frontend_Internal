@@ -13,13 +13,13 @@ import { LIVE_3D_LANTERN_MIN_ZOOM } from '../src/features/map/mapConstants.js';
 
 /*
 | Two lanterns on one pole are drawn at a ground-locked size so their marks
-| stay separable. The size is ~8x smaller than the disc a lone lantern gets,
-| and it used to be applied the instant `shared_pole` appeared in the data --
-| the same instant the 3D model appears, because both came from the structures
-| that are only built at close zoom. What the operator saw was an evenly
-| spread glow collapsing into a small dot between one zoom level and the next.
+| stay separable. The size is ~8x smaller than the disc a lone lantern gets.
+| Applied the instant `shared_pole` appears in the data -- the same instant
+| the 3D model appears, because both come from the structures that are only
+| built at close zoom -- an evenly spread glow collapses into a small dot
+| between one zoom level and the next.
 |
-| The size change is now ramped across the zoom levels just below the one the
+| So the size change is ramped across the zoom levels just below the one the
 | marks separate at. These tests walk the built expression the way Mapbox
 | would: a step in it is invisible in the constants and obvious on screen.
 */
@@ -133,7 +133,7 @@ LAYERS.forEach(({ name, curve, anchor, expression }) => {
       if (ratio > worst.ratio) worst = { ratio, zoom: Number(zoom.toFixed(2)) };
       previous = current;
     }
-    // The collapse this replaces was ~8x in a single frame. Anything under a
+    // Without the ramp the collapse is ~8x in a single frame. Anything under a
     // few percent per 0.05 zoom is a curve, not a cut.
     assert.ok(worst.ratio < 1.15, `${name}: ${worst.ratio.toFixed(2)}x step at z${worst.zoom}`);
   });

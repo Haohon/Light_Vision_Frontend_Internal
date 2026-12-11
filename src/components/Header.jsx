@@ -33,7 +33,7 @@ import BrandLogo from './common/BrandLogo';
 const navItems = [
   { id: 'map', label: 'Live Map', icon: Map },
   { id: 'dashboard', label: 'Statistic', icon: BarChart3 },
-  // Statistic on a map (user, 17 Nov 2026); "Test" until 4 Dec 2026.
+  // Statistic on a map.
   { id: 'statmap', label: 'Analytic', icon: FlaskConical },
   { id: 'lanterns', label: 'Assets', icon: Lightbulb },
   { id: 'groups', label: 'Maintenance', icon: Wrench },
@@ -139,12 +139,8 @@ export default function Header() {
     // On the Live Map and the Statistic page the side panels dock straight under
     // the menu bar, so the band below it goes; every other page keeps it.
     //
-    // A full-width bar with no outline (8 Dec 2026, user: "remove the border
-    // line and border ... adjust the logo to fit properly at left corner, also
-    // the account, fit it to right corner"). It used to be a rounded card
-    // inset from the window, 2,480 px at most, with a light grey border; the
-    // logo and the account sat 40-60 px in from the corners. Now both sit the
-    // same distance from their edge.
+    // A full-width bar with no outline. The logo sits at the left corner and
+    // the account at the right, the same distance from their edge.
     <header
       className={`relative z-50 shrink-0 overflow-x-clip ${
         currentPage === 'map' || currentPage === 'dashboard' ? 'pb-0' : 'pb-2 sm:pb-3'
@@ -225,10 +221,8 @@ export default function Header() {
               )}
             </button>
 
-            {/* No refresh button (8 Dec 2026, user: "this refresh button do
-                nothing right, we can remove it"). Every page reloads its own
-                data every 15 s to 2 min and on returning to the tab; the
-                button only reloaded them all at once. */}
+            {/* No refresh button: every page reloads its own data every
+                15 s to 2 min and on returning to the tab. */}
 
             <div className="relative hidden md:block">
               <button

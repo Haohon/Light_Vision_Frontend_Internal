@@ -222,25 +222,18 @@ export default function useParliamentSelection({
            * Name the destination on EVERY selection, cached snapshot or not.
            *
            * `parliamentVisualTarget` is what `visibleLanterns` reads to decide
-           * which area the map is currently showing. Skipping it for a cached
-           * snapshot assumed "the committed snapshot and selectedParliament move
-           * together inside one transition, so there is no wrong-parliament
-           * frame to mask" -- but `applySelection` runs inside startTransition,
-           * and a transition carrying a multi-thousand-point commit is
-           * interruptible and low priority. For as long as React defers it,
-           * `selectedParliament` still holds the PREVIOUS area and this target
-           * is null, so `visualSelectedParliament` resolves to the old area,
-           * `isCurrentSelection` is true for it, and the map keeps painting the
-           * area the operator just navigated away from. Under load that window
-           * is long enough to see, which is exactly the "it still shows the old
-           * parliament, and it is laggy" report.
+           * which area the map is currently showing. `applySelection` runs
+           * inside startTransition, and a transition carrying a
+           * multi-thousand-point commit is interruptible and low priority. For
+           * as long as React defers it, `selectedParliament` still holds the
+           * PREVIOUS area; with this target null, `visualSelectedParliament`
+           * would resolve to that area, `isCurrentSelection` would be true for
+           * it, and the map would keep painting the area the operator just
+           * navigated away from -- long enough to see under load.
            *
-           * The frame this was avoiding is covered now: the position index
-           * repaints the destination's own network immediately. It could not do
-           * that before -- it was storing an operational status derived from the
-           * display state, which is OFF for every stale fault, so the index held
-           * no faults at all and a provisional paint really was worse than
-           * leaving the old points up. See getPositionIndexAxes.
+           * The provisional frame this opens is covered: the position index
+           * repaints the destination's own network immediately, faults
+           * included. See getPositionIndexAxes.
            */
           setParliamentVisualTarget(parliament.key);
           parliamentTransitionLanternsRef.current = lanterns;
@@ -320,10 +313,9 @@ export default function useParliamentSelection({
                  * this transition and the next heartbeat tick's transition can
                  * end up racing indefinitely: whichever one is still rendering
                  * gets pre-empted by the next, and the very network the operator
-                 * just asked to see never finishes committing at all -- reported
-                 * as "only the fault icons show, the rest doesn't appear for a
-                 * while", for as long as it takes a gap in live heartbeat traffic
-                 * to let ONE commit finish uncontested.
+                 * just asked to see never finishes committing at all -- only the
+                 * fault icons show, for as long as it takes a gap in live
+                 * heartbeat traffic to let ONE commit finish uncontested.
                  *
                  * Calling applyOverviewSnapshot directly (no startTransition) is
                  * a normal-priority update: React cannot drop it in favour of a
@@ -332,8 +324,7 @@ export default function useParliamentSelection({
                  * that (the `overview`-watching effect below, and the periodic
                  * poll) stays on commitOverviewSnapshot deliberately -- once
                  * something is already on screen, deferring an incremental
-                 * refresh under load is the right trade, and is not what was
-                 * reported here.
+                 * refresh under load is the right trade.
                  */
                 applyOverviewSnapshot(normalizeLanternOverview(res));
               })
@@ -379,8 +370,8 @@ export default function useParliamentSelection({
            * fetch path's applyOverviewSnapshot call, which this branch is the
            * mirror image of.
            *
-           * That note fixed the case where the click had to issue its own
-           * request. This is the other one, and it is now the COMMON one: the
+           * That note covers the case where the click has to issue its own
+           * request. This is the other one, and the COMMON one: the
            * background sweep prefetches all 11 areas within a few seconds of
            * load, so by the time an operator clicks anything `cachedDetail` is
            * populated and the fetch branch is skipped entirely. Committing
@@ -391,24 +382,21 @@ export default function useParliamentSelection({
            * operator just asked for loses to a background refresh, repeatedly.
            *
            * Measured on BUKIT BINTANG (6,690 lanterns), warm cache, no request
-           * on the click at all: the real network's geojson loadData did not
-           * reach the map source until +1,661ms, with the main thread 77% IDLE
-           * throughout. The delay was pure scheduling, not work.
+           * on the click at all: inside a transition the network's GeoJSON
+           * reached the map source only at +1,661ms, with the main thread 77%
+           * IDLE throughout -- pure scheduling, not work.
            *
            * The selection bookkeeping below commits in the SAME render as the
-           * snapshot (user, 13 Nov: "lag feeling, not smooth" on a parliament
-           * click). It used to be a separate transition, on the reasoning that
-           * it was cheap and deferring it kept the click responsive. Measured,
-           * it was neither: the camera effect below is keyed on
-           * selectedParliament, so the flight waited for the transition anyway,
-           * and that second render rebuilt the area's whole lantern pipeline a
-           * second time -- `visibleLanternScope` switches from filtering
-           * `lanterns` by area to `selectedParliamentData.nodes`, a different
-           * array -- and re-sent every lantern to the map just as the camera
-           * started. Bukit Bintang (6,724 lanterns): two full passes and two
-           * setData calls per click; now one of each. React batches these
-           * setters with the snapshot's own, in the click handler and in the
-           * fetch callback alike.
+           * snapshot. A separate transition would not keep the click any more
+           * responsive: the camera effect below is keyed on selectedParliament,
+           * so the flight waits for it anyway, and its second render would
+           * rebuild the area's whole lantern pipeline -- `visibleLanternScope`
+           * switches from filtering `lanterns` by area to
+           * `selectedParliamentData.nodes`, a different array -- and re-send
+           * every lantern to the map just as the camera starts (Bukit Bintang,
+           * 6,724 lanterns: two full passes and two setData calls per click
+           * instead of one). React batches these setters with the snapshot's
+           * own, in the click handler and in the fetch callback alike.
            */
           if (cachedDetail) applyOverviewSnapshot(normalizeLanternOverview(cachedDetail));
           zoomModeRef.current = false;
@@ -423,17 +411,17 @@ export default function useParliamentSelection({
         };
         if (cachedDetail) {
           // The snapshot is already in the cache (the row's pointerenter/focus
-          // prefetch, or a recent visit), so there is nothing to wait for: the
-          // lanterns are painted at press time and the camera flies in over an
-          // already-correct map. Deferring this to camera settle cost a flat
-          // PARLIAMENT_CAMERA_DURATION_MS + CAMERA_IDLE_FALLBACK_MS of dead time
-          // on the common path -- the selection was ready the whole time.
+          // prefetch, or a recent visit), so there is nothing to wait for. With
+          // MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES off, the lanterns are
+          // painted at press time and the camera flies in over an
+          // already-correct map; deferring to camera settle costs a flat
+          // PARLIAMENT_CAMERA_DURATION_MS + CAMERA_IDLE_FALLBACK_MS of dead
+          // time on the common path.
           //
           // The commit is not overlapped with the flight either: the camera is
           // handed to the post-commit effect below, so the points land first and
-          // the animation then runs against a settled tree. Set
-          // MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES to true to restore the old
-          // wait-for-camera-settle behaviour.
+          // the animation then runs against a settled tree. With the setting
+          // on, the selection waits for the camera to settle.
           if (MAP_DEFER_LANTERNS_UNTIL_CAMERA_SETTLES) {
             pendingParliamentSelectionRef.current = { apply: applySelection };
           } else {

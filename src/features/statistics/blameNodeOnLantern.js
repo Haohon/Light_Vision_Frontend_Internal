@@ -1,11 +1,11 @@
 /*
- * User rule 6 Nov 2026 ("all blame to lantern fault"): every fault the system
- * detects on a node counts as a Lantern fault. The API's night summaries and
+ * Every fault the system detects on a node counts as a Lantern fault. The
+ * API's night summaries and
  * trends still carry what the night job stored -- node_fault and sensor_fault
  * beside lantern_faults -- so they are folded here, once, as they arrive:
  * the node's detected faults join the lantern's and its own count is 0.
  *
- * Node fault is now only what an operator reports by hand from a lantern's
+ * Node fault is only what an operator reports by hand from a lantern's
  * Field report tab; the API counts those in `state_dimensions.device.NODE`
  * (nightStateDimensions), which this leaves alone (upper-case keys).
  *

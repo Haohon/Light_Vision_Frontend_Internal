@@ -19,10 +19,9 @@ import {
 } from '../src/features/statmap/statMapData.js';
 
 /*
- * The Test map as a command centre (user, 4 Dec 2026: "something like the
- * image ... where the data visualization clearly arrange and place
- * properly"). These are the figures its tiles, by-area chart, ring, timeline
- * and findings show, counted from the same per-area rows as before.
+ * The Analytic page as a command centre. These are the figures its tiles,
+ * by-area chart, ring, timeline and findings show, counted from the per-area
+ * rows.
  */
 
 // Per-area rows as areaChartRows builds them (only the keys used here).
@@ -212,7 +211,7 @@ test('the page is laid out as the approved command centre', () => {
   ])
     assert.match(page, new RegExp(`<${part}\\b`), `${part} is on the page`);
   assert.match(page, /Night operations centre/i);
-  // The old floating panels are gone.
+  // No floating panels (StatMapSectionChart).
   assert.doesNotMatch(page, /StatMapSectionChart/);
   assert.equal(existsSync('src/features/statmap/StatMapSectionChart.jsx'), false);
 });
@@ -228,7 +227,7 @@ test('the page is called Analytic, and its old Test address still opens it', () 
 
 test('the Analytic page follows the light theme (user, 4 Dec 2026)', () => {
   const page = readFileSync('src/components/StatisticMapPage.jsx', 'utf8');
-  // No longer pinned dark: every colour has its light value beside the dark one.
+  // Not pinned dark: every colour has its light value beside the dark one.
   assert.doesNotMatch(page, /className="dark /);
   assert.match(page, /useBasemapTheme\(\{\s*isBasemapDark: isDark/);
   assert.match(page, /MAP_INK\[isDark \? 'dark' : 'light'\]/);

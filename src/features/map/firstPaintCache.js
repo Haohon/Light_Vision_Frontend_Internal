@@ -3,8 +3,8 @@
  * liveMapOverviewQuery.js), kept in a module of their own so the app shell
  * can clear them at sign-out without loading the map's code.
  */
-// v3 / v2 since 21 Oct: the slots keep every state field (packed rows); the
-// older ones held positions and a legacy status only, and are dropped below.
+// v3 / v2: the slots keep every state field (packed rows). Earlier versions
+// hold positions and a bare status only, and are dropped below.
 export const LIVE_MAP_OVERVIEW_SESSION_KEY = 's5.live-map-overview.v3';
 export const MAP_DETAIL_SESSION_KEY = 's5.live-map-detail.v2';
 // Statistic's Live Lantern State: each area's counts, not its points

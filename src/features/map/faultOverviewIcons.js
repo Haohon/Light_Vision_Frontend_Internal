@@ -133,17 +133,15 @@ export const FAULT_OVERVIEW_ICON_IDS = Object.freeze({
 });
 
 // Every raw lantern state the overview icon layer renders, so LanternLayers
-// can filter the old blurred glow away from exactly these points.
+// can drop the shadow from exactly these points.
 //
 // This is FAULT_ISSUE_STATES itself, not a list of its own: that set is what
 // toOperationalStatus paints red, and any state in it without a sprite is a
-// red dot with no icon. That is how NODE_FAULT and SENSOR_FAULT looked while
-// this list stopped at the three dispatch buckets -- 71 lanterns in SEPUTEH
-// alone, on 2026-09-25.
+// red dot with no icon.
 export const FAULT_OVERVIEW_STATES = FAULT_ISSUE_STATES;
 // Also drawn: a lantern a Site issue row highlights whose own issue state is
 // not a fault (late power ON, under-voltage), marked with the site-issue icon
-// (mapGeoJson's highlightFallbackIssueState; user, 2026-10-16).
+// (mapGeoJson's highlightFallbackIssueState).
 export const FAULT_OVERVIEW_MARKER_STATES = Object.freeze([
   ...FAULT_OVERVIEW_STATES,
   SITE_ISSUE_STATE,
@@ -181,10 +179,10 @@ export const FAULT_OVERVIEW_ICON_IMAGE = [
  * MapView re-registers on every style load, same as the incident sprites.
  */
 // The sprites are the same pixels for the life of the page, so they are
-// drawn and read back once. This used to happen on every call, and the call
-// site is a `styledata` handler -- an event Mapbox fires for every addSource,
-// addLayer and setPaintProperty -- so returning to the Live Map rebuilt them
-// ~19 times, each readback a ~50ms GPU sync. See registerFaultOverviewIcons.
+// drawn and read back once. The call site is a `styledata` handler -- an
+// event Mapbox fires for every addSource, addLayer and setPaintProperty -- so
+// returning to the Live Map would otherwise rebuild them ~19 times, each
+// readback a ~50ms GPU sync. See registerFaultOverviewIcons.
 let spriteCache = null;
 
 const buildSprites = () => {

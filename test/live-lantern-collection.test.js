@@ -11,12 +11,10 @@ import {
 | the scoped collection is empty.
 |
 | Empty means two opposite things: the scoped snapshot has not arrived yet, or
-| the operator's filter matched nothing. The map used to answer both the same
-| way -- fall back to the issue-only bootstrap -- and that bootstrap is every
-| fault in the area, unfiltered. So pressing "Site issue" on SETIAWANGSA,
-| whose panel correctly read 0, filled the map with all 399 of its lantern
-| faults. The panel and the map were reporting different things about the same
-| filter, and the map was the one that was wrong.
+| the operator's filter matched nothing. Answering both the same way --
+| falling back to the issue-only bootstrap, which is every fault in the area,
+| unfiltered -- is wrong: pressing "Site issue" on SETIAWANGSA, whose panel
+| correctly read 0, filled the map with all 399 of its lantern faults.
 */
 
 const collection = (...ids) => ({

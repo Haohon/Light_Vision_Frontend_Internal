@@ -3,8 +3,7 @@ import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
 /*
- * Incident map markers as status lights (user, 4 Dec 2026: "rather than this
- * ballon pin ... can u make this first"): a glowing dot on the lantern, red
+ * Incident map markers as status lights: a glowing dot on the lantern, red
  * still affected or green recovered, with a cyan ring (and two pulse rings)
  * for New and a violet double ring for Reoccurring.
  */

@@ -71,7 +71,7 @@ test('the incident camera asks the shared test rather than its own', () => {
 });
 
 test('leaving an area returns to the default camera, not the wider bounds fit', () => {
-  // Picking an area, from the list or the map, is one step since 7 Dec 2026
+  // Picking an area, from the list or the map, is one step
   // (useIncidentMapSteps); the list hands it its pick.
   const steps = readFileSync('src/features/map/hooks/useIncidentMapSteps.js', 'utf8');
   const handler = steps.slice(

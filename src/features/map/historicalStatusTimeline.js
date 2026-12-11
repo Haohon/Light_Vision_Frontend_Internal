@@ -23,10 +23,9 @@
  *     /analytics/lantern-rule-timeline. Raw telemetry cannot stand in for it:
  *     half the workbook needs the commanded state, which a SELMOS-sourced
  *     reading does not carry, and none of it is answerable once the lantern
- *     goes quiet. A lantern the Historical map drew BECAUSE it was faulted
- *     was re-derived here as a calm OFF until this existed -- node 63B1, R08
- *     standing since 20 Sept, drawn as ON/OFF across the whole 21 Sept
- *     review.
+ *     goes quiet. Re-derived here, a lantern the Historical map drew BECAUSE
+ *     it was faulted would read as a calm OFF -- node 63B1, R08 standing
+ *     since 20 Sept, would be ON/OFF across the whole 21 Sept review.
  *   - Whether it was LIT is the heartbeats' to answer, through
  *     `getStreetlightV2LiveStatus` -- the browser's single register-level
  *     projection of the workbook -- reduced by `toOperationalStatus`, the
@@ -35,9 +34,9 @@
  *
  * An engine fault outranks both the lit projection and silence, exactly as it
  * does on the map: a fault is not cleared by a lantern going dark and is not
- * cleared by it going quiet. Writing a fourth copy of the rule ladder here is
- * how the copies that already exist drifted apart, so nothing in this module
- * classifies anything itself.
+ * cleared by it going quiet. A fourth copy of the rule ladder here would
+ * drift from the others, so nothing in this module classifies anything
+ * itself.
  *
  * Two properties are load-bearing and are pinned by
  * test/historical-status-timeline.test.js:
@@ -373,7 +372,7 @@ export const buildHistoricalStatusTimeline = ({
   rows = [],
   // The rule engine's fault intervals for this lantern over this window, from
   // /analytics/lantern-rule-timeline. Absent (still loading, or the endpoint
-  // is unavailable) is NOT the same as "no faults": see `faultAuthority` on
+  // is unavailable) is NOT the same as "no faults": see `hasFaultAuthority` on
   // the result, which the panel uses to avoid asserting a clean night it
   // cannot actually vouch for.
   ruleIntervals = null,
@@ -428,7 +427,7 @@ export const buildHistoricalStatusTimeline = ({
             standingStatus: standing.status,
             standingNodeOutputs: standing.nodeOutputs,
             // A lantern fault held by a 21 to under 50 W reading: monitored
-            // until a reading of 50 W or more clears it (user, 18 Nov 2026).
+            // until a reading of 50 W or more clears it.
             monitoring:
               LANTERN_FAULT_RULE_IDS.includes(String(standing.ruleId || '').toUpperCase()) &&
               isLanternFaultMonitoringPower(point.telemetry?.power),

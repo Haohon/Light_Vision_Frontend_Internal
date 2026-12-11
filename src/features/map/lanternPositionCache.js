@@ -2,10 +2,10 @@
 |--------------------------------------------------------------------------
 | Lantern position index
 |--------------------------------------------------------------------------
-| Selecting a parliament used to show an empty boundary for as long as its
-| scoped snapshot took to arrive. Nothing could be drawn in the meantime: the
-| bootstrap overview carries only issue points (points_scope=issues), so on a
-| fleet with few active faults there were no coordinates in hand at all, and a
+| Without this, selecting a parliament shows an empty boundary for as long as
+| its scoped snapshot takes to arrive. Nothing can be drawn in the meantime:
+| the bootstrap overview carries only issue points (points_scope=issues), so on
+| a fleet with few active faults there are no coordinates in hand at all, and a
 | hard refresh empties TanStack's cache along with them.
 |
 | The way out is that a lantern's POSITION is not live data. Poles do not move.
@@ -22,19 +22,15 @@
 | 40k-lantern city costs well under 1 MB.
 |
 | The codes are the lantern's own state tokens -- BOTH axes, display and issue
-| (see state-vs-freshness: a stale fault is OFF on the display axis and keeps
-| its fault on the issue axis, and nearly the whole fleet is stale in
-| daylight). Two characters, one per axis. That is what lets a click repaint
-| the area's real appearance -- each fault's own sprite, the glow, the shadow
-| treatment each state gets -- rather than a field of featureless discs.
+| (see lantern-state-vs-freshness.test.js: a stale fault is OFF on the display
+| axis and keeps its fault on the issue axis, and nearly the whole fleet is
+| stale in daylight). Two characters, one per axis.
 |
-| Both axes, not one, because the point layers read them separately and
-| carrying only one makes the handover visible: v2 stored a single collapsed
-| ON/OFF/FAULT status, which drew every remembered fault as an anonymous red
-| disc where the real feature for the same stale pole draws an OFF-coloured
-| disc under a red sprite. Storing the pair means the provisional feature is
-| built from the same three properties as the real one, so when the scoped
-| snapshot lands a second later nothing on screen jumps.
+| Placeholders use the display axis only: they are drawn on an area's first
+| layer, which shows ON or OFF with no fault markers (see
+| buildProvisionalLanternGeoJson). They are built from the same properties the
+| point layers read for a real lantern, so nothing on screen jumps when the
+| scoped snapshot lands a second later.
 |--------------------------------------------------------------------------
 */
 
@@ -47,23 +43,12 @@ import { toOperationalStatus } from './mapConstants.js';
 import { areMapDiagnosticsVisible, MAP_DIAGNOSTIC_STATES } from '../../utils/mapAudience.js';
 
 /*
- * v3, and every bump here has been load-bearing for the same reason: this
- * index is read BEFORE any request is made, so a browser holding entries from
- * an older writer shows them to an operator first, and no amount of fixing the
- * write sites retires them.
- *
- * v1 -> v2: v1 stored the DISPLAY axis, which is OFF for every stale fault and
- * so recorded no faults at all during the day, and it keyed the entry on the
- * area being LEFT during a switch, so one area's index could hold another's
- * coordinates and paint poles outside its own boundary.
- *
- * v2 -> v3: v2 stored one collapsed ON/OFF/FAULT status, so a remembered fault
- * could only be drawn as a featureless red disc, and a clicked area stayed
- * featureless until its scoped snapshot landed.
- *
- * Bumping the prefix retires every stale entry without asking anybody to clear
- * site data; PURGED_KEY_PREFIXES then reclaims the space. If the write rules
- * change again, bump it in the same commit.
+ * The key prefix is versioned. This index is read BEFORE any request is made,
+ * so a browser holding entries from an older writer shows them to an operator
+ * first, and fixing the write sites alone never retires them. Bumping the
+ * prefix retires every stale entry without asking anybody to clear site data;
+ * PURGED_KEY_PREFIXES then reclaims the space. If the write rules change,
+ * bump it in the same change.
  */
 const KEY_PREFIX = 's5.lantern-positions.v3.';
 
@@ -95,7 +80,7 @@ const isUsableCoordinate = (value) => Number.isFinite(value) && value !== 0;
  * One character per state the index can hold: the fault categories the map
  * draws a sprite for, plus the two lit states and OFF.
  *
- * Every state that reaches here comes from getPositionIndexState (and its
+ * Every state that reaches here comes from getPositionIndexAxes (and its
  * sweep twin) -- an issue state when the lantern is faulted, the visible
  * display state otherwise -- so this table has to cover FAULT_ISSUE_STATES
  * and ON/DIM/OFF and nothing else. An unknown state stores as OFF rather
@@ -154,7 +139,7 @@ const purgeRetiredKeys = (store) => {
     keys.forEach((key) => store.removeItem(key));
   } catch {
     // Dead entries that cannot be removed are still never read: they are
-    // under a prefix nothing looks up any more.
+    // under a prefix nothing looks up.
   }
 };
 
@@ -345,7 +330,7 @@ export const buildProvisionalLanternGeoJson = (entries, { skipPositions = null }
     const state = hintState(entry.state);
     // Placeholders are only ever drawn on an area's first layer (no filter is
     // applied while they show, see selectLiveLanternCollection), and that
-    // layer is ON or OFF only, with no fault markers (user rule 2026-10-13).
+    // layer is ON or OFF only, with no fault markers.
     // The index stores the operating state; an entry written before it did
     // can still hold a fault, and a lantern last seen faulty is almost always
     // dark, so it is drawn OFF until the snapshot says otherwise.

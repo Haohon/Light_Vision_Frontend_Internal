@@ -5,8 +5,7 @@ export const DEFAULT_PAGE = 'map';
 export const PAGE_ROUTES = {
   map: 'map',
   dashboard: 'statistic',
-  // Statistic on a map (user, 17 Nov 2026), named Test until 4 Dec 2026
-  // (user: "change the word to analytic").
+  // Statistic on a map.
   statmap: 'analytic',
   lanterns: 'assets',
   groups: 'maintenance',
@@ -33,13 +32,13 @@ const ROUTE_PAGES = Object.entries(PAGE_ROUTES).reduce((routes, [page, route]) =
   return routes;
 }, {});
 ROUTE_PAGES.zone = 'groups';
-// The page was "Account settings" until 2026-10-16; old links still open it.
+// Old /account-settings links still open the account page.
 ROUTE_PAGES['account-settings'] = 'account';
-// The Analytic page was "Test" until 2026-12-04; old links still open it.
+// Old /test links still open the Analytic page.
 ROUTE_PAGES.test = 'statmap';
 
-// Modules hidden from every role, the administrator included (user, 1 Dec
-// 2026: the Incidents module, for now). Not in the menu, and its address
+// Modules hidden from every role, the administrator included (the Incidents
+// module, for now). Not in the menu, and its address
 // opens the Live Map instead. Take an id out to bring the module back.
 export const HIDDEN_PAGES = new Set(['alerts']);
 

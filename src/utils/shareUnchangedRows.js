@@ -3,7 +3,7 @@
  * is told not to deep-compare (`structuralSharing: false` there avoids its
  * walk over the whole response tree).
  *
- * Without any sharing every poll handed the map new objects for every row,
+ * Without any sharing every poll would hand the map new objects for every row,
  * and the map treats a new object as a changed lantern. The latest-heartbeats
  * poll is 2,414 rows keyed by node, of which 2,412 were identical to the poll
  * before; each one still re-merged 2,283 of Seputeh's lanterns, re-classified

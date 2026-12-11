@@ -55,11 +55,12 @@ export default function useVisibleLanterns({
 }) {
   const mapHeartbeatIndexCacheRef = useRef({ rows: [], byIdentity: new globalThis.Map() });
   // One cache per area shown (and one for the city view), not one for
-  // whatever is on screen now. A single cache was replaced wholesale by every
-  // area switch, so going back to an area rebuilt all of its map records, and
-  // every per-record cache downstream (state, issue, pole keys, GeoJSON
-  // features -- all WeakMaps keyed on these objects) missed with them. Kept per
-  // area, a return visit hands back the same objects and those caches hit.
+  // whatever is on screen now. A single cache would be replaced wholesale by
+  // every area switch, so going back to an area would rebuild all of its map
+  // records, and every per-record cache downstream (state, issue, pole keys,
+  // GeoJSON features -- all WeakMaps keyed on these objects) would miss with
+  // them. Kept per area, a return visit hands back the same objects and those
+  // caches hit.
   const mapVisibleLanternCacheRef = useRef(new globalThis.Map());
 
   const filteredParliaments = useMemo(() => {
@@ -183,15 +184,14 @@ export default function useVisibleLanterns({
   |--------------------------------------------------------------------------
   | Everything above is a state machine with a lot of doors into it -- the
   | click's own fetch, the `overview` effect, two camera-settle paths, a
-  | session slot, a warm query, a deferred selection -- and the same bug has
-  | now been fixed three times by covering one more of them. Each fix was
-  | correct and none of them was complete, because the failure is not really
+  | session slot, a warm query, a deferred selection. Covering one more of
+  | them at a time is never complete, because the failure is not really
   | "this path forgot to commit": it is that with a camera flight, a 1.5s
   | heartbeat transition and a selection that can change again mid-flight,
   | there are orderings where the snapshot is handed off (into
   | pendingOverviewRef, or into an interrupted transition) and no remaining
   | path ever picks it back up. Switching areas repeatedly is exactly how you
-  | hit them, which is what was reported.
+  | hit them.
   |
   | So rather than guess at the next missing door, this asserts the invariant
   | the operator actually cares about: if the scoped detail for the area on
@@ -390,8 +390,8 @@ export default function useVisibleLanterns({
       if (isSelmosDevice(device)) {
         const mapStale = isLanternHeartbeatStale(device) || !isRecordFreshForDisplay(device);
         // A stale SELMOS record is resolved exactly like a stale native one:
-        // its last-known state is retained. It used to be pinned to OFFLINE
-        // outright, which is what made a silent SELMOS lantern read as OFF.
+        // its last-known state is retained. Pinned to OFFLINE outright, a
+        // silent SELMOS lantern would read as OFF.
         nextDevice = {
           ...device,
           __mapStale: mapStale,

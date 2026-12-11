@@ -5,7 +5,7 @@ import { getNightOutcomeBucket } from '../src/utils/parliamentUptime.js';
 
 /*
 | "How last night went" buckets a lantern by the API's live-map verdict for the
-| night (nightStateDimensions) when the row carries one (user rule 2026-10-13).
+| night (nightStateDimensions) when the row carries one.
 */
 
 const stamped = (extra) => ({

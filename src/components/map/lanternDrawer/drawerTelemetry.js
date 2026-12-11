@@ -207,11 +207,8 @@ const formatNightWindowLabel = (nightKey, { compact = false } = {}) => {
 
 /*
  * The Active Timetable reads the SAME 24 hours as the heartbeat history chart:
- * 18:00 to 18:00 the next day. It used to run noon-to-noon, which put the
- * switch-on and switch-off near the middle but started the window six hours
- * before anything happens, and meant the two charts in this drawer could not
- * be read against each other at all -- the same evening sat at different x
- * positions in each.
+ * 18:00 to 18:00 the next day, so the two charts in this drawer can be read
+ * against each other -- the same evening sits at the same x position in each.
  *
  * Both are minutes-of-day on a 1440 clock, with anything before 18:00 pushed
  * into the next day so one night is contiguous.
@@ -339,7 +336,7 @@ const selectDocumentedSelmosTelemetry = (telemetry) => {
 
 // The reading a Historical review's Telemetry tab shows, as the live tab does:
 // the lantern's newest heartbeat-history row by the end of the reviewed window,
-// from the gateway feed whenever one is there (user rule 2026-10-12), else
+// from the gateway feed whenever one is there, else
 // SELMOS's copy. Timed as the live reading is, by arrival.
 const historicalTelemetryReading = (rows = [], endMs = null) => {
   const inWindow = (Array.isArray(rows) ? rows : [])
@@ -420,13 +417,11 @@ const getRawActualHistoryPoints = (history = [], fallbackNode = {}, fallbackAt =
  * labelled as derived everywhere they surface, for the same reason a derived
  * power factor is -- see selmosService and `powerFactorSource`.
  *
- * Why this exists at all: the timetable's actual series used to come from
- * `getHeartbeatHistory`, which calls /devices/heatmap-replay -- a city-wide,
- * frame-bucketed endpoint that IGNORES the eui64/node_id it is passed and
- * answers with whatever lanterns fall in each frame. For a given lantern it
- * yields nothing, so the chart fell back to the single live reading and the
- * legend read "1 point". That is why one dot sat at the current time and
- * nothing before it.
+ * Why this exists at all: `getHeartbeatHistory` calls /devices/heatmap-replay
+ * -- a city-wide, frame-bucketed endpoint that IGNORES the eui64/node_id it is
+ * passed and answers with whatever lanterns fall in each frame. For a given
+ * lantern it yields nothing, so a chart built on it would fall back to the
+ * single live reading: one dot at the current time and nothing before it.
  */
 const getRawDerivedDutyPoints = (rows = []) =>
   (Array.isArray(rows) ? rows : [])

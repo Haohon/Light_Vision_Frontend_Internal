@@ -10,8 +10,8 @@ import {
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
-// The API's analytics controller and, since its split on 30 Oct 2026, the
-// feature modules in analytics/ beside it, as one text.
+// The API's analytics controller and the feature modules in analytics/ beside
+// it, as one text.
 const readApiController = (path) => {
   const dir = path.replace(/[^/]*$/, 'analytics/');
   let modules = [];
@@ -29,11 +29,11 @@ const readApiController = (path) => {
 /*
 | The trend chart plots the same measure the hourly map draws.
 |
-| It used to plot discrete confirmed outcomes -- each lantern once per day, at
-| the hour its outcome was attributed to -- while the hour tile beside it
-| reported the faults standing at that hour. At 09 Sep 2026 18:00 that put 6
-| on the chart next to 5,141 on the tile, for the same hour, which reads as a
-| contradiction rather than as two measures.
+| Discrete confirmed outcomes -- each lantern once per day, at the hour its
+| outcome was attributed to -- plotted beside an hour tile of the faults
+| standing at that hour put 6 on the chart next to 5,141 on the tile at
+| 09 Sep 2026 18:00, for the same hour, which reads as a contradiction rather
+| than as two measures.
 |
 | The API returns both per hour: `all_faults` is the standing figure the chart
 | plots, `newly_confirmed` the discrete one the day headline sums.
@@ -146,18 +146,18 @@ test('the map and the trend series declare the same semantics', (t) => {
 /*
 | An hour is a state of the network, not the hour's new alarms.
 |
-| Both endpoints used to count ONLY the V2 ACTIVATED transitions stamped
-| inside the reviewed hour. Two RND test lanterns latched R12 power loss at
+| Counting ONLY the V2 ACTIVATED transitions stamped inside the reviewed hour
+| misses standing faults. Two RND test lanterns latched R12 power loss at
 | 16 Sep 2026 19:00:04 and kept reporting it every 15 minutes until 01:00:03,
 | and the engine held them ACTIVE throughout -- yet 20:00 through 01:00 each
 | reported 0 critical faults, because a standing fault re-confirmed by a
 | heartbeat emits no new ACTIVATED event.
 |
-| The fix is additive on both paths: an hour keeps every activation it already
-| counted, and adds the faults still standing at its close on lanterns that
-| reported inside it. These assertions pin the two halves and the probe that
-| keeps the second one honest, because their regression is silent -- the
-| numbers simply go back to being the hour's new alarms.
+| So on both paths an hour counts every activation inside it, and adds the
+| faults still standing at its close on lanterns that reported inside it.
+| These assertions pin the two halves and the probe that keeps the second one
+| honest, because their regression is silent -- the numbers simply go back to
+| being the hour's new alarms.
 */
 test('an hour counts faults still standing in it, not only the ones that started in it', (t) => {
   const apiController =
@@ -176,7 +176,7 @@ test('an hour counts faults still standing in it, not only the ones that started
   assert.match(controller, /coalesce\(a\.superseded_at, 'infinity'::timestamptz\) > h\.h_end/);
 
   // A carried-in fault has to be backed by an observation on the reading's
-  // own clock, from the hour's carry window (user, 17 Nov 2026): since 19:00
+  // own clock, from the hour's carry window: since 19:00
   // through the night (19:00-08:00), the hour itself by day
   // (historicalCarryFromMs).
   assert.match(

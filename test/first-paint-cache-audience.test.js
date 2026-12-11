@@ -64,8 +64,8 @@ test('sign-out clears both saved copies', () => {
   assert.equal(store.size, 0);
 });
 
-// User report, 21 Oct: the saved area copy kept positions and the legacy
-// status only, so it painted every lantern OFF with every count Unknown.
+// A saved area copy with only positions and the bare status paints every
+// lantern OFF with every count Unknown.
 test('a saved area keeps what the map classifies on, packed, and drops the heavy fields', async () => {
   const live = normalizeLanternOverview({
     summary: { evaluated_at: '2026-10-21T08:00:00Z' },

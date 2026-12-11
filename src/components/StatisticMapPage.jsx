@@ -1,22 +1,19 @@
 /* eslint-disable react/prop-types */
 /*
- * Test module (user, 17 Nov 2026): the Statistic page on a map. Last night's
+ * The Analytic module: the Statistic page on a map. Last night's
  * lanterns in the middle, the Statistic page's Operation Visuals charts in a
  * panel either side. A chart row picks what the map shows; a bar, or an area
  * on the map, picks the area.
  *
- * The map draws the same figure three ways: Hexagons, 3D columns, Lanterns
- * (user, 30 Nov 2026: Areas, Heatmap and Bubbles removed). The hexagons are
- * the live map's own cells -- CITY_ISSUE_HEX_RADIUS_M on getHexBin's grid --
- * so a cell here is the same ground as a cell there.
+ * The map draws the same figure three ways: Hexagons, 3D columns, Lanterns.
+ * The hexagons are the live map's own cells -- CITY_ISSUE_HEX_RADIUS_M on
+ * getHexBin's grid -- so a cell here is the same ground as a cell there.
  *
  * Data (statMapData.js): the whole of last night as the Statistic page judges
  * it -- the night report's per-lantern rows, the request Statistic's Lantern
  * Details make -- placed by the positions of the Historical night store.
  *
- * Layout (user, 4 Dec 2026: "something like the image ... where the data
- * visualization clearly arrange and place properly"; the command-centre
- * mockup approved the same day): a command bar, then three columns --
+ * Layout: a command bar, then three columns --
  *   left    Operating state, the picked figure by area, Blackout groups
  *   centre  one tile per figure (picks what the map shows), the map in its
  *           own framed panel, the night's blackouts on a timeline and the
@@ -144,8 +141,8 @@ const GROUP_OTHER = '#c4b5fd';
 // A picked road group (CrewLeaderboard): its faulty lanterns in red, the
 // rest of the road in white, on the same ground.
 const ROAD_FAULTY = '#ef4444';
-// What the map's own lines and words are drawn in, per theme (user, 4 Dec
-// 2026: light mode). The basemap itself follows the Live Map's palettes
+// What the map's own lines and words are drawn in, per theme. The basemap
+// itself follows the Live Map's palettes
 // (useBasemapTheme); these are this page's layers over it.
 const MAP_INK = {
   dark: {
@@ -192,14 +189,12 @@ const OPERATING_TEXT = {
 const EMPTY_LIST = [];
 
 /*
- * The map's modern design (user, 4 Dec 2026, from the Live Map proposal: "this
- * modern design ... put in to analytic page ... i mean the map"): a dimmed
- * satellite ground in the dark theme, each area tinted by its share of the
+ * The map's modern design: a dimmed satellite ground in the dark theme, each
+ * area tinted by its share of the
  * picked figure, a glowing edge round every area -- the busiest one's in the
  * figure's colour -- and its name with the count in a bubble.
  * With an area picked there is no tint and no edge at all, the street map's own
- * boundary lines included (user, 4 Dec 2026: "when user click a parliament,
- * dont show any border line and color inside"): only the figure on the streets.
+ * boundary lines included: only the figure on the streets.
  */
 const SATELLITE_PAINT = {
   'raster-brightness-max': 0.36,
@@ -271,7 +266,7 @@ function useLastNightVerdicts(saved = null) {
   return useQuery({
     queryKey: ['analytics', 'statmap', 'night-verdicts', 'latest'],
     // lanterns=map: the rows cut to the 11 fields the map reads, 7 MB instead of
-    // 48 MB, kept built by the API (user, 7 Dec 2026: slow for a new visitor).
+    // 48 MB, kept built by the API so a new visitor does not wait.
     // An API without it answers with the full rows, which read the same.
     queryFn: async ({ signal }) =>
       compactNightReport(await getNightOperationSummary({ lanterns: 'map', signal })),
@@ -379,7 +374,7 @@ function GroupLegend({ road = false, roadOther = MAP_INK.dark.roadOther }) {
   );
 }
 
-// The faint hexagon ground behind the panels, as in the approved mockup.
+// The faint hexagon ground behind the panels.
 const HEX_GROUND_LIGHT =
   "url(\"data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='56' height='48'%3E%3Cpath d='M14 0h28l14 24-14 24H14L0 24z' fill='none' stroke='%23cbd5e1' stroke-width='1'/%3E%3C/svg%3E\")";
 const HEX_GROUND =
@@ -400,10 +395,10 @@ export default function StatisticMapPage() {
   // The camera can only be moved once the map has loaded; the boundaries
   // usually arrive first, from the cache.
   const [mapReady, setMapReady] = useState(false);
-  // The map stays out of sight until it wears the theme's colours (user,
-  // 4 Dec 2026: "when i refresh ... in light mode, it will have second showing
-  // dark in the map"). The basemap is one dark Mapbox style, repainted for the
-  // light theme once it has loaded; before that it drew dark.
+  // The map stays out of sight until it wears the theme's colours, so a
+  // refresh in light mode never flashes a dark map. The basemap is one dark
+  // Mapbox style, repainted for the light theme once it has loaded; before
+  // that it draws dark.
   const [basemapPainted, setBasemapPainted] = useState(false);
   const isDark = useUiStore((state) => state.theme) === 'dark';
   const ink = MAP_INK[isDark ? 'dark' : 'light'];
@@ -415,7 +410,7 @@ export default function StatisticMapPage() {
   });
 
   /*
-   * Loading faster (user, 7 Dec 2026): the list of stored nights answers in
+   * Loading faster: the list of stored nights answers in
    * ~20 ms and names last night at once, so where its lanterns stood is asked
    * beside the night report instead of after it (the report takes 6-14 s);
    * and the night kept in this browser draws the page straight away on a
@@ -622,8 +617,7 @@ export default function StatisticMapPage() {
   // Showing a group or a road hides the figure views; its own drawing is the map.
   const figureMode = picking ? null : mode;
 
-  // The live map's cell size (user, 30 Nov 2026: "the hexatile radius shall
-  // follow the live map's size"), city-wide and inside an area alike.
+  // The live map's cell size, city-wide and inside an area alike.
   const hexCells = useMemo(
     () =>
       figureMode === 'hex' || figureMode === 'columns'
@@ -677,7 +671,7 @@ export default function StatisticMapPage() {
 
   // The camera: an area picked fills the map's box; none fits the whole
   // city in it. Switching the view only tilts (3D columns) or flattens it,
-  // where it is, so views compare at the same place. Since 4 Dec 2026 the map
+  // where it is, so views compare at the same place. The map
   // has a framed box of its own, so the margins only keep clear of its
   // readout (top) and its legend and views (bottom), not of side panels.
   const modeRef = useRef(mode);
@@ -733,7 +727,7 @@ export default function StatisticMapPage() {
           right: margin(24, 0.04, boxWidth),
         },
         pitch,
-        // Square again after the tilted near view (8 Dec 2026).
+        // Square again after the tilted near view.
         bearing: 0,
         duration: 900,
       });
@@ -871,9 +865,8 @@ export default function StatisticMapPage() {
   );
 
   /*
-   * The Live map's click steps (8 Dec 2026, user: "for the analytic map, i
-   * want the flow left and right click same with the live map module";
-   * statMapSteps.js). Left: an area, then the lanterns at the spot clicked.
+   * The Live map's click steps (statMapSteps.js). Left: an area, then the
+   * lanterns at the spot clicked.
    * Right: one step back, near view -> the area -> the city.
    */
   const flyNear = useCallback((lngLat) => {

@@ -46,9 +46,9 @@ const SUMMARY_16_NOV = {
 test('night glance: the default SLA counts only the lantern’s own faults', () => {
   const sla = nightSla(slaMixFromSummary(SUMMARY_16_NOV));
   assert.equal(sla.slices.worked, 3453);
-  // R08 501 + R09 61, and the node's R07 19 + R06 1 (user rule 6 Nov)
+  // R08 501 + R09 61, and the node's R07 19 + R06 1
   assert.equal(sla.slices.lantern, 582);
-  // Node degraded (R05) is out of the default (user, 2 Dec 2026)
+  // Node degraded (R05) is out of the default
   assert.equal(sla.slices.node, 0);
   assert.equal(sla.lanterns.node, 14);
   // R10 191 + R12 144 + R11 27: left out unless ticked, with the 14
@@ -74,8 +74,8 @@ test('night glance: the default SLA counts only the lantern’s own faults', () 
 
 /*
  * The night of 1 Dec 2026, all Kuala Lumpur, as its rows came from the API:
- * 630 Late power ON lanterns, 497 of which still lit (user, 2 Dec: the
- * viewer picks the issues; No signal is never counted).
+ * 630 Late power ON lanterns, 497 of which still lit (the viewer picks the
+ * issues; No signal is never counted).
  */
 const rowsOf = (count, row) => Array.from({ length: count }, () => ({ ...row }));
 const LATE = { late_power_on_min: 25 };
@@ -143,7 +143,7 @@ test('night glance: the SLA mix counts each lantern once, by result and Late pow
 test('night glance: the SLA follows the ticked issues, never No signal', () => {
   const mix = slaMix(ROWS_1_DEC);
   const pct = (picked) => nightSla(mix, picked).pct.toFixed(1);
-  // The default leaves Node degraded out (user, 2 Dec 2026).
+  // The default leaves Node degraded out.
   assert.deepEqual(SLA_DEFAULT_ISSUES, ['lantern']);
   assert.ok(!SLA_ISSUES.includes('silent'));
   assert.equal(pct(SLA_DEFAULT_ISSUES), '85.1'); // 3,073 / 3,613
@@ -408,8 +408,8 @@ test('night glance: the treemap fills its box', () => {
   assert.deepEqual(squarify([], 10, 10), []);
 });
 
-// 7 Dec 2026, user: "why not we show the biggest of the group list at the
-// first one instead" (Seputeh: "42 more roads · 303" was the first, biggest box).
+// The biggest silent road comes first, not the "more roads" group (in Seputeh
+// "42 more roads · 303" was the first, biggest box).
 test('night glance: the biggest silent road comes first, the "more roads" group last', () => {
   const values = [101, 80, 48, 47, 33, 28, 22, 20, 19, 19, 17, 15];
   const blocks = [

@@ -2,10 +2,8 @@ export const MAPBOX_TOKEN =
   import.meta.env?.VITE_MAPBOX_TOKEN ||
   'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 
-// Deep, even colours after the user's reference map (8 Dec 2026: "it is
-// blended well"), in place of the old bright set (#e6194B, #ffe119,
-// #bfef45...). No two parliaments that touch share a hue; the dark map
-// draws them lighter (BoundaryLayers.jsx).
+// Deep, even colours after a reference map. No two parliaments that touch
+// share a hue; the dark map draws them lighter (BoundaryLayers.jsx).
 export const PARLIAMENT_COLORS = {
   KEPONG: '#d9a521',
   BATU: '#e57a1a',
@@ -41,17 +39,16 @@ export const getParliamentColor = (key) =>
 
 // ONE Mapbox style for both themes, plus satellite.
 //
-// Light and dark used to be two different Mapbox styles, and switching theme
-// swapped between them. That cannot be made fast: react-map-gl asks for a
-// diffed setStyle, but Mapbox refuses to diff styles whose `sprite` URLs
-// differ (dark-v11 vs light-v11) and falls back to a full reload -- new style
-// JSON, new sprite, new glyphs, every source dropped and re-added, every tile
-// re-rendered. Measured at roughly five seconds on a real connection.
+// Switching between two Mapbox styles for light and dark cannot be made
+// fast: react-map-gl asks for a diffed setStyle, but Mapbox refuses to diff
+// styles whose `sprite` URLs differ (dark-v11 vs light-v11) and falls back to
+// a full reload -- new style JSON, new sprite, new glyphs, every source
+// dropped and re-added, every tile re-rendered. Measured at roughly five
+// seconds on a real connection.
 //
 // So the theme is applied as paint on one style instead (see
-// BASEMAP_PALETTES), which the dark mode already did for most of what you
-// see. A theme change is then a handful of setPaintProperty calls with no
-// fetch and no source re-upload. Satellite is still a real style and still
+// BASEMAP_PALETTES). A theme change is then a handful of setPaintProperty
+// calls with no fetch and no source re-upload. Satellite is a real style and
 // swaps, but that is an explicit choice rather than a toggle.
 export const MAP_STYLES = {
   base: 'mapbox://styles/mapbox/dark-v11',
@@ -64,10 +61,10 @@ export const MAP_STYLES = {
 // The basemap's own colours, per theme, applied over MAP_STYLES.base.
 //
 // Read against the layer ids the style actually has, taken from the
-// published stylesheet rather than guessed. Guessing is what broke light
-// mode: the ground layer in dark-v11 is a `background` layer whose id is
-// "land", not "background", so painting "background" was a silent no-op and
-// the map stayed dark under the few patches that did repaint.
+// published stylesheet rather than guessed. A guess breaks light mode: the
+// ground layer in dark-v11 is a `background` layer whose id is "land", not
+// "background", so painting "background" is a silent no-op and the map stays
+// dark under the few patches that do repaint.
 //
 // A theme does NOT have to name every layer. The palette pass restores each
 // layer's published paint before applying a theme (see
@@ -171,9 +168,9 @@ export const isRailLayer = (layerId) => layerId.endsWith('-rail');
 
 export const BASEMAP_ROAD_WIDTH = ['interpolate', ['linear'], ['zoom'], 10, 0.45, 14, 0.9, 18, 1.5];
 
-// The city view (user reference, 1 Dec 2026): tilted 54 deg and turned to
-// -82 deg, so the city is seen from the east. Fitted from the operator's
-// screenshot (the eleven parliament labels, ~4 px rms); the centre and zoom
+// The city view: tilted 54 deg and turned to -82 deg, so the city is seen
+// from the east. Fitted from a reference screenshot (the eleven parliament
+// labels, ~4 px rms); the centre and zoom
 // are only the fallback for a map not yet laid out -- the default view is
 // fitted to the screen (getFullMapCameraOptions in mapViewSettings.js).
 export const KL_CENTER = {
@@ -211,8 +208,7 @@ export const LIVE_HEX_COLUMN_STATES = Object.freeze(['CRITICAL']);
 
 // Percentage of affected lanterns among all registered lanterns inside one
 // hexagon. Keep the map renderer and density legend on this single rule.
-// Quarters since 8 Dec 2026 (user: "x < 25, 25>=x<50, 50>=x<75, 75>=x<100"),
-// in place of < 20 / 20-49 / 50-79 / >= 80. The percentage is a whole number
+// Quarters: < 25, 25-49, 50-74, 75-100. The percentage is a whole number
 // (mapGeoJson.js rounds it), and a hexagon with every lantern affected
 // (100%) is in the top band.
 export const ISSUE_DENSITY_BANDS = [
@@ -318,13 +314,13 @@ export const isIssueStatusSelection = (statuses = []) =>
   statuses.some((status) => status === SITE_ISSUE_STATE || FAULT_STATE_SET.has(status));
 
 // ON and OFF are the operating state of every lantern, a faulty one included
-// (user rule 2026-10-13: operating state is kept apart from health). Fault is
+// (operating state is kept apart from health). Fault is
 // the health count beside them and overlaps both: a lamp-fault lantern that is
 // dark is OFF and a Fault. So ON + OFF is the lantern total, and OFF is
 // derived as its remainder rather than kept as a counter -- which is what
 // keeps an area row's figures adding up whichever source supplied them (the
 // city breakdown, a scoped snapshot, or a pass over device rows), and why
-// folding OFFLINE into OFF needed no per-source arithmetic. `on` must already
+// folding OFFLINE into OFF needs no per-source arithmetic. `on` must already
 // include the lit faulty lanterns (`onFault` where it is counted apart).
 export const countOperationalOff = (stats = {}) =>
   Math.max(0, Number(stats.total || 0) - Number(stats.on || 0));

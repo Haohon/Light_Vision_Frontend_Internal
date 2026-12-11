@@ -1,14 +1,10 @@
 /*
- * A group picked in Historical's group list (user, 10 Nov 2026: "the camera
- * ... brings me somewhere else far from those lanterns ... bring me where I
- * can view all the group ... and a green ring like live").
+ * A group picked in Historical's group list.
  *
- * The camera used to centre on the middle of the group's FAULTS at zoom 18.4
- * or closer. A group along a long or curved road (S_JKL) has its middle on
- * empty ground, and at that zoom none of its lanterns were on screen.
- *
- * Now the camera frames every lantern of the group, and each is ringed in
- * green. A lantern recorded far from the rest of its group (a wrong
+ * The camera frames every lantern of the group, and each is ringed in green,
+ * as on the live map. A group along a long or curved road (S_JKL) has its
+ * middle on empty ground, so centring on it at close zoom would show none of
+ * its lanterns. A lantern recorded far from the rest of its group (a wrong
  * coordinate) is left out of the framing, so one bad position cannot drag
  * the camera across the city.
  */

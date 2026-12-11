@@ -23,8 +23,8 @@ import {
 } from './lanternIncidents';
 
 /*
- * The Historical lantern drawer's Incidents tab (user, 11 Nov 2026; mock-ups
- * of 24 h and 30 d). Loaded only while the tab is open. Data and grouping are
+ * A lantern's incidents, in the Incident details drawer
+ * (IncidentNightDetailsPanel.jsx). Data and grouping are
  * lanternIncidents.js; this draws them:
  *
  *   range chips   24 h (the reviewed window) · 7 d · 30 d, ending where it ends
@@ -34,8 +34,8 @@ import {
  *                 find its card, drag across the strip to keep only that
  *                 stretch (Reset clears it)
  *   cards         newest first, each with its own start and end times
- *                 (a "Go to" jump was removed on 11 Nov: opening another
- *                 night from here loaded the whole Historical page again)
+ *                 (no "Go to" jump: opening another night from here would
+ *                 load the whole Historical page again)
  */
 const LANE_HEIGHT = 18;
 const LABEL_WIDTH = 92;
@@ -392,7 +392,7 @@ export default function IncidentsPanel({ identities, windowStartMs, windowEndMs 
   const [picked, setPicked] = useState(null);
   /*
    * Where the 7 d / 30 d ranges end. Fixed while the operator jumps around
-   * inside them (11 Nov); re-anchored for a new lantern, or when back on 24 h, which
+   * inside them; re-anchored for a new lantern, or when back on 24 h, which
    * always shows the reviewed night.
    */
   const [anchor, setAnchor] = useState({ startMs: windowStartMs, endMs: windowEndMs });

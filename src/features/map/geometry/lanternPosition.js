@@ -85,14 +85,8 @@ export const LANTERN_ARM_HEAD_REACH_M = 1.75;
 /**
  * Where each lantern's mark -- its disc, shadow and click target -- is drawn.
  *
- * Its own recorded coordinate, at EVERY zoom (user report 2026-10-12: "the
- * shadow spot moves when the 3D lantern level shows, and stays moved when I
- * zoom out -- the location is not reliable"). Marks used to be moved out
- * under the 3D lamp heads, which exist only at close zoom: two lanterns
- * within 8 m of each other became one pole at their midpoint and each mark
- * was pushed 1.75 m from it -- 2,021 of Seputeh's 4,770 lanterns, a median
- * 2.9 m and up to 8.7 m from where they are recorded, and only after the 3D
- * threshold had been crossed. The 3D model is built around the marks now
+ * Its own recorded coordinate, at EVERY zoom, so a mark does not move when
+ * the 3D level shows. The 3D model is built around the marks
  * (lanternStructures.js), never the other way round.
  *
  * The one exception is records standing on (nearly) the same spot -- within

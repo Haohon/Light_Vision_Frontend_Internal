@@ -125,8 +125,8 @@ test('30-minute stepping walks 21:30 to 22:00 to 22:30, as specified', () => {
   );
 });
 
-// Until 23 Oct every request was a whole hour, so 22:15 and 22:45 were the
-// same map. Each 15- and 30-minute position is now its own window.
+// Each 15- and 30-minute position is its own window, so 22:15 and 22:45 are
+// different maps.
 test('a sub-hour position asks for its own window inside its hour', () => {
   const steps = buildHistoricalTimeSteps('2026-09-07', 15);
   const quarterPast = steps.find((step) => step.label === '22:15');
@@ -235,7 +235,7 @@ test('sub-hour filtering keeps standing faults, not just ones confirmed in the b
   // Measured against one real hour: of 1682 records in hour 22, 1381 were
   // confirmed BEFORE the hour began. Bucketing by confirmed_at would drop all
   // of them and answer a different question -- new confirmations -- which is
-  // the standing-versus-discrete confusion this map has been fixed for once.
+  // the standing-versus-discrete confusion this map must avoid.
   const cursorEnd = getHistoricalCursorWindowEnd('2026-09-07', 22, 15, 15);
 
   const earlierInTheNight = { confirmed_at: '2026-09-07T11:02:00.000Z' }; // 19:02 MYT
@@ -270,8 +270,8 @@ test('the two hourly counts are named after the semantics the API declares', () 
     HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED,
     'hourly_v2_standing_or_activated_faults',
   );
-  // The old name is kept as an alias so a consumer that has not migrated
-  // still points at the measure the API actually serves.
+  // V2_HEARTBEAT_CLASSIFIED is an alias, so a consumer of that name still
+  // points at the measure the API actually serves.
   assert.equal(
     HISTORICAL_COUNT_SEMANTICS.V2_HEARTBEAT_CLASSIFIED,
     HISTORICAL_COUNT_SEMANTICS.V2_STANDING_OR_ACTIVATED,

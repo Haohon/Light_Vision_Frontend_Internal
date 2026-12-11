@@ -6,12 +6,11 @@ import { getAssetLifecycleSettings, updateAssetLifecycleSettings } from '../../.
 import { queryKeys } from '../../../query/queryKeys';
 
 /*
- * The asset lifecycle periods (user, 2026-10-15): "for those markers which
- * can be updated by operator -- project/construction/accident pole/new
- * lantern -- each one of them should have a configurable lifecycle. Action
- * at the end of the lifecycle: project/construction/accident pole -- prompt
- * operator to update/extend lifecycle (status unchanged)/decommissioned; new
- * lantern -- auto remove marker."
+ * The asset lifecycle periods. Each marker an operator can set -- project /
+ * construction, accident pole, new lantern -- has a configurable period. At
+ * its end a project / construction / accident pole prompts the operator to
+ * update, extend (status unchanged) or decommission; a new lantern's marker
+ * is removed automatically.
  *
  * One card per period. The slider saves when it is let go
  * (assetLifecycleSettingsService). The Newly Installed period applies to
@@ -21,7 +20,7 @@ import { queryKeys } from '../../../query/queryKeys';
  * move them.
  */
 
-// The user's lifecycle table (2026-10-15), in its order.
+// The lifecycle periods, in order.
 const REVIEW_FOOTNOTE = (days) =>
   `After ${days} days an operator reviews it: update or restore, extend, decommission or replace. The marker and status stay until then.`;
 const PERIOD_CARDS = [

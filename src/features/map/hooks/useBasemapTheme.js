@@ -16,23 +16,22 @@ import { useCallback, useEffect, useRef } from 'react';
  * The pristine paint snapshot, per loaded style -- kept outside the hook.
  * The map instance is recycled (`reuseMaps`): leaving the Live Map and coming
  * back mounts a fresh hook on a map whose style still wears the theme it was
- * last painted in. A snapshot held in the hook's own ref was then retaken
+ * last painted in. A snapshot held in the hook's own ref would be retaken
  * from that painted style, so after Live Map -> Statistic -> Live Map in the
- * light theme the "published" land colour was the light theme's white, and
- * switching to dark restored it: a white map with the dark theme's black
- * water and parks on it (reported 2026-11-03). Keyed on the Style object,
- * which only a style load replaces, so a recycled map keeps the snapshot it
- * was first given.
+ * light theme the "published" land colour would be the light theme's white,
+ * and switching to dark would restore it: a white map with the dark theme's
+ * black water and parks on it. Keyed on the Style object, which only a style
+ * load replaces, so a recycled map keeps the snapshot it was first given.
  */
 const pristinePaintByStyle = new WeakMap();
 const styleKeyOf = (map) => map?.style || map;
 /*
  * Which theme each loaded style's labels were last built under -- kept with
- * the style for the same reason. Held in the hook, it was lost on every
+ * the style for the same reason. Held in the hook, it would be lost on every
  * return to the Live Map: light theme, open another page, switch to dark
- * there, come back, and the fresh hook took the recycled map for a first
- * load. It skipped the label rebuild, and every road name kept the light
- * theme's white halo on the dark map (reported 2026-11-20).
+ * there, come back, and the fresh hook would take the recycled map for a
+ * first load, skip the label rebuild, and leave every road name with the
+ * light theme's white halo on the dark map.
  */
 const labelThemeByStyle = new WeakMap();
 
@@ -54,12 +53,10 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // Everything the basemap style needs done to it once it has loaded: our own
   // sprites, the fog, and the label/road/building overrides.
   //
-  // Re-applied on EVERY style load, not just the first. Switching theme swaps
-  // the whole Mapbox style, which takes all of this with it -- and the map
-  // used to be forced to remount instead (a `key` on <Map>, keyed on the
-  // style), throwing away the WebGL context, every source, and the 40k-point
-  // lantern collection just to get this to run again. That remount is what
-  // made the theme button lag.
+  // Re-applied on EVERY style load, not just the first: a style swap takes
+  // all of this with it. Remounting the map instead (a `key` on <Map>) would
+  // throw away the WebGL context, every source, and the 40k-point lantern
+  // collection just to get this to run again.
   // Structure: what the basemap IS, independent of theme. Sprites, which
   // layers exist and which are visible. Runs once per style load, because
   // only a real style swap can undo it.
@@ -102,7 +99,7 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
     // lets the dark palette name only its handful of overrides instead of
     // transcribing the stylesheet's own greys for bridges, tunnels and rail.
     //
-    // Once per style load, and never again: this function is now also run on
+    // Once per style load, and never again: this function is also run on
     // a theme change (so a missed style.load cannot leave the base style's
     // own labels showing), and re-snapshotting there would capture the
     // CURRENT theme's colours as if they were the stylesheet's. "Restore to
@@ -162,8 +159,7 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // already loaded, with no fetch, no source re-upload and no tile refetch.
   //
   // Both themes are painted explicitly. The shared style is a dark one, so
-  // light mode cannot simply leave the defaults alone the way it used to
-  // when it had a light stylesheet of its own.
+  // light mode cannot simply leave the defaults alone.
   const applyBasemapPalette = useCallback(
     (map) => {
       if (!map?.getStyle) return;
@@ -239,10 +235,9 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
    * Symbol paint set AFTER a tile's labels were uploaded never reaches the
    * GPU. Mapbox keeps drawing a label with the values that were in force when
    * its symbol bucket was built, so a theme change updates the style and the
-   * labels carry on in the old theme's colours. Boot in light, switch to
+   * labels carry on in the previous theme's colours. Boot in light, switch to
    * dark, and every road and constituency name keeps the light theme's WHITE
-   * halo on the near-black map -- which is what "the dark theme looks like it
-   * carried the light theme's memory" is.
+   * halo on the near-black map.
    *
    * It is not a stale frame. Measured in the broken state: getPaintProperty
    * already reported the dark values, getFog was correct, the geometry was
@@ -299,9 +294,9 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // A real style swap (satellite) still has to re-apply everything.
   //
   // Attached once and kept, reading the callback through a ref. Depending on
-  // the callback itself meant this listener was removed and re-added on every
-  // theme change, and a style.load arriving in that gap was never handled --
-  // the map then sat on the unmodified Mapbox style, showing every settlement
+  // the callback itself would remove and re-add this listener on every theme
+  // change, and a style.load arriving in that gap would never be handled --
+  // the map would sit on the unmodified Mapbox style, showing every settlement
   // and POI label the structure pass hides and painting road labels with the
   // stylesheet's own full-opacity treatment instead of the theme's.
   useEffect(() => {
@@ -319,7 +314,7 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   }, [isMapReady, mapRef]);
 
   // A theme change repaints the style that is already loaded. This is the
-  // whole cost of the toggle now -- no style fetch, no sources dropped and
+  // whole cost of the toggle -- no style fetch, no sources dropped and
   // re-added, no tiles re-rendered.
   //
   // Structure runs alongside the palette, not just the palette. Hiding the
@@ -351,9 +346,9 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
       apply();
       return undefined;
     }
-    // Never drop the change. The old guard returned here and nothing retried,
-    // so a toggle made while the style was mid-update was simply lost and the
-    // map kept the previous theme's paint.
+    // Never drop the change: a toggle made while the style is mid-update is
+    // applied once the map is idle, or the map keeps the previous theme's
+    // paint.
     map.once?.('idle', apply);
     return () => map.off?.('idle', apply);
   }, [applyBasemapStyleOverrides, isBasemapDark, isMapReady, replaceSymbolBuckets, mapRef]);

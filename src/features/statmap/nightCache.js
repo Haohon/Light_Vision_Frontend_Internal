@@ -1,6 +1,6 @@
 /*
- * The Analytic page's last night, kept in this browser (user, 7 Dec 2026: "can
- * u make this page load faster while when user first click it ? or refresh").
+ * The Analytic page's last night, kept in this browser so the page loads
+ * fast on a return or a refresh.
  *
  * The page needs the night report with a row per lantern -- 48.7 MB of JSON
  * for 38k lanterns, 6-14 s to build, send and parse -- and where each lantern
@@ -101,7 +101,7 @@ export async function writeNightCache(entry, now = Date.now()) {
       const tx = db.transaction(STORE, 'readwrite');
       const store = tx.objectStore(STORE);
       store.put({ ...packNight(entry), savedAt: now }, KEY);
-      // The first format's copy (4 Dec build), not read any more.
+      // A copy in an earlier format, which nothing reads.
       store.delete('latest');
       tx.oncomplete = resolve;
       tx.onerror = resolve;

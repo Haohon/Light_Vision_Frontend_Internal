@@ -8,8 +8,8 @@ import {
 } from '../src/features/map/parliamentBorders.js';
 import { PARLIAMENT_COLORS } from '../src/features/map/mapConstants.js';
 
-// 8 Dec 2026, user, with a reference map: "u can see it is blended well, not
-// like our current map border line, 1 parliament can have 3-4 color".
+// Each shared border is drawn once, blended, so no parliament shows 3-4
+// colours along its outline.
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const GEO = JSON.parse(read('public/data/kuala-lumpur-parlimen.geojson'));
 const LINES = parliamentBorderLines(GEO);
@@ -81,7 +81,7 @@ test('parliament borders: the first owners keep a whole outline in one colour', 
 test('parliament borders: touching parliaments never share a colour', () => {
   const colors = Object.values(PARLIAMENT_COLORS);
   assert.equal(new Set(colors).size, colors.length);
-  // The old bright set is gone.
+  // The bright set below is not used.
   for (const old of ['#e6194B', '#ffe119', '#bfef45', '#fabed4', '#42d4f4']) {
     assert.ok(!colors.includes(old), `${old} is gone`);
   }

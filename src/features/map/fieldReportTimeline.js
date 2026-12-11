@@ -1,7 +1,6 @@
 /*
- * The Field Report timeline (user, 23 Nov 2026, from the "Field report
- * timeline" design): one report's life, as data. Pure: FieldReportTimeline.jsx
- * draws what this returns, and the tests pin it.
+ * The Field Report timeline: one report's life, as data. Pure:
+ * FieldReportTimeline.jsx draws what this returns, and the tests pin it.
  *
  * Sources, all already in the drawer or one indexed request away:
  *   the report        found / recorded / period / latest action / hidden / closed

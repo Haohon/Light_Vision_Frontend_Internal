@@ -160,7 +160,7 @@ export default function useMapPointer({
 
   const interactiveLayerIds = useMemo(() => {
     if (isIncidentMode) {
-      // The areas too: a click on one picks it (user, 7 Dec 2026).
+      // The areas too: a click on one picks it.
       return ['incident-night-hit-area', 'incident-night-core', 'parliament-fill'];
     }
     const layers = ['parliament-fill'];

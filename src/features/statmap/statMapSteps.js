@@ -1,7 +1,5 @@
 /*
- * The Analytic map's click steps, the same as the Live map's (8 Dec 2026,
- * user: "for the analytic map, i want the flow left and right click same with
- * the live map module"):
+ * The Analytic map's click steps, the same as the Live map's:
  *
  *   left click an area        -> that area's view (as picking it in the list)
  *   left click again inside   -> down to the lanterns at that spot: the Live

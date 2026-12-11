@@ -9,7 +9,7 @@ import {
 import { getOperatingState } from '../src/features/map/stateDimensions.js';
 
 /*
-| One operating state: the API's stored one (user rules: the command decides,
+| One operating state: the API's stored one (the command decides,
 | an open fault overrides, nothing ON before the switch-on). On 22 Oct at 18:59
 | the right panel counted 24 Seputeh lanterns ON while the API held every
 | lantern in the city OFF: each live heartbeat carried the rule engine's own
@@ -20,7 +20,7 @@ import { getOperatingState } from '../src/features/map/stateDimensions.js';
 afterEach(() => mock.timers.reset());
 
 // 8ECA as the overview served it at 18:58, and its 18:56 power-up heartbeat
-// as the socket pushed it before the fix.
+// as the socket pushed it.
 const stored8ECA = () => ({
   identity_key: '8ECA',
   node_id: '8ECA',
@@ -60,7 +60,7 @@ test("a live update cannot change a lantern's stored ON / OFF", () => {
   // The reading itself still arrives.
   assert.equal(merged.ack_code, 'E1');
   assert.equal(merged.engine_operating_state, 'ON');
-  // Before the fix the heartbeat's own field replaced the stored one.
+  // A plain spread lets the heartbeat's own field replace the stored one.
   assert.equal({ ...stored8ECA(), ...heartbeat8ECA() }.operating_state, 'ON');
 });
 

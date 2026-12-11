@@ -26,8 +26,8 @@ import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './mapPanelLayout';
 // The layout deliberately mirrors LanternDetailsDrawer: the same shell, grab
 // handle and round close button, an identity card on the left (title, stamp
 // bars, a field grid beside the amber Electrical box) and an analysis card on
-// the right -- since 30 Nov 2026 the Incidents chart that was the Historical
-// drawer's Incidents tab, with the maintenance action under it. An operator
+// the right -- the lantern's Incidents chart, with the maintenance action
+// under it. An operator
 // moving between Live, Historical and Incidents reads the same places for the
 // same kinds of fact.
 
@@ -165,7 +165,7 @@ function IncidentNightDetailsPanel({
           className={`grid min-w-0 gap-2.5 ${isCompact ? 'grid-cols-1 auto-rows-auto' : 'h-full grid-cols-[minmax(320px,0.92fr)_minmax(380px,1.18fr)]'}`}
         >
           {/* Identity card -- the lantern drawer's left column, laid out to
-              fit the dock's fixed height (user, 3 Dec 2026): header, the
+              fit the dock's fixed height: header, the
               lantern, one status line, then the last nights beside the
               fields and Electrical. It scrolls rather than clipping if a
               narrow screen still runs out of room. */}
@@ -240,7 +240,7 @@ function IncidentNightDetailsPanel({
             <div
               className={`grid min-w-0 gap-1.5 ${isCompact ? 'grid-cols-1' : 'grid-cols-[minmax(0,1.2fr)_minmax(0,1fr)]'}`}
             >
-              {/* Last 7 nights (user, 3 Dec 2026): a cell a night, the
+              {/* Last 7 nights: a cell a night, the
                   selected one last, and the history in words. */}
               {nightCells.length > 0 && (
                 <div
@@ -336,10 +336,8 @@ function IncidentNightDetailsPanel({
             </div>
           </div>
 
-          {/* Analysis card -- the Historical drawer's Incidents tab, moved here
-              in place of the incident's own 7-day timeline (user, 30 Nov
-              2026): the lantern's incidents, tickets and field reports over
-              24 h / 7 d / 30 d. Its actions stay below it. */}
+          {/* Analysis card -- the lantern's incidents, tickets and field
+              reports over 24 h / 7 d / 30 d. Its actions stay below it. */}
           <div className="flex min-h-0 min-w-0 flex-col rounded-xl border border-cyan-400/25 bg-cyan-50/25 p-2.5 shadow-sm shadow-cyan-950/5 dark:border-cyan-400/20 dark:bg-slate-900/45">
             <div className={`flex min-h-0 flex-col ${isCompact ? 'max-h-72' : 'flex-1'}`}>
               <DrawerErrorBoundary

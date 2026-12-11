@@ -13,7 +13,7 @@ const preset = (id) => PRESETS.find((entry) => entry.id === id).fields;
 const toldOn = (f) => [1, 2].includes(f.lamp_ctrl);
 const normalVolts = (f) => f.voltage_v >= 206 && f.voltage_v <= 260;
 
-// The engine's device fault layers (s5-api deviceFaultLayerOf): since 6 Nov,
+// The engine's device fault layers (s5-api deviceFaultLayerOf):
 // 5 to under 20 W at 0.04-0.2 A is a lantern fault; any other reading under
 // 20 W is a normal OFF.
 const layerOf = (f) => {

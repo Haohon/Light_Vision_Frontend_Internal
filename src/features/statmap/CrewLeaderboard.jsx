@@ -1,17 +1,15 @@
 /* eslint-disable react/prop-types */
 /*
- * "Where to send a crew first" on the Test map, beside the Site issues panel
- * (user, 19 Nov 2026: "this leaderboard please add to the right hand side
- * beside the site issues side bar, like how the left hand side blackout
- * groups did, the same size of the box").
+ * "Where to send a crew first" on the Analytic map, beside the Site issues
+ * panel, the same size as the Blackout groups board.
  *
- * The road groups and their numbers are the Statistic page's own (its list
- * of the same name, buildRoadNightOutcomes): the road groups with the most
+ * The road groups and their numbers come from buildRoadNightOutcomes: the
+ * road groups with the most
  * faulty lanterns last night, ranked by how many lamps are broken, not by
  * percentage. Pressing a row draws that road on the map.
  *
- * Since 4 Dec 2026 it is a panel of the command-centre layout (right column),
- * each row's share of its road in a badge, red from 20%.
+ * A panel of the command-centre layout (right column), each row's share of
+ * its road in a badge, red from 20%.
  */
 import { Wrench } from 'lucide-react';
 import { sharesOfTop } from './statMapData';

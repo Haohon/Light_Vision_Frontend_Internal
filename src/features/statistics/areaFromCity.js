@@ -1,9 +1,9 @@
 /*
  * An area's live overview, built from the city overview already on the page.
  *
- * Picking an area on the Statistics page used to leave the previous area's
- * numbers on screen under the new name until the area's own overview arrived
- * (keepPreviousData). The city overview already carries what the Today view
+ * Otherwise picking an area on the Statistics page would leave the previous
+ * area's numbers on screen under the new name until the area's own overview
+ * arrives (keepPreviousData). The city overview already carries what the Today view
  * needs per area -- summary.parliament_breakdown (the area's total and status
  * counts, the same numbers its own overview reports) plus every zone and
  * incident tagged with its parlimen -- so the area can be shown at once. The

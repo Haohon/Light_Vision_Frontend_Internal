@@ -1,7 +1,6 @@
 /*
- * The Historical lantern drawer's Incidents tab, as data (user, 11 Nov 2026;
- * mock-ups 24 h / 30 d). Pure: the panel (IncidentsPanel.jsx) draws what this
- * returns, and the tests pin it.
+ * A lantern's incidents, as data. Pure: the panel (IncidentsPanel.jsx) draws
+ * what this returns, and the tests pin it.
  *
  * The API (s5-api lanternIncidents) sends one lantern's rule-engine periods
  * (already merged when under an hour apart), its blackout groups, late power
@@ -244,8 +243,8 @@ export function summarizeIncidents(data = {}, { fromMs, toMs, nowMs = Date.now()
     cursor = Math.max(cursor, end);
   }
   // Every night a fault COVERED, not only the night it started: a fault that
-  // stood for three weeks is three weeks of nights (11 Nov: "21d in fault"
-  // beside "8 of 30 nights" was a contradiction). A night counts when a fault
+  // stood for three weeks is three weeks of nights ("21d in fault" beside
+  // "8 of 30 nights" would be a contradiction). A night counts when a fault
   // overlaps its lit hours, 19:00 -> 07:00 MYT.
   const faultEvenings = new Set();
   for (const [start, end] of spans) {

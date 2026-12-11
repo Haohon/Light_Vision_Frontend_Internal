@@ -13,7 +13,7 @@ export const pageModuleLoaders = {
 };
 
 // 'alerts' (Incidents) is left out while that module is hidden from every
-// role (HIDDEN_PAGES in pageRoutes.js, user 1 Dec 2026); put it back after
+// role (HIDDEN_PAGES in pageRoutes.js); put it back after
 // 'groups' when the module returns.
 const preloadOrder = ['map', 'dashboard', 'lanterns', 'groups', 'reports', 'schedules'];
 const preloadPromises = new Map();

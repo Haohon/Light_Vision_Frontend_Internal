@@ -6,12 +6,11 @@ import CommittedGeoJsonSource from './CommittedGeoJsonSource';
 import { zoneGroupMoveTarget, zoneLayerIds } from '../zoneLayerOrder';
 
 /*
- * The ground round groups of lanterns on the Live and Historical maps
- * (user, 4 Nov): every group of a kind in one layer, a rounded dashed line
- * round each patch of touching 45 m cells (blackoutZones.js; the cells
- * themselves are no longer drawn for either kind -- user, 11 and 12 Nov),
- * a small ring round every member lantern, and a card
- * naming each group. Two kinds of group are drawn this way:
+ * The ground round groups of lanterns on the Live and Historical maps:
+ * every group of a kind in one layer, a rounded dashed line round each
+ * patch of touching 45 m cells (blackoutZones.js; the cells themselves are
+ * not drawn for either kind), a small ring round every member lantern, and
+ * a card naming each group. Two kinds of group are drawn this way:
  *
  *   blackout      lanterns that lost power together, in violet -- Blackout's
  *                 colour in the fault-type list and the hour columns, which
@@ -27,8 +26,8 @@ import { zoneGroupMoveTarget, zoneLayerIds } from '../zoneLayerOrder';
  * would be drawn across them. An empty group list leaves the sources empty.
  *
  * Below CARD_MIN_ZOOM, where an outline is only a few pixels wide, a small
- * pin finds each group from the city view. Above it there is no card any
- * more (user, 5 Nov): the cards covered the lanterns.
+ * pin finds each group from the city view. Above it there is no card: cards
+ * would cover the lanterns.
  */
 
 const ZONE_MIN_ZOOM = 12;
@@ -38,9 +37,9 @@ const CARD_ZOOM_MARGIN = 0.2;
 // moved this far apart: a pin's width.
 const PIN_STACK_PX = 40;
 
-// A member lantern's ring (user, 4 Nov: "a small ring for it"): just outside
-// the lantern dot's red filter ring, 1.75 times the dot (LanternLayers
-// CORE_RADIUS), and on its own where the area shown does not hold the lantern.
+// A member lantern's ring: just outside the lantern dot's red filter ring,
+// 1.75 times the dot (LanternLayers CORE_RADIUS), and on its own where the
+// area shown does not hold the lantern.
 const MEMBER_RING_RADIUS = [
   'interpolate',
   ['exponential', 1.5],
@@ -62,8 +61,7 @@ const MEMBER_RING_RADIUS = [
 const VARIANTS = {
   blackout: {
     id: 'blackout',
-    // Only the outline and its fill, like late power ON (user, 12 Nov: "for
-    // blackout in live and historical map, please disable the hexa showing").
+    // Only the outline and its fill, like late power ON.
     showCells: false,
     palette: {
       dark: {
@@ -87,8 +85,7 @@ const VARIANTS = {
   },
   latePowerOn: {
     id: 'late-power-on',
-    // Only the outline and its fill, no 45 m cell tiles inside (user, 11 Nov:
-    // "for this late power on, I don't want to see the inside hexa tile shape").
+    // Only the outline and its fill, no 45 m cell tiles inside.
     showCells: false,
     palette: {
       dark: {
@@ -339,8 +336,8 @@ function GroupZoneLayers({ kind = 'blackout', zones, isDarkMode, onSelect }) {
         />
       </CommittedGeoJsonSource>
 
-      {/* Zoomed in, the outline alone marks a group: the cards naming each
-          one covered the lanterns (user, 5 Nov). */}
+      {/* Zoomed in, the outline alone marks a group: cards naming each one
+          would cover the lanterns. */}
       {!showCard &&
         zones.labels.map((label) => (
           <ZonePin key={label.id} label={label} onSelect={onSelect} variant={variant} />

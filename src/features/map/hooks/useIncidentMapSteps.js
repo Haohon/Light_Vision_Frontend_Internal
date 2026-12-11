@@ -11,9 +11,7 @@ import {
 import { incidentStepBack, unionBounds } from '../incidentMapSteps';
 
 /*
- * The Incidents map's click steps, the same as the Live and Historical maps'
- * (user, 7 Dec 2026: "make it the same left and right click flow as live and
- * historical"):
+ * The Incidents map's click steps, the same as the Live and Historical maps':
  *   left click an area      -> that area's view, as picking it in the list
  *   left click again inside -> down to the lanterns at that spot (the Live
  *                              map's own fly), wherever the click lands:
@@ -22,9 +20,9 @@ import { incidentStepBack, unionBounds } from '../incidentMapSteps';
  *                              lantern -> the area's view -> the whole city
  *
  * The area's view is the Live map's parliament view -- flat, the boundary
- * framed -- widened to take in the area's own fault lights. It used to frame
- * the lights alone at a tilt: an area with one light was then already at
- * lantern depth, so a right click could never tell the area's view from the
+ * framed -- widened to take in the area's own fault lights. Framed on the
+ * lights alone at a tilt, an area with one light would already be at lantern
+ * depth, so a right click could never tell the area's view from the
  * lanterns.
  */
 

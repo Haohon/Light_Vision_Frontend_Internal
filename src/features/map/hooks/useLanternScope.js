@@ -92,10 +92,9 @@ export default function useLanternScope({
     const lat = Number(focusedIssueArea?.centerLat);
     const radius = Number(focusedIssueArea?.radius || 45);
     if (![lng, lat, radius].every(Number.isFinite) || radius <= 0) return null;
-    // Only the lanterns the column counted (user, 10 Nov: "shows four inside,
-    // but only 3 are power cut"). The column is built from
+    // Only the lanterns the column counted. The column is built from
     // LIVE_HEX_COLUMN_STATES alone, so another fault standing in the same 45 m
-    // cell was drawn inside the hexagon without being in its count.
+    // cell would be drawn inside the hexagon without being in its count.
     return { key: getHexBin(lng, lat, radius).key, radius, states: LIVE_HEX_COLUMN_STATES };
   }, [focusedIssueArea]);
 
@@ -404,13 +403,11 @@ export default function useLanternScope({
 
   /*
    * Where each drawn lantern's mark stands, and which marks share a pole --
-   * from the coordinates alone, never from the zoom (user report 2026-10-12:
-   * "the shadow spot moves when the 3D lantern level shows, and stays moved
-   * when I zoom out"). A mark is its lantern's recorded coordinate; only
-   * records within LANTERN_STACK_RADIUS_M of one another are fanned apart, by
-   * a fixed rule (buildLanternMarkPositions). The 3D poles below are built
-   * around these marks, so the lamp heads sit over them, and nothing here can
-   * change between a zoom in and a zoom out.
+   * from the coordinates alone, never from the zoom. A mark is its lantern's
+   * recorded coordinate; only records within LANTERN_STACK_RADIUS_M of one
+   * another are fanned apart, by a fixed rule (buildLanternMarkPositions). The
+   * 3D poles below are built around these marks, so the lamp heads sit over
+   * them, and nothing here can change between a zoom in and a zoom out.
    *
    * `shared` drives the shared-pole mark size (lanternMarkRadius), which must
    * be known at every zoom the points are drawn at: a radius that switches
@@ -608,7 +605,7 @@ export default function useLanternScope({
 
     if (!selectedParliamentData && !selectedGroup && canonical && typeof canonical === 'object') {
       const offline = Number(canonical.offline || 0);
-      // See the note in the parliament branch: freshness no longer follows
+      // See the note in the parliament branch: freshness does not follow
       // from `offline`. `recent_heartbeats` is the snapshot's own count of
       // lanterns that reported inside the window.
       const cityTotal = Number(overviewSummary.total_lanterns || total);
@@ -721,7 +718,7 @@ export default function useLanternScope({
       }
       if (isLit) counts.on += 1;
       else counts.off += 1;
-      // A fault reported by hand counts as one detected (6 Nov).
+      // A fault reported by hand counts as one detected.
       const hasFault = isFaultIssueState(state) || hasReportedFault(lantern);
       if (isLit && hasFault) counts.onFault += 1;
       if (state === 'CRITICAL') counts.critical += 1;

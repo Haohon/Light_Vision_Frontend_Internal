@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 import { drawerAccess } from '../src/components/map/lanternDrawer/drawerTabs.js';
 
 /*
- * User, 1 Dec 2026: the DBKL role can add a field report. The lantern
+ * The DBKL role can add a field report. The lantern
  * drawer's Field report tab offers the new-report form to anyone holding
  * fieldreports.create (the API grants it to DBKL, operators and managers) or
  * incidents.manage; closing, reviewing and hiding a report stay with
@@ -15,7 +15,7 @@ import { drawerAccess } from '../src/components/map/lanternDrawer/drawerTabs.js'
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 test('the drawer lets fieldreports.create add a report, and only manage the rest', () => {
-  // Since 10 Dec 2026 the rule is in drawerTabs.js, called here directly.
+  // The rule is in drawerTabs.js, called here directly.
   const access = (effective_permissions, status = 'active') =>
     drawerAccess({ status, effective_permissions });
   const rights = (user) => [user.canAddFieldReports, user.canManageFieldReports];

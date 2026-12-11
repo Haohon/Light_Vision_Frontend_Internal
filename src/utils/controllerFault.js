@@ -1,12 +1,12 @@
 /*
- * One meaning per rule (user, 22 Oct 2026: the Rule Matrix). A controller that
+ * One meaning per rule (the Rule Matrix). A controller that
  * will not switch the lamp on is R17 -- Node Fault, Critical -- and R08 is only
  * ever the lamp or driver. R18 (control stuck ON) is the controller's too, by
  * its own rule.
  *
- * The rule engine has graded a controller holding the lamp off as R17 since
- * 22 Oct. The engine before it filed that as R08, so past nights' records
- * still say R08, with the controller's ON/DIM/OFF outputs from the reading
+ * The rule engine grades a controller holding the lamp off as R17. Records
+ * from before 22 Oct filed that as R08, and still say R08, with the
+ * controller's ON/DIM/OFF outputs from the reading
  * told ON behind them (`node_outputs`). ON clear with DIM or OFF set: the node
  * never switched the lamp (lit 0-15% of the time on 12-13 Oct against 99.8%
  * with ON set). Those records are shown as the R17 they are -- its id, name

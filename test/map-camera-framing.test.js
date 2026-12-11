@@ -82,13 +82,12 @@ test('bearing goes flat with the pitch at Parliament', () => {
 });
 
 test('no camera call frames against a hard-coded panel inset', () => {
-  // The old failure mode was a literal { left: 360, right: 360 } baked into
-  // each call, which assumed both panels were open and silently mis-centred
-  // every other layout.
+  // A literal { left: 360, right: 360 } baked into each call assumes both
+  // panels are open and silently mis-centres every other layout.
   const mapView = readMapViewSource();
   const code = mapView.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
   assert.ok(!/left:\s*360/.test(code), 'hard-coded left panel inset remains');
   assert.ok(!/right:\s*360/.test(code), 'hard-coded right panel inset remains');
-  // And the pitch the 2D rule replaced must not be re-hardcoded at a fit.
+  // And PARLIAMENT_CAMERA_PADDING must not be hard-coded at a fit.
   assert.ok(!/padding:\s*PARLIAMENT_CAMERA_PADDING/.test(code));
 });

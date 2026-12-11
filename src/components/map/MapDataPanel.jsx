@@ -39,8 +39,8 @@ import { arePanelHintsVisible, isInferredStatusVisible } from '../../utils/mapAu
 
 // This panel owns live status and issue filtering: every row below writes the
 // same `selectedMapStatuses` array the map layers read. One Operating state
-// row and one Device fault / Site issue / Asset condition row stack (user,
-// 17 Nov 2026): OFF then Lantern fault shows the lanterns that are both
+// row and one Device fault / Site issue / Asset condition row stack: OFF
+// then Lantern fault shows the lanterns that are both
 // (stateDimensions.js toggleStackedFilter).
 
 // Asset conditions: one row per field report type. Project /
@@ -67,7 +67,7 @@ const LIFECYCLE_ROWS = [
   },
 ];
 
-// The Control Profile section (user spec 2026-10-20): the target each lantern
+// The Control Profile section: the target each lantern
 // should be at now, and what set it. Every tile is a map filter.
 const CONTROL_SOURCE_TILES = [
   {
@@ -132,8 +132,8 @@ function MapDataPanel({
   // Nothing has loaded: every count is unknown and shown as a dash, never 0.
   isLiveDataUnavailable = false,
   stateCounts = null,
-  // The Historical map renders this same panel for the reviewed hour (user
-  // spec 2026-10-20): its own subtitle ("SEPUTEH · 19 Oct 2026 · 21:00"), the
+  // The Historical map renders this same panel for the reviewed hour: its
+  // own subtitle ("SEPUTEH · 19 Oct 2026 · 21:00"), the
   // evening its late power ON row is about, a note when its rows cannot be
   // pressed, and its faults-per-hour section under the others.
   subtitleOverride = null,
@@ -144,7 +144,7 @@ function MapDataPanel({
   // (the city view, or still loading).
   stackedFilterCount = null,
   // Of those, how many carry the second row's mark (inside an area, the
-  // Operating state row filters and the other row marks; user, 18 Nov 2026).
+  // Operating state row filters and the other row marks).
   stackedMarkedCount = null,
 }) {
   const toggleSection = (section) => {
@@ -152,7 +152,7 @@ function MapDataPanel({
   };
 
   /*
-   * The four sections (user rule 2026-10-13): Operating state, Device faults,
+   * The four sections: Operating state, Device faults,
    * Site issues and Asset conditions. Every number is the set of
    * lanterns its row shows on the map: MapView counts them with the same
    * classification the filter runs (stateDimensions.js, stateCounts). A dash
@@ -160,9 +160,8 @@ function MapDataPanel({
    * nothing detects it yet.
    */
   const counts = stateCounts;
-  // The rows' explanations are hover tooltips, not lines under the labels
-  // (8 Dec 2026, user: "remove all this sub word from the live map right side
-  // bar for every role"). DBKL gets neither (user, 3 Nov).
+  // The rows' explanations are hover tooltips, not lines under the labels,
+  // for every role. DBKL gets neither.
   const hintMode = arePanelHintsVisible() ? HINTS_AS_HOVER : false;
   const countsPending =
     isLiveDataLoading || isLiveDataUnavailable || !counts || counts.loading === true;
@@ -364,8 +363,8 @@ function MapDataPanel({
               />
             </div>
             {/* ON + OFF + Project / Construction / Accident + UNKNOWN is every
-                registered lantern, each drawn in its own colour (user rule
-                2026-10-14). The operating state is the API's stored one
+                registered lantern, each drawn in its own colour. The
+                operating state is the API's stored one
                 (lanternStateService): switched on or off by a heartbeat, or
                 by the lantern's own lit cycle starting or ending -- inferred,
                 and ringed on the map, until a heartbeat confirms it. A fault
@@ -384,7 +383,7 @@ function MapDataPanel({
                 swatch={<StatusDot className="h-2.5 w-2.5 bg-[#3b82f6]" />}
                 label="OFF"
                 // Switched off, or switched on but not operating (an open lamp or
-                // controller fault; user rule, 22 Oct).
+                // controller fault).
                 hint={inferredHint(counts?.inferred?.OFF, 'Switched off')}
                 count={count(counts?.operating?.OFF)}
                 countTone={isFilterActive(STATE_FILTER.OFF) ? 'info' : 'neutral'}
@@ -409,8 +408,8 @@ function MapDataPanel({
           </PanelSection>
 
           {/* Where each lantern's control comes from: its timetable, or a
-              manual command. The ON / DIM / OFF target tiles were taken out
-              (user, 4 Nov). No compliance check. */}
+              manual command. No ON / DIM / OFF target tiles and no
+              compliance check. */}
           <PanelSection
             label="Control profile"
             iconClassName="text-sky-400"
@@ -464,7 +463,7 @@ function MapDataPanel({
             onToggle={() => toggleSection('device')}
             count={deviceFaultTotal}
           >
-            {/* User rule 6 Nov 2026: every fault the system detects, on the
+            {/* Every fault the system detects, on the
                 lamp or on its node, counts as a Lantern fault. Node fault is
                 only what an operator reports from a lantern's Field report
                 tab; any row here or under Site issues can be reported so. */}
@@ -486,7 +485,7 @@ function MapDataPanel({
                 count={count(counts?.device?.NODE)}
                 countTone="warn"
               />
-              {/* A warning (user, 29 Oct): the voltage sensor reads 0 V while
+              {/* A warning: the voltage sensor reads 0 V while
                   the zero-cross sees mains. */}
               <FilterSubRow
                 {...rowFilterProps(STATE_FILTER.DEVICE_NODE_DEGRADED, 'degraded nodes')}
@@ -570,7 +569,7 @@ function MapDataPanel({
             isOpen={openDataSections.lifecycle}
             onToggle={() => toggleSection('lifecycle')}
           >
-            {/* Newly Installed first (user, 2026-10-15): in service, drawn in
+            {/* Newly Installed first: in service, drawn in
                 its usual colour with a green ring and badge. Then the lanterns
                 not expected to work, marked from a field report on the
                 lantern's card; they raise no fault and no site issue. */}
@@ -597,7 +596,7 @@ function MapDataPanel({
                 />
               ))}
             </div>
-            {/* Pending Review (user, 2026-10-15): the project / construction
+            {/* Pending Review: the project / construction
                 and accident pole lanterns whose lifecycle period has ended,
                 still out of service as they were until an operator reviews
                 them. The last row of the section, under a divider. Pressing

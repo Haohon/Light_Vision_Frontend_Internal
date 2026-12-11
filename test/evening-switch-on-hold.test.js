@@ -10,10 +10,10 @@ import {
 import { getLanternOffReason, splitOperationalOff } from '../src/features/map/offReasons.js';
 
 /*
-| The evening switch-on hold (user rule, 2026-10-07): no lantern is shown lit
+| The evening switch-on hold: no lantern is shown lit
 | before the 19:00 switch-on. S3 feeders are energised from about 18:43 and
 | some lamps light as soon as mains arrives, so on 6 Oct 8F1B (Jalan Radin)
-| showed ON from 18:53. From 19:00 the latest reading decides as before.
+| showed ON from 18:53. From 19:00 the latest reading decides.
 */
 
 const MYT = (hour, minute = 0, second = 0) => Date.UTC(2026, 9, 6, hour - 8, minute, second);
@@ -93,7 +93,7 @@ test('a fault before 19:00 still shows as a fault', () => {
     rule_id: 'R18',
     last_seen: new Date(MYT(18, 43, 42)).toISOString(),
   });
-  // R18 is the node's relay; since 6 Nov it counts as a lantern fault.
+  // R18 is the node's relay; it counts as a lantern fault.
   assert.equal(getLanternDisplayState(r17).state, 'LANTERN_FAULT');
   assert.equal(getLanternIssueState(r17), 'LANTERN_FAULT');
 });

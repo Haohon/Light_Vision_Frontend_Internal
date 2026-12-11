@@ -13,14 +13,14 @@ export const PROBLEM_NAMES = Object.freeze({
   R13: 'Area blackout',
   R14: 'Pole or equipment problem',
   R15: 'Unstable power (flickering)',
-  // Rule numbers are the user's workbook's since 21 Oct 2026: R17 is the
+  // Rule numbers are the rule workbook's: R17 is the
   // controller failing to switch the lamp ON, R18 failing to switch it OFF.
   R16: 'Current sensor problem',
   R17: 'Lamp failed to turn on',
   R18: "Light won't switch off",
   R19: 'Sensor problem',
   R20: 'Controller and current sensor problem',
-  // Node degraded (27 Oct): the controller says the command failed, but the
+  // Node degraded: the controller says the command failed, but the
   // lamp did what it was told.
   R21: 'Node degraded: says switch-on failed, lamp is lit',
   R22: 'Node degraded: says switch-off failed, lamp is off',

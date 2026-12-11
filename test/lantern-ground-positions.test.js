@@ -23,13 +23,11 @@ import {
 /*
 | A lantern's mark stays where the lantern is recorded, at every zoom.
 |
-| Reported 2026-10-12: the shadow spots moved when the 3D lantern level came
-| up, and stayed moved on the way out. Marks used to be pushed out under the
-| 3D lamp heads -- two lanterns within 8 m became one pole at their midpoint
-| and each mark went 1.75 m from it -- 2,021 of Seputeh's 4,770 lanterns, a
-| median 2.9 m and up to 8.7 m, and only once the 3D structures existed. The
-| marks now come from the coordinates alone and the poles are built around
-| them, so each lamp head sits over its own mark.
+| The marks come from the coordinates alone and the poles are built around
+| them, so each lamp head sits over its own mark. Pushing marks out under the
+| 3D lamp heads (two lanterns within 8 m as one pole at their midpoint, each
+| mark 1.75 m from it) moved 2,021 of Seputeh's 4,770 lanterns, a median
+| 2.9 m and up to 8.7 m, when the 3D lantern level came up (2026-10-12).
 */
 
 const at = (origin, dx, dy, extra = {}) => {

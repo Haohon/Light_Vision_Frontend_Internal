@@ -1,13 +1,11 @@
 /*
- * Statistics' Parliament Health in the Live map's own sections (user, 10 Nov
- * 2026: "rearrange the issue type, following what live map ... the type of
- * status/issue shall show in here").
+ * Statistics' Parliament Health in the Live map's own sections.
  *
  * Each area is counted exactly as the Live map's right panel counts an open
  * area: countStateDimensions over that area's network, from the same area
  * payload (fetchMapDetailOverview, shared query cache). So the bars and the
- * panel can never disagree, and no old category (Critical, Supply Fault,
- * Sensor Fault, Day Burner, Asset Event) survives here.
+ * panel can never disagree, and no other category (Critical, Supply Fault,
+ * Sensor Fault, Day Burner, Asset Event) appears here.
  *
  * The four sections overlap -- an OFF lantern can carry a Lantern fault -- so
  * each is its own bar, never one stack.
@@ -134,8 +132,8 @@ export function liveAreaSectionRow(name, payload, at = Date.now()) {
 
 /*
  * The areas' rows added up: the scope's figures as the Live map's right
- * panel counts them (Statistics' Live Lantern State, user 23 Nov 2026: use
- * the current names and data). Late power ON counts once any area's evening
+ * panel counts them (Statistics' Live Lantern State), in the same names.
+ * Late power ON counts once any area's evening
  * is judged; every area shares the evening.
  */
 export function sumLiveAreaRows(rows = []) {

@@ -11,7 +11,7 @@ import {
 } from '../src/features/map/latePowerOnGroups.js';
 
 /*
-| Late power ON groups (user, 2 Nov): the API groups the late lanterns that
+| Late power ON groups: the API groups the late lanterns that
 | came on together the way blackout groups are found, and the map outlines
 | them while Late power ON is the filter. Groups as the API sent them for
 | 1 Nov (positions trimmed).
@@ -114,8 +114,8 @@ test('each group becomes one outline, named with its clock and how late it was',
   assert.ok(built.zones.features.length >= 3);
 });
 
-// User, 5 Nov ("group as a whole group"): a group's first and last power-up,
-// its delay range and gateways reach the pin.
+// A group's first and last power-up, its delay range and gateways reach the
+// pin.
 test('a whole group carries its power-up span, delay range and gateways', () => {
   const { zones } = latePowerOnZoneInputs([
     {
@@ -189,7 +189,7 @@ test('no groups, nothing drawn', () => {
 });
 
 test('a group picked in the left list keeps only its own late lanterns, placed and counted by them', () => {
-  // User, 3 Nov: SP_KLS showed Late power ON 18, but the map lit every late
+  // 3 Nov: SP_KLS showed Late power ON 18, but the map lit every late
   // group in Seputeh.
   const groups = [
     {
@@ -228,11 +228,10 @@ test('a group picked in the left list keeps only its own late lanterns, placed a
 });
 
 /*
-| 4 Nov (user): a late power ON outline is the map's own 45 m cells --
-| getHexBin's grid, the 3D issue columns' cells, the ones the API finds a
-| lantern's peers in -- that hold a late lantern, every group in one layer:
-| "those inside and covered by the outside need no overlapping circle or
-| area, just show one layer", and each lantern only a small ring.
+| A late power ON outline is the map's own 45 m cells -- getHexBin's grid,
+| the 3D issue columns' cells, the ones the API finds a lantern's peers in --
+| that hold a late lantern, every group in one layer with no overlapping
+| shapes, and each lantern only a small ring.
 */
 const cellOf = (q, r) => mapHexCell(q, r, 45).center;
 const cellKeys = (built) => built.hexes.features.map((cell) => cell.properties.cell).sort();

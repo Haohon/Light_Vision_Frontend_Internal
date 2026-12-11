@@ -4,10 +4,10 @@
  *
  * Mounting first does not decide it. react-map-gl adds a layer, at the top,
  * in whichever render first finds the style loaded, and GroupZoneLayers is
- * memoised: with no zone data changing, its layers were only added on a later
- * `styledata` render, after the lantern layers had been. The late power ON
- * fill, outline and member rings were then drawn over the lantern dots and
- * the out-of-service X (found 3 Nov by the map fingerprint test, 2 runs in 3).
+ * memoised: with no zone data changing, its layers can be added only on a
+ * later `styledata` render, after the lantern layers. The late power ON
+ * fill, outline and member rings are then drawn over the lantern dots and
+ * the out-of-service X (2 runs in 3 of the map fingerprint test).
  */
 
 // Each zone group's layers, bottom to top, as GroupZoneLayers declares them.

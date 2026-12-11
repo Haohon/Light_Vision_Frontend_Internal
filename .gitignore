@@ -10,7 +10,7 @@ lerna-debug.log*
 node_modules
 dist
 dist-ssr
-# Old deploy copies (scripts/deploy-v2.sh keeps one, in /opt/s5/backups).
+# Build folders made while deploying (scripts/deploy-v2-container.sh).
 dist-prev-*
 dist-next
 dist-rollback

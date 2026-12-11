@@ -6,10 +6,10 @@ import { isAlertOnLiveMap, liveMapIncidentIndex } from '../src/api/incidents.js'
 /*
  * The Incidents page only shows an alert as ACTIVE when the live map also has
  * that lantern faulted, so a stale latched alert cannot be presented as a live
- * problem. That gate was indexing `overview.incidents` -- zone-level aggregates
- * with synthetic ids ("INC-1") and no lantern identity -- while alerts are keyed
- * by node id. Nothing ever matched, so the page read "No active incidents" with
- * 5,849 active alerts stored and four lanterns faulted on the map.
+ * problem. The gate indexes the faulted lanterns: alerts are keyed by node
+ * id, and `overview.incidents` (zone aggregates with synthetic ids, "INC-1")
+ * matched none, so the page read "No active incidents" with 5,849 active
+ * alerts stored and four lanterns faulted on the map.
  *
  * The shapes below are from a live /analytics/lantern-overview response for
  * 2026-09-09 and the matching /alerts/active page.

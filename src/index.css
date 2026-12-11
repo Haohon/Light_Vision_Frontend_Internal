@@ -73,8 +73,8 @@ body .app-header-nav .font-black {
   font-weight: 800 !important;
 }
 
-/* 9 Dec 2026: the login page keeps mockup B's bold headings and labels
-   (LoginPage.jsx loads Inter's bold weights while it is open). */
+/* The login page keeps its bold headings and labels (LoginPage.jsx loads
+   Inter's bold weights while it is open). */
 body .login-page .font-semibold {
   font-weight: 600 !important;
 }
@@ -98,8 +98,8 @@ body .login-page .placeholder\:font-normal::placeholder {
   }
 }
 
-/* Some legacy pages were built with fixed dark utility classes instead of
-   dark: variants. These scoped overrides let the global light theme reach them. */
+/* Some pages use fixed dark utility classes instead of dark: variants. These
+   scoped overrides let the global light theme reach them. */
 .theme-light {
   background: #f8fafc !important;
   color: #0f172a !important;

@@ -11,15 +11,15 @@ import {
 /*
  * What a selected lantern's newest gateway (Kafka) reading adds to its map
  * record: the reading's registers, and a fault the map does not show yet.
- * Moved out of useSelectedLanternState so it can be tested.
+ * Kept apart from useSelectedLanternState so it can be tested.
  *
  * The API has already resolved the record's status from the engine's state,
  * its exceptions included: R10 is a warning, not a status, and an R12 latched
  * at the scheduled switch-off is OFF. Restating that status from the raw rule
- * replaced the API's verdict on every click -- 7C5A (R10) and 8F52 (R12 at
- * 07:00) moved to Individual supply loss when selected (30 Oct). So the
- * engine's rule is written only onto a record without the API's verdict, and
- * a warning only ever as the warning.
+ * would replace the API's verdict on every click -- on 30 Oct, 7C5A (R10)
+ * and 8F52 (R12 at 07:00) would move to Individual supply loss when
+ * selected. So the engine's rule is written only onto a record without the
+ * API's verdict, and a warning only ever as the warning.
  *
  * Returns null while the reading is still loading, `{ node, patch: null }`
  * when there is nothing to add.

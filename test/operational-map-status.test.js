@@ -15,10 +15,10 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 /*
  * The Operational Map presents three statuses -- ON yellow, OFF blue, FAULT
  * red -- and OFFLINE is not one of them. A lantern that has stopped reporting
- * is presented as OFF; its real connectivity moved to the lantern's own detail
- * card, next to last_seen.
+ * is presented as OFF; its real connectivity is shown on the lantern's own
+ * detail card, next to last_seen.
  *
- * These tests hold the two properties the whole change rests on: the three
+ * These tests hold the two properties this rests on: the three
  * statuses partition every lantern with nothing left over, and no grey/offline
  * marker survives anywhere in the map's paint.
  */
@@ -53,7 +53,7 @@ test('a lantern that stopped reporting is presented as OFF, never as OFFLINE', (
   assert.equal(toOperationalStatus('OFFLINE'), 'OFF');
   assert.equal(toOperationalStatus('UNKNOWN'), 'OFF');
   // Still recognisable as connectivity where that distinction is wanted --
-  // the detail card -- even though the map no longer draws it.
+  // the detail card -- even though the map does not draw it.
   assert.ok(isConnectivityOnlyState('OFFLINE'));
   assert.ok(isConnectivityOnlyState('UNKNOWN'));
   assert.ok(!isConnectivityOnlyState('OFF'));
@@ -72,7 +72,7 @@ test('lit means ON and every counted issue means FAULT', () => {
 });
 
 test('ON + OFF add up to the registered total, with Fault counted beside them', () => {
-  // User rule 2026-10-13: ON and OFF are the operating state of every lantern,
+  // ON and OFF are the operating state of every lantern,
   // a faulty one by whether it is lit, and Fault is health on top. Counts as a
   // parliament rollup produces them: `off` was never incremented for a silent
   // lantern, which is exactly why it is derived rather than read. `on` already
@@ -98,7 +98,7 @@ test('a source disagreeing with itself cannot produce a negative OFF', () => {
   // Two snapshots 60s apart can report an ON above the total they were
   // measured against; the row must still render a number.
   assert.equal(countOperationalOff({ total: 10, on: 12 }), 0);
-  // Faults no longer come out of OFF: a dark faulty lantern is OFF.
+  // Faults do not come out of OFF: a dark faulty lantern is OFF.
   assert.equal(countOperationalOff({ total: 10, on: 8, issues: 5 }), 2);
   assert.equal(countOperationalOff({}), 0);
 });
@@ -155,7 +155,7 @@ test('no lantern paint expression carries an OFFLINE branch', () => {
     ['lanternPaint.js', paint],
     ['LanternLayers.jsx', layers],
   ].forEach(([name, source]) => {
-    // Comments explain why OFFLINE is gone; no expression may still branch on it.
+    // Comments may name OFFLINE; no expression may branch on it.
     const code = source.replace(/\/\/.*$/gm, '').replace(/\/\*[\s\S]*?\*\//g, '');
     assert.ok(!code.includes('OFFLINE'), `${name} still branches on OFFLINE`);
   });
@@ -168,7 +168,7 @@ test('the dedicated grey offline marker layers are gone', () => {
   assert.ok(!layers.includes('showOfflineLanterns'));
 
   // Their ids were hit-test targets, so a leftover reference would make the
-  // map query a layer that no longer exists.
+  // map query a layer that does not exist.
   const constants = read('src/features/map/mapConstants.js');
   assert.ok(!constants.includes('lantern-offline-overview-dot'));
   assert.ok(!constants.includes('offline-selection-highlight'));
@@ -186,8 +186,8 @@ test('lantern colour is driven by status, and status has three branches', () => 
 });
 
 test('the status panel offers four operating states, each with its own map colour', () => {
-  // User rule 2026-10-14: ON yellow, OFF blue, Project / Construction /
-  // Accident violet, UNKNOWN brown (it was drawn as OFF until then).
+  // ON yellow, OFF blue, Project / Construction / Accident violet, UNKNOWN
+  // brown.
   const panel = read('src/components/map/MapDataPanel.jsx');
   assert.ok(panel.includes('label="ON"'));
   assert.ok(panel.includes('label="OFF"'));

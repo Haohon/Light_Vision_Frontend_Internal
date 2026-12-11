@@ -1,8 +1,8 @@
 /*
  * Order for the Statistics page's "Lantern switch-on and early-off evidence"
  * table. The night's lantern list arrives sorted by fault severity (it feeds
- * the classification table too), so the switch-on table's first 250 rows were
- * whatever faults sorted first -- after SELMOS stopped, all "No data". This
+ * the classification table too), so the switch-on table's first 250 rows
+ * would be whatever faults sort first -- with SELMOS stopped, all "No data". This
  * puts what a switch-on review is for at the top: late, never on, early off,
  * then on time, and lanterns with no readings last.
  */

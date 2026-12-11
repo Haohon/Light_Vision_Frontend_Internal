@@ -3,7 +3,7 @@ import { foldNodeIntoLantern } from '../features/statistics/blameNodeOnLantern.j
 
 export const getDashboardSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
+  // Every fault detected on a node is the lantern's (blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/dashboard-summary${query ? `?${query}` : ''}`, {
     fallback: {},
     signal,
@@ -24,7 +24,7 @@ export const getLanternOverview = ({ signal, ...params } = {}) => {
 // fired on selection. `identities` is a comma-joined list of the lantern's
 // own known aliases (node_id / eui64 / lantern_id); the backend dedupes and
 // matches any of them against one indexed column, so passing more than one
-// costs nothing. See lanternHeartbeatHistory in analyticsController.js for
+// costs nothing. See lanternHeartbeatHistory in analytics/lanternHistory.js for
 // why this exists as its own endpoint rather than reusing the heatmap-replay
 // history the drawer already (uselessly) fetches on every selection.
 // `days` is a lookback from now; `from`/`to` name an absolute window instead,
@@ -43,7 +43,7 @@ export const getLanternHeartbeatHistory = ({ signal, ...params } = {}) => {
 // window. This is the FAULT authority for the Historical page's status
 // timeline: raw telemetry can only re-derive the workbook rows its registers
 // reach, and none of them once the lantern goes quiet -- see the note on
-// lanternRuleTimeline in analyticsController.js.
+// lanternRuleTimeline in s5-api's analytics/lanternHistory.js.
 export const getLanternRuleTimeline = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
   return apiGetOptional(`/analytics/lantern-rule-timeline${query ? `?${query}` : ''}`, {
@@ -143,7 +143,7 @@ export const getHistoricalIssueTrend = ({ signal, ...params } = {}) => {
 };
 export const getLanternOperations = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
+  // Every fault detected on a node is the lantern's (blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/lantern-operations${query ? `?${query}` : ''}`, {
     fallback: {},
     signal,
@@ -151,7 +151,7 @@ export const getLanternOperations = ({ signal, ...params } = {}) => {
 };
 export const getNightOperationSummary = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
+  // Every fault detected on a node is the lantern's (blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/night-operation-summary${query ? `?${query}` : ''}`, {
     fallback: {},
     timeout: 60000,
@@ -173,7 +173,7 @@ export const getNightOperationWarnings = ({ signal, ...params } = {}) => {
 };
 export const getNightOperationTrend = ({ signal, ...params } = {}) => {
   const query = new URLSearchParams(params).toString();
-  // Every fault detected on a node is the lantern's (6 Nov, blameNodeOnLantern.js).
+  // Every fault detected on a node is the lantern's (blameNodeOnLantern.js).
   return apiGetOptional(`/analytics/night-operation-trend${query ? `?${query}` : ''}`, {
     fallback: { rows: [] },
     timeout: 60000,

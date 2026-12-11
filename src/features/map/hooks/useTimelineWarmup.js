@@ -16,9 +16,9 @@ export default function useTimelineWarmup({
   queryClient,
   selectedParliamentData,
 }) {
-  // Switching tab used to mean waiting on a code-split chunk AND a first
-  // request before either sidebar could render -- the Suspense boundaries had
-  // nothing to show, so the operator got a bare map. Warming both on intent
+  // Cold, switching tab means waiting on a code-split chunk AND a first
+  // request before either sidebar can render -- the Suspense boundaries have
+  // nothing to show, so the operator gets a bare map. Warming both on intent
   // (hover/focus of the mode tab, and once after the live map settles) moves
   // that work off the click.
   const warmedTimelineModesRef = useRef(new Set());
@@ -84,9 +84,9 @@ export default function useTimelineWarmup({
   //
   // But not before the live map has its own data. The warm-up is ~10
   // historical and incident requests that each cost the API seconds on a cold
-  // cache; started on first idle they ran beside the live bootstrap and the
-  // area request, and the operator watched "scoped request in flight" for 20s+
-  // (2026-09-23). The ceiling keeps a live fetch that never resolves from
+  // cache; started on first idle they would run beside the live bootstrap and
+  // the area request, and the operator would watch "scoped request in flight"
+  // for 20s+. The ceiling keeps a live fetch that never resolves from
   // suppressing the warm-up for good.
   const isLiveMapReadyForWarmup =
     !isLiveOverviewPending &&

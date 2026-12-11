@@ -163,9 +163,9 @@ export default function useParliamentData({
           offScheduled: 0,
           offManualOverride: 0,
           offReasonsKnown: false,
-          // Faulty lanterns by their operating state (user rule 2026-10-13: ON
-          // and OFF count every lantern, a faulty one by whether it is lit, and
-          // Fault counts it again as health). The API's breakdown counts faults
+          // Faulty lanterns by their operating state (ON and OFF count every
+          // lantern, a faulty one by whether it is lit, and Fault counts it
+          // again as health). The API's breakdown counts faults
           // in neither ON nor OFF, so these are what turn its figures into
           // operating ones: `onFault` joins its ON, and `offFault` is the OFF
           // breakdown's "Off with a fault". Counted from the faults the browser
@@ -178,7 +178,7 @@ export default function useParliamentData({
         nodes.forEach((node) => {
           const state = getLanternCountedState(node);
           const isLit = getLanternOperatingState(node) === 'ON';
-          // A fault reported by hand counts as one detected (6 Nov).
+          // A fault reported by hand counts as one detected.
           const hasFault = isFaultIssueState(state) || hasReportedFault(node);
           if (isLit) online += 1;
           if (hasFault) issues += 1;
@@ -213,9 +213,8 @@ export default function useParliamentData({
             on: 0,
             off: 0,
             issues: 0,
-            // Lantern fault + Node fault only: the left panel's Fault share
-            // (user, 10 Nov: "only include node fault and lantern fault,
-            // others not contribute"). Site issues stay in `issues`.
+            // Lantern fault + Node fault only: the left panel's Fault share.
+            // Site issues stay in `issues`.
             deviceFaults: 0,
             onFault: 0,
             offline: 0,
@@ -296,7 +295,7 @@ export default function useParliamentData({
               off: hasLoadedDevices ? existing.off : groupOff,
               issues: hasLoadedDevices ? existing.issues : groupIssues,
               // Before the area's lanterns are in: the zone's lantern, node
-              // and sensor faults (a sensor fault is the lantern's, 6 Nov).
+              // and sensor faults (a sensor fault is the lantern's).
               deviceFaults: hasLoadedDevices
                 ? existing.deviceFaults
                 : Number(zone.faulty || zone.lantern_fault || 0) +
@@ -310,14 +309,14 @@ export default function useParliamentData({
         // Whether or not this parliament's device rows are loaded, its counters
         // come from the canonical breakdown. The scoped rows the browser holds
         // are re-classified client-side against a heartbeat freshness window, so
-        // counting them here produced a second, disagreeing answer that appeared
-        // only after drilling in - the `1 ON` that became `0 ON` on click. The
-        // rows still drive the markers and the group cards;
-        // they no longer redefine how many lanterns are ON.
+        // counting them here would give a second, disagreeing answer that
+        // appears only after drilling in (`1 ON` becoming `0 ON` on click). The
+        // rows drive the markers and the group cards, not how many lanterns
+        // are ON.
         if (canonical) {
           const counts = canonical.status_counts || {};
-          // Keep the old resilience: if a breakdown row somehow carries no total,
-          // loaded device rows are a better answer than zero.
+          // If a breakdown row somehow carries no total, loaded device rows are
+          // a better answer than zero.
           operationalStats.total = Number(
             canonical.total_lanterns || (hasScopedDeviceRows ? nodes.length : 0),
           );
@@ -346,12 +345,12 @@ export default function useParliamentData({
           operationalStats.pendingConfirmation = Number(counts.pending_confirmation || 0);
           operationalStats.unclassified = Number(counts.unclassified || 0);
           operationalStats.offline = Number(counts.offline || 0);
-          // Freshness is its own axis now and cannot be derived from `offline`:
+          // Freshness is its own axis and cannot be derived from `offline`:
           // a lantern that stopped reporting is counted under the state it last
           // held (ON, OFF or a fault), not under offline, so `total - offline`
           // would report almost the whole fleet as fresh. The snapshot resolves
           // and sends both counts; fall back to the freshness of the loaded
-          // rows rather than to arithmetic that no longer holds.
+          // rows rather than to arithmetic that does not hold.
           operationalStats.freshTelemetry = Number.isFinite(Number(canonical.fresh_count))
             ? Number(canonical.fresh_count)
             : nodes.filter((node) => isFreshTelemetry(node)).length;
@@ -557,7 +556,7 @@ export default function useParliamentData({
      *
      * Measured 2026-09-18 against staging: a scoped parliament snapshot is
      * 0.8-4.5 MB and costs the API **2.8-3.9s** to build, so the sweep is
-     * eleven of those. Three lanes meant a click landed behind three of them
+     * eleven of those. With three lanes a click lands behind three of them
      * at the database, not merely on a busy connection pool -- and the numbers
      * are not close. Time from clicking BANDAR TUN RAZAK to its full 5,152
      * lanterns being drawn:
@@ -566,7 +565,7 @@ export default function useParliamentData({
      *   clicked 1.5s after load, mid-sweep ................... 35.9s
      *
      * The sweep exists to make that click fast, and at three lanes from a
-     * standing start it was doing the exact opposite for the first half-minute
+     * standing start it does the exact opposite for the first half-minute
      * of every session -- which is precisely when the first click happens.
      * So: yield the opening seconds entirely, then trickle. The sweep takes
      * longer to finish and that is the right trade, for the same reason the
@@ -599,8 +598,8 @@ export default function useParliamentData({
         const points = normalizeLanternOverview(payload)?.points;
         if (!points?.length) return;
         const entries = [];
-        // A slice per idle callback: one area in one go was a ~400 ms task
-        // (26 Oct, headless), and a click landing in it waited that long.
+        // A slice per idle callback: one area in one go is a ~400 ms task
+        // (measured headless), and a click landing in it waits that long.
         const indexSlice = (start) => {
           if (cancelled) return;
           const end = Math.min(points.length, start + POSITION_INDEX_SLICE);

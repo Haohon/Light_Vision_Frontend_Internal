@@ -3,7 +3,7 @@ import test from 'node:test';
 
 import { mergeSwitchOnTimelineByHour } from '../src/features/statistics/switchOnEvidence.js';
 
-// 7 Oct night as /analytics/night-operation-summary now sends it: each lantern
+// 7 Oct night as /analytics/night-operation-summary sends it: each lantern
 // in the hour it switched on as classified, one bucket per hour and
 // classification. On time 886 (19:00 + 20:00), Late On 10 (21:00-06:00).
 const timeline = [

@@ -229,8 +229,8 @@ export default function LanternDetailsDrawer({
    * a lantern never triggers this, and closing the panel does not refetch it
    * on reopen within staleTime. This is the deliberate opposite of the
    * drawer's existing telemetry fetches above, which run unconditionally on
-   * every selection; see the note on lanternHeartbeatHistory in
-   * analyticsController.js for why that pattern is expensive and this one
+   * every selection; see the note on lanternHeartbeatHistory in s5-api's
+   * analytics/lanternHistory.js for why that pattern is expensive and this one
    * is not. A one-minute staleTime is generous for a historical record that
    * does not change once written, and there is no refetchInterval -- nothing
    * here should ever poll while the panel sits open.
@@ -240,8 +240,8 @@ export default function LanternDetailsDrawer({
    * Timetable only needs the night on screen, and it is always visible -- so
    * the narrow window runs on selection and the wide one only when the panel
    * is open. Both are the same identity-indexed lookup (~5ms warm), which is
-   * what makes running it on selection affordable at all; the thing that was
-   * never affordable is the full-city scan the timetable used to depend on.
+   * what makes running it on selection affordable at all; a full-city scan
+   * never is.
    */
   /*
    * A THIRD width, for the Historical page: the reviewed 24-hour window, asked
@@ -296,17 +296,17 @@ export default function LanternDetailsDrawer({
     gcTime: 5 * 60_000,
     retry: 1,
     // Opening History asks for 30 days instead of 2. A lantern nobody opened
-    // lately takes 2.6-10.5 s to read from disk (19 Oct), and the tab sat on
-    // "Loading" while the 2 days it already had -- which hold the night it
-    // shows first -- were thrown away. Keep them up meanwhile, for this same
-    // lantern only (key[1] is its identities), never in a Historical review.
+    // lately takes 2.6-10.5 s to read from disk (measured 19 Oct), so rather
+    // than a tab on "Loading", the 2 days it already has -- which hold the
+    // night it shows first -- stay up meanwhile, for this same lantern only
+    // (key[1] is its identities), never in a Historical review.
     placeholderData: (previousData, previousQuery) =>
       !historicalWindow && previousQuery?.queryKey?.[1] === heartbeatHistoryIdentities
         ? previousData
         : undefined,
   });
   /*
-   * The newest gateway (Kafka) heartbeat, however old (user rule 2026-10-12).
+   * The newest gateway (Kafka) heartbeat, however old.
    *
    * A lantern the gateway feed carries is a Kafka lantern, whichever side of
    * the overview merge it is on, and everything its drawer shows comes from
@@ -436,7 +436,7 @@ export default function LanternDetailsDrawer({
    * Historical mode only, and the FAULT authority for the band beside the
    * heartbeats: raw telemetry can only re-derive the workbook rows its
    * registers reach, so a lantern the Historical map drew BECAUSE it was
-   * faulted was re-derived as a calm OFF. Same identity list and same window
+   * faulted would be re-derived as a calm OFF. Same identity list and same window
    * as the heartbeat query above, so the two halves of the band can never
    * describe different spans.
    */
@@ -575,8 +575,7 @@ export default function LanternDetailsDrawer({
     };
   }, [historyContext, isKafkaLantern, isSelmosNode, kafkaLookupSettled, selectedNode]);
 
-  // A newly selected lantern opens on the default view, as it did when History
-  // and Telemetry were overlays that closed on selection.
+  // A newly selected lantern opens on the default view.
   useEffect(() => {
     setActiveDetailTab(DETAIL_TAB_PRIMARY);
     setHeartbeatHistoryDate('');
@@ -631,7 +630,7 @@ export default function LanternDetailsDrawer({
   });
 
   /*
-   * Real time for a Kafka lantern (user rule 2026-10-12). The moment the
+   * Real time for a Kafka lantern. The moment the
    * gateway delivers this lantern's next reading the API says so
    * ('lantern:kafka-heartbeat'), and everything the drawer shows from it is
    * fetched again: the Kafka reading behind the card and the Telemetry tab,
@@ -714,13 +713,13 @@ export default function LanternDetailsDrawer({
 
   const fieldReports = asArray(fieldReportsQuery.data?.rows);
   const openReport = fieldReports.find((report) => report.status === 'open') || null;
-  // An issue reported by hand (a Device faults / Site issues row, 6 Nov) keeps
+  // An issue reported by hand (a Device faults / Site issues row) keeps
   // the lantern in service: only an Asset conditions report is "the open
   // field report" that makes the card read OUT OF SERVICE.
   const openFieldReport =
     openReport && !isFieldIssueReportType(openReport.problem_type) ? openReport : null;
   const openIssueReport = openReport && !openFieldReport ? openReport : null;
-  // Its project / construction / accident period has ended (user, 2026-10-15):
+  // Its project / construction / accident period has ended:
   // the operator is asked, on the report tab, to extend it or decommission.
   const lifecycleReviewDue =
     !historyContext &&
@@ -803,8 +802,7 @@ export default function LanternDetailsDrawer({
   /*
    * The operating state as the map draws it (stateDimensions.getOperatingState):
    * the API's stored ON / OFF / UNKNOWN whatever the lantern's health, with
-   * the fault reported beside it under Device Health and Incident (user,
-   * 2026-10-16: "include the operating state, not only the node fault"). A
+   * the fault reported beside it under Device Health and Incident. A
    * reviewed hour has no stored state: ON / OFF from the state it held, and a
    * fault's from its reading's power, the live map's lit threshold.
    */
@@ -828,8 +826,8 @@ export default function LanternDetailsDrawer({
   const liveOperatingState =
     historyContext || stateInfo.isOutOfService ? null : getOperatingState(stateNode);
   // Out of service (Accident, Project / Construction): the state it is in
-  // underneath, which the API sends beside LIFECYCLE (user mock-ups, 20 Oct:
-  // the asset condition is a tag by the title, the four facts stay real).
+  // underneath, which the API sends beside LIFECYCLE: the asset condition is
+  // a tag by the title, the four facts stay real.
   const lifecycleOperating = String(stateNode?.lifecycle_operating_state || '').toUpperCase();
   const cardOperatingState = stateInfo.isOutOfService
     ? ['ON', 'OFF', 'UNKNOWN'].includes(lifecycleOperating)
@@ -837,7 +835,7 @@ export default function LanternDetailsDrawer({
       : 'UNKNOWN'
     : historyContext
       ? historicalOperatingState()
-      : // A stored LIFECYCLE that no open report backs any more (closed a
+      : // A stored LIFECYCLE that no open report backs now (closed a
         // moment ago): the reading's own state until the map catches up.
         liveOperatingState === 'LIFECYCLE'
         ? derivedOperating === 'ON'
@@ -849,12 +847,12 @@ export default function LanternDetailsDrawer({
   // verdict is final. A cleared/NORMAL decision must not be re-presented as an
   // ACTIVE fault merely because the browser-side display state is something
   // other than ON/OFF/DIM (OFFLINE, UNKNOWN, or a legacy raw fault token).
-  // Without this the card showed "RULE STATE: ACTIVE" with a rule id while the
-  // API projection and streetlight_rule_states both recorded NORMAL.
+  // Without this the card would show "RULE STATE: ACTIVE" with a rule id while
+  // the API projection and streetlight_rule_states both record NORMAL.
   // A live reading that contradicts the persisted decision — R18 relay stuck
   // closed, or a supply voltage outside the workbook's 206-260 V band — is
   // named by the telemetry, not by the backend rule row, so it must survive
-  // the backendClearedFault test below. Without this the card kept printing
+  // the backendClearedFault test below. Without this the card would print
   // "RULE STATE: NORMAL" next to an out-of-band voltage (node 87B2, 22.07 V).
   const telemetryDetectedFault =
     stateInfo?.ruleId === 'R17' ||
@@ -1071,8 +1069,8 @@ export default function LanternDetailsDrawer({
   const nodeIdentifier = formatDetailValue(selectedNode.node_id || selectedNode.eui64);
   const lastSeenDisplay = formatLanternLastSeen(lastSeenRaw);
   // The Operational Map presents a silent lantern as OFF -- connectivity is not
-  // one of its three statuses. This card is where that information was moved
-  // to, so it states the radio's actual condition explicitly, next to the
+  // one of its three statuses. So this card states the radio's actual
+  // condition explicitly, next to the
   // timestamp it is derived from. Measured against the same one-hour window
   // the classifier uses, and against the reading actually shown above, so the
   // chip can never contradict the "Last Seen" line beside it.
@@ -1093,7 +1091,7 @@ export default function LanternDetailsDrawer({
     : 'border-slate-400/40 bg-slate-500/15 text-slate-600 dark:text-slate-300';
 
   /*
-   * The card's headline (user spec 2026-10-19): Device Health, Severity and
+   * The card's headline: Device Health, Severity and
    * the Incident, judged on the state the live map counts this lantern under
    * (getLanternCountedState) so the card and the right panel's Device faults /
    * Site issues rows cannot disagree. No reading the map can stand on (48 h),
@@ -1121,7 +1119,7 @@ export default function LanternDetailsDrawer({
           String(stateNode?.health_state || '').toUpperCase() !== 'UNKNOWN'),
     pending: !historyContext && rule.isCandidate ? rule.candidateRuleId || rule.ruleId : null,
     warningRuleId: warning?.ruleId || null,
-    // An issue reported by hand from the Field report tab (6 Nov).
+    // An issue reported by hand from the Field report tab.
     reportedIssue: historyContext
       ? null
       : fieldReportsQuery.isSuccess
@@ -1160,7 +1158,7 @@ export default function LanternDetailsDrawer({
   ].filter(Boolean);
   const cardOperatingLabel = cardOperatingState;
   /*
-   * The asset condition, beside the title (user mock-ups, 20 Oct): New
+   * The asset condition, beside the title: New
    * Lantern in green; Accident and Project/Construction, which are out of
    * service under a field report, in red; Decommissioned in grey.
    */
@@ -1208,7 +1206,7 @@ export default function LanternDetailsDrawer({
       [DEVICE_HEALTH.MULTIPLE]: OctagonAlert,
       [DEVICE_HEALTH.UNKNOWN]: CircleHelp,
     }[cardSummary.health] || CircleHelp;
-  // A lantern fault held by a 21 to under 50 W reading (user, 18 Nov 2026):
+  // A lantern fault held by a 21 to under 50 W reading:
   // still Lantern Faulty, tagged Monitoring until a reading of 50 W or more.
   const cardPowerW = getTelemetryValue(
     effectiveNode?.pwr,
@@ -1228,8 +1226,8 @@ export default function LanternDetailsDrawer({
     [DEVICE_HEALTH.LANTERN_FAULTY, DEVICE_HEALTH.MULTIPLE].includes(cardSummary.health)
       ? OPERATING_FAULT_CLASS
       : OPERATING_VALUE_CLASS[cardOperatingState];
-  // Out of service under a Project / Construction report: its note says why
-  // (user, 21 Oct), and any fault it still has moves behind "+N more".
+  // Out of service under a Project / Construction report: its note says why,
+  // and any fault it still has moves behind "+N more".
   const fieldReportIncident =
     !historyContext && stateInfo.isOutOfService ? fieldReportIncidentOf(openFieldReport) : null;
   const incidentMore = fieldReportIncident ? cardSummary.incidents : cardSummary.more;
@@ -1324,7 +1322,7 @@ export default function LanternDetailsDrawer({
   // Out of service on a field report -- Project / Construction, Accident pole,
   // Decommissioned; Newly Installed is no report -- the report is all that
   // is relevant: the column opens on it and the timetable, history and
-  // telemetry tabs are not offered (user, 21 Oct).
+  // telemetry tabs are not offered.
   const fieldReportOnly = !historyContext && stateInfo.isOutOfService === true;
   const activeTab = drawerActiveTab({ activeDetailTab, canSeeTelemetry, fieldReportOnly });
   const isPrimaryTabActive = activeTab === DETAIL_TAB_PRIMARY;
@@ -1411,7 +1409,7 @@ export default function LanternDetailsDrawer({
                 <div
                   className={`grid ${isCompactDrawer ? '' : 'h-full'} min-w-0 gap-2.5 ${primaryGridClass}`}
                 >
-                  {/* The Lantern Details card (user spec 2026-10-19): four
+                  {/* The Lantern Details card: four
                       headline facts and the incident. Everything else is
                       behind the "Lantern Details" chevron; the electrical
                       readings are on the Telemetry tab. */}

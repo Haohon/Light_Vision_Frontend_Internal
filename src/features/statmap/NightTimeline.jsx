@@ -1,7 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
- * Last night's blackout groups on one line, 19:00 -> 07:00 (user, 4 Dec
- * 2026, the command-centre layout): each group a dot where it went dark,
+ * Last night's blackout groups on one line, 19:00 -> 07:00 (the
+ * command-centre layout): each group a dot where it went dark,
  * sized by the lanterns that lost power, stacked when groups went dark
  * together. The tightest bunch is marked. A dot shows its group on the map,
  * as a row of the Blackout groups list does.

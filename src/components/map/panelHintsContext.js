@@ -5,10 +5,8 @@ import { createContext } from 'react';
 //   true    a line under the label (the default, for panels with no provider);
 //   'hover' in the row's hover tooltip only;
 //   false   not at all.
-// The live map's right panel uses 'hover' for every role (8 Dec 2026, user:
-// "remove all this sub word from the live map right side bar for every
-// role"), and false for the DBKL role, which sees the label and count only
-// (user, 3 Nov; utils/mapAudience.js).
+// The live map's right panel uses 'hover' for every role, and false for the
+// DBKL role, which sees the label and count only (utils/mapAudience.js).
 export const HINTS_AS_HOVER = 'hover';
 export const PanelHintsContext = createContext(true);
 

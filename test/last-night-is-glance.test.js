@@ -4,10 +4,9 @@ import test from 'node:test';
 import { PERIODS } from '../src/features/statistics/statisticsConstants.js';
 
 /*
- * 10 Dec 2026, john: "i think we can forfeit the last night, and replace the
- * test as the real last night". The Statistic page's "Test" charts are now
- * the Last Night tab; the old Last Night report is gone. A night picked in the
- * calendar is drawn the same way, and the Excel export still works.
+ * The Statistic page's Last Night tab draws the night as charts
+ * (NightGlanceTab). A night picked in the calendar is drawn the same way, and
+ * the Excel export works.
  */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const page = read('src/components/StatisticsPage.jsx');
@@ -32,7 +31,7 @@ test('Last Night draws the charts, and the old report is gone', () => {
 });
 
 test('a night picked in the calendar loads that night and is named after it', () => {
-  // The night's data follows the calendar (the Test tab always asked for the latest).
+  // The night's data follows the calendar, not always the latest night.
   assert.match(page, /useStatisticsData\(\{[^}]*\bnightDate,\s[^}]*\bperiod,\s/);
   assert.match(page, /heading=\{`\$\{nightDate \? shownNightTitle : 'Last night'\} at a glance`\}/);
   assert.match(page, /nightPhrase=\{shownNightPhrase\}/);

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef } from 'react';
 import { normalizeName } from '../lanternAreas';
 
 /*
- * A group or lantern picked from Historical's search box (user, 10 Nov 2026).
+ * A group or lantern picked from Historical's search box.
  *
  * Both live in an area, so the area is opened first; its own camera flight
  * runs, then this one takes over:

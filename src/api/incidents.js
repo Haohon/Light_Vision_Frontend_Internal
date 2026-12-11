@@ -107,12 +107,12 @@ const alertIdentityKeys = (alert = {}) =>
 | problem (see getLiveSynthesizedIncidents).
 |
 | It must therefore index the faulted LANTERNS, which live in
-| `lantern_light_points`. Indexing `overview.incidents` alone was the bug: those
+| `lantern_light_points`. Indexing `overview.incidents` alone would fail: those
 | rows are zone-level aggregates whose ids are synthetic ("INC-1", "INC-2"),
 | carrying zone/jalan/parlimen and a count but no lantern identity. Alerts are
-| keyed by node id ("C988"), so nothing ever matched and the Incidents page
-| reported "No active incidents" with 5,849 active alerts in the table and four
-| lanterns faulted on the map.
+| keyed by node id ("C988"), so nothing would match and the Incidents page
+| would report "No active incidents" with thousands of active alerts in the
+| table.
 |
 | Points arrive packed when the request asks for compact_points, so both the
 | packed-row and plain-object shapes are handled.
@@ -1005,10 +1005,8 @@ export const getIncidentSummary = async () => {
 /**
  * Analytics windows are honoured end to end.
  *
- * The Analytics tab used to render a 7d/30d/90d/1y selector that changed only
- * the caption: every figure underneath was an unwindowed count of whatever
- * alerts happened to be live. GET /alerts/fault-history accepts date_from and
- * date_to over `device_fault_episodes`, so the selected window is now the
+ * GET /alerts/fault-history accepts date_from and date_to over
+ * `device_fault_episodes`, so the window picked on the Analytics tab is the
  * window the database actually aggregates.
  */
 const isoDate = (value) => new Date(value).toISOString().slice(0, 10);
@@ -1246,11 +1244,8 @@ export const getIncidentRecurrence = async ({ period = DEFAULT_PERIOD } = {}) =>
 /**
  * Per-constituency hotspot cards.
  *
- * Every figure here used to be invented in the client: the lantern totals were
- * a hard-coded lookup table (P114 -> 3410 and so on) and the drill-down streets
- * were three fictional names generated from the constituency's first two
- * letters. Both are now read from the API, and a constituency with no recorded
- * faults in the window says so instead of showing fabricated stock.
+ * The lantern totals and the drill-down streets are read from the API, and a
+ * constituency with no recorded faults in the window says so.
  */
 export const getParlimensIncidentSummary = async ({ period = DEFAULT_PERIOD } = {}) => {
   const [history, liveIncidents] = await Promise.all([
@@ -1326,8 +1321,7 @@ export const getParlimensIncidentSummary = async ({ period = DEFAULT_PERIOD } = 
 };
 
 /**
- * Real streets and feeder groups inside one constituency, replacing the three
- * invented placeholder streets the drill-down used to render.
+ * Real streets and feeder groups inside one constituency.
  *
  * The endpoint scans nightly telemetry and clamps its window to 90 days, so a
  * 12-month selection is served as 90 days and the view says so.

@@ -40,10 +40,10 @@ const positionOf = (record) =>
     : null;
 
 /*
- * The Historical right panel's data (user spec 2026-10-20): the API's
- * classification of the reviewed hour -- the city's counts, or an area's
- * lanterns -- and, in the lantern view, the same lantern GeoJSON the live map
- * draws, built by the live builder from those lanterns.
+ * The Historical right panel's data: the API's classification of the
+ * reviewed hour -- the city's counts, or an area's lanterns -- and, in the
+ * lantern view, the same lantern GeoJSON the live map draws, built by the
+ * live builder from those lanterns.
  *
  * `requestDate` is the calendar date the hour falls on, as the issue map is
  * asked (resolveHistoricalRequestDate). Stepping the hour inside an area keeps
@@ -55,7 +55,7 @@ export default function useHistoricalAreaState({
   requestDate = null,
   operationDate = null,
   hour = null,
-  // The window inside the hour on 15- and 30-minute steps (user, 23 Oct).
+  // The window inside the hour on 15- and 30-minute steps.
   minute = 0,
   stepMinutes = 60,
   parliament = null,
@@ -67,7 +67,7 @@ export default function useHistoricalAreaState({
   // row is picked (its hex bars are built from that row's lanterns); the city
   // with no row picked needs only the counts.
   const wantsPoints = Boolean(parliament) || filters.length > 0;
-  // In the city, only the picked rows' lanterns (historicalPointMatch, 9 Dec 2026).
+  // In the city, only the picked rows' lanterns (historicalPointMatch).
   const match = wantsPoints ? historicalPointMatch(filters, { parliament, lanternView }) : null;
   const windowParams = historicalWindowParams(stepMinutes, minute);
   const params =
@@ -84,9 +84,9 @@ export default function useHistoricalAreaState({
   const query = useQuery({
     queryKey: ['analytics', 'historical-area-state', params],
     // No abort signal, as the issue map (useHistoricalMode): stepping on
-    // before an hour arrived threw its answer away, the server finished it
-    // anyway, and stepping back asked for it again (20 Nov 2026, 19:00 twice
-    // in 4 s at ~0.6 s each). Finished, it lands in the cache instead.
+    // before an hour arrives would throw its answer away, the server finishes
+    // it anyway, and stepping back would ask for it again (19:00 twice in 4 s
+    // at ~0.6 s each). Finished, it lands in the cache instead.
     queryFn: () => getHistoricalAreaState(params),
     enabled: Boolean(params),
     staleTime: STALE_MS,
@@ -99,8 +99,7 @@ export default function useHistoricalAreaState({
       historicalPlaceholderFits(previousQuery?.queryKey?.[2], params) ? previous : undefined,
     // A night not yet built server-side takes minutes the first time (the
     // whole night's readings, hour by hour, on the HDD); one build serves
-    // every request, so a timed-out request simply asks again and joins it
-    // (user, 11 Nov 2026: "the whole historical map down, not loading").
+    // every request, so a timed-out request simply asks again and joins it.
     retry: (failureCount) => failureCount < 10,
     retryDelay: 2000,
   });
@@ -109,8 +108,8 @@ export default function useHistoricalAreaState({
   // A step in the city with a row picked waits for every lantern of the city;
   // until they land, the window's counts alone -- judged ahead on the server,
   // a few KB -- fill the panel, so its rows read the new hour at once instead
-  // of "—" (user, 27 Nov 2026: "slow and keep loading"). Nothing is asked for
-  // when the lanterns are already here (prefetched or cached).
+  // of "—". Nothing is asked for when the lanterns are already here
+  // (prefetched or cached).
   const lanternsLanded = Boolean(params) && query.isSuccess && !query.isPlaceholderData;
   // The API cut the lanterns to the picked rows (it echoes `match`): the
   // counts are then its own, the lanterns only the rows'. An API from before
@@ -118,8 +117,8 @@ export default function useHistoricalAreaState({
   const cutToMatch = Boolean(data?.match);
   const countsOnlyParams = historicalCountsOnlyParams(params);
   // Not once the API cuts to the rows: its answer is a few KB and carries the
-  // counts, so a second request per hour only doubled the queue on a fast
-  // drag (9 Dec 2026, 05:00 waited 1.5 s behind them).
+  // counts, so a second request per hour would only double the queue on a
+  // fast drag.
   const countsOnlyQuery = useQuery({
     queryKey: ['analytics', 'historical-area-state', countsOnlyParams],
     queryFn: () => getHistoricalAreaState(countsOnlyParams),
@@ -152,20 +151,18 @@ export default function useHistoricalAreaState({
 
   // The panel for the windows either side -- hours, or the 15- / 30-minute
   // windows on those steps -- warmed once this one has landed and one at a
-  // time, so a step reads its counts from the cache (performance pass,
-  // 21 Oct). Windows not yet reached are skipped.
+  // time, so a step reads its counts from the cache. Windows not yet reached
+  // are skipped.
   //
-  // Three ahead and one back, starting as soon as this one has landed (user,
-  // 20 Nov 2026: "when i click next hour, or minutes the data is slow to
-  // present"). With one ahead after a 400 ms pause, a NEXT pressed every
-  // second or so overtook it: each step waited the server's 0.1-0.6 s for
-  // tonight's hour plus the download. Only windows not already cached cost a
-  // request, so walking forward asks for one new window per step.
+  // Three ahead and one back, starting as soon as this one has landed. With
+  // one ahead after a 400 ms pause, a NEXT pressed every second or so
+  // overtakes it: each step waits the server's 0.1-0.6 s for tonight's hour
+  // plus the download. Only windows not already cached cost a request, so
+  // walking forward asks for one new window per step.
   //
   // The city with a row picked, its lanterns cut to the row (a few KB an
   // hour): every hour of the night, nearest first, so a drag across the rail
-  // reads each from the cache (9 Dec 2026: "scroll fastly ... 18.00 straight
-  // away to 05.00 ... no wait"). Hours only: the server keeps just a few
+  // reads each from the cache. Hours only: the server keeps just a few
   // 15- / 30-minute windows, so those steps keep the four around.
   const queryClient = useQueryClient();
   const paramsKey = params ? JSON.stringify(params) : null;
@@ -191,10 +188,10 @@ export default function useHistoricalAreaState({
       warmWholeNight && span === 60
         ? historicalNightPrefetchOrder(positions.length, index)
         : AREA_STATE_PREFETCH_OFFSETS.map((offset) => index + offset);
-    // The whole night three at a time (9 Dec 2026: one at a time, each answer
-    // a ~1 s round trip on a busy link, so a drag 1.5 s after picking the row
-    // found only three hours warm). Three of the browser's six connections to
-    // the server stay free for the hour on screen.
+    // The whole night three at a time: one at a time, each answer a ~1 s
+    // round trip on a busy link, a drag 1.5 s after picking the row finds
+    // only three hours warm. Three of the browser's six connections to the
+    // server stay free for the hour on screen.
     const lanes = warmWholeNight && span === 60 ? AREA_STATE_NIGHT_WARM_LANES : 1;
     let cancelled = false;
     let cursor = 0;
@@ -339,15 +336,14 @@ export default function useHistoricalAreaState({
     // or cleared in the city only adds or drops the lanterns (`points`); the
     // response held meanwhile is this very window, so its counts stay on the
     // panel instead of every row reading "—" until ~40,000 lanterns have
-    // downloaded (user, 20 Nov 2026: "when i click one to filter, it make it
-    // keep loading an not showing any data").
+    // downloaded.
     isLoading:
       Boolean(params) &&
       !windowCounts &&
       (query.isPending ||
         (query.isPlaceholderData && !historicalResponseDescribesWindow(data, params))),
     // This window's lanterns are still on their way (a row just picked in the
-    // city, or a step): the row's hourly chart waits for them (20 Nov 2026).
+    // city, or a step): the row's hourly chart waits for them.
     lanternsPending: Boolean(params?.points) && (query.isPending || query.isPlaceholderData),
     // The night is being built for the first time (minutes, not seconds).
     isPreparing,

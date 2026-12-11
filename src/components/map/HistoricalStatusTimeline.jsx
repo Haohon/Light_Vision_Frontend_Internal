@@ -88,7 +88,7 @@ function StateLegend() {
  * The drawer clips: its <section> is `overflow-hidden` and its body scrolls,
  * so a tooltip anchored inside the band is cut off by whichever edge it
  * reaches -- above the header on one side, below the summary tiles on the
- * other, and a reader had to scroll a drawer to see a hover. A portal escapes
+ * other, and a reader would have to scroll a drawer to see a hover. A portal escapes
  * both, which is also what lets the card sit ABOVE the band over the map,
  * where it belongs: the band is at the top of the panel and the space above
  * it is the map, not more panel.
@@ -145,7 +145,7 @@ function HeartbeatTooltip({ point, pinned, anchor }) {
    */
   const controllerRows = [
     t.acStatus !== null && ['AC supply', t.acStatus ? 'Present' : 'Absent'],
-    // The bit as sent: a 0 alone is not a fault (user, 29 Oct). The rule
+    // The bit as sent: a 0 alone is not a fault. The rule
     // engine's layer 3 decides, and its verdict is the box above.
     t.vsensor !== null && ['Voltage sensor', t.vsensor > 0 ? 'OK' : 'Reports 0'],
     t.brightnessPct !== null && ['Brightness', `${Math.round(t.brightnessPct)} %`],
@@ -343,9 +343,8 @@ export default function HistoricalStatusTimeline({
 
   // The heartbeats usually land first, and alone they draw a night the rule
   // engine may contradict: a lantern the map drew because it was faulted
-  // showed a grey band and "0m fault" for half a second, then turned red
-  // (user, 27 Nov 2026: "can we just ... show directly the one it shall
-  // show"). So the band and its totals wait for the engine's answer as they
+  // would show a grey band and "0m fault" for half a second, then turn red.
+  // So the band and its totals wait for the engine's answer as they
   // wait for the heartbeats. Past RULE_WAIT_MS they are drawn anyway, with
   // the note that the fault spans are still to come.
   const awaitingRules = ruleIntervals === null && ruleIntervalsLoading;
@@ -367,10 +366,10 @@ export default function HistoricalStatusTimeline({
   /*
    * A callback ref, not a mount effect. The band is not rendered on the first
    * pass -- the panel shows a loading line until the first heartbeat row
-   * arrives -- so a `useLayoutEffect(..., [])` ran against a null ref, never
-   * re-ran, and left the track width at 0. Every transition label is placed
-   * against that width, so all of them were silently dropped while their
-   * ticks still drew.
+   * arrives -- so a `useLayoutEffect(..., [])` would run against a null ref,
+   * never re-run, and leave the track width at 0. Every transition label is
+   * placed against that width, so all of them would be silently dropped while
+   * their ticks still draw.
    */
   const attachTrack = useCallback((node) => {
     trackObserverRef.current?.disconnect();

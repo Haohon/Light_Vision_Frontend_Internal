@@ -15,9 +15,9 @@ import { areaOverviewFromCity } from '../areaFromCity';
 /*
  * How long an area pick has to stand before the slow requests (dashboard
  * summary, lantern operations, fault persistence: 3-6 s of database work
- * each) go out. Clicking through areas used to send them for every area on
- * the way, and the server kept running the abandoned ones; ten quick clicks
- * made the area that was finally picked wait about a minute.
+ * each) go out. Otherwise clicking through areas sends them for every area on
+ * the way, and the server keeps running the abandoned ones; ten quick clicks
+ * make the area that is finally picked wait about a minute.
  */
 const AREA_SETTLE_MS = 700;
 
@@ -26,10 +26,10 @@ const AREA_SETTLE_MS = 700;
 const keyParliament = (query) => query?.queryKey?.[3] || '';
 
 /*
- * The night report in two parts (27 Oct). A city night weighed 47.8 MB, 47.7
- * of it one row per lantern (turn_on_analysis.lanterns), and the page waited
- * for all of it -- download, parse and the 38,212-row work -- before it drew
- * anything, then drew the older card layout with zeros meanwhile. The summary
+ * The night report in two parts. A city night weighs 47.8 MB, 47.7 of it one
+ * row per lantern (turn_on_analysis.lanterns), so the page does not wait for
+ * all of it -- download, parse and the 38,212-row work -- before it draws
+ * anything. The summary
  * (lanterns=0, ~80 KB) paints the overview, switch-on counts and gauges; the
  * rows follow on their own for the tables that list lanterns.
  */
@@ -40,11 +40,10 @@ const nightParams = (area, night) => ({
 });
 /*
  * The last few summaries, kept in this tab's session storage so a page
- * refresh paints the night at once and checks for a newer answer behind it
- * (user, 27 Oct: "it still loads when I refresh and click Last Night"). The
+ * refresh paints the night at once and checks for a newer answer behind it. The
  * summary is the same for every account (the API serves it by URL alone), so
  * a slot cannot show one audience another's view. ~80 KB each, written when
- * the browser is idle (a 2.4 MB synchronous write once blocked the map).
+ * the browser is idle (a 2.4 MB synchronous write blocks the map).
  */
 const NIGHT_SUMMARY_SLOT = 's5.statistics.night-summary.v1';
 const NIGHT_SUMMARY_SLOTS_MAX = 4;
@@ -116,11 +115,8 @@ const nightLanternsQueryOptions = (area = '', night = null) => ({
 const NIGHT_PREFETCH_IDLE_MS = 400;
 
 /*
- * The 7- and 30-day charts' nights, on their own query (28 Oct, user: "why
- * is this loading so long ... show directly when I click 7 and 30 days").
- * They used to ride the period's main request, which also waited for the
- * city overview, and the API rebuilt every night on each request -- 30 days
- * took 271 s beside the backup and the browser gave up at 60 s. The API now
+ * The 7- and 30-day charts' nights, on their own query, not the period's
+ * main request, which also waits for the city overview. The API
  * keeps each finished night (nightTrendCache) and answers in milliseconds;
  * here both periods are fetched ahead of the click, and the last answer per
  * area is kept in local storage so a refresh or a new tab draws at once
@@ -182,8 +178,8 @@ export const nightTrendQueryOptions = (area = '', days = 7) => ({
   // The saved copy draws at once, but every opening of the chart checks the
   // server behind it, and an open page checks again every few minutes. A night
   // corrected after the copy was saved (13 Nov: 12 Nov restated, its sections
-  // recounted) otherwise stayed a gap on screen for as long as the page was
-  // open or the copy was under 5 minutes old. Each check is a read of kept
+  // recounted) would otherwise stay a gap on screen for as long as the page
+  // is open or the copy is under 5 minutes old. Each check is a read of kept
   // rows, tens of milliseconds on the API.
   refetchOnMount: 'always',
   refetchInterval: NIGHT_TREND_STALE_MS,
@@ -285,9 +281,9 @@ export default function useStatisticsData({
       const overviewParams = selectedParliament ? { parlimen: selectedParliament } : {};
       /*
        * The area list's live totals. Night and 7/30-day views load no live
-       * overview of their own, so the list fell back to whatever dashboard
-       * data was left over -- counted from the devices table alone -- and read
-       * "0 lanterns" for ten areas and 679 for Seputeh. The city overview Today
+       * overview of their own, so the list would fall back to whatever
+       * dashboard data is left over -- counted from the devices table alone --
+       * and read "0 lanterns" for ten areas. The city overview Today
        * already holds is reused; otherwise it is fetched once (cached
        * server-side, ~0.6 s warm).
        */
@@ -298,8 +294,8 @@ export default function useStatisticsData({
           : null);
       const needsCityOverview = (isNight || isHistoricalNightPeriod) && !cachedCityOverview;
       /*
-       * Not awaited: under load the city overview took minutes (28 Oct), and
-       * nothing else on these views waits for it now -- the area list fills
+       * Not awaited: under load the city overview can take minutes, and
+       * nothing else on these views waits for it -- the area list fills
        * in when it lands.
        */
       if (needsCityOverview) {
@@ -453,7 +449,7 @@ export default function useStatisticsData({
     // Another period's answer for the same area may stand in; another area's
     // never does -- its energy and operation figures would read as this one's.
     // Nor in a period that has no extras at all (Last Night): Today's devices
-    // dashboard was being carried into the night view this way.
+    // dashboard would be carried into the night view this way.
     placeholderData: (previousData, previousQuery) =>
       (isToday || isHistoricalNightPeriod) && keyParliament(previousQuery) === area
         ? previousData
@@ -474,14 +470,14 @@ export default function useStatisticsData({
           ? getDashboardSummary({ ...params, signal })
           : Promise.resolve(null),
         getLanternOperations({ ...operationParams, signal }),
-        // Not fetched (28 Oct): the page lists warnings per lantern of a stored
-        // night, and the 7/30-day views have none, so the answer was never
-        // shown -- while /night-operation-warnings ran 10+ minutes per call
-        // and held the API's heavy-report slots from everything else.
+        // Not fetched: the page lists warnings per lantern of a stored
+        // night, and the 7/30-day views have none, so the answer would never
+        // be shown -- while /night-operation-warnings runs 10+ minutes per
+        // call and holds the API's heavy-report slots from everything else.
         Promise.resolve({ items: [] }),
         // Not fetched: the audit below needs the night summary's window, which
         // the 7/30-day primary query never loads (only 'night' does), so the
-        // city-wide replay (~12s server-side) was only ever audited against a
+        // city-wide replay (~12s server-side) would only ever be audited against a
         // previous period's placeholder window. Kept as a slot so the
         // destructuring below is unchanged.
         Promise.resolve(null),
@@ -547,8 +543,8 @@ export default function useStatisticsData({
     staleTime: 5 * 60_000,
     gcTime: 30 * 60_000,
     enabled: isHistoricalNightPeriod && areaSettled,
-    // A slow answer is still an answer: a retry after the client timeout ran a
-    // second and third copy beside the first, which the server was still
+    // A slow answer is still an answer: a retry after the client timeout would
+    // run a second and third copy beside the first, which the server is still
     // computing. Past nights do not change on a window focus either.
     retry: false,
     refetchOnWindowFocus: false,

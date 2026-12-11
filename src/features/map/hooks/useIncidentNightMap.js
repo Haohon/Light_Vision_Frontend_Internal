@@ -12,7 +12,7 @@ import {
   summarizeIncidentNightRecords,
 } from '../../incidents/incidentNightMap';
 
-// The Incidents tab opens on Lantern fault (user, 3 Dec 2026); "All types"
+// The Incidents tab opens on Lantern fault; "All types"
 // is one click away. Changing the night resets to this too.
 const EMPTY_FILTERS = Object.freeze({
   query: '',
@@ -103,8 +103,6 @@ export function useIncidentNightMap({ enabled, date }) {
     [query.data],
   );
 
-  // The "Recurring 7d" window is gone (user, 3 Dec 2026): the Last 7 nights
-  // filter (New / Continuous / Reoccurring) does that job on any night.
   const nightRecords = night.records;
 
   const filteredRecords = useMemo(
@@ -124,16 +122,15 @@ export function useIncidentNightMap({ enabled, date }) {
     [filters, nightRecords],
   );
 
-  // All eleven parliaments, 0 where nothing happened, no "Unknown" row
-  // (user, 1 Dec 2026).
+  // All eleven parliaments, 0 where nothing happened, no "Unknown" row.
   const hierarchy = useMemo(
     () => incidentNightAreaList(buildIncidentNightHierarchy(hierarchyRecords), filters.query),
     [filters.query, hierarchyRecords],
   );
 
   // The right-hand panel's figures are the selected parliament's -- and
-  // group's, when one is picked -- as the map's markers are (user, 30 Nov
-  // 2026); with nothing selected, the whole city's.
+  // group's, when one is picked -- as the map's markers are; with nothing
+  // selected, the whole city's.
   const summary = useMemo(() => {
     const totals = summarizeIncidentNightRecords(filteredRecords);
     const isScoped = Boolean(selection.parliament || selection.groupId);

@@ -11,7 +11,7 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const mapView = read('src/components/MapView.jsx');
-// The basemap theme code moved out of MapView into its own hook (26 Oct).
+// The basemap theme code lives in its own hook, useBasemapTheme.
 // There `mapRef` arrives as an argument, so its deps arrays list it; a ref
 // never changes identity, so that adds no re-run.
 const basemapTheme = read('src/features/map/hooks/useBasemapTheme.js');
@@ -20,19 +20,19 @@ const constants = read('src/features/map/mapConstants.js');
 /*
 | Switching theme must not reload the basemap.
 |
-| Two separate costs were paid on every toggle:
+| Two separate costs to avoid on every toggle:
 |
-|  1. <Map> carried `key={currentMapStyleKey}`, so React unmounted and
-|     remounted the whole Mapbox instance -- new WebGL context, every source
+|  1. A `key={currentMapStyleKey}` on <Map> makes React unmount and remount
+|     the whole Mapbox instance -- new WebGL context, every source
 |     re-created, the 40k-point lantern collection re-uploaded.
 |
-|  2. Light and dark were two different Mapbox styles. react-map-gl asks for
+|  2. Two different Mapbox styles for light and dark. react-map-gl asks for
 |     a diffed setStyle, but Mapbox refuses to diff styles whose `sprite`
 |     URLs differ (dark-v11 vs light-v11) and falls back to a full reload:
 |     new style JSON, new sprite, new glyphs, every source dropped and
 |     re-added, every tile re-rendered. Roughly five seconds in practice.
 |
-| Both themes now share one style and the theme is applied as paint.
+| So both themes share one style and the theme is applied as paint.
 */
 
 const mapElement = () => {
@@ -81,9 +81,9 @@ test('a theme change repaints in place rather than loading a style', () => {
   assert.ok(!palette.includes('setStyle'), 'a theme change must not load a style');
   // Driven by an effect on the theme, not by style.load. The effect applies
   // the full override pass (structure + palette): hiding the base style's
-  // non-road labels is a layout change that style.load alone used to perform,
-  // so a style load this component missed left them on screen and the map
-  // looked like a different theme until the next one.
+  // non-road labels is a layout change; left to style.load alone, a style load
+  // this component missed would leave them on screen and the map would look
+  // like a different theme until the next one.
   assert.match(basemapTheme, /const apply = \(\) => \{\s+applyBasemapStyleOverrides\(map\);/);
   assert.match(
     basemapTheme,
@@ -130,16 +130,16 @@ test('a theme changed on another page still rebuilds the labels on return', () =
 });
 
 test('a theme change is never silently dropped', () => {
-  // The old guard returned when the style was mid-update and nothing retried,
-  // so a toggle made in that window was lost and the map kept the previous
-  // theme's paint.
+  // A guard that returns while the style is mid-update, with no retry, loses
+  // a toggle made in that window and the map keeps the previous theme's
+  // paint.
   assert.match(basemapTheme, /if \(map\.isStyleLoaded\?\.\(\)\) \{\s+apply\(\);/);
   assert.match(basemapTheme, /map\.once\?\.\('idle', apply\);/);
   assert.match(basemapTheme, /map\.off\?\.\('idle', apply\);/);
 });
 
 test('the published paint baseline is snapshotted once per style load', () => {
-  // The override pass now also runs on a theme change. Re-snapshotting there
+  // The override pass also runs on a theme change. Re-snapshotting there
   // would record the CURRENT theme as if it were the stylesheet's own, so
   // "restore to published" would mean "restore to whatever was last painted"
   // and the two themes would bleed into each other.
@@ -163,8 +163,8 @@ test('the paint baseline outlives the hook, as the recycled map does', () => {
 });
 
 test('the style.load listener is attached once, not rebound per theme', () => {
-  // Bound to the callback itself, this listener was removed and re-added on
-  // every theme change; a style.load arriving in that gap was never handled.
+  // Bound to the callback itself, this listener would be removed and re-added
+  // on every theme change, and a style.load arriving in that gap lost.
   assert.match(
     basemapTheme,
     /applyBasemapStyleOverridesRef\.current = applyBasemapStyleOverrides;/,
@@ -196,10 +196,9 @@ test('the structural pass survives a real style swap', () => {
 });
 
 test('the light theme repaints the whole ground, not part of it', () => {
-  // The first attempt painted four ids, one of which ("background") does not
-  // exist in this style -- its ground layer is a `background` layer whose id
-  // is "land". The result was a dark map with light patches where water and
-  // parks happened to be repainted.
+  // This style's ground layer is a `background` layer whose id is "land", not
+  // "background". Painting the wrong id leaves a dark map with light patches
+  // where water and parks happen to be repainted.
   const groundIds = BASEMAP_GROUND_LAYERS.map(([id]) => id);
   for (const id of [
     'land',
@@ -276,7 +275,7 @@ test('the one-time map setup stays one-time', () => {
 
 test('no source is mounted conditionally on the theme', () => {
   // Unmounting a <Source> on a toggle re-uploads its data, which is exactly
-  // the work this change removes. Checked across MapView and its split-out
+  // the work a paint-only theme avoids. Checked across MapView and its split-out
   // layer components.
   const mapCode = readMapViewSource();
   assert.ok(

@@ -7,8 +7,7 @@ import { formatDuration } from '../incidentPresentation';
 /**
  * Four headline numbers, with the five supporting metrics behind a disclosure.
  *
- * The page previously opened with nine unexplained figures before the operator
- * could see a single incident. These four answer "how bad is it right now"; the
+ * These four answer "how bad is it right now"; the
  * rest are reporting metrics that do not change what anyone does this minute.
  */
 

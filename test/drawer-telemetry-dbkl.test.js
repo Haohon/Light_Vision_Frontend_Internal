@@ -12,10 +12,10 @@ import {
 } from '../src/components/map/lanternDrawer/drawerTabs.js';
 
 /*
- * User, 1 Dec 2026: the DBKL role is not shown the lantern drawer's Telemetry
- * tab, on the Live map or the Historical one (the same drawer); every other
- * role, the administrator included, still is.
- * Since 10 Dec 2026 the rules live in drawerTabs.js and are called directly.
+ * The DBKL role is not shown the lantern drawer's Telemetry tab, on the Live
+ * map or the Historical one (the same drawer); every other role, the
+ * administrator included, is. The rules live in drawerTabs.js and are called
+ * directly.
  */
 
 const tabsFor = (role, historyContext = false) =>

@@ -1,8 +1,8 @@
 import { useEffect } from 'react';
 
 /*
- * Area tags that would sit on top of one another on the Analytic map (user,
- * 4 Dec 2026: names with counts, the modern map design): the picked area's tag
+ * Area tags that would sit on top of one another on the Analytic map (names
+ * with counts): the picked area's tag
  * always stays, then the bigger count. A tag that would cover a kept one first
  * drops its name and keeps its count bubble; only if the bubble too would
  * cover one does it hide, until the map gives it room. Checked on every move,

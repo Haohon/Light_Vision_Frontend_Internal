@@ -15,8 +15,8 @@ import {
 import { attributeParliament, resolveParliament } from '../src/utils/parliamentResolver.js';
 
 test('every period offers a real day count for the backend date filter', () => {
-  // The selector used to be decorative: it relabelled the caption while the
-  // figures underneath stayed an unwindowed all-time count.
+  // The period selector windows the figures underneath, not only the caption;
+  // they are never an unwindowed all-time count.
   assert.deepEqual(
     ANALYTICS_PERIODS.map((p) => p.days),
     [7, 30, 90, 365],
@@ -28,8 +28,8 @@ test('every period offers a real day count for the backend date filter', () => {
 });
 
 test('a constituency is named once, not once per backend spelling', () => {
-  // "Parlimen Bukit Bintang" and "Parlimen Bukit Bintang 2" are one seat; the
-  // tab used to list them as two rivals.
+  // "Parlimen Bukit Bintang" and "Parlimen Bukit Bintang 2" are one seat,
+  // named once.
   assert.equal(cleanParliamentLabel('Parlimen Bukit Bintang'), 'Bukit Bintang');
   assert.equal(cleanParliamentLabel('Parlimen Bukit Bintang 2'), 'Bukit Bintang');
   assert.equal(cleanParliamentLabel('Parlimen Seputeh'), 'Seputeh');
@@ -77,8 +77,8 @@ test('attribution reports a guess as a gap rather than as Seputeh', () => {
 });
 
 test('reliability bands are one consistent threshold table', () => {
-  // "Chronic" was assigned by two code paths using >= 3 and >= 2 episodes over
-  // two different data sources, and was never defined on screen.
+  // One threshold table for "Chronic", defined on screen, not two code paths
+  // using >= 3 and >= 2 episodes over two different data sources.
   assert.equal(classifyReliability(1).id, 'SINGLE');
   assert.equal(classifyReliability(2).id, 'REPEAT');
   assert.equal(classifyReliability(3).id, 'REPEAT');
@@ -108,8 +108,8 @@ test('a ratio of zero is not printed as a real measurement', () => {
 });
 
 test('the share bar escalates on a defined 0-100 scale', () => {
-  // The old bar was `width: recurrence_rate_pct * 2`, so 50% filled it
-  // completely and any real value above that was indistinguishable.
+  // A bar of `width: recurrence_rate_pct * 2` fills at 50%, and any real
+  // value above that is indistinguishable: the scale is 0-100.
   assert.equal(shareTone(4).bar, 'bg-emerald-500');
   assert.equal(shareTone(25).bar, 'bg-amber-400');
   assert.equal(shareTone(87).bar, 'bg-rose-500');

@@ -7,7 +7,7 @@ import {
 } from '../src/features/incidents/incidentNightMap.js';
 
 /*
- * User, 1 Dec 2026: the Incidents navigator lists every parliament, at 0 when
+ * The Incidents navigator lists every parliament, at 0 when
  * it had no incident, and has no "Unknown" row.
  */
 

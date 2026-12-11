@@ -53,9 +53,7 @@ const dark = (hoursFromStart, overrides = {}) =>
 const overVoltage = (hoursFromStart) => lit(hoursFromStart, { vrms: 281.4, power_w: 0.4, irms: 0 });
 
 // A heartbeat says whether the lamp was lit, by the engine's lamp band; a
-// fault on the band is the engine's alone, from its rule intervals. Until
-// 23 Oct a reading over 260 V was drawn as an R11 fault here, and one lit
-// while told OFF as R18, whether or not the engine had raised either.
+// fault on the band is the engine's alone, from its rule intervals.
 test("a heartbeat row shows its lamp from its own reading; a fault is the engine's alone", () => {
   assert.equal(classifyHeartbeatRow(lit(0)).state, 'ON');
   assert.equal(classifyHeartbeatRow(dark(0)).state, 'OFF');
@@ -65,7 +63,7 @@ test("a heartbeat row shows its lamp from its own reading; a fault is the engine
   assert.equal(overVoltageRow.ruleId, null);
   // 13 W is a powered driver with its lamp dark (the engine's band).
   assert.equal(classifyHeartbeatRow(lit(0, { power_w: 13, irms: 0.14 })).state, 'OFF');
-  // Lit from 21 W since 11 Nov (20 W from 6 Nov): 16.9 W and 20 W are dark.
+  // Lit from 21 W: 16.9 W and 20 W are dark.
   assert.equal(classifyHeartbeatRow(lit(0, { power_w: 16.9 })).state, 'OFF');
   assert.equal(classifyHeartbeatRow(lit(0, { power_w: 20 })).state, 'OFF');
   assert.equal(classifyHeartbeatRow(lit(0, { power_w: 21 })).state, 'ON');
@@ -621,13 +619,8 @@ test('a fault that opens and closes inside the window bounds its own span', () =
   assert.equal(leaving.emphasized, true);
 });
 
-/*
- * A register-derived fault carries no rule id. Where the engine's interval
- * starts underneath one, the band was already red and stays red -- that seam
- * is not a handoff and must not draw a callout.
- */
-// Until 23 Oct a reading could open an unnamed fault of its own (over 260 V
-// here) ahead of the engine's. Every FAULT on the band now names its rule.
+// A reading cannot open an unnamed fault of its own (over 260 V here) ahead
+// of the engine's: every FAULT on the band names its rule.
 test('a reading never opens a fault the engine did not raise', () => {
   const timeline = buildHistoricalStatusTimeline({
     rows: [overVoltage(-1 / 12), lit(3)],
@@ -805,7 +798,7 @@ test('segments still tile the window once engine faults are composed in', () => 
   assert.deepEqual(timeline.summary.ruleIds, ['R08', 'R11']);
 });
 
-// User, 18 Nov 2026: a lantern fault clears only from 50 W; a heartbeat at 21
+// A lantern fault clears only from 50 W; a heartbeat at 21
 // to under 50 W while it stands is tagged Monitoring (amber), and stays a
 // lantern fault on the band.
 test('a lantern fault held at 21-50 W marks its heartbeats monitoring', () => {

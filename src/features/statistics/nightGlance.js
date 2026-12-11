@@ -1,7 +1,7 @@
 /*
- * The Statistic page's Last Night tab ("Test" from 17 Nov until 10 Dec 2026):
- * last night as a clean dashboard of figures and charts, for all Kuala Lumpur
- * or one parliament. Built only from what the night's tab loads: the night summary
+ * The Statistic page's Last Night tab: last night as a clean dashboard of
+ * figures and charts, for all Kuala Lumpur or one parliament. Built only from
+ * what the night's tab loads: the night summary
  * (counts) and the night's per-lantern rows. Plain data work, kept apart from
  * the page so it can be tested without a browser.
  */
@@ -17,17 +17,14 @@ export const areaNameOf = (value) =>
     .replace(/^parlimen\s+/i, '') || 'Unknown';
 
 /*
- * The SLA (user, 17 Nov 2026, "ok implement this"; issues picked by the
- * viewer since 2 Dec 2026, "build this for test tab ... i dont want include
- * no signal"). Worked is always counted; the viewer ticks which issues count
+ * The SLA. Worked is always counted; the viewer ticks which issues count
  * as failures:
  *
  *   Worked         Lamp ON / Lamp OFF as told (R01 / R02), nothing wrong
- *   Lantern fault  the lamp or its driver failed (R08 / R09), and -- user
- *                  rule 6 Nov, "all blame to lantern fault" -- every fault
- *                  detected on its node (R07 zero-cross sensor, R06 GPS
+ *   Lantern fault  the lamp or its driver failed (R08 / R09), and every
+ *                  fault detected on its node (R07 zero-cross sensor, R06 GPS
  *                  time): api/analytics.js folds them in as they arrive
- *                  (blameNodeOnLantern.js), as on the Last Night tab
+ *                  (blameNodeOnLantern.js)
  *   Node degraded  the voltage sensor reads 0 V (R05), a warning; and day
  *                  burners, a lamp lit by day
  *   Site issue, in the four types of the Site issues card below:
@@ -44,9 +41,7 @@ export const areaNameOf = (value) =>
  *   - Worked when it lit and none of its issues is ticked -- a late lantern
  *     that lit once the power came is Worked until Late power ON is ticked;
  *   - otherwise left out, as the supply was excused before.
- * The default is Lantern fault alone (user, 2 Dec 2026: "the default dont
- * include node degraded"): SLA = Worked / (Worked + Lantern fault). Until then
- * the card also counted Node degraded.
+ * The default is Lantern fault alone: SLA = Worked / (Worked + Lantern fault).
  */
 export const SLA_TARGET_PCT = 95;
 // One colour per Site issue type, on the SLA card and the Site issues card.
@@ -190,8 +185,8 @@ export function nightTiles(summary = {}, dimensions = {}, parliamentUptime = [])
 
 /*
  * Of the night minutes the lanterns were seen, the share they were lit: the
- * Last Night tab's "Lit when seen", weighted by each area's observed minutes
- * (StatisticsPage nightFleetTotals). null when nothing was seen.
+ * Last Night tab's "Lit when seen", weighted by each area's observed minutes.
+ * null when nothing was seen.
  */
 export function litWhenSeenPct(rows = []) {
   let lit = 0;
@@ -504,11 +499,10 @@ export function silentBlocks(rows = [], { byRoad = false, limit = 12 } = {}) {
 }
 
 /*
- * The silent-roads treemap (7 Dec 2026, user: "why not we show the biggest of
- * the group list at the first one instead"): the roads fill the box biggest
+ * The silent-roads treemap: the roads fill the box biggest
  * first, and the "N more roads" group is a narrow strip at the end. Drawn to
- * its size, the group (Seputeh: 42 small roads, 303 lanterns) took the first
- * and biggest box, ahead of the biggest single road (SP_JAWB, 101).
+ * its size, the group (Seputeh: 42 small roads, 303 lanterns) would take the
+ * first and biggest box, ahead of the biggest single road (SP_JAWB, 101).
  */
 export function silentLayout(blocks = [], width = 1, height = 1) {
   const more = blocks.find((block) => block.more);

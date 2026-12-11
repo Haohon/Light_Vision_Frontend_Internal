@@ -29,10 +29,10 @@ test.afterEach(() => mock.timers.reset());
 |
 | A lantern on a sagging supply is still lit and still lighting the street, so
 | it keeps its own ON/OFF state, stays out of the red on the map and out of
-| Active Issues, and is reported as a warning beside its state. Detection is
-| untouched: same 206 V boundary, same hysteresis, same latch and clear.
+| Active Issues, and is reported as a warning beside its state. Detection
+| keeps the 206 V boundary, its hysteresis, latch and clear.
 |
-| Measured before the change: 894 lanterns, 17% of every active issue on the
+| Shown as faults, R10 lanterns were 894, 17% of every active issue on the
 | map, and essentially the entire Supply fault bucket (893 of 893).
 |
 | Over-voltage (R11) is deliberately NOT a warning -- it damages hardware.
@@ -109,13 +109,11 @@ test('over-voltage is untouched and stays a supply fault', () => {
 });
 
 /*
-| The supply is the rule engine's to judge (user, 23 Oct: no copies of the
-| rules outside the engine). Until then the browser kept its own 120 / 206 /
-| 260 V rows and raised a power loss, a supply fault or a sensor fault from the
-| raw voltage on a record, ahead of the engine's verdict -- and gated the
-| scheduled daytime switch-off with its own copy of the engine's test. The
-| engine applies its thresholds and the timetable; the browser shows the
-| verdict.
+| The supply is the rule engine's to judge (no copies of the rules outside
+| the engine): the browser keeps no 120 / 206 / 260 V rows of its own and
+| raises no power loss, supply fault or sensor fault from a record's raw
+| voltage. The engine applies its thresholds and the timetable; the browser
+| shows the verdict.
 */
 test('the browser holds no supply thresholds of its own', () => {
   const presentation = read('src/utils/streetlightRulePresentation.js');
@@ -149,7 +147,7 @@ test("a de-energised reading is a power loss only on the engine's word", () => {
 });
 
 test('the panel counts the warning under Site issues, never as a device fault', () => {
-  // User rule 2026-10-13: under- and over-voltage are one Site issues row.
+  // Under- and over-voltage are one Site issues row.
   // Under-voltage is still a warning on a lit lantern: it is counted under ON
   // and no device fault.
   const panel = read('src/components/map/MapDataPanel.jsx');

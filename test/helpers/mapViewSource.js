@@ -1,10 +1,10 @@
 import { readdirSync, readFileSync } from 'node:fs';
 
 /*
- * MapView.jsx is being split into hooks and components (from 26 Oct). Each
- * piece carries the line "Moved verbatim out of MapView.jsx". Tests that pin
- * MapView's code read it from wherever it lives now, so moving a block does
- * not break a test whose subject did not change.
+ * MapView.jsx is split into hooks and components. Each piece carries the
+ * line "Moved verbatim out of MapView.jsx". Tests that pin MapView's code read
+ * it from wherever it lives, so moving a block does not break a test whose
+ * subject did not change.
  */
 const root = new URL('../../', import.meta.url);
 const read = (path) => readFileSync(new URL(path, root), 'utf8');

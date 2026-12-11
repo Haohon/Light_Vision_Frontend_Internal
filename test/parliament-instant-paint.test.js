@@ -9,14 +9,14 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 |
 | The position index exists to cover exactly that gap -- poles do not move, so
 | a parliament opened once can paint its whole network instantly from
-| localStorage while the live snapshot revalidates. Two bugs stopped it:
+| localStorage while the live snapshot revalidates. Two ways to defeat it:
 |
-|   1. It was only consulted when NOTHING had been drawn. A parliament click
-|      paints the issue-only bootstrap first, so the collection was never
-|      empty and the index never ran in the case it was built for.
-|   2. It was written from whatever was on screen, including that issue-only
-|      bootstrap -- so each visit overwrote the parliament's whole network
-|      with just its faults, and the index shrank to the red markers.
+|   1. Consulting it only when NOTHING has been drawn. A parliament click
+|      paints the issue-only bootstrap first, so the collection is never
+|      empty and the index never runs in the case it is built for.
+|   2. Writing it from whatever is on screen, including that issue-only
+|      bootstrap -- each visit overwrites the parliament's whole network
+|      with just its faults, and the index shrinks to the red markers.
 */
 
 // The module reads window.localStorage lazily, so a stub installed before the
@@ -146,7 +146,7 @@ test('placeholders stay unselectable however much state they carry', () => {
   // No array_index and a prefixed identity: the click handler resolves a
   // lantern by identity or by index into the real device array, and this
   // matches neither. This is what keeps a remembered reading from being
-  // mistaken for a record now that it looks like one.
+  // mistaken for a record though it looks like one.
   assert.equal(feature.properties.array_index, undefined);
   assert.match(String(feature.properties.identity), /^provisional-/);
   assert.equal(feature.properties.provisional, true);
@@ -156,8 +156,8 @@ test('placeholders stay unselectable however much state they carry', () => {
 test('a placeholder paints ON or OFF only, with no fault sprite', () => {
   /*
    * Placeholders are only drawn on an area's first layer, which shows every
-   * lantern ON or OFF and no fault markers until Fault is picked (user rule
-   * 2026-10-13). The sprite layer filters on issueState, so it carries the
+   * lantern ON or OFF and no fault markers until Fault is picked. The sprite
+   * layer filters on issueState, so it carries the
    * same ON/OFF as status. An entry written before the index stored the
    * operating state can still hold a fault as its state; it is drawn OFF.
    */
@@ -211,7 +211,7 @@ test('a stored ON hint does not outlive the night', () => {
 });
 
 /*
-| The two MapView gates the fix turns on. Asserted against the source, as the
+| The two MapView gates. Asserted against the source, as the
 | other map-wiring tests in this suite are: both are one-line conditions whose
 | regression is silent on screen -- the map simply goes back to drawing faults
 | on bare ground.
@@ -223,31 +223,30 @@ test('the index is consulted until this area is actually drawn, not merely until
     mapView.indexOf('const isScopedNetworkDrawn ='),
     mapView.indexOf('const provisionalLanternsGeoJson'),
   );
-  // Two conditions, and the second is the correction.
+  // Two conditions.
   //
-  // `hasDetailOverview` alone was the rule, and it is not enough: it flips true
-  // the moment the response is parsed, while `visibleLanternScope` can still be
-  // falling back to the city bootstrap's issue points for this area -- the
-  // state the badge names "scoped data held (5,152 pts) but not drawn". The
-  // index paint was therefore switched off at the START of the window it
-  // exists to cover, and the operator watched a few hundred faults hang on
-  // bare ground with every position already in localStorage.
+  // `hasDetailOverview` alone is not enough: it flips true the moment the
+  // response is parsed, while `visibleLanternScope` can still be falling back
+  // to the city bootstrap's issue points for this area -- the state the badge
+  // names "scoped data held (5,152 pts) but not drawn". The index paint would
+  // switch off at the START of the window it exists to cover, leaving a few
+  // hundred faults on bare ground with every position already in localStorage.
   assert.match(gate, /hasDetailOverview/);
   assert.match(gate, /isShowingIssueOnlyFallback/);
-  // Still not keyed on an empty collection -- that is what made it dead code
-  // originally, since the issue-only bootstrap is never empty.
+  // Not keyed on an empty collection -- that would make it dead code, since
+  // the issue-only bootstrap is never empty.
   assert.doesNotMatch(gate, /!lanternsGeoJson\.features\.length/);
   // Without this, a tab that never loads detail points (Incidents) holds
   // hasDetailOverview at false and the placeholders would stand permanently.
   assert.match(gate, /shouldLoadDetailPoints/);
-  // Third condition, and the second correction. `isShowingIssueOnlyFallback`
+  // Third condition. `isShowingIssueOnlyFallback`
   // is only true when the scope memo found NO rows for this area and had to
   // fall back. It finds some on the ordinary path: `lanterns` holds the
   // city-wide issue-only bootstrap before an area is opened, and every area
   // has issue points in it -- 660 of BUKIT BINTANG's 6,690, measured against
-  // the live API. The filter branch therefore returned 660 real rows, the
-  // fallback flag stayed false, and this gate declared the network drawn with
-  // 90% of it missing: the "showing 660 of 6,690 lanterns" screenshot.
+  // the live API. The filter branch then returns 660 real rows, the fallback
+  // flag stays false, and this gate would declare the network drawn with 90%
+  // of it missing ("showing 660 of 6,690 lanterns").
   //
   // So the gate also has to ask how much is actually on screen.
   assert.match(gate, /hasScopedNetworkCoverage/);
@@ -276,7 +275,7 @@ test('an incomplete set is never written back over the index', () => {
 
 test('the live collection is assembled by the selector, with the filter state passed in', () => {
   // The merge itself -- placeholders first, so the real features paint on top
-  // and win the hit test -- moved into selectLiveLanternCollection and is
+  // and win the hit test -- lives in selectLiveLanternCollection and is
   // asserted on behaviour there (live-lantern-collection.test.js), rather than
   // by matching source text. What this file still has to hold is the wiring:
   // each collection reaching the right parameter, and `hasFilters` reaching it
@@ -295,10 +294,8 @@ test('the live collection is assembled by the selector, with the filter state pa
   // And the memo has to recompute when the filter changes, or the map keeps
   // whatever it painted before the filter was pressed.
   //
-  // Asserted on the dependency LIST rather than on `}), [hasMapFilters,` as it
-  // once was: the memo gained a body when the city-view hex scope was applied
-  // here, so the selector call is no longer the whole of it and that exact
-  // brace shape is gone. The requirement is unchanged.
+  // Asserted on the dependency LIST: the memo has a body (the city-view hex
+  // scope), so its brace shape is not a stable anchor.
   // The FIRST dependency list after the memo opens is this memo's own. The
   // slice above runs to `const hasLanternSelection`, which is several memos
   // later, so searching backwards from its end finds the wrong one.

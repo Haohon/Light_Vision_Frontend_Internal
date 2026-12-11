@@ -15,14 +15,13 @@ import { FilterRow, GlyphTile, MarkerSwatch, SummaryTile } from './MapPanelPrimi
 import { PanelHeading } from './MapPanelPrimitives';
 import { PANEL_BODY, TEXT_MUTED, TEXT_STRONG } from './mapPanelStyles';
 
-// No grey line under a row (user, 7 Dec 2026: "can u remove all this sub word
-// at incident right side panel"): what a row means is its hover title now.
+// No grey line under a row: what a row means is its hover title.
 //
 // RIGHT slot = WHAT'S HAPPENING: summary -> legend/filter list -> selection
 // hint. The map legend is the filter here, so a symbol is explained and acted
 // on in the same row.
 //
-// Two lists, each adding up to All incidents (user, 3 Dec 2026): how the
+// Two lists, each adding up to All incidents: how the
 // night ended (Still affected / Recovered) and the last 7 nights (New /
 // Continuous / Reoccurring). One row of each can be picked; they combine.
 
@@ -36,7 +35,7 @@ const STATE_ROWS = [
     totalKey: 'all',
     countTone: 'neutral',
   },
-  // The map draws each lantern as a status light (user, 4 Dec 2026), so these
+  // The map draws each lantern as a status light, so these
   // two rows show the light itself.
   {
     key: 'affected',
@@ -245,7 +244,7 @@ function IncidentNightSummaryPanel({
               count={typeTotals?.all}
             />
             {/* The Historical / live panel's Device faults and Site issues
-                rows (user, 30 Nov 2026). The DBKL role is not shown Node
+                rows. The DBKL role is not shown Node
                 degraded, a sensor diagnostic, unless a reported one is there;
                 Other appears only when the API filed something under it. */}
             {INCIDENT_NIGHT_SECTIONS.map((section) => {

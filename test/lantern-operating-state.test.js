@@ -10,7 +10,7 @@ import { buildLanternPointsGeoJson } from '../src/features/map/mapGeoJson.js';
 import { FAULT_ISSUE_STATES } from '../src/features/map/mapConstants.js';
 
 /*
-| User rule 2026-10-13: inside an area the live map's first layer shows every
+| Inside an area the live map's first layer shows every
 | lantern ON or OFF only. A lantern's operating state is kept apart from its
 | health: a faulty lantern is ON or OFF by its own reading -- mostly OFF -- and
 | its fault markers are drawn only once Fault is picked.
@@ -255,7 +255,7 @@ test('the first layer draws ON or OFF only; a fault filter draws the fault marke
 });
 
 test('a picked Device fault or Site issue row rings its lanterns in red, drawn in their operating colour', () => {
-  // User, 2026-10-16: zoomed in they are not red markers but ON / OFF /
+  // Zoomed in they are not red markers but ON / OFF /
   // UNKNOWN with a red ring; zoomed out the fault sprite still marks them.
   at(DAWN);
   const devices = [
@@ -291,7 +291,7 @@ test('a picked Device fault or Site issue row rings its lanterns in red, drawn i
 });
 
 test('a Site issue row marks its lanterns with the site-issue icon zoomed out, even when their issue is not a fault', () => {
-  // User, 2026-10-16: Late power ON and Under-voltage highlight like the
+  // Late power ON and Under-voltage highlight like the
   // Device fault rows; their lanterns' own issue state is not a fault.
   at(DAWN);
   const late = healthy('on', '2026-10-12T23:20:00.000Z');

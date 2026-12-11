@@ -19,13 +19,13 @@ import { STREETLIGHT_RULES } from '../../utils/streetlightRulePresentation.js';
  * landing on the SAME still-recent reading can independently mark
  * `latest_decision.quality` as not-VALID (a duplicate/parse quirk) without
  * the reading itself being old at all -- gating the drawer's fault display on
- * that momentary quality flag turned an ordinary re-poll into the drawer
+ * that momentary quality flag would turn an ordinary re-poll into the drawer
  * downgrading a genuinely still-current fault to OFF/UNKNOWN about a minute
  * after opening, with nothing having actually changed.
  *
- * The fix is to stop using `latest_decision.quality` as a staleness proxy.
+ * So `latest_decision.quality` is not used as a staleness proxy.
  *
- * Silence no longer clears the latch either. The lantern's state changes when
+ * Silence does not clear the latch either. The lantern's state changes when
  * a new valid heartbeat is classified, and at no other time: a lantern that
  * has gone quiet keeps the fault it last held and is reported as stale
  * (`classification_freshness`), not rewritten to offline/unknown. This

@@ -3,8 +3,7 @@ import { readFileSync } from 'node:fs';
 import test from 'node:test';
 
 /*
- * The map panels' grey explanations are shown in full (user, 27 Oct: "many of
- * them do not write their full sentence, all end in ..."). "Switched off ·
+ * The map panels' grey explanations are shown in full. "Switched off ·
  * 1,470 not yet confirmed by a heartbeat", "5,132 lanterns · 69 issues" and the
  * like wrap onto a second line instead of being cut short.
  */

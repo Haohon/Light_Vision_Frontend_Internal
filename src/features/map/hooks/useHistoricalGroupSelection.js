@@ -47,7 +47,7 @@ export default function useHistoricalGroupSelection({
 
       const group = historicalGroupHierarchy.groups.find((entry) => entry.groupId === groupId);
       // Frame EVERY lantern of the group, not only its faults, and never at
-      // the empty middle of a long road (user, 10 Nov; historicalGroupFocus).
+      // the empty middle of a long road (historicalGroupFocus).
       const memberBounds = robustGroupBounds(
         groupMemberPositions(historicalAreaRecords, groupId, recordPosition),
       );

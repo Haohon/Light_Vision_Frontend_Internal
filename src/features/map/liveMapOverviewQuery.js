@@ -40,14 +40,13 @@ export const LIVE_MAP_OVERVIEW_PARAMS = Object.freeze({
 /*
  * Both first-paint slots belong to the audience that fetched them.
  *
- * They are per browser TAB and outlive a change of account: sign-out cleared
- * the in-memory query cache but not these, so a DBKL account signing in where
- * an administrator had been first painted the administrator's figures --
- * Seputeh 61 issues against its own 26, OFF 40,428 against 40,463 -- until
- * the network answered a few seconds later. A failed write (the slot is
- * ~2.4 MB) could also leave the older audience's copy in place across
- * refreshes. Each slot now records its audience and is only read back by the
- * same one; a slot without one (written before this) is discarded.
+ * They are per browser TAB and can outlive a change of account: a DBKL
+ * account signing in where an administrator had been would first paint the
+ * administrator's figures -- Seputeh 61 issues against its own 26, OFF
+ * 40,428 against 40,463 -- until the network answered. A failed write (the
+ * slot is ~2.4 MB) can also leave the earlier audience's copy in place across
+ * refreshes. Each slot records its audience and is only read back by the
+ * same one; a slot without one is discarded.
  */
 const firstPaintAudience = () => (areMapDiagnosticsVisible() ? 'full' : 'without-diagnostics');
 const LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS = 5 * 60_000;
@@ -57,13 +56,9 @@ const LIVE_MAP_OVERVIEW_SESSION_MAX_AGE_MS = 5 * 60_000;
  * API packs it (field list + rows) so a field name is not repeated per point
  * -- minus the few heavy fields nothing on first paint reads.
  *
- * They used to keep a short list of position fields and the legacy `status`
- * only. The map has classified on `operating_state`, the fault and site
- * fields and `field_report_id` since the 13 Oct right panel, so a slot painted
- * every lantern blue with every count Unknown -- and since the slot was
- * re-written from itself while it was on screen, it renewed its own 5-minute
- * age and outlived reloads (user report, 21 Oct: searching 7304 from the KL
- * view turned the whole area OFF).
+ * The map classifies on `operating_state`, the fault and site fields and
+ * `field_report_id`, so a slot holding only position fields and a bare
+ * `status` would paint every lantern blue with every count Unknown.
  */
 const FIRST_PAINT_DROPPED_FIELDS = new Set([
   'classification_evidence',
@@ -139,17 +134,17 @@ export const readCachedLiveMapOverview = () => {
 | the main thread is blocked for the whole write, and nothing else runs:
 | not a click, not a pan, not a paint.
 |
-| It used to run inline, on the exact frame the overview response was handed
-| to React -- which is the frame the operator is most likely to be clicking
-| on, right after a reload, and precisely when the map appeared to freeze.
-| And it ran TWICE per fetch: once inside fetchLiveMapOverview below, and
-| once again from the useMapData effect that exists to catch the HMR /
+| Run inline, it would land on the exact frame the overview response is
+| handed to React -- the frame the operator is most likely to be clicking on,
+| right after a reload -- and the map would appear to freeze. It is also
+| asked for TWICE per fetch: once inside fetchLiveMapOverview below, and once
+| again from the useMapData effect that exists to catch the HMR /
 | already-in-memory case where no fetch happened at all.
 |
 | So: both call sites stay (each covers a case the other does not), but the
 | work is deduped on the payload and deferred to an idle frame. The slot is a
-| first-paint fallback for the NEXT load; it has never had a reason to be
-| written before this one has finished painting.
+| first-paint fallback for the NEXT load; it has no reason to be written
+| before this one has finished painting.
 */
 let pendingOverviewPersist = null;
 let lastPersistedOverview = null;
@@ -287,12 +282,11 @@ export const MAP_DETAIL_OVERVIEW_GC_MS = 30 * 60_000;
 // One minute, the server's own revision cadence (see useMapData.js).
 export const MAP_SCOPED_DETAIL_REFRESH_MS = 60_000;
 export const MAP_SCOPED_DETAIL_STALE_MS = MAP_SCOPED_DETAIL_REFRESH_MS - 5_000;
-// The unscoped (no parliament selected) detail fetch previously had NO
-// periodic refresh at all -- it relied entirely on the realtime socket push,
-// which itself defers while the tab is hidden/backgrounded (see
+// The unscoped (no parliament selected) detail fetch also polls: the
+// realtime socket push defers while the tab is hidden/backgrounded (see
 // src/services/realtime.js). On a system that must show live fault status,
 // a push getting missed (a dropped socket event, a background tab that
-// doesn't refocus for a while) meant this data had no way to self-correct;
+// doesn't refocus for a while) would leave this data no way to self-correct;
 // it would sit stale indefinitely until something else forced a refetch.
 // This is a bounded safety-net poll, not the primary refresh path -- the
 // socket push still delivers updates faster when it works.
@@ -332,9 +326,9 @@ export const fetchMapDetailOverview = async (parliament = null, { signal } = {})
   });
   // getLanternOverview answers `{}` instead of throwing when the route is
   // unavailable (an HTML error page mid API restart, a 404 cooldown). Stored
-  // as data, that empty object replaced the area's network: the map fell back
-  // to the city's issue-only points and a filter ran on those (2026-10-12).
-  // A failure keeps the previous snapshot in the query cache instead.
+  // as data, that empty object would replace the area's network: the map
+  // would fall back to the city's issue-only points and a filter would run on
+  // those. A failure keeps the previous snapshot in the query cache instead.
   const points = payload?.lantern_light_points ?? payload?.points ?? payload?.lanterns;
   if (!Array.isArray(points)) {
     throw new Error('lantern overview unavailable');
@@ -366,9 +360,9 @@ export const fetchLiveMapOverview = () => {
       .then((payload) => {
         // The same guard as fetchMapDetailOverview: getLanternOverview
         // answers `{}` rather than throwing when the route fails, and stored
-        // as data that empty answer drew "0 lanterns" in every area (QA, 20
-        // Oct). Thrown, the query keeps any earlier snapshot and the map says
-        // the data is unavailable.
+        // as data that empty answer would draw "0 lanterns" in every area.
+        // Thrown, the query keeps any earlier snapshot and the map says the
+        // data is unavailable.
         const points = payload?.lantern_light_points ?? payload?.points ?? payload?.lanterns;
         if (!Array.isArray(points) || !payload?.summary) {
           throw new Error('lantern overview unavailable');

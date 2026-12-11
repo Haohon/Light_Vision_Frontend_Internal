@@ -40,15 +40,12 @@ const SWITCH_ON_PROBLEM_BADGES = Object.freeze({
 });
 
 const PERIODS = [
-  // Shown as "Now" (user, 2 Dec 2026): everything on this tab is the live
+  // Shown as "Now": everything on this tab is the live
   // state at this moment, not a count since midnight. The value stays 'today'.
   { label: 'Now', value: 'today', range: 'today' },
-  // Counted by night, 7 pm to 7 am (user, 2 Dec 2026: "7 Nights", "30 Nights").
+  // Counted by night, 7 pm to 7 am.
   { label: '7 Nights', value: '7days', range: '7d' },
   { label: '30 Nights', value: '30days', range: '30d' },
-  // 10 Dec 2026 (john: "forfeit the last night, and replace the test as the
-  // real last night"): the charts that were the "Test" tab (17 Nov 2026) are
-  // now Last Night; the old Last Night report is gone.
   { label: 'Last Night', value: 'night', range: 'night' },
 ];
 

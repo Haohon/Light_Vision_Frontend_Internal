@@ -2,9 +2,8 @@
 import { memo, forwardRef, useImperativeHandle, useState } from 'react';
 
 // The infrastructure states are one Site issue row. Every fault the system
-// detects on a node is counted as a Lantern fault (user rule 6 Nov 2026, "all
-// blame to lantern fault"), so the node's own states join that row. Each row
-// sums its own property keys.
+// detects on a node is counted as a Lantern fault, so the node's own states
+// join that row. Each row sums its own property keys.
 const ISSUE_ROWS = [
   [['critical', 'blackoutLanterns', 'assetFault', 'supplyFault'], 'Site issue', 'bg-[#ff334e]'],
   [['lanternFault', 'nodeFault', 'sensorFault'], 'Lantern fault', 'bg-rose-500'],

@@ -5,11 +5,9 @@ import { readFileSync } from 'node:fs';
 import { MAP_PANEL_SURFACE, MAP_PANEL_TAB_SURFACE } from '../src/components/map/mapPanelStyles.js';
 
 /*
- * User, 1 Dec 2026: the map's left and right side panels were a different
- * colour in the dark and light themes -- slate-950 at 85 % let the basemap
- * through, near-black over the dark map and navy (#212434) over the light
- * one. Both themes now share one solid colour, a little lighter than that
- * navy.
+ * The map's left and right side panels share one solid colour in both themes,
+ * a little lighter than navy (#212434). A see-through slate-950 at 85 % let
+ * the basemap through: near-black over the dark map, navy over the light one.
  */
 
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');

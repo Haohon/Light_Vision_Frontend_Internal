@@ -282,7 +282,7 @@ test('statmap: hexagons carry count, total and share; areas their share', () => 
   assert.equal(matchingPointsGeoJson(placed, metric).features.length, 1);
 });
 
-// --- Last night's blackout groups (the leaderboard, user 18 Nov) -----------
+// --- Last night's blackout groups (the leaderboard) ------------------------
 // Shapes from the night of 17 Nov (device_alerts payloads, night report).
 const NIGHT_GROUPS = [
   {

@@ -99,8 +99,8 @@ test('the 3D parts builder draws placeholder poles, unselectable, even with no r
     mapView.indexOf('const builtLantern3dPartsGeoJson'),
     mapView.indexOf('const retainedLantern3dPartsGeoJsonRef'),
   );
-  // The early return used to be `!lanternStructures.length`, which dropped the
-  // placeholder poles whenever no fault stood in the box -- the common case.
+  // An early return on `!lanternStructures.length` would drop the placeholder
+  // poles whenever no fault stood in the box -- the common case.
   assert.match(
     builder,
     /!lanternStructures\.length && !provisionalLanternPoles\.structures\.length/,

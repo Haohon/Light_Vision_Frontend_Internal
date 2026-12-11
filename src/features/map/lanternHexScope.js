@@ -41,7 +41,7 @@ export function lanternHexScopeFor({
 /*
  * Whether a lantern in `cellKey` (already inside the scope) is drawn: in the
  * picked column's own cell only a lantern the column counted, so the hexagon
- * holds exactly its number (user, 10 Nov 2026). Cells joined by a picked
+ * holds exactly its number. Cells joined by a picked
  * street keep every fault.
  */
 export function isCountedInScopeCell(scope, cellKey, state) {

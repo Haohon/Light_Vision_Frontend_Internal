@@ -1,14 +1,13 @@
 /*
  * Late power ON groups (s5-api latePowerOnService.groupLatePowerUps): late
  * lanterns whose supply came on together -- one late supply timer, feeder or
- * gateway. Since 5 Nov (user: "group as a whole group"), two late lanterns are
- * linked when their power-ups are within 15 minutes of each other and they
- * stand at most two empty cells apart -- the cells the 3D issue columns are
- * drawn in (getHexBin, CITY_ISSUE_HEX_RADIUS_M, mirrored in s5-api
- * utils/mapHexGrid.js) -- or were first heard through the same gateway; a
- * group is everything linked to it, at least 3 lanterns, with its first and
- * last power-up and its gateways. A lantern late on its own is still late, in
- * no group.
+ * gateway. Two late lanterns are linked when their power-ups are within 15
+ * minutes of each other and they stand at most two empty cells apart -- the
+ * cells the 3D issue columns are drawn in (getHexBin, CITY_ISSUE_HEX_RADIUS_M,
+ * mirrored in s5-api utils/mapHexGrid.js) -- or were first heard through the
+ * same gateway; a group is everything linked to it, at least 3 lanterns, with
+ * its first and last power-up and its gateways. A lantern late on its own is
+ * still late, in no group.
  *
  * The API sends them on the overview summary (late_power_on.groups) with
  * every member's position. The city-wide bootstrap's summary has them all,
@@ -48,9 +47,9 @@ export function latePowerOnGroupsInArea(groups = [], parliamentName = null) {
 const MEMBER_KEY_FIELDS = ['identity_key', 'node_id', 'eui64', 'lantern_id'];
 
 /*
- * The part of each group inside the group picked in the left list (user,
- * 3 Nov): its members among that group's lanterns, placed where the map
- * places them, counted by them. A late group with none of them is left out.
+ * The part of each group inside the group picked in the left list: its
+ * members among that group's lanterns, placed where the map places them,
+ * counted by them. A late group with none of them is left out.
  */
 export function latePowerOnGroupsInGroup(groups = [], groupLanterns = [], positionOf) {
   if (!Array.isArray(groups)) return [];

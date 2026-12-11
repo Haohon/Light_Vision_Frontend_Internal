@@ -3,9 +3,8 @@ import { DetailPanelHeader } from './drawerParts';
 
 /*
  * The right-hand column's top row: its tabs and the close button, or only a
- * "Field Report" heading when the report is all the column shows. Moved
- * verbatim out of LanternDetailsDrawer.jsx (10 Dec 2026, john: "Split the
- * giant files bit by bit"); every value it reads is a prop of the same name,
+ * "Field Report" heading when the report is all the column shows. Every
+ * value it reads is a prop of the same name,
  * and closeButton is the drawer's close button, or false in the compact
  * layout where it is pinned to the drawer's corner instead.
  */

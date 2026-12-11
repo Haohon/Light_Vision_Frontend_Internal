@@ -180,7 +180,7 @@ function MapView() {
   // the two feeds are held a second apart so their parses cannot share a frame.
   // The fallback keeps a map that never reports ready -- a style that failed to
   // load, a lost WebGL context -- from silently starving the drawer of
-  // telemetry it used to receive unconditionally.
+  // telemetry.
   const [bridgeStartFallbackElapsed, setBridgeStartFallbackElapsed] = useState(false);
   useEffect(() => {
     const timer = window.setTimeout(() => setBridgeStartFallbackElapsed(true), 8_000);
@@ -221,7 +221,7 @@ function MapView() {
   const [parliamentFlightActive, setParliamentFlightActive] = useState(false);
   const [fullMapLanternDisplayMode, setFullMapLanternDisplayMode] = useState('issues');
   // Only Operating state opens by default; the other sections open on a click
-  // (Control profile closed too, user 21 Oct -- Live and Historical share this).
+  // (Control profile closed too -- Live and Historical share this).
   const [openDataSections, setOpenDataSections] = useState({
     summary: true,
     control: false,
@@ -238,10 +238,10 @@ function MapView() {
   // body is a render-time crash, not a lint warning.
   const [selectedHistoricalGroup, setSelectedHistoricalGroup] = useState(null);
 
-  // Live only (performance pass, user 21 Oct): Historical draws its own data
-  // -- hex bars, panel, lantern view, list and drawer all come from the
-  // historical endpoints -- yet an area click there still pulled the area's
-  // ~3.5 MB live snapshot and spent ~300 ms building live lanterns nobody saw.
+  // Live only: Historical draws its own data -- hex bars, panel, lantern
+  // view, list and drawer all come from the historical endpoints -- so an
+  // area click there must not pull the area's ~3.5 MB live snapshot and
+  // spend ~300 ms building live lanterns nobody sees.
   const shouldLoadDetailPoints =
     mapTimelineMode === 'live' &&
     Boolean(
@@ -273,17 +273,14 @@ function MapView() {
     //
     // The destination is `parliamentVisualTarget` -- it is set at press time
     // and cleared once the selection commits -- so it has to win, exactly as
-    // it does in `visualSelectedParliament` below. Written the other way round
-    // these operands named the area being LEFT: `selectedParliament` still
-    // holds the previous area for the whole deferred window, so `||` returned
-    // it, and switching areas kept this hook pointed at the old one. Three
-    // things followed, all of them looking like "the previous area is stuck":
-    // the new area's scoped query never mounted until the selection committed;
-    // `hasDetailOverview` stayed true on the OLD snapshot, which suppressed
-    // the provisional position-index paint that exists to cover this gap; and
-    // `overview` kept re-committing the old area's points, so `lanterns` --
-    // and every parliament rollup built from it -- still described the area
-    // the operator had just navigated away from.
+    // it does in `visualSelectedParliament` below. The other way round, `||`
+    // would name the area being LEFT: `selectedParliament` still holds the
+    // previous area for the whole deferred window. The new area's scoped query
+    // would not mount until the selection committed; `hasDetailOverview`
+    // would stay true on the OLD snapshot, suppressing the provisional
+    // position-index paint that covers this gap; and `lanterns` -- and every
+    // parliament rollup built from it -- would still describe the area the
+    // operator just left.
     detailParliament: parliamentVisualTarget || selectedParliament,
     loadDetailPoints: shouldLoadDetailPoints,
     loadOverview: true,
@@ -384,7 +381,7 @@ function MapView() {
   );
   const [selectedHistoricalFaultType, setSelectedHistoricalFaultType] = useState('ALL_FAULTS');
   // Inside an area the reviewed hour can be drawn as lanterns, the live map's
-  // glow, instead of the hex bars (user spec 2026-10-20); only then do the
+  // glow, instead of the hex bars; only then do the
   // right panel's rows filter, with their own tokens.
   const [historicalLanternView, setHistoricalLanternView] = useState(false);
   const [historicalMapStatuses, setHistoricalMapStatuses] = useState([]);
@@ -509,12 +506,10 @@ function MapView() {
    * defaults to 'issues' -- so the handover reveals the FAULT lanterns, not
    * the healthy majority, unless the Map settings toggle is set to 'all'.
    *
-   * This was briefly removed (columns kept at every zoom, poles only on an
-   * explicit request) and restored on 2026-09-21: with
-   * LIVE_HEX_COLUMN_STATES = ['CRITICAL'] there are only ~3 columns in the
-   * whole city, so keeping them as the only city-view layer left the map
-   * empty almost everywhere and hid ~4,900 lantern faults at every zoom.
-   * Do not remove it again without widening the column states first.
+   * With LIVE_HEX_COLUMN_STATES = ['CRITICAL'] there are only ~3 columns in
+   * the whole city, so keeping them as the only city-view layer would leave
+   * the map empty almost everywhere and hide ~4,900 lantern faults at every
+   * zoom. Do not remove the poles without widening the column states first.
    */
   const showFullMapLanterns = Boolean(!visualSelectedParliament && isFullMapLanternZoom);
   // The columns are only interactive while they are the layer on screen --
@@ -543,18 +538,18 @@ function MapView() {
   cameraPaddingRef.current = cameraPadding;
 
   // The fitted city, applied as soon as the map has a size -- before its
-  // style or a single tile has loaded. Waiting for `load`, as this used to,
-  // drew the whole city at the fixed KL_CENTER first and then jumped, so every
-  // refresh showed two cities (2026-11-02). The jumps are tagged so the camera
+  // style or a single tile has loaded. Waiting for `load` would draw the
+  // whole city at the fixed KL_CENTER first and then jump, so every refresh
+  // would show two cities. The jumps are tagged so the camera
   // handlers ignore them: they are the starting view, not a move.
   //
   // A new map usually has no size yet when its instance appears, so it is
   // first stood on the fixed city view -- never Mapbox's own (0, 0) globe,
-  // which a refresh showed when the fit was skipped (2026-11-03) -- and fitted
+  // which a refresh shows if the fit is skipped -- and fitted
   // a frame or two later (handleMapRef), or at load. If anything takes the camera off that
   // starting view first (a search fly-to, a drag while loading) it is left
   // where it was taken. A resize or a padding change does not move it, so
-  // neither counts, as both did when any `move` event before load did.
+  // neither counts.
   const applyInitialCamera = useCallback((map, { force = false } = {}) => {
     if (initialCameraAppliedRef.current) return;
     const start = startCameraRef.current;
@@ -802,7 +797,7 @@ function MapView() {
   });
 
   // A scoped parliament snapshot describes only its own parliament, so once one
-  // is applied the city-wide aggregates are gone. Keep the bootstrap breakdown
+  // is applied the city-wide aggregates are lost. Keep the bootstrap breakdown
   // underneath it: selecting another parliament then renders its real counters
   // immediately from data already in memory, instead of an empty panel while
   // that parliament's own snapshot loads.
@@ -1052,11 +1047,10 @@ function MapView() {
   });
 
   /*
-   * A parliament click shows the area's lanterns once, complete (user, 16 Nov
-   * 2026: "the transition between click to done, dont show any leftover
-   * lantern status ... show all directly with correct effect"). Nothing is
-   * drawn while the camera flies in -- the in-flight points were placeholders
-   * and fault points, read as wrong statuses -- and after landing the area
+   * A parliament click shows the area's lanterns once, complete, with no
+   * leftover statuses on the way. Nothing is drawn while the camera flies
+   * in -- the in-flight points are placeholders and fault points, read as
+   * wrong statuses -- and after landing the area
    * stays bare, under the "Loading" badge, until its network is complete. A
    * load that takes longer than AREA_COMPLETE_WAIT_MS shows what it has.
    */
@@ -1272,7 +1266,7 @@ function MapView() {
     setSelectedHistoricalLantern,
   });
 
-  // A group or lantern picked from Historical's search box (user, 10 Nov).
+  // A group or lantern picked from Historical's search box.
   const { pickSearchGroup, pickSearchLantern } = useHistoricalSearchPick({
     isHistoricalMode,
     mapRef,
@@ -1287,7 +1281,7 @@ function MapView() {
   });
 
   // Live -> Historical keeps the place, the area, its lanterns and the open
-  // lantern (user, 27 Nov 2026), and Historical -> Live the same (30 Nov).
+  // lantern, and Historical -> Live the same.
   // After useParliamentData: it switches the lantern view on after that
   // hook's mode-switch reset has switched it off.
   const {
@@ -1486,9 +1480,9 @@ function MapView() {
             camera (handleMapRef, onLoad). On a recycled map (reuseMaps)
             react-map-gl 8.1's reuse() installs initialViewState as a
             CONTROLLED view state until the next prop update, so the fit
-            jumped to in the synthetic load was overwritten by it -- every
-            return to the Live Map from another module landed on the old
-            fixed KL_CENTER instead of the default view (2026-11-03). */}
+            jumped to in the synthetic load would be overwritten by it --
+            every return to the Live Map from another module would land on
+            the fixed KL_CENTER instead of the default view. */}
         <Map
           ref={handleMapRef}
           mapStyle={currentMapStyle}
@@ -1543,8 +1537,8 @@ function MapView() {
             // this covers a map that had no size when it was created. Never a
             // camera someone has already moved: the load event can land
             // seconds after the sidebar is usable (measured 9.9 s headless),
-            // and resetting then threw away a lantern the operator had already
-            // flown to from search (2026-10-12).
+            // and resetting then would throw away a lantern the operator has
+            // already flown to from search.
             if (!initialCameraAppliedRef.current) {
               map.resize();
               applyInitialCamera(map, { force: true });
@@ -1565,10 +1559,10 @@ function MapView() {
             const features = queryInteractiveFeatures(e);
             /*
              * Inside one area of the live map, a click on the ground never
-             * changes area (user rule 2026-10-12). An area's lanterns stand
+             * changes area. An area's lanterns stand
              * well beyond its own boundary -- Seputeh's run into Lembah Pantai,
              * Bandar Tun Razak and past the KL line along Jalan Puchong -- and
-             * a click there used to select the neighbouring area, or do
+             * a click there would select the neighbouring area, or do
              * nothing at all outside KL, so those assets could not be reached.
              * It goes in to working depth at the spot instead, exactly as a
              * click inside the area does. Areas are chosen on the map only from
@@ -1625,7 +1619,7 @@ function MapView() {
 
             if (isIncidentMode) {
               // No fault light hit: an area picks it, or, with one picked,
-              // the lanterns at the spot (user, 7 Dec 2026).
+              // the lanterns at the spot.
               const areaFeature = features.find((f) => f.layer?.id === 'parliament-fill');
               clickIncidentGround(e, areaFeature ? getParliamentName(areaFeature) : null);
               return;
@@ -1699,9 +1693,9 @@ function MapView() {
               // view never snaps back to the full map; panning and zooming stay
               // untouched because nothing here moves the camera.
               if (isAtLanternPoleZoom(e.target) || focusedIssueArea) return;
-              // Re-clicking the parliament already in view used to toggle it
-              // off and fly all the way out. Selection now only ever goes
-              // inward; leaving is the explicit back/reset control. Inward
+              // Re-clicking the parliament already in view does not toggle it
+              // off: selection only ever goes inward; leaving is the explicit
+              // back/reset control. Inward
               // means all the way to working depth in one click: the operator
               // has already chosen this parliament, so a click inside it names
               // the spot they want to stand on, not a request to re-frame the
@@ -1744,7 +1738,7 @@ function MapView() {
             roadsGeoJson={roadsGeoJson}
             showLiveIssueColumns={showLiveIssueColumns}
             // Incidents keeps its own area pick; borders go once one is
-            // picked, as on the Live map (user, 7 Dec 2026).
+            // picked, as on the Live map.
             visualSelectedParliament={
               isIncidentMode ? incidentNight.selection.parliament : visualSelectedParliament
             }
@@ -1788,7 +1782,7 @@ function MapView() {
           the only points on screen are this area's faults. Say so, with both
           numbers, so a partial map is never mistaken for a finished one. */}
       {/* Not while the camera is still flying in: the area is applied when it
-          stops, so the badge would only ever announce that wait (13 Nov). */}
+          stops, so the badge would only ever announce that wait. */}
       {isParliamentNetworkPartial && !parliamentFlightActive && (
         <div
           aria-live="polite"

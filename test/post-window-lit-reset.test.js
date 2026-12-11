@@ -15,7 +15,7 @@ import { toOperationalStatus } from '../src/features/map/mapConstants.js';
 /*
 | The morning reset.
 |
-| Retention (state-vs-freshness, 2026-09-10) keeps a silent lantern's last
+| Retention (state-vs-freshness) keeps a silent lantern's last
 | state so a lit lantern that misses an hour of heartbeats is not rewritten to
 | OFF. That is right while the operating window the reading belongs to is still
 | open. It is wrong once daylight has arrived: lanterns are commanded off
@@ -104,9 +104,9 @@ test('the two detection windows tile the day: 09:00-17:59 day, 18:00-08:59 night
 });
 
 /*
-| The latch. The reset used to be gated on the clock alone, so it un-did
-| itself: node 0148, last heartbeat 14 Sept 06:10, read OFF through the
-| daylight hours of the 14th and then came back ON at 19:00 that evening --
+| The latch. A reset gated on the clock alone undoes itself: node 0148, last
+| heartbeat 14 Sept 06:10, read OFF through the daylight hours of the 14th
+| and then came back ON at 19:00 that evening --
 | still on the same heartbeat, by then 13 hours old, and shown ON in the
 | details drawer at 00:15 on the 15th. A reset that expires is not a reset.
 */
@@ -167,13 +167,13 @@ test('a fresh normal ON reading at 11:00 is not shown as ON', () => {
 });
 
 test('a stale lantern claiming its timetable still expects it lit resets anyway', () => {
-  // This exception was removed on 2026-09-15. The expectation columns are
+  // A timetable's expected-on is no exception. The expectation columns are
   // written with the row, not evaluated per instant, so a lantern that went
   // quiet at 07:10 carries last night's expectation into the morning with it:
-  // at 09:15 that day, 128 of the 145 lit-state records claimed expected-on
-  // against 215 in the whole 40,490-lantern fleet, and 117 stale lanterns
-  // stayed lit on the map because of it. The claim is the same leftover as
-  // the state it was protecting, so it no longer protects it.
+  // at 09:15 on 2026-09-15, 128 of the 145 lit-state records claimed
+  // expected-on against 215 in the whole 40,490-lantern fleet, and 117 stale
+  // lanterns stayed lit on the map because of it. The claim is the same
+  // leftover as the state it would protect, so it does not protect it.
   at(MYT(9, 30));
   const device = retainedOn({ expected_lantern_on: true });
   assert.equal(isLanternExpectedOn(device, MYT(9, 30)), true);
@@ -182,10 +182,10 @@ test('a stale lantern claiming its timetable still expects it lit resets anyway'
   assert.equal(display.isPostWindowReset, true);
 });
 
-// A day burner is the rule engine's R04 alone (23 Oct). Lit while told OFF
-// after 09:00 is shown DAY BURNER when the engine raised it, and OFF -- the
-// daytime reset -- when it did not; the browser no longer judges the R04 row
-// from the reading itself.
+// A day burner is the rule engine's R04 alone. Lit while told OFF after 09:00
+// is shown DAY BURNER when the engine raised it, and OFF -- the daytime reset
+// -- when it did not; the browser does not judge the R04 row from the reading
+// itself.
 test('a fresh lit reading after 09:00 is a day burner only when the engine says so', () => {
   at(MYT(9, 30));
   const reading = {
@@ -233,8 +233,7 @@ test('a stale fault is OFF operationally but keeps its last issue state', () => 
   });
 
   assert.equal(getLanternDisplayState(device).state, 'OFF');
-  // R18 is the node's relay; since 6 Nov its retained fault counts as a
-  // lantern fault.
+  // R18 is the node's relay; its retained fault counts as a lantern fault.
   assert.equal(getLanternIssueState(device), 'LANTERN_FAULT');
 });
 

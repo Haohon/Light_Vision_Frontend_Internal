@@ -11,7 +11,7 @@ import {
 import { STATE_FILTER, STATE_FILTER_LABELS } from '../src/features/map/stateDimensions.js';
 
 /*
- * User, 30 Nov 2026: the Incidents tab's Incident type rows are the Historical
+ * The Incidents tab's Incident type rows are the Historical
  * panel's Device faults and Site issues rows -- Lantern fault, Node fault,
  * Node degraded, Group power loss / Blackout, Individual supply loss, Late
  * power ON, Under-voltage / Over-voltage.

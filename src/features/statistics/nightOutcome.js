@@ -100,14 +100,14 @@ const getBackendOutcomeEvidence = (row = {}) => {
 | so adding a second isWarning rule renames the bucket rather than quietly
 | filing a new condition under "Under-voltage". Today R10 is the only one.
 */
-// Amber like every warning: the lantern is working (Node degraded, 27 Oct).
+// Amber like every warning: the lantern is working (Node degraded).
 const NODE_DEGRADED_COLOR = '#f59e0b';
 const WARNING_RULE_LABEL =
   Object.values(STREETLIGHT_RULES)
     .filter((rule) => rule?.isWarning)
     .map((rule) => rule.label)
     .join(' / ') || 'Supply warning';
-// The night overview's "How these numbers are counted" (NightOverview).
+// How the night's numbers are counted, in words.
 const NIGHT_DIMENSIONS_EXPLANATION =
   "Counted the way the Live Map counts. Operating state: ON = lit (21 W or more) at some reading of the night, OFF = reported but never lit, UNKNOWN = no reading all night. Device faults: every fault the system detects, on the lamp or on its node, is a Lantern fault; Node fault counts only the faults an operator reported by hand from a lantern's Field report tab, and any other row can be reported that way too. Site issues are one per lantern, in this order: group power loss (counted by blackout group), individual supply loss (every lantern that lost power, power cut or E2, including the ones in a group), late power ON (the supply came after the lantern's own timetable switch-on), then voltage outside 206-260 V. A lantern under an open out-of-service field report is counted under Asset conditions and raises no fault.";
 const NIGHT_OUTCOME_EXPLANATION = `No Data = zero heartbeat. Incomplete Telemetry = heartbeat received but required V2 fields were missing. ${WARNING_RULE_LABEL} and Node degraded (the node reports a failed command while its lamp did as told) are the warning outcomes. A fault is accepted on its first valid reading and cleared by one normal reading; Lantern Fault is raised from 2 W to under 21 W, whatever the current, and cleared at 50 W or more; from 21 to under 50 W it stays, marked Monitoring. Pending identifies records kept from an earlier confirmation policy.`;
@@ -140,13 +140,13 @@ const getV2NightOutcome = (row = {}) => {
   );
   // A warning rule is ACTIVE in the engine but is not a fault, and its state
   // is its own (R10 -> UNDER_VOLTAGE). That state is deliberately absent from
-  // V2_STATE_TO_NIGHT_OUTCOME, which maps faults only -- so before this check
-  // an under-voltage night outcome matched no branch at all and fell through
-  // to the NO_DATA catch-all at the bottom. Last night that mislabelled 1,214
-  // lanterns which each reported heartbeats as "No Data = zero heartbeat",
+  // V2_STATE_TO_NIGHT_OUTCOME, which maps faults only -- so without this check
+  // an under-voltage night outcome would match no branch at all and fall
+  // through to the NO_DATA catch-all at the bottom. On one night that
+  // mislabelled 1,214 lanterns which each reported heartbeats as "No Data",
   // inflating No Data from 14,758 to 15,972 (38.8% -> 42.0% of the fleet) and
   // hiding the same 1,214 from the Warnings count.
-  // Node degraded (R21 / R22, user 27 Oct): the node reported a failed
+  // Node degraded (R21 / R22): the node reported a failed
   // command while its lamp obeyed -- a warning with its own line, not the
   // node fault its map state reads as.
   if (nightOutcomeRuleId && STREETLIGHT_RULES[nightOutcomeRuleId]?.nodeDegraded) {
@@ -158,9 +158,8 @@ const getV2NightOutcome = (row = {}) => {
   const nightState = STREETLIGHT_RULES[nightOutcomeRuleId]?.state;
   if (nightState && V2_STATE_TO_NIGHT_OUTCOME[nightState]) {
     const outcome = V2_STATE_TO_NIGHT_OUTCOME[nightState];
-    // User rule 6 Nov 2026 ("all blame to lantern fault"): a fault detected
-    // on the node -- the controller or its sensors -- is a Lantern fault, as
-    // on the live map. Node fault is only one an operator reported by hand,
+    // A fault detected on the node -- the controller or its sensors -- is a
+    // Lantern fault, as on the live map. Node fault is only one an operator reported by hand,
     // which the API marks on the row (device_fault NODE).
     if (row.device_fault === 'NODE') return { outcome: 'NODE_FAULT', rule };
     if (outcome === 'NODE_FAULT' || outcome === 'SENSOR_FAULT') return { outcome: 'FAULT', rule };
@@ -175,14 +174,14 @@ const getV2NightOutcome = (row = {}) => {
   /*
   | Reached only when no warning RULE fired: a stored 'warning' night that is
   | not R10 is one where some reading matched no rule. There is no
-  | "Unclassified Telemetry" outcome any more (user, 27 Oct): 879 of 880 such
+  | "Unclassified Telemetry" outcome: 879 of 880 such
   | nights were healthy lamps, so the replay files them as normal and so does
   | this. A rule-named fault is mapped above, before this line.
   */
   if (persistedOutcome === 'WARNING') return { outcome: 'NORMAL', rule };
   // A night stored as normal with no rule at all: every reading it sent
   // matched none (dimmed all night, or one dim / power-up reading). Without
-  // this it fell to the catch-all below and read as Incomplete Telemetry
+  // this it would fall to the catch-all below and read as Incomplete Telemetry
   // (19 lanterns on 27 Oct).
   if (persistedOutcome === 'NORMAL') return { outcome: 'NORMAL', rule };
   if (persistedOutcome === 'NO_DATA') return { outcome: 'NO_DATA', rule };

@@ -8,18 +8,17 @@ import BrandLogo from './common/BrandLogo';
 import LoginStreetScene from './LoginStreetScene';
 
 /*
- * 9 Dec 2026: the login page follows mockup B ("i want thi design, but ...
- * use back our current login word"): a night street of lamp posts on the
- * left, a light sign-in form on the right, and every word as before.
+ * The login page: a night street of lamp posts on the left, a light sign-in
+ * form on the right.
  *
  * The page has one fixed look, so its colours and sizes are written out
  * (hex and px; the app's root font is 14px, so rem sizes would come out
- * smaller than the mockup). It is not wrapped in the app's theme-light /
+ * smaller than designed). It is not wrapped in the app's theme-light /
  * theme-dark classes: theme-light repaints any text-white, text-slate-300..500
- * and bg-slate-9xx class (see src/index.css), which is what made the old
- * heading hard to read.
+ * and bg-slate-9xx class (see src/index.css), which would make the heading
+ * hard to read.
  *
- * The rest of the app is regular weight (src/index.css), but the mockup's
+ * The rest of the app is regular weight (src/index.css), but this page's
  * headings are bold: .login-page lets this page's font-* classes through,
  * and Inter's bold weights are loaded only while the page is open, so the
  * app's own text is unchanged after signing in.

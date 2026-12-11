@@ -23,7 +23,7 @@ const drawOutOfServiceDisc = () => {
   const canvas = document.createElement('canvas');
   canvas.width = DISC_DIAMETER * SCALE;
   canvas.height = DISC_DIAMETER * SCALE;
-  // Read back once (see buildSprite); keep the bitmap in software memory so
+  // Read back once (see spriteCache below); keep the bitmap in software memory so
   // that read is a copy, not a GPU sync. Same reason as faultOverviewIcons.
   const ctx = canvas.getContext('2d', { willReadFrequently: true });
   if (!ctx) return null;

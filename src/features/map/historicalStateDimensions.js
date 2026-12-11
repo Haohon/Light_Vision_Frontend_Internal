@@ -1,7 +1,7 @@
 /*
- * The Historical map's right panel, laid out like the live one (user spec
- * 2026-10-20). The API classifies every lantern as of the end of the reviewed
- * hour, on the live map's sections (s5-api historicalAreaStateService); this
+ * The Historical map's right panel, laid out like the live one. The API
+ * classifies every lantern as of the end of the reviewed hour, on the live
+ * map's sections (s5-api historicalAreaStateService); this
  * module reads those tokens -- it never re-derives them, since the live
  * classifier reads the clock -- and answers the same questions the live
  * panel asks of stateDimensions.js: which row a lantern counts under, and
@@ -14,9 +14,9 @@ import { SITE_ISSUE_STATE } from './mapConstants.js';
 // map helpers read them (lat / lng, field_report_id for the out-of-service X).
 // The API's field order (s5-api HISTORICAL_AREA_POINT_FIELDS). Rows in this
 // order are decoded by one object literal per lantern: the city is ~40,000
-// lanterns, and filling each record field by field from the list took
-// 220-300 ms against 11-50 ms (20 Nov 2026, the panel waiting after a row
-// was picked). Any other order falls back to the field-by-field fill.
+// lanterns, and filling each record field by field from the list takes
+// 220-300 ms against 11-50 ms, with the panel waiting after a row is picked.
+// Any other order falls back to the field-by-field fill.
 const KNOWN_POINT_FIELDS = Object.freeze([
   'identity_key',
   'lantern_id',
@@ -39,9 +39,9 @@ const KNOWN_POINT_FIELDS = Object.freeze([
   'field_report_type',
   'blackout_group_id',
   'last_heartbeat_at',
-  // Since 27 Nov 2026: a project / accident lantern whose period has ended
-  // (the panel's Pending Review row). An API from before then sends the 21
-  // fields above, which decode the same way, with no review due.
+  // A project / accident lantern whose period has ended (the panel's Pending
+  // Review row). An API that sends only the 21 fields above decodes the same
+  // way, with no review due.
   'review_due',
 ]);
 const KNOWN_BEFORE_REVIEW_DUE = KNOWN_POINT_FIELDS.length - 1;
@@ -120,7 +120,7 @@ export function historicalIssueStateOf(record = {}) {
 
 const SITE_TOKENS = {
   [STATE_FILTER.SITE_GROUP_POWER_LOSS]: ['GROUP_POWER_LOSS'],
-  // Every lantern that lost power, in a group or not (user, 28 Oct).
+  // Every lantern that lost power, in a group or not.
   [STATE_FILTER.SITE_POWER_LOSS]: ['POWER_LOSS', 'GROUP_POWER_LOSS'],
   [STATE_FILTER.SITE_LATE_POWER_ON]: ['LATE_POWER_ON'],
   [STATE_FILTER.SITE_VOLTAGE]: ['OVER_VOLTAGE', 'UNDER_VOLTAGE'],
@@ -189,7 +189,7 @@ export function historicalPresentationFor(tokens = []) {
   if (tokens.every((token) => token === STATE_FILTER.SITE_GROUP_POWER_LOSS)) {
     return { presentation: 'highlight', filters: true, fallbackIssueState: SITE_ISSUE_STATE };
   }
-  // Stacked rows (OFF + Lantern fault; user, 18 Nov 2026): every lantern of
+  // Stacked rows (OFF + Lantern fault): every lantern of
   // the Operating state row, the ones that also match the other row marked,
   // as the live map draws them. `filters: 'operating'` -- only that row
   // narrows the lanterns shown.

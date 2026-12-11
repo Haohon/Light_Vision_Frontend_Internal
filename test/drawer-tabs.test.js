@@ -14,10 +14,8 @@ import {
 } from '../src/components/map/lanternDrawer/drawerTabs.js';
 
 /*
- * 10 Dec 2026, john: "Split the giant files bit by bit" and "make the tests
- * test behaviour". The lantern drawer's tab rules moved out of
- * LanternDetailsDrawer.jsx into drawerTabs.js, so they are called here
- * instead of matched as text.
+ * The lantern drawer's tab rules live in drawerTabs.js, so they are called
+ * here instead of matched as text.
  */
 
 const labels = (tabs) => tabs.map((tab) => tab.label);

@@ -2,9 +2,8 @@ import test from 'node:test';
 import assert from 'node:assert/strict';
 import { readFileSync } from 'node:fs';
 
-// 8 Dec 2026, user: "for the header, can u remove the border line and border?
-// ... adjust the logo to fit properly at left corner, also the account, fit it
-// to right corner with correct placing".
+// The header is a full-width bar with no border: the logo sits in the left
+// corner and the account in the right.
 const header = readFileSync(new URL('../src/components/Header.jsx', import.meta.url), 'utf8');
 const bar = header.slice(header.indexOf('<header'), header.indexOf('<nav'));
 

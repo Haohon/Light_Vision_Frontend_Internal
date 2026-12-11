@@ -36,8 +36,8 @@ const ElectricalHistoryTooltip = ({ active, payload }) => {
   ];
 
   // A node event (E1 power up, E2 power cut, E3 fault, E4 manual override)
-  // gets a red dot in the card's top-right corner, right of the time (user,
-  // 4 Nov); a routine H1 / H2 heartbeat gets none.
+  // gets a red dot in the card's top-right corner, right of the time; a
+  // routine H1 / H2 heartbeat gets none.
   const event = isEventAck(point.ackCode);
   return (
     <div className="min-w-[148px] rounded-lg border border-cyan-400/40 bg-slate-950/95 px-2.5 py-2 text-white shadow-2xl backdrop-blur-md">

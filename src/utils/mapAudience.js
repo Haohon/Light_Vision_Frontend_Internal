@@ -6,7 +6,7 @@
  * lantern whose only problem is one of those is shown by its own reading, ON
  * or OFF, like any healthy lantern. The API applies the same rule to
  * everything it serves that account (hideDiagnosticsOnPoint in s5-api's
- * analyticsController.js); this is the browser's side of it, for the state it
+ * analytics/overviewOverlay.js); this is the browser's side of it, for the state it
  * derives itself.
  *
  * Set once per signed-in account by App.jsx, before the map renders.
@@ -31,8 +31,8 @@ export function setMapDiagnosticsVisible(visible) {
 
 // Whether a state not yet confirmed by a heartbeat (inferred from the lit
 // cycle, or a fault carried over) is marked as such: the white ring on the
-// map and the "not yet confirmed" counts. Not for the DBKL role (user,
-// 26 Oct), which sees the state itself.
+// map and the "not yet confirmed" counts. Not for the DBKL role, which sees
+// the state itself.
 let inferredStatusVisible = true;
 export const isInferredStatusVisible = () => inferredStatusVisible;
 export function setInferredStatusVisible(visible) {
@@ -43,9 +43,9 @@ export function setInferredStatusVisible(visible) {
 }
 
 // Whether the status panel's rows explain themselves ("Switched on",
-// "18 new · 394 re-confirmed"). Since 8 Dec 2026 that is a hover tooltip, not a
-// line under the label, for every role (panelHintsContext.js). Not for the
-// DBKL role at all (user, 3 Nov), which sees the label and the count only.
+// "18 new · 394 re-confirmed"). That is a hover tooltip, not a line under the
+// label, for every role (panelHintsContext.js). Not for the DBKL role at all,
+// which sees the label and the count only.
 let panelHintsVisible = true;
 export const arePanelHintsVisible = () => panelHintsVisible;
 export function setPanelHintsVisible(visible) {

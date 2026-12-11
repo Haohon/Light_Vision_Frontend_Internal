@@ -41,7 +41,7 @@ const r05 = () =>
   });
 
 test('everyone but DBKL still sees controller and sensor faults', () => {
-  // Shown as a lantern fault since 6 Nov (all blame to lantern fault).
+  // Shown as a lantern fault (all blame to lantern fault).
   assert.equal(getLanternDisplayState(r18()).state, 'LANTERN_FAULT');
   assert.equal(getLanternDisplayState(r05()).state, 'SENSOR_FAULT');
 });

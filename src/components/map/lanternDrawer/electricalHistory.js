@@ -48,10 +48,10 @@ const buildScheduleBands = (windowStart, onMinutes, offMinutes) => {
 };
 
 /*
- * Fixed voltage and power scales, the same for every lantern and night. Each
- * axis used to stretch to that night's own readings, so a lamp drawing 0-13 W
- * filled the power axis exactly as a healthy one at 176 W did, and a lamp that
- * never lit looked like it burned all night (testers, 3 Nov 2026). The tops
+ * Fixed voltage and power scales, the same for every lantern and night. An
+ * axis stretched to a night's own readings would let a lamp drawing 0-13 W
+ * fill the power axis exactly as a healthy one at 176 W does, and a lamp that
+ * never lit would look like it burned all night. The tops
  * hold the fleet: lit lanterns draw a median 171 W, 99% under 206 W; supply is
  * a median 241 V, 99% under 256 V. Both are five steps, so their ticks share
  * the grid lines.

@@ -22,10 +22,10 @@ import { isLitByPower } from '../../utils/engineLampBand.js';
  *
  * The engine's lamp band (engineLampBand.js): from 15 W the lamp is lit, below
  * it a controller / driver idling with the lamp dark (a powered driver draws up
- * to 14 W). It is deliberately NOT a "any watts at all" test -- the drawer used
- * to call anything over 0.5W lit, which drew an 18:58 heartbeat of 1.1W as a
- * fully LIT hour while the backend status, the map and the drawer's own ON/OFF
- * badge all read OFF. Until 23 Oct this drew its own line at 30 W.
+ * to 14 W). It is deliberately NOT a "any watts at all" test -- calling
+ * anything over 0.5W lit would draw an 18:58 heartbeat of 1.1W as a fully LIT
+ * hour while the backend status, the map and the drawer's own ON/OFF badge
+ * all read OFF.
  */
 export const isLitByMeasuredPower = (power) => Number.isFinite(power) && isLitByPower(power);
 

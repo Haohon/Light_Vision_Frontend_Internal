@@ -6,9 +6,9 @@
  * under the parliament its record names (the SELMOS maintenance zone), not the
  * boundary it stands in -- 10,240 of 40,490 stand outside their own area's
  * boundary (Seputeh's run well into Lembah Pantai along the New Pantai Expwy).
- * The click used to open the area whose BOUNDARY holds the column's centre, so
- * a column of Seputeh lanterns standing in Lembah Pantai opened Lembah Pantai,
- * whose snapshot has none of them: the focused hexagon came up empty.
+ * Opening the area whose BOUNDARY holds the column's centre, a column of
+ * Seputeh lanterns standing in Lembah Pantai would open Lembah Pantai, whose
+ * snapshot has none of them: the focused hexagon would come up empty.
  *
  * The cell's faults decide when it has any (they are what built the column);
  * otherwise every lantern standing in it. Null when the cell holds no lantern

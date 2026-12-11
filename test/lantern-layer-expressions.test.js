@@ -12,7 +12,7 @@ import { readFileSync } from 'node:fs';
  *     ["*", ["interpolate", ..., ["zoom"], ...], ["match", ...]]
  * did to lantern-shadow, lantern-shadow-close and lantern-shadow-pool: the
  * multiply became the top-level expression, so the interpolate was one level
- * down. The fix folds the per-status scaling into each stop instead.
+ * down. So the per-status scaling is folded into each stop instead.
  */
 
 const source = readFileSync('src/features/map/components/LanternLayers.jsx', 'utf8');

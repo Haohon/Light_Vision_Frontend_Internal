@@ -19,11 +19,10 @@ import {
 } from '../src/features/map/historicalStatusTimeline.js';
 
 /*
-| A lantern fault the node is to blame for is named as the node's everywhere
-| (user rule 2026-10-13: "if we judge it as node problem, dont talk lantern
-| fault any more, it will misguide the user"). 7CCD on SP_GEMBIRA, night of
-| 12-13 Oct: told ON all night at 216-223 V, outputs ON 0 / DIM 1 / OFF 1 on
-| all 34 readings, 8.1 W.
+| A lantern fault the node is to blame for counts as a lantern fault, but its
+| rule line names the node. 7CCD on SP_GEMBIRA, night of 12-13 Oct: told ON
+| all night at 216-223 V, outputs ON 0 / DIM 1 / OFF 1 on all 34 readings,
+| 8.1 W.
 */
 
 afterEach(() => {
@@ -61,10 +60,10 @@ const lampFault = (id, nodeOutputs, extra = {}) => ({
   ...extra,
 });
 
-// One meaning per rule (user, 22 Oct): a past R08 whose controller held the
-// lamp off is shown as the R17 it is, never as "R08, the node's".
-// User rule 6 Nov 2026: every fault detected on the node is the lantern's; the
-// rule keeps its R17 id and words.
+// One meaning per rule: a past R08 whose controller held the lamp off is
+// shown as the R17 it is, never as "R08, the node's".
+// Every fault detected on the node is the lantern's; the rule keeps its R17
+// id and words.
 test('a dark lamp whose controller holds it off is a lantern fault, still named R17', () => {
   night();
   const held = getLanternDisplayState(lampFault('7CCD', '0/1/1'));
@@ -87,8 +86,8 @@ test('a dark lamp whose controller holds it off is a lantern fault, still named 
 
 test('the relay that will not open is counted as a lantern fault too (6 Nov)', () => {
   night();
-  // R18 is the controller's by its own rule; even a cached record still
-  // carrying the old lantern-fault status is shown as the node's.
+  // R18 is the controller's by its own rule, not a renamed R08; it still
+  // counts as a lantern fault.
   const relay = lampFault('61D4', null, {
     rule_id: 'R18',
     active_rule_id: 'R18',

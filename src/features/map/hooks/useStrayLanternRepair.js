@@ -2,7 +2,8 @@ import { useEffect, useRef } from 'react';
 import { useMap } from 'react-map-gl/mapbox';
 
 /*
- * The last line of defence against "the previous parliament's lanterns stay".
+ * The last line of defence against the previous parliament's lanterns
+ * staying on the map.
  *
  * Once the map has settled (`idle`: no tiles loading, no camera motion) after
  * the lantern data or the zoom level changed, every lantern Mapbox is drawing
@@ -16,9 +17,9 @@ import { useMap } from 'react-map-gl/mapbox';
  * And only walked when Mapbox holds other data. A GeoJSON source keeps the
  * collection it was last handed (`_data`); when that holds the committed
  * features, every tile drawn at idle was cut from them and nothing stray can
- * be on screen. The walk itself ran on the settle of every zoom gesture --
- * 26 ms for 2,120 lanterns on screen, up to 58 ms, measured 2026-10-12 --
- * just as the next gesture starts. A leaked setData, the case this hook
+ * be on screen. The walk itself, on the settle of every zoom gesture, costs
+ * 26 ms for 2,120 lanterns on screen, up to 58 ms -- just as the next
+ * gesture starts. A leaked setData, the case this hook
  * exists for, replaces `_data`, so it still gets the full check.
  */
 

@@ -77,12 +77,12 @@ export default function useOverviewData({
   | healthy lanterns.
   |
   | `selectParliament` already avoids this for the request it issues itself
-  | (see the long note beside its applyOverviewSnapshot call). That was never
+  | (see the long note beside its applyOverviewSnapshot call). That is not
   | enough on its own, because it is only reached when the area has no cached
   | detail: with a session slot or a warm query the branch is skipped entirely
-  | and the real snapshot arrives through one of the paths below instead. That
-  | is why switching between areas -- especially back to one already visited --
-  | could still land on the fallback, while a first visit looked fine.
+  | and the real snapshot arrives through one of the paths below instead, so
+  | switching between areas -- especially back to one already visited --
+  | could still land on the fallback.
   |
   | So the decision lives here instead of at the call sites: the first scoped
   | snapshot for the area now being revealed is committed at normal priority,
@@ -107,7 +107,7 @@ export default function useOverviewData({
       // high-priority commit on the very fallback this exists to replace --
       // and the session slot is such a fallback too: claimed on it, the live
       // response could only commit as a transition, and a starved transition
-      // left the slot on screen (21 Oct).
+      // would leave the slot on screen.
       if (hasDetailOverview && !isDetailFromSessionSlot) revealedDetailScopeRef.current = scopeKey;
       applyOverviewSnapshot(nextOverview);
     },
@@ -139,9 +139,9 @@ export default function useOverviewData({
     // A REFRESH of the area already on screen waits for the camera too, even
     // with lanterns painted before the flight. Reopening an area whose cached
     // snapshot is past its stale time refetches it, the answer lands about
-    // 200 ms after the click, and that is now mid-flight: measured on Bukit
-    // Bintang (13 Nov), a 311 ms rebuild and a second upload of every lantern
-    // in the middle of the zoom. The area's own data is already drawn, so
+    // 200 ms after the click, and that is mid-flight: measured on Bukit
+    // Bintang, a 311 ms rebuild and a second upload of every lantern in the
+    // middle of the zoom. The area's own data is already drawn, so
     // nothing is lost by holding it; the camera-settle paths commit
     // pendingOverviewRef. A first reveal is never held.
     const scopeKey = visualSelectedParliament || '__city__';

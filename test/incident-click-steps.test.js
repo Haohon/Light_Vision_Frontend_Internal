@@ -5,10 +5,9 @@ import { readFileSync } from 'node:fs';
 import { readMapViewSource } from './helpers/mapViewSource.js';
 
 /*
- * The Incidents map's clicks follow the Live and Historical maps' (user,
- * 7 Dec 2026: "make it the same left and right click flow as live and
- * historical"): left click an area for its view, left click again for the
- * lanterns at that spot, right click one step back.
+ * The Incidents map's clicks follow the Live and Historical maps': left click
+ * an area for its view, left click again for the lanterns at that spot, right
+ * click one step back.
  */
 const { incidentStepBack, unionBounds } = await import('../src/features/map/incidentMapSteps.js');
 const read = (path) => readFileSync(path, 'utf8');

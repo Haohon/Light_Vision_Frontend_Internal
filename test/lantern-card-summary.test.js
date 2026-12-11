@@ -12,7 +12,7 @@ import {
 } from '../src/features/map/lanternCardSummary.js';
 
 /*
- * The Lantern Details card's headline (user spec 2026-10-19): device health,
+ * The Lantern Details card's headline: device health,
  * severity and the incident, on the Node Fault Matrix's words.
  */
 
@@ -24,7 +24,7 @@ test('a healthy lantern: Normal, no severity, no incident', () => {
   assert.deepEqual(summary.more, []);
 });
 
-// Device fault layer 2 (user, 29 Oct): a node fault, shown as a warning.
+// Device fault layer 2: a node fault, shown as a warning.
 test('the lamp failed to turn on (R17): Lantern Faulty since 6 Nov, Warning', () => {
   const summary = summarizeLanternCard({
     record: { active_rule_id: 'R17' },
@@ -62,9 +62,9 @@ test('a dark lamp the node switched is the lantern', () => {
     ruleId: 'R08',
   });
   assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
-  // Rule Matrix: R08 is Major (user, 22 Oct).
+  // Rule Matrix: R08 is Major.
   assert.equal(summary.severity, SEVERITY_MAJOR);
-  // User mock-up, 20 Oct: the two lines of a lantern fault.
+  // The two lines of a lantern fault.
   assert.equal(summary.primary.headline, 'Lantern out of service');
   assert.equal(summary.primary.detail, 'Told ON with power, but the lamp is not lighting');
 });
@@ -100,7 +100,7 @@ test('a supply problem is the site: Normal health, Critical severity', () => {
     state: 'CRITICAL',
     ruleId: 'R12',
   });
-  // User, 28 Oct: a power cut leaves device health Normal.
+  // A power cut leaves device health Normal.
   assert.equal(r12.health, DEVICE_HEALTH.NORMAL);
   assert.equal(r12.severity, SEVERITY_CRITICAL);
   assert.equal(r12.primary.headline, 'No power');
@@ -164,7 +164,7 @@ test('the counted fault leads and the rest count as more', () => {
   });
   assert.equal(summary.primary.ruleId, 'R08');
   assert.equal(summary.more.length, 2);
-  // R06 was the node's; since 6 Nov it is the lantern's too.
+  // R06 is the lantern's too.
   assert.equal(summary.health, DEVICE_HEALTH.LANTERN_FAULTY);
   assert.equal(summary.severity, SEVERITY_MAJOR, 'R08 and R10 Major, R06 Warning');
 });
@@ -195,7 +195,7 @@ test('a fault awaiting confirmation is shown but moves neither health nor severi
   assert.equal(summary.pending.headline, 'Lantern out of service');
 });
 
-// User, 21 Oct: a Project / Construction lantern's Incident box shows its
+// A Project / Construction lantern's Incident box shows its
 // field report's note.
 test('an open Project / Construction report puts its note in the Incident box', () => {
   const report = {
@@ -218,9 +218,9 @@ test('an open Project / Construction report puts its note in the Incident box', 
   assert.equal(fieldReportIncidentOf(null), null);
 });
 
-// 8F31, 4 Nov 07:15 (user: "power cut outside lit hours, after 7 am and
-// before 7 pm, is not an incident"): its latest heartbeat is an E2 after the
-// switch-off, the rule engine opens nothing, and the card has no incident.
+// 8F31, 4 Nov 07:15: a power cut outside the lit hours (07:00 to 19:00) is not
+// an incident. Its latest heartbeat is an E2 after the switch-off, the rule
+// engine opens nothing, and the card has no incident.
 test('a power cut outside the lit hours is no incident; inside them it is the supply loss', () => {
   const day = summarizeLanternCard({
     record: { ack_code: 'E2', active_rule_id: 'R01' },

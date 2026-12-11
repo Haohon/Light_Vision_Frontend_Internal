@@ -5,9 +5,8 @@ import { DETAIL_TAB_FIELD_REPORT } from './drawerTabs';
 
 /*
  * The Field Report view of the right-hand column, opened by the Field Report
- * button on the card's header. Moved verbatim out of LanternDetailsDrawer.jsx
- * (10 Dec 2026, john: "Split the giant files bit by bit"); every value it
- * reads is a prop of the same name.
+ * button on the card's header. Moved verbatim out of LanternDetailsDrawer.jsx.
+ * Every value it reads is a prop of the same name.
  */
 export default function DrawerFieldReportPanel({
   activeDetailTab,

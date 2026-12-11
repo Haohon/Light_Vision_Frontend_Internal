@@ -16,12 +16,10 @@ import { readMapViewSource } from './helpers/mapViewSource.js';
 const readSource = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 
 /*
- * User, 27 Nov 2026:
- *  1. "when operational window, 7pm - 7am ... let say i open the map at
- *     9.15 pm, then it shall show the 9pm-10pm window at the historical".
- *  2. "in the live map, if user click a lantern or zoom in to a layer that
- *     shows the lantern, then when switch from live to historical, the
- *     historical shall also showing the area with the lantern showing".
+ *  1. Opened inside the operating window (19:00-07:00), Historical shows the
+ *     hour under way: at 21:15, the 21:00-22:00 window.
+ *  2. A lantern clicked on the Live map, or an area zoomed in to its lanterns,
+ *     is carried into Historical: the area shows with the lantern in it.
  */
 
 const opensAt = (iso) => getInitialHistoricalNightSelection(new Date(iso));
@@ -167,7 +165,7 @@ test('the mode button carries Live into Historical and back, and then keeps the 
     handler,
     /const keepsPlace =\s+\(key === 'history' &&\s+mapTimelineMode === 'live' &&\s+Boolean\(carryLiveIntoHistorical\?\.\(\)\)\) \|\|\s+\(key === 'live' &&\s+mapTimelineMode === 'history' &&\s+Boolean\(carryHistoricalIntoLive\?\.\(\)\)\) \|\|\s+\(key !== 'incidents' &&\s+mapTimelineMode === 'incidents' &&\s+Boolean\(restoreFromIncidents\?\.\(key\)\)\);/,
   );
-  // Through Incidents (user, 3 Dec 2026): parked on the way in, before the
+  // Through Incidents: parked on the way in, before the
   // selection is cleared.
   assert.ok(
     handler.indexOf("if (key === 'incidents') parkForIncidents?.();") <
@@ -179,10 +177,8 @@ test('the mode button carries Live into Historical and back, and then keeps the 
 });
 
 /*
- * User, 30 Nov 2026: "when user at live map, click a lantern then switch to
- * historical ... also have the green ring for selection purpose at
- * historical map view, and then when user switch again to live, the lantern
- * shall not disappear, and still showing the zoom level with lantern showing".
+ * A lantern clicked on Live keeps its green selection ring on Historical, and
+ * switching back to Live keeps the lantern and the zoom level it was shown at.
  */
 
 test("Historical's open lantern carries back into Live with its area", () => {
