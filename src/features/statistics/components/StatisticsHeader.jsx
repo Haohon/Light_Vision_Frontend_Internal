@@ -49,13 +49,13 @@ export default function StatisticsHeader({
       }
     : isHistoricalNightPeriod
       ? {
-          label: `Export ${historicalNightDays}-Day Excel`,
+          label: `Export ${historicalNightDays}-Night Excel`,
           onClick: exportHistoricalArchiveCsv,
           disabled: false,
         }
       : period === 'today'
         ? {
-            label: 'Export Today Excel',
+            label: 'Export Excel (now)',
             onClick: exportTodayCsv,
             disabled: !periodTotal,
           }

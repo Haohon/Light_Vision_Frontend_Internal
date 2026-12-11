@@ -1,6 +1,6 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
-import { readdirSync, readFileSync } from 'node:fs';
+import { existsSync, readdirSync, readFileSync } from 'node:fs';
 
 import {
   getHistoricalPointFaultCount,
@@ -96,19 +96,22 @@ test('the panel names the V2 series for what it plots', () => {
   assert.match(navigator, /V2 heartbeat issues \/ hour/);
   assert.doesNotMatch(navigator, /newly confirmed \/ hour/);
   assert.match(navigator, /Peak V2 heartbeat issues at/);
-  // Both figures still reach the tiles, from their own accessors. Blackout's
-  // series counts groups, so its tile is checked against the critical faults
-  // inside them; every other type against its own count.
-  assert.match(navigator, /detectedOnTrend=\{reviewedTrendCount\}/);
-  assert.match(navigator, /blackout_lanterns \?\? null\)\s*: currentHourCount;/);
 
   const chart = read('src/components/map/HistoricalTrendChart.jsx');
   assert.match(chart, /:00 · V2 heartbeat issues/);
   assert.doesNotMatch(chart, /newly confirmed`/);
+});
 
-  const controls = read('src/components/map/HistoricalTimeControls.jsx');
-  assert.match(controls, /persisted V2 classification/);
-  assert.match(controls, /HISTORICAL_HEARTBEAT_HINT/);
+test('the Reviewing card under the trend is gone (user, 4 Dec 2026)', () => {
+  // "Reviewing · Rule Engine V2 · all faults · V2 heartbeat-classified
+  // issues": the rail's stamp already says which hour the map shows.
+  const navigator = read('src/components/map/HistoricalCoverageNavigator.jsx');
+  assert.doesNotMatch(navigator, /HistoricalTimeControls/);
+  assert.doesNotMatch(navigator, />\s*Reviewing\s*</);
+  assert.equal(
+    existsSync(new URL('../src/components/map/HistoricalTimeControls.jsx', import.meta.url)),
+    false,
+  );
 });
 
 test('the map and the trend series declare the same semantics', (t) => {

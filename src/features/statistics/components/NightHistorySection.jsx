@@ -41,14 +41,14 @@ export default function NightHistorySection({
   return (
     <Section
       id="night-history"
-      title={`${historicalNightLabel} Night History`}
+      title={`${historicalNightLabel} History`}
       subtitle={`${displayScope}: stored nightly operation rows from night_operation_lantern_daily`}
       icon={Moon}
     >
       <div className="mb-4 flex flex-col gap-3 rounded-xl border border-cyan-400/20 bg-cyan-400/[0.06] p-4 sm:flex-row sm:items-center sm:justify-between">
         <div>
           <div className="text-sm font-black text-slate-900 dark:text-white">
-            {historicalNightDays}-day report export
+            {historicalNightDays}-night report export
           </div>
           <div className="mt-1 text-xs font-semibold text-slate-500">
             Download the historical data represented in the visualizations below.
@@ -61,13 +61,13 @@ export default function NightHistorySection({
           className="inline-flex h-10 shrink-0 items-center justify-center gap-2 rounded-lg border border-cyan-400/30 bg-cyan-400/10 px-4 text-xs font-black text-cyan-700 dark:text-cyan-200 transition hover:bg-cyan-400/15 disabled:opacity-40"
         >
           <Download className="h-4 w-4" />
-          Export {historicalNightDays}-Day Excel
+          Export {historicalNightDays}-Night Excel
         </button>
       </div>
 
       {nightHistoryLoading ? (
         <div className="grid gap-4 xl:grid-cols-2" aria-busy="true" aria-live="polite">
-          <span className="sr-only">Loading {historicalNightDays}-day night history…</span>
+          <span className="sr-only">Loading {historicalNightDays}-night history…</span>
           {NIGHT_HISTORY_CHART_TITLES.map((chartTitle, index) => (
             <div
               key={chartTitle}

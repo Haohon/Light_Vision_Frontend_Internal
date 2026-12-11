@@ -1,40 +1,36 @@
 /* eslint-disable react/prop-types */
-import { memo } from 'react';
+import { memo, useMemo } from 'react';
 import { Layer, Source } from 'react-map-gl/mapbox';
-import { canonicalizeParliamentName } from '../mapConstants';
+import { PARLIAMENT_COLORS, canonicalizeParliamentName } from '../mapConstants';
+import { lightenHex, parliamentBorderLines } from '../parliamentBorders';
 
-const PARLIAMENT_COLOR_MATCH = [
-  'match',
-  ['coalesce', ['get', 'Parliament'], ['get', 'PARLIMEN'], ['get', 'parlimen'], ''],
-  'KEPONG',
-  '#e6194B',
-  'BATU',
-  '#3cb44b',
-  'WANGSA MAJU',
-  '#ffe119',
-  'SEGAMBUT',
-  '#4363d8',
-  'SETIAWANGSA',
-  '#f58231',
-  'TITIWANGSA',
-  '#911eb4',
-  'BUKIT BINTANG',
-  '#42d4f4',
-  'LEMBAH PANTAI',
-  '#f032e6',
-  'SEPUTEH',
-  '#bfef45',
-  'CHERAS',
-  '#fabed4',
-  'BANDAR TUN RAZAK',
-  '#469990',
-  '#911eb4',
+const PARLIAMENT_NAME = [
+  'coalesce',
+  ['get', 'Parliament'],
+  ['get', 'PARLIMEN'],
+  ['get', 'parlimen'],
+  '',
 ];
+const colorMatch = (colorOf) => [
+  'match',
+  PARLIAMENT_NAME,
+  ...Object.entries(PARLIAMENT_COLORS).flatMap(([name, color]) => [name, colorOf(color)]),
+  colorOf(PARLIAMENT_COLORS.TITIWANGSA),
+];
+const PARLIAMENT_COLOR_MATCH = colorMatch((color) => color);
+// The dark map draws the border colours a quarter lighter, so the deep ones
+// (Segambut's blue, Bandar Tun Razak's maroon) still stand out on it.
+const PARLIAMENT_COLOR_MATCH_DARK = colorMatch((color) => lightenHex(color));
 
 function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, selectedParliament }) {
   const normalizedSelected = selectedParliament
     ? canonicalizeParliamentName(selectedParliament)
     : null;
+  // Each shared border once, in one colour (parliamentBorders.js).
+  const borderLines = useMemo(
+    () => (geoJsonData ? parliamentBorderLines(geoJsonData) : null),
+    [geoJsonData],
+  );
   return (
     <>
       {geoJsonData && (
@@ -47,9 +43,14 @@ function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, sele
               'fill-opacity': 0,
             }}
           />
+        </Source>
+      )}
+      {borderLines && (
+        <Source id="parliament-borders" type="geojson" data={borderLines}>
           {/* User, 2 Nov: no borders once a parliament is picked -- the
               outline sat over its lanterns. The layer stays mounted and is
-              hidden by visibility. */}
+              hidden by visibility. Each border is one line now, so it is
+              drawn solid: nothing under it to blend with. */}
           <Layer
             id="parliament-line"
             type="line"
@@ -59,9 +60,9 @@ function BoundaryLayers({ geoJsonData, isDarkMode, parliamentLabelsGeoJson, sele
               visibility: normalizedSelected ? 'none' : 'visible',
             }}
             paint={{
-              'line-color': PARLIAMENT_COLOR_MATCH,
-              'line-opacity': 0.8,
-              'line-width': 2,
+              'line-color': isDarkMode ? PARLIAMENT_COLOR_MATCH_DARK : PARLIAMENT_COLOR_MATCH,
+              'line-opacity': 0.95,
+              'line-width': ['interpolate', ['linear'], ['zoom'], 9, 1.6, 12, 2.4, 15, 3],
             }}
           />
         </Source>

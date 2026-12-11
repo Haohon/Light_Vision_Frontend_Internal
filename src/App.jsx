@@ -95,8 +95,12 @@ export default function App() {
   const syncAutoTheme = useUiStore((state) => state.syncAutoTheme);
   const accountUser = useUiStore((state) => state.accountUser);
   const accountReady = useUiStore((state) => state.accountReady);
-  // The Test module is a full-screen map too (user, 17 Nov 2026).
+  // The Analytic module is a full-screen map too (user, 17 Nov 2026).
   const isMapPage = currentPage === 'map' || currentPage === 'statmap';
+  // Only the Live Map keeps dark chrome in the light theme. The Analytic page
+  // follows the theme like Statistic does (user, 4 Dec 2026: "the light mode
+  // is not able to function").
+  const keepsDarkChrome = currentPage === 'map';
   const sessionQuery = useAccountSession();
   const canSimulate = hasPermission(accountUser, 'simulation.run');
   // Before anything below renders: the map and its panels read this while
@@ -153,10 +157,10 @@ export default function App() {
   }, [themePreference, syncAutoTheme]);
 
   useEffect(() => {
-    const keepMapChromeDark = isMapPage && (!accountReady || Boolean(accountUser));
+    const keepMapChromeDark = keepsDarkChrome && (!accountReady || Boolean(accountUser));
     document.documentElement.dataset.bootTheme =
       keepMapChromeDark || theme === 'dark' ? 'dark' : 'light';
-  }, [accountReady, accountUser, isMapPage, theme]);
+  }, [accountReady, accountUser, keepsDarkChrome, theme]);
 
   useEffect(() => {
     updateDocumentTitle(currentPage);
@@ -215,7 +219,10 @@ export default function App() {
   };
 
   const canAccessCurrentPage = hasPermission(accountUser, PAGE_PERMISSIONS[currentPage]);
-  const appThemeClass = isMapPage || theme === 'dark' ? 'dark theme-dark' : 'theme-light';
+  const appThemeClass = keepsDarkChrome || theme === 'dark' ? 'dark theme-dark' : 'theme-light';
+  // Pages whose side panel docks against the menu bar and the window edges
+  // (Live Map, Statistic) fill the space under the menu bar with no frame.
+  const isDockedPage = isMapPage || currentPage === 'dashboard';
 
   return (
     // Live Map always keeps dark application chrome. Its basemap reads the
@@ -225,11 +232,11 @@ export default function App() {
         <Header />
 
         <main
-          className={`relative min-h-0 flex-1 overflow-hidden ${isMapPage ? 'p-0' : 'p-3 sm:p-4'}`}
+          className={`relative min-h-0 flex-1 overflow-hidden ${isDockedPage ? 'p-0' : 'p-3 sm:p-4'}`}
         >
           <div
             className={`relative h-full min-h-[640px] overflow-hidden transition-colors duration-300 ${
-              isMapPage
+              isDockedPage
                 ? 'border-0 bg-transparent shadow-none'
                 : 'border border-slate-200 bg-white shadow-sm dark:border-slate-800 dark:bg-[#0B1120]'
             }`}

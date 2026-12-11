@@ -40,6 +40,7 @@ export default function useMapPointer({
   setMapType,
   showFullMapIssueBars,
   showsHistoricalLanterns,
+  stepBackIncidentMap,
   usesHistoricalSnapshot,
   visualSelectedParliament,
   wheelActiveRef,
@@ -112,6 +113,16 @@ export default function useMapPointer({
     // is: a selection inside the parliament, or a camera pushed down to
     // lantern zoom, both still count as "deeper than the parliament view".
     const currentZoom = mapRef.current?.getZoom?.();
+    // Incidents keeps its own area and lantern picks; same ladder, same guard
+    // against a second press while the camera is still flying back.
+    if (isIncidentMode && stepBackIncidentMap) {
+      const step = stepBackIncidentMap({
+        zoom: currentZoom,
+        stillFlying: performance.now() - parliamentStepAtRef.current < PARLIAMENT_STEP_SETTLE_MS,
+      });
+      parliamentStepAtRef.current = step === 'area' ? performance.now() : 0;
+      return;
+    }
     const isDeeperThanParliamentView = Boolean(
       selectedGroup ||
         selectedNode ||
@@ -149,7 +160,8 @@ export default function useMapPointer({
 
   const interactiveLayerIds = useMemo(() => {
     if (isIncidentMode) {
-      return ['incident-night-hit-area', 'incident-night-marker'];
+      // The areas too: a click on one picks it (user, 7 Dec 2026).
+      return ['incident-night-hit-area', 'incident-night-core', 'parliament-fill'];
     }
     const layers = ['parliament-fill'];
     if (showFullMapIssueBars) {

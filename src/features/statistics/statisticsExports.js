@@ -277,9 +277,9 @@ export async function exportNightHistoryWorkbook(ctx) {
   const energyByDate = Object.fromEntries(
     nightEnergyRows.map((row) => [String(row.date || '').slice(0, 10), row]),
   );
-  await downloadSectionedXlsx(`lighting-network-${historicalNightDays}-day-night-history.xlsx`, [
+  await downloadSectionedXlsx(`lighting-network-${historicalNightDays}-night-history.xlsx`, [
     {
-      title: `${historicalNightDays}-DAY NIGHT REPORT ARCHIVE`,
+      title: `${historicalNightDays}-NIGHT REPORT ARCHIVE`,
       columns: [
         { key: 'date', label: 'Operation Date' },
         { key: 'total', label: 'Total Lanterns' },

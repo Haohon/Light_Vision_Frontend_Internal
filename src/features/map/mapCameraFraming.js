@@ -24,9 +24,12 @@
 |--------------------------------------------------------------------------
 */
 
-// Panel width (320) plus a margin, so a boundary never runs right up to the
-// panel edge. Kept in step with MAP_PANEL_WIDTH in mapPanelLayout.
-const PANEL_INSET = 360;
+import { MAP_PANEL_WIDTH } from '../../components/map/mapPanelLayout.js';
+import { KL_CENTER } from './mapConstants.js';
+
+// Panel width plus a margin, so a boundary never runs right up to the panel
+// edge.
+const PANEL_INSET = MAP_PANEL_WIDTH + 40;
 
 // Clearance for a collapsed panel's reopen button.
 const COLLAPSED_INSET = 76;
@@ -86,7 +89,8 @@ export const MAP_LEVEL = Object.freeze({
   GROUP: 'group',
 });
 
-const CITY_ORIENTATION = Object.freeze({ pitch: 58, bearing: -18 });
+// The city's own tilt and turn: the default view's (KL_CENTER).
+const CITY_ORIENTATION = Object.freeze({ pitch: KL_CENTER.pitch, bearing: KL_CENTER.bearing });
 const PARLIAMENT_ORIENTATION = Object.freeze({ pitch: 0, bearing: 0 });
 const AREA_ORIENTATION = Object.freeze({ pitch: 60, bearing: -18 });
 const GROUP_ORIENTATION = Object.freeze({ pitch: 54, bearing: -18 });

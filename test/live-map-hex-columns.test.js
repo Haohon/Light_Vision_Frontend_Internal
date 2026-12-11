@@ -1,7 +1,11 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 
-import { ISSUE_DENSITY_BANDS, LIVE_HEX_COLUMN_STATES } from '../src/features/map/mapConstants.js';
+import {
+  ISSUE_DENSITY_BANDS,
+  LIVE_HEX_COLUMN_STATES,
+  getIssueDensityBand,
+} from '../src/features/map/mapConstants.js';
 import {
   buildIssueAreaBaselineBins,
   buildIssueAreaGeoJson,
@@ -93,10 +97,10 @@ test('every fault type at the same density gets the same colour', () => {
 
 test('colour follows the density band, not the fault type', () => {
   const bands = [
-    [1, 10, 'under-20'], // 10%
-    [3, 10, '20-49'], // 30%
-    [6, 10, '50-79'], // 60%
-    [9, 10, '80-plus'], // 90%
+    [1, 10, 'under-25'], // 10%
+    [3, 10, '25-49'], // 30%
+    [6, 10, '50-74'], // 60%
+    [9, 10, '75-100'], // 90%
   ];
   const seen = [];
   for (const [faulted, total, expectedBand] of bands) {
@@ -127,7 +131,7 @@ test('no hex column is ever painted a fault-type colour', () => {
 
 test('the density legend filter now matches the bars it describes', () => {
   const { baseline, issues } = bin('LANTERN_FAULT', 9, 10);
-  const band = ISSUE_DENSITY_BANDS.find((entry) => entry.key === '80-plus');
+  const band = ISSUE_DENSITY_BANDS.find((entry) => entry.key === '75-100');
   const matching = buildIssueAreaGeoJson(issues, 45, ['LANTERN_FAULT'], baseline, band.color);
   const other = buildIssueAreaGeoJson(
     issues,
@@ -138,4 +142,31 @@ test('the density legend filter now matches the bars it describes', () => {
   );
   assert.equal(matching.features.length, 1, 'filtering by its own band keeps the bar');
   assert.equal(other.features.length, 0, 'filtering by another band drops it');
+});
+
+// 8 Dec 2026, user: "i want to modify the threshold x < 25, 25>=x<50,
+// 50>=x<75, 75>=x<100".
+test('the density bands are quarters, edges included where the user put them', () => {
+  assert.deepEqual(
+    ISSUE_DENSITY_BANDS.map((band) => band.label),
+    ['< 25%', '25-49%', '50-74%', '75-100%'],
+  );
+  const cases = [
+    [0, 'under-25'],
+    [24, 'under-25'],
+    [25, '25-49'],
+    [49, '25-49'],
+    [50, '50-74'],
+    [74, '50-74'],
+    [75, '75-100'],
+    [99, '75-100'],
+    [100, '75-100'],
+  ];
+  for (const [percent, key] of cases) {
+    assert.equal(getIssueDensityBand(percent).key, key, `${percent}%`);
+  }
+  // On the map: 1 of 4 lanterns (25%) is the second band, 3 of 4 (75%) the top.
+  assert.equal(colorFor('LANTERN_FAULT', 1, 4).densityBand, '25-49');
+  assert.equal(colorFor('LANTERN_FAULT', 3, 4).densityBand, '75-100');
+  assert.equal(colorFor('LANTERN_FAULT', 4, 4).densityBand, '75-100');
 });

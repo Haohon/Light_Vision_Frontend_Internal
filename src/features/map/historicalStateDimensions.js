@@ -12,19 +12,98 @@ import { SITE_ISSUE_STATE } from './mapConstants.js';
 
 // One API point -> one record, named as the live points are where the shared
 // map helpers read them (lat / lng, field_report_id for the out-of-service X).
+// The API's field order (s5-api HISTORICAL_AREA_POINT_FIELDS). Rows in this
+// order are decoded by one object literal per lantern: the city is ~40,000
+// lanterns, and filling each record field by field from the list took
+// 220-300 ms against 11-50 ms (20 Nov 2026, the panel waiting after a row
+// was picked). Any other order falls back to the field-by-field fill.
+const KNOWN_POINT_FIELDS = Object.freeze([
+  'identity_key',
+  'lantern_id',
+  'node_id',
+  'eui64',
+  'group_id',
+  'lat',
+  'lng',
+  'operating',
+  'inferred',
+  'device',
+  'site',
+  'lifecycle',
+  'newly_installed',
+  'control_target',
+  'control_source',
+  'rule_id',
+  'fresh',
+  'late_power_on_min',
+  'field_report_type',
+  'blackout_group_id',
+  'last_heartbeat_at',
+  // Since 27 Nov 2026: a project / accident lantern whose period has ended
+  // (the panel's Pending Review row). An API from before then sends the 21
+  // fields above, which decode the same way, with no review due.
+  'review_due',
+]);
+const KNOWN_BEFORE_REVIEW_DUE = KNOWN_POINT_FIELDS.length - 1;
+const valueOf = (value) => (value === undefined ? null : value);
+
+const isKnownFieldOrder = (fields) =>
+  (fields.length === KNOWN_POINT_FIELDS.length || fields.length === KNOWN_BEFORE_REVIEW_DUE) &&
+  fields.every((field, column) => field === KNOWN_POINT_FIELDS[column]);
+
+function decodeKnownPoint(row, index) {
+  const record = {
+    identity_key: valueOf(row[0]),
+    lantern_id: valueOf(row[1]),
+    node_id: valueOf(row[2]),
+    eui64: valueOf(row[3]),
+    group_id: valueOf(row[4]),
+    lat: valueOf(row[5]),
+    lng: valueOf(row[6]),
+    operating: valueOf(row[7]),
+    inferred: valueOf(row[8]),
+    device: valueOf(row[9]),
+    site: valueOf(row[10]),
+    lifecycle: valueOf(row[11]),
+    newly_installed: valueOf(row[12]),
+    control_target: valueOf(row[13]),
+    control_source: valueOf(row[14]),
+    rule_id: valueOf(row[15]),
+    fresh: valueOf(row[16]),
+    late_power_on_min: valueOf(row[17]),
+    field_report_type: valueOf(row[18]),
+    blackout_group_id: valueOf(row[19]),
+    last_heartbeat_at: valueOf(row[20]),
+    review_due: valueOf(row[21]),
+    id: valueOf(row[0]),
+    lon: valueOf(row[6]),
+    historical_index: index,
+  };
+  if (record.lifecycle) record.field_report_id = true;
+  return record;
+}
+
+function decodeAnyPoint(fields, row, index) {
+  const record = {};
+  for (let column = 0; column < fields.length; column += 1) {
+    record[fields[column]] = valueOf(row[column]);
+  }
+  record.id = record.identity_key;
+  record.lon = record.lng;
+  record.historical_index = index;
+  if (record.lifecycle) record.field_report_id = true;
+  return record;
+}
+
 export function decodeHistoricalPoints(fields = [], points = []) {
   if (!Array.isArray(fields) || !Array.isArray(points)) return [];
-  return points.map((row, index) => {
-    const record = {};
-    fields.forEach((field, column) => {
-      record[field] = row[column] ?? null;
-    });
-    record.id = record.identity_key;
-    record.lon = record.lng;
-    record.historical_index = index;
-    if (record.lifecycle) record.field_report_id = true;
-    return record;
-  });
+  const known = isKnownFieldOrder(fields);
+  const records = new Array(points.length);
+  for (let index = 0; index < points.length; index += 1) {
+    const row = points[index] || [];
+    records[index] = known ? decodeKnownPoint(row, index) : decodeAnyPoint(fields, row, index);
+  }
+  return records;
 }
 
 // The fault the lantern is drawn and listed for, in the live map's issue

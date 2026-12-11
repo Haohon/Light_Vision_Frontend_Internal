@@ -189,7 +189,7 @@ export const PRESETS = Object.freeze([
     group: 'device',
     label: 'Lantern fault',
     panel: 'Device faults › Lantern fault',
-    note: 'Told ON at 206-260 V, the lamp draws 5 to under 21 W (at any current) but is dark. The next reading in that range keeps it, under 5 W makes it a normal OFF, 21 to under 50 W keeps it as Monitoring, 50 W or more clears it.',
+    note: 'Told ON at 206-260 V, the lamp draws 2 to under 21 W (at any current) but is dark. The next reading in that range keeps it, under 2 W makes it a normal OFF, 21 to under 50 W keeps it as Monitoring, 50 W or more clears it.',
     fields: { ...LIT, current_a: 0.14, power_w: 10, power_factor: 0.3 },
   },
   {
@@ -207,7 +207,7 @@ export const PRESETS = Object.freeze([
     group: 'device',
     label: 'Told ON, no current',
     panel: 'Operating state › OFF',
-    note: 'Told ON at 206-260 V, but under 5 W: a normal OFF, not a fault. A node fault is reported by hand from the Field report tab.',
+    note: 'Told ON at 206-260 V, but under 2 W: a normal OFF, not a fault. A node fault is reported by hand from the Field report tab.',
     fields: { ...LIT, current_a: 0.004, power_w: 0.5, power_factor: 0.1 },
   },
   {
@@ -536,7 +536,7 @@ export function mapDisplayFor(result) {
     const held = after.action === 'recovery_mismatch_held';
     const note =
       held && ['R08', 'R09', 'R17'].includes(after.active_rule_id)
-        ? 'This problem clears only when the lamp draws 50 W or more, or a told-ON reading falls under 5 W. From 21 to under 50 W it stays, marked Monitoring.'
+        ? 'This problem clears only when the lamp draws 50 W or more, or a told-ON reading falls under 2 W. From 21 to under 50 W it stays, marked Monitoring.'
         : held && after.active_rule_id === 'R05'
           ? 'This problem clears when the lantern reads a voltage again, or its Voltage sensor bit says OK (1).'
           : pendingNote;

@@ -2,7 +2,8 @@
 import DrawerPrimaryPanel from './lanternDrawer/DrawerPrimaryPanel';
 import DrawerHistoryPanel from './lanternDrawer/DrawerHistoryPanel';
 import DrawerTelemetryPanel from './lanternDrawer/DrawerTelemetryPanel';
-import IncidentsPanel from './lanternDrawer/IncidentsPanel';
+import DrawerTabBar from './lanternDrawer/DrawerTabBar';
+import DrawerFieldReportPanel from './lanternDrawer/DrawerFieldReportPanel';
 import { useCallback, useEffect, useId, useMemo, useRef, useState } from 'react';
 import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
@@ -57,8 +58,6 @@ import {
 import { getAssetLifecycleSettings } from '../../api/settings';
 import { queryKeys } from '../../query/queryKeys';
 import { useUiStore } from '../../store';
-import { hasPermission } from '../../features/account/accountPermissions';
-import FieldReportPanel from '../../features/map/components/FieldReportPanel';
 import useLanternKafkaHeartbeat from '../../features/map/hooks/useLanternKafkaHeartbeat';
 import { TIMELINE_CARRY_MS } from '../../features/map/historicalStatusTimeline';
 import { MAP_BOTTOM_GUTTER, mapPanelInsetClass } from './mapPanelLayout';
@@ -88,12 +87,6 @@ import {
 import {
   CARD_DETAILS_STORAGE_KEY,
   CardFact,
-  DETAIL_TAB_FIELD_REPORT,
-  DETAIL_TAB_HISTORY,
-  DETAIL_TAB_INCIDENTS,
-  DETAIL_TAB_PRIMARY,
-  DETAIL_TAB_TELEMETRY,
-  DetailPanelHeader,
   DrawerErrorBoundary,
   HEALTH_TONE_CLASS,
   OPERATING_FAULT_CLASS,
@@ -101,6 +94,17 @@ import {
   OPERATING_VALUE_CLASS,
   SEVERITY_TONE_CLASS,
 } from './lanternDrawer/drawerParts';
+import {
+  DETAIL_TAB_FIELD_REPORT,
+  DETAIL_TAB_HISTORY,
+  DETAIL_TAB_PRIMARY,
+  DETAIL_TAB_TELEMETRY,
+  drawerAccess,
+  drawerActiveTab,
+  drawerDetailTabs,
+  drawerTabForKey,
+  drawerTabStop,
+} from './lanternDrawer/drawerTabs';
 import {
   describeFaultFreshness,
   describeStoredOperatingState,
@@ -723,16 +727,17 @@ export default function LanternDetailsDrawer({
     (fieldReportsQuery.isSuccess
       ? openFieldReport?.review_due === true
       : selectedNode?.field_report_review_due === true);
-  const canManageFieldReports = hasPermission(accountUser, 'incidents.manage');
-  // DBKL sees the card's four tiles and the incident only: the "Lantern
-  // Details" header does not open the other details (user, 4 Nov).
-  const canOpenCardDetails = accountUser?.role !== 'dbkl';
+  // Field reports, the card's details and the Telemetry tab, by role: see drawerTabs.js.
+  const { canManageFieldReports, canAddFieldReports, canOpenCardDetails, canSeeTelemetry } =
+    drawerAccess(accountUser);
   const cardDetailsShown = canOpenCardDetails && cardDetailsOpen;
-  const onFieldReportsChanged = () => {
+  const onFieldReportsChanged = ({ refreshMap = true } = {}) => {
     queryClient.invalidateQueries({ queryKey: queryKeys.fieldReports.all });
-    // The API drops its overlay cache on every report write, so the next
-    // overview request already carries the change.
-    queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overviews });
+    // The API rebuilds its overlay after every report write and makes the
+    // next overview request wait for it, so that request carries the change.
+    // Hide / Show on map sets the map's own copy instead (fieldReportMapPatch)
+    // and leaves confirming it to the map's regular refresh.
+    if (refreshMap) queryClient.invalidateQueries({ queryKey: queryKeys.analytics.overviews });
   };
   // Until the map catches up, the report itself decides whether the card
   // reads OUT OF SERVICE. The cached last-known state was resolved with the
@@ -1310,28 +1315,8 @@ export default function LanternDetailsDrawer({
   const scheduledOnMinutes = getScheduledStageMinutes('t_on');
   const scheduledOffMinutes = getScheduledStageMinutes('t_off');
 
-  /*
-   * The right-hand column's tabs. The first one is whatever this column showed
-   * before it had tabs -- the Active Timetable live, the 24-hour timeline on
-   * the Historical page -- and stays mounted when another tab is on top, so it
-   * keeps holding the column's height: switching tabs never resizes the
-   * drawer or moves the Lantern Details card.
-   */
-  const detailTabs = [
-    {
-      id: DETAIL_TAB_PRIMARY,
-      label: historyContext
-        ? isNarrowDrawer
-          ? 'Timeline'
-          : 'Status Timeline'
-        : isNarrowDrawer
-          ? 'Timetable'
-          : 'Active Timetable',
-    },
-    { id: DETAIL_TAB_HISTORY, label: 'History' },
-    { id: DETAIL_TAB_TELEMETRY, label: 'Telemetry' },
-    ...(historyContext ? [{ id: DETAIL_TAB_INCIDENTS, label: 'Incidents' }] : []),
-  ];
+  // The right-hand column's tabs, the view it shows and its keys: drawerTabs.js.
+  const detailTabs = drawerDetailTabs({ historyContext, isNarrowDrawer, canSeeTelemetry });
   const detailTabDomId = (tabId) => `${detailTabIdPrefix}-tab-${tabId}`;
   const detailPanelDomId = (tabId) => `${detailTabIdPrefix}-panel-${tabId}`;
   const fieldReportButtonId = `${detailTabIdPrefix}-field-report-button`;
@@ -1341,27 +1326,16 @@ export default function LanternDetailsDrawer({
   // is relevant: the column opens on it and the timetable, history and
   // telemetry tabs are not offered (user, 21 Oct).
   const fieldReportOnly = !historyContext && stateInfo.isOutOfService === true;
-  const activeTab = fieldReportOnly ? DETAIL_TAB_FIELD_REPORT : activeDetailTab;
+  const activeTab = drawerActiveTab({ activeDetailTab, canSeeTelemetry, fieldReportOnly });
   const isPrimaryTabActive = activeTab === DETAIL_TAB_PRIMARY;
   const isFieldReportOpen = activeTab === DETAIL_TAB_FIELD_REPORT && !historyContext;
-  // With the field report open no tab is selected; the first one keeps the
-  // tab row reachable from the keyboard.
-  const tabStopId = detailTabs.some((tab) => tab.id === activeDetailTab)
-    ? activeDetailTab
-    : DETAIL_TAB_PRIMARY;
+  const tabStopId = drawerTabStop(detailTabs, activeDetailTab);
   const onDetailTabKeyDown = (event) => {
-    const index = detailTabs.findIndex((tab) => tab.id === activeDetailTab);
-    const nextIndex = {
-      ArrowRight: (index + 1) % detailTabs.length,
-      ArrowLeft: (index - 1 + detailTabs.length) % detailTabs.length,
-      Home: 0,
-      End: detailTabs.length - 1,
-    }[event.key];
-    if (nextIndex === undefined) return;
+    const nextTabId = drawerTabForKey(detailTabs, activeDetailTab, event.key);
+    if (nextTabId === null) return;
     event.preventDefault();
-    const nextTab = detailTabs[nextIndex];
-    setActiveDetailTab(nextTab.id);
-    document.getElementById(detailTabDomId(nextTab.id))?.focus();
+    setActiveDetailTab(nextTabId);
+    document.getElementById(detailTabDomId(nextTabId))?.focus();
   };
   // Built only while its tab is open: it is the one view that walks every field.
   const telemetryTable =
@@ -1413,6 +1387,7 @@ export default function LanternDetailsDrawer({
       style={{ bottom: bottomOffset }}
       role="dialog"
       aria-label="Selected lantern details"
+      data-map-bottom-bar={isOpen ? 'open' : 'closed'}
     >
       {isOpen && (
         <>
@@ -1859,54 +1834,17 @@ export default function LanternDetailsDrawer({
                         : 'border-amber-400/25 bg-amber-50/35 shadow-amber-950/5 dark:border-amber-400/20 dark:bg-slate-900/45'
                     }`}
                   >
-                    {fieldReportOnly ? (
-                      <div className="mb-2 flex min-w-0 items-start gap-2">
-                        <div className="min-w-0 flex-1">
-                          <DetailPanelHeader
-                            title="Field Report"
-                            subtitle="Problems the field team found on site"
-                          />
-                        </div>
-                        {!isCompactDrawer && renderCloseButton('relative')}
-                      </div>
-                    ) : (
-                      <div className="mb-2 flex min-w-0 items-center gap-2">
-                        <div
-                          role="tablist"
-                          aria-label="Lantern detail views"
-                          className={`grid min-w-0 flex-1 gap-1 ${
-                            detailTabs.length > 3
-                              ? 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)_minmax(0,1fr)]'
-                              : 'grid-cols-[minmax(0,1.35fr)_minmax(0,1fr)_minmax(0,1fr)]'
-                          }`}
-                        >
-                          {detailTabs.map((tab) => {
-                            const selected = activeDetailTab === tab.id;
-                            return (
-                              <button
-                                key={tab.id}
-                                type="button"
-                                role="tab"
-                                id={detailTabDomId(tab.id)}
-                                aria-selected={selected}
-                                aria-controls={detailPanelDomId(tab.id)}
-                                tabIndex={tab.id === tabStopId ? 0 : -1}
-                                onClick={() => setActiveDetailTab(tab.id)}
-                                onKeyDown={onDetailTabKeyDown}
-                                className={`min-w-0 truncate rounded-lg border px-2 py-1.5 text-[10px] sm:text-[11px] font-black uppercase tracking-[0.08em] transition focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-cyan-400/70 active:scale-[0.98] ${
-                                  selected
-                                    ? 'border-sky-500 bg-sky-600 text-white shadow-[0_0_16px_-4px_rgba(56,189,248,0.85)] dark:border-sky-300/70 dark:bg-sky-500 dark:text-slate-950'
-                                    : 'cursor-pointer border-slate-200/80 bg-white/70 text-slate-600 hover:bg-slate-100 hover:text-slate-900 dark:border-slate-700/70 dark:bg-slate-900/70 dark:text-slate-300 dark:hover:bg-slate-800 dark:hover:text-white'
-                                }`}
-                              >
-                                {tab.label}
-                              </button>
-                            );
-                          })}
-                        </div>
-                        {!isCompactDrawer && renderCloseButton('relative')}
-                      </div>
-                    )}
+                    <DrawerTabBar
+                      activeDetailTab={activeDetailTab}
+                      closeButton={!isCompactDrawer && renderCloseButton('relative')}
+                      detailPanelDomId={detailPanelDomId}
+                      detailTabDomId={detailTabDomId}
+                      detailTabs={detailTabs}
+                      fieldReportOnly={fieldReportOnly}
+                      onDetailTabKeyDown={onDetailTabKeyDown}
+                      setActiveDetailTab={setActiveDetailTab}
+                      tabStopId={tabStopId}
+                    />
 
                     {/* The first view stays mounted underneath the other two
                         so the column keeps its height; they are laid over it.
@@ -1945,7 +1883,6 @@ export default function LanternDetailsDrawer({
                           detailTabDomId={detailTabDomId}
                           electricalHistoryRows={electricalHistoryRows}
                           heartbeatHistoryDate={heartbeatHistoryDate}
-                          heartbeatHistoryDates={heartbeatHistoryDates}
                           heartbeatHistoryQuery={heartbeatHistoryQuery}
                           heartbeatHistoryRows={heartbeatHistoryRows}
                           heartbeatHistorySubtitle={heartbeatHistorySubtitle}
@@ -1953,37 +1890,25 @@ export default function LanternDetailsDrawer({
                           scheduledOffMinutes={scheduledOffMinutes}
                           scheduledOnMinutes={scheduledOnMinutes}
                           selectedNodeKey={selectedNodeKey}
-                          setHeartbeatHistoryDate={setHeartbeatHistoryDate}
                         />
                       )}
 
                       {isFieldReportOpen && (
-                        <div
-                          id={detailPanelDomId(DETAIL_TAB_FIELD_REPORT)}
-                          role="region"
-                          aria-labelledby={fieldReportButtonId}
-                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
-                        >
-                          <DrawerErrorBoundary
-                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
-                            message="Unable to show the field reports for this lantern."
-                          >
-                            {!fieldReportOnly && (
-                              <DetailPanelHeader
-                                title="Field Report"
-                                subtitle="Problems the field team found on site"
-                              />
-                            )}
-                            <FieldReportPanel
-                              node={selectedNode}
-                              reports={fieldReports}
-                              isLoading={fieldReportsQuery.isLoading}
-                              loadError={fieldReportsQuery.isError ? fieldReportsQuery.error : null}
-                              canManage={canManageFieldReports}
-                              onChanged={onFieldReportsChanged}
-                            />
-                          </DrawerErrorBoundary>
-                        </div>
+                        <DrawerFieldReportPanel
+                          activeDetailTab={activeDetailTab}
+                          canAddFieldReports={canAddFieldReports}
+                          canManageFieldReports={canManageFieldReports}
+                          detailPanelDomId={detailPanelDomId}
+                          fieldReportButtonId={fieldReportButtonId}
+                          fieldReportOnly={fieldReportOnly}
+                          fieldReports={fieldReports}
+                          fieldReportsQuery={fieldReportsQuery}
+                          incidentIdentities={incidentIdentities}
+                          lastSeenTimeMs={lastSeenTimeMs}
+                          onFieldReportsChanged={onFieldReportsChanged}
+                          selectedNode={selectedNode}
+                          selectedNodeKey={selectedNodeKey}
+                        />
                       )}
 
                       {activeTab === DETAIL_TAB_TELEMETRY && (
@@ -2006,26 +1931,6 @@ export default function LanternDetailsDrawer({
                           selmosTelemetryMeta={selmosTelemetryMeta}
                           telemetryTable={telemetryTable}
                         />
-                      )}
-
-                      {activeTab === DETAIL_TAB_INCIDENTS && historyContext && (
-                        <div
-                          id={detailPanelDomId(DETAIL_TAB_INCIDENTS)}
-                          role="tabpanel"
-                          aria-labelledby={detailTabDomId(DETAIL_TAB_INCIDENTS)}
-                          className="absolute inset-0 flex min-h-0 min-w-0 flex-col"
-                        >
-                          <DrawerErrorBoundary
-                            resetKey={`${selectedNodeKey}:${activeDetailTab}`}
-                            message="Unable to show the incidents for this lantern."
-                          >
-                            <IncidentsPanel
-                              identities={incidentIdentities}
-                              windowStartMs={Number(historyContext.windowStartMs)}
-                              windowEndMs={Number(historyContext.windowEndMs)}
-                            />
-                          </DrawerErrorBoundary>
-                        </div>
                       )}
                     </div>
                   </div>

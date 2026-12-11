@@ -1,21 +1,25 @@
 /*
 |--------------------------------------------------------------------------
-| Incident night marker sprites
+| Incident night marker glyphs
 |--------------------------------------------------------------------------
-| The incident map draws one marker per lantern with no clustering, so the
-| sprites have to stay readable at small sizes: a coloured pin carries the
-| status, and the glyph inside it carries the incident type.
+| The incident map draws each lantern as a status light (user, 4 Dec 2026:
+| "rather than this balloon pin"): a glowing dot on the lantern itself, drawn
+| by circle layers in IncidentMapLayers --
+|   affected   -> red light
+|   recovered  -> green light
+| with a ring for the last nights: cyan for New, a violet double ring for
+| Reoccurring, none for Continuous, the usual case.
 |
-|   affected   -> red pin + type glyph
-|   recovered  -> green disc + check
-|   repeated   -> violet disc + occurrence count
+| The only sprites left are the white glyphs drawn inside the light once the
+| map is zoomed into a street: the incident type for a lantern still affected,
+| a check for one that recovered. One marker per lantern, never clustered.
 |--------------------------------------------------------------------------
 */
 
 import { INCIDENT_NIGHT_TYPES, INCIDENT_NIGHT_TYPE_ORDER } from '../incidents/incidentNightMap';
 
-const PIN_WIDTH = 44;
-const PIN_HEIGHT = 56;
+// A glyph canvas; the layer scales it to fit inside the light.
+const GLYPH_BOX = 20;
 const SCALE = 2;
 
 const createCanvas = (width, height) => {
@@ -69,6 +73,46 @@ const drawGlyph = (ctx, glyph, cx, cy, size) => {
       ctx.lineTo(unit * 0.04, -unit * 0.1);
       ctx.closePath();
       ctx.fill();
+      break;
+    }
+    case 'blackout': {
+      // Group power loss: the bolt in outline, struck through.
+      ctx.beginPath();
+      ctx.moveTo(unit * 0.32, -unit * 0.88);
+      ctx.lineTo(-unit * 0.5, unit * 0.12);
+      ctx.lineTo(unit * 0.02, unit * 0.12);
+      ctx.lineTo(-unit * 0.26, unit * 0.9);
+      ctx.lineTo(unit * 0.56, -unit * 0.1);
+      ctx.lineTo(unit * 0.04, -unit * 0.1);
+      ctx.closePath();
+      ctx.stroke();
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-unit * 0.82, -unit * 0.82);
+      ctx.lineTo(unit * 0.82, unit * 0.82);
+      ctx.stroke();
+      break;
+    }
+    case 'clock': {
+      // Late power ON.
+      ctx.beginPath();
+      ctx.arc(0, 0, unit * 0.74, 0, Math.PI * 2);
+      ctx.stroke();
+      ctx.beginPath();
+      ctx.moveTo(0, -unit * 0.44);
+      ctx.lineTo(0, 0);
+      ctx.lineTo(unit * 0.34, unit * 0.2);
+      ctx.stroke();
+      break;
+    }
+    case 'wave': {
+      // Under- / over-voltage: the supply wave.
+      ctx.lineWidth = 2;
+      ctx.beginPath();
+      ctx.moveTo(-unit * 0.86, 0);
+      ctx.bezierCurveTo(-unit * 0.6, -unit * 0.8, -unit * 0.26, -unit * 0.8, 0, 0);
+      ctx.bezierCurveTo(unit * 0.26, unit * 0.8, unit * 0.6, unit * 0.8, unit * 0.86, 0);
+      ctx.stroke();
       break;
     }
     case 'controller': {
@@ -142,88 +186,30 @@ const drawGlyph = (ctx, glyph, cx, cy, size) => {
   ctx.restore();
 };
 
-const drawPin = (glyph, color) => {
-  const { canvas, ctx } = createCanvas(PIN_WIDTH, PIN_HEIGHT);
+// One white glyph, centred, on a transparent square.
+const drawGlyphSprite = (glyph) => {
+  const { canvas, ctx } = createCanvas(GLYPH_BOX, GLYPH_BOX);
   if (!ctx) return canvas;
-  const cx = PIN_WIDTH / 2;
-  const headRadius = 15;
-  const cy = headRadius + 4;
-
-  ctx.shadowColor = 'rgba(2, 6, 23, 0.55)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-
-  // Teardrop body.
-  ctx.beginPath();
-  ctx.arc(cx, cy, headRadius, Math.PI * 0.82, Math.PI * 0.18, false);
-  ctx.lineTo(cx, PIN_HEIGHT - 5);
-  ctx.closePath();
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.stroke();
-
-  drawGlyph(ctx, glyph, cx, cy, 17);
+  drawGlyph(ctx, glyph, GLYPH_BOX / 2, GLYPH_BOX / 2, 14);
   return canvas;
 };
 
-const drawDisc = (color, { glyph = null, label = null } = {}) => {
-  // Discs share the pin canvas so every sprite can bottom-anchor on the same
-  // ground point: the disc sits where a pin's head would be, over a short stem.
-  const { canvas, ctx } = createCanvas(PIN_WIDTH, PIN_HEIGHT);
-  if (!ctx) return canvas;
-  const cx = PIN_WIDTH / 2;
-  const radius = 15;
-  const cy = radius + 4;
+export const RINGED_HISTORIES = Object.freeze(['new', 'reoccurring']);
 
-  ctx.strokeStyle = 'rgba(255,255,255,0.75)';
-  ctx.lineWidth = 2;
-  ctx.beginPath();
-  ctx.moveTo(cx, cy + radius - 2);
-  ctx.lineTo(cx, PIN_HEIGHT - 5);
-  ctx.stroke();
-
-  ctx.shadowColor = 'rgba(2, 6, 23, 0.55)';
-  ctx.shadowBlur = 6;
-  ctx.shadowOffsetY = 2;
-  ctx.beginPath();
-  ctx.arc(cx, cy, radius, 0, Math.PI * 2);
-  ctx.fillStyle = color;
-  ctx.fill();
-  ctx.shadowColor = 'transparent';
-  ctx.lineWidth = 2.4;
-  ctx.strokeStyle = 'rgba(255,255,255,0.92)';
-  ctx.stroke();
-
-  if (label) {
-    ctx.fillStyle = '#ffffff';
-    ctx.font = 'bold 15px "DIN Offc Pro Bold", system-ui, sans-serif';
-    ctx.textAlign = 'center';
-    ctx.textBaseline = 'middle';
-    ctx.fillText(label, cx, cy + 0.5);
-  } else if (glyph) {
-    drawGlyph(ctx, glyph, cx, cy, 18);
-  }
-  return canvas;
-};
-
+// incidentNightGeoJson writes these names into each feature's `glyph`.
 export const INCIDENT_NIGHT_ICON_IDS = Object.freeze({
-  recovered: 'incident-night-recovered',
-  repeated: 'incident-night-repeated',
-  affected: (type) => `incident-night-affected-${type}`,
+  recovered: 'incident-night-glyph-recovered',
+  glyph: (type) => `incident-night-glyph-${type}`,
 });
 
 /**
- * Register every marker sprite on the map instance. Safe to call repeatedly —
+ * Register every glyph sprite on the map instance. Safe to call repeatedly —
  * Mapbox drops the style images on basemap changes, so MapView re-registers on
  * every style load.
  */
 const spriteNames = () => [
-  ...INCIDENT_NIGHT_TYPE_ORDER.map((type) => INCIDENT_NIGHT_ICON_IDS.affected(type)),
+  ...INCIDENT_NIGHT_TYPE_ORDER.map((type) => INCIDENT_NIGHT_ICON_IDS.glyph(type)),
   INCIDENT_NIGHT_ICON_IDS.recovered,
-  INCIDENT_NIGHT_ICON_IDS.repeated,
 ];
 
 // Drawn and read back once per page, for the same reason as the fault-overview
@@ -235,11 +221,10 @@ const buildSprites = () => {
   if (spriteCache) return spriteCache;
   spriteCache = [
     ...INCIDENT_NIGHT_TYPE_ORDER.map((type) => [
-      INCIDENT_NIGHT_ICON_IDS.affected(type),
-      drawPin(INCIDENT_NIGHT_TYPES[type].glyph, '#e11d48'),
+      INCIDENT_NIGHT_ICON_IDS.glyph(type),
+      drawGlyphSprite(INCIDENT_NIGHT_TYPES[type].glyph),
     ]),
-    [INCIDENT_NIGHT_ICON_IDS.recovered, drawDisc('#16a34a', { glyph: 'check' })],
-    [INCIDENT_NIGHT_ICON_IDS.repeated, drawDisc('#7c3aed', { label: '3+' })],
+    [INCIDENT_NIGHT_ICON_IDS.recovered, drawGlyphSprite('check')],
   ]
     .map(([name, canvas]) => {
       const ctx = canvas.getContext('2d', { willReadFrequently: true });

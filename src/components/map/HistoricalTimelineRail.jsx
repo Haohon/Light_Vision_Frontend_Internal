@@ -30,8 +30,10 @@ import {
 | where the cursor is. Everything past "now" is drawn as unavailable rather
 | than hidden, so a partly-elapsed day reads as partly elapsed.
 |
-| A drag never fetches. The cursor follows the pointer locally and commits on
-| release, so scrubbing across six hours is one request rather than six.
+| A drag moves the map while the pointer is still down (user, 4 Dec 2026):
+| every new position goes to onScrub, which shows a cached hour at once and
+| paces the ones that need a request (historicalScrub.js), so a fast sweep
+| does not queue one per hour crossed. Release commits the final position.
 |--------------------------------------------------------------------------
 */
 
@@ -91,15 +93,18 @@ function HistoricalTimelineRail({
   historicalMinute,
   stepMinutes,
   onCommit,
+  onScrub,
   onPrefetch,
   isFetching,
   className = '',
 }) {
   const trackRef = useRef(null);
-  // Non-null only while scrubbing. Keeping the drag position out of the
-  // committed state is what lets the map stay on the last committed hour
-  // instead of thrashing through every hour the pointer crosses.
+  // Non-null only while scrubbing. The cursor follows the pointer exactly;
+  // the map follows through onScrub, a little behind when an hour still has
+  // to be fetched.
   const [dragOffset, setDragOffset] = useState(null);
+  // The last position handed to onScrub in this drag, so each is sent once.
+  const scrubbedOffsetRef = useRef(null);
 
   const committedOffset = getHistoricalRailOffset(historicalHour, historicalMinute);
   const maxOffset = useMemo(
@@ -136,24 +141,37 @@ function HistoricalTimelineRail({
     [onCommit, onPrefetch],
   );
 
+  const scrubTo = (offsetMinutes) => {
+    if (!onScrub || offsetMinutes === scrubbedOffsetRef.current) return;
+    scrubbedOffsetRef.current = offsetMinutes;
+    const { hour, minute } = getHistoricalPositionAtOffset(offsetMinutes);
+    onScrub(hour, minute);
+  };
+
   const handlePointerDown = (event) => {
     if (event.button !== 0 && event.pointerType === 'mouse') return;
     const offset = offsetFromEvent(event);
     if (offset === null) return;
     event.currentTarget.setPointerCapture?.(event.pointerId);
     setDragOffset(offset);
+    // Pressing on the position already shown is not a move.
+    scrubbedOffsetRef.current = committedOffset;
+    scrubTo(offset);
   };
 
   const handlePointerMove = (event) => {
     if (dragOffset === null) return;
     const offset = offsetFromEvent(event);
-    if (offset !== null) setDragOffset(offset);
+    if (offset === null) return;
+    setDragOffset(offset);
+    scrubTo(offset);
   };
 
   const endDrag = (event) => {
     if (dragOffset === null) return;
     const offset = offsetFromEvent(event) ?? dragOffset;
     setDragOffset(null);
+    scrubbedOffsetRef.current = null;
     commitOffset(offset);
   };
 

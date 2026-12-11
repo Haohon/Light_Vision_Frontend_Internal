@@ -1,26 +1,30 @@
 /* eslint-disable react/prop-types */
 import { memo } from 'react';
-import { CalendarDays, MousePointerClick } from 'lucide-react';
 import {
+  INCIDENT_NIGHT_HISTORY,
+  INCIDENT_NIGHT_HISTORY_ORDER,
+  INCIDENT_NIGHT_SECTIONS,
+  INCIDENT_NIGHT_STATUS,
   INCIDENT_NIGHT_TYPES,
   INCIDENT_NIGHT_TYPE_ORDER,
 } from '../../features/incidents/incidentNightMap';
 import { areMapDiagnosticsVisible, AUDIENCE_INCIDENT_NIGHT_TYPES } from '../../utils/mapAudience';
 import MapSidePanel from './MapSidePanel';
 import IncidentNightGlyph from './IncidentNightGlyph';
-import {
-  FilterRow,
-  GlyphTile,
-  MarkerSwatch,
-  PanelFooterHint,
-  SummaryTile,
-} from './MapPanelPrimitives';
-import { PanelHeading, SegmentedControl } from './MapPanelPrimitives';
-import { PANEL_BODY, TEXT_MUTED, TEXT_STRONG, WELL } from './mapPanelStyles';
+import { FilterRow, GlyphTile, MarkerSwatch, SummaryTile } from './MapPanelPrimitives';
+import { PanelHeading } from './MapPanelPrimitives';
+import { PANEL_BODY, TEXT_MUTED, TEXT_STRONG } from './mapPanelStyles';
 
+// No grey line under a row (user, 7 Dec 2026: "can u remove all this sub word
+// at incident right side panel"): what a row means is its hover title now.
+//
 // RIGHT slot = WHAT'S HAPPENING: summary -> legend/filter list -> selection
 // hint. The map legend is the filter here, so a symbol is explained and acted
 // on in the same row.
+//
+// Two lists, each adding up to All incidents (user, 3 Dec 2026): how the
+// night ended (Still affected / Recovered) and the last 7 nights (New /
+// Continuous / Reoccurring). One row of each can be picked; they combine.
 
 const STATE_ROWS = [
   {
@@ -32,52 +36,87 @@ const STATE_ROWS = [
     totalKey: 'all',
     countTone: 'neutral',
   },
+  // The map draws each lantern as a status light (user, 4 Dec 2026), so these
+  // two rows show the light itself.
   {
     key: 'affected',
-    label: 'Still Affected',
-    color: '#e11d48',
-    shape: 'pin',
+    label: 'Still affected',
+    hint: 'A fault still open at 06:50',
+    color: INCIDENT_NIGHT_STATUS.affected.color,
+    shape: 'light',
     totalKey: 'affected',
     countTone: 'affected',
   },
   {
     key: 'recovered',
     label: 'Recovered',
-    color: '#16a34a',
-    shape: 'disc',
-    glyph: 'check',
+    hint: 'Had a fault, nothing open at 06:50',
+    color: INCIDENT_NIGHT_STATUS.recovered.color,
+    shape: 'light',
     totalKey: 'recovered',
     countTone: 'recovered',
   },
+];
+
+const HISTORY_ROWS = [
   {
-    key: 'repeated',
-    label: 'Repeated (3x+)',
-    color: '#7c3aed',
+    key: 'all',
+    label: 'All incidents',
+    color: '#38bdf8',
     shape: 'disc',
-    text: '3+',
-    totalKey: 'repeated',
-    countTone: 'repeated',
+    text: 'A',
+    countTone: 'neutral',
   },
+  ...INCIDENT_NIGHT_HISTORY_ORDER.map((key) => ({
+    ...INCIDENT_NIGHT_HISTORY[key],
+    // New and Reoccurring ring the light on the map; Continuous, the usual
+    // case, does not.
+    shape: key === 'continuous' ? 'disc' : 'ring',
+    countTone: key === 'reoccurring' ? 'repeated' : 'neutral',
+  })),
 ];
 
 function IncidentNightSummaryPanel({
   date,
-  setDate,
-  lens,
-  onLensChange,
-  maxDate,
+  // The parliament (and group) picked on the left; every figure here is its.
+  scopeLabel = null,
   summary,
   typeTotals,
   stateTotals,
+  historyTotals,
   filters,
   onFilterChange,
   isFetching,
-  hasSelection,
   isOpen,
   onOpen,
   onClose,
   bottomInset,
 }) {
+  const renderTypeRow = (key) => {
+    const meta = INCIDENT_NIGHT_TYPES[key];
+    const isActive = filters.type === key;
+    return (
+      <FilterRow
+        key={key}
+        isActive={isActive}
+        onSelect={() => onFilterChange({ ...filters, type: isActive ? 'all' : key })}
+        swatch={
+          <GlyphTile color={meta.color}>
+            <IncidentNightGlyph
+              glyph={meta.glyph}
+              className="h-3.5 w-3.5"
+              style={{ color: meta.color }}
+            />
+          </GlyphTile>
+        }
+        label={meta.label}
+        title={`${meta.label} · ${meta.hint}`}
+        count={typeTotals?.[key]}
+        countTone="affected"
+      />
+    );
+  };
+
   return (
     <MapSidePanel
       side="right"
@@ -86,7 +125,7 @@ function IncidentNightSummaryPanel({
       onClose={onClose}
       bottomInset={bottomInset}
       title="Incident Filters"
-      subtitle={`${date || '—'} · click to filter map`}
+      subtitle={`${date || '—'} · ${scopeLabel || 'all areas'}`}
       openLabel="Show Filters"
       closeLabel="Hide Filters"
     >
@@ -104,6 +143,14 @@ function IncidentNightSummaryPanel({
           >
             Operation night summary
           </PanelHeading>
+          {scopeLabel && (
+            <p
+              className={`mt-1 truncate text-[11px] font-bold ${TEXT_STRONG}`}
+              title={`Figures for ${scopeLabel} only`}
+            >
+              {scopeLabel} only
+            </p>
+          )}
           <div className="mt-2 grid grid-cols-2 gap-2">
             <SummaryTile
               label="Still affected"
@@ -116,8 +163,8 @@ function IncidentNightSummaryPanel({
               tone="recovered"
             />
             <SummaryTile
-              label="Repeated (3x+)"
-              value={summary.repeated.toLocaleString()}
+              label="Reoccurring"
+              value={(summary.reoccurring || 0).toLocaleString()}
               tone="repeated"
             />
             <SummaryTile label="Mapped groups" value={summary.mapped_groups.toLocaleString()} />
@@ -125,12 +172,12 @@ function IncidentNightSummaryPanel({
         </section>
 
         <section>
-          <PanelHeading>Incident status</PanelHeading>
-          <div className="mt-2 space-y-1.5">
+          <PanelHeading>How the night ended</PanelHeading>
+          <div className="mt-2 space-y-1">
             {STATE_ROWS.map((row) => (
               <FilterRow
                 key={row.key}
-                isActive={filters.state === row.key}
+                isActive={(filters.state || 'all') === row.key}
                 onSelect={() =>
                   onFilterChange({ ...filters, state: filters.state === row.key ? 'all' : row.key })
                 }
@@ -142,6 +189,7 @@ function IncidentNightSummaryPanel({
                   </MarkerSwatch>
                 }
                 label={row.label}
+                title={row.hint ? `${row.label} · ${row.hint}` : undefined}
                 count={stateTotals?.[row.totalKey]}
                 countTone={row.countTone}
               />
@@ -150,8 +198,45 @@ function IncidentNightSummaryPanel({
         </section>
 
         <section>
+          <PanelHeading>Last 7 nights</PanelHeading>
+          <div className="mt-2 space-y-1">
+            {HISTORY_ROWS.map((row) => (
+              <FilterRow
+                key={row.key}
+                isActive={(filters.history || 'all') === row.key}
+                onSelect={() =>
+                  onFilterChange({
+                    ...filters,
+                    history: filters.history === row.key ? 'all' : row.key,
+                  })
+                }
+                swatch={
+                  <MarkerSwatch color={row.color} shape={row.shape}>
+                    {row.text}
+                  </MarkerSwatch>
+                }
+                label={row.label}
+                title={row.hint ? `${row.label} · ${row.hint}` : undefined}
+                count={historyTotals?.[row.key]}
+                countTone={row.countTone}
+              />
+            ))}
+          </div>
+          {summary.no_signal > 0 && (
+            <p className={`mt-2 px-1 text-[11px] font-medium ${TEXT_MUTED}`}>
+              {summary.no_signal.toLocaleString()} more lantern
+              {summary.no_signal === 1 ? '' : 's'} with an open fault sent nothing this night; they
+              are under No signal, not here.
+            </p>
+          )}
+          <p className={`mt-2 px-1 text-[11px] font-medium ${TEXT_MUTED}`}>
+            This night and the six before it. A night with no data never counts as a clean night.
+          </p>
+        </section>
+
+        <section>
           <PanelHeading>Incident type</PanelHeading>
-          <div className="mt-2 space-y-1.5">
+          <div className="mt-2 space-y-1">
             <FilterRow
               isActive={filters.type === 'all'}
               onSelect={() => onFilterChange({ ...filters, type: 'all' })}
@@ -159,110 +244,33 @@ function IncidentNightSummaryPanel({
               label="All Types"
               count={typeTotals?.all}
             />
-            {/* The DBKL role is shown only site issues and lantern faults
-                (an asset event, filed under Other, still appears if one exists).
-                A lamp fault the controller caused, or a stuck relay, is filed
-                under Controller Fault (utils/controllerFault.js); the API
-                sends DBKL no other controller rule, so that row appears for
-                it only when it holds those. */}
-            {INCIDENT_NIGHT_TYPE_ORDER.filter(
-              (key) =>
-                areMapDiagnosticsVisible() ||
-                AUDIENCE_INCIDENT_NIGHT_TYPES.includes(key) ||
-                ((key === 'other' || key === 'controller_fault') &&
-                  Number(typeTotals?.[key] || 0) > 0),
-            ).map((key) => {
-              const meta = INCIDENT_NIGHT_TYPES[key];
-              const isActive = filters.type === key;
+            {/* The Historical / live panel's Device faults and Site issues
+                rows (user, 30 Nov 2026). The DBKL role is not shown Node
+                degraded, a sensor diagnostic, unless a reported one is there;
+                Other appears only when the API filed something under it. */}
+            {INCIDENT_NIGHT_SECTIONS.map((section) => {
+              const keys = INCIDENT_NIGHT_TYPE_ORDER.filter(
+                (key) =>
+                  INCIDENT_NIGHT_TYPES[key].section === section.key &&
+                  (areMapDiagnosticsVisible() ||
+                    AUDIENCE_INCIDENT_NIGHT_TYPES.includes(key) ||
+                    Number(typeTotals?.[key] || 0) > 0),
+              );
               return (
-                <FilterRow
-                  key={key}
-                  isActive={isActive}
-                  onSelect={() => onFilterChange({ ...filters, type: isActive ? 'all' : key })}
-                  swatch={
-                    <GlyphTile color={meta.color}>
-                      <IncidentNightGlyph
-                        glyph={meta.glyph}
-                        className="h-3.5 w-3.5"
-                        style={{ color: meta.color }}
-                      />
-                    </GlyphTile>
-                  }
-                  label={meta.label}
-                  hint={meta.hint}
-                  count={typeTotals?.[key]}
-                  countTone="affected"
-                />
+                <div key={section.key} role="group" aria-label={section.label}>
+                  <div
+                    className={`px-1 pb-1 pt-1.5 text-[10px] font-black uppercase tracking-[0.14em] ${TEXT_MUTED}`}
+                  >
+                    {section.label}
+                  </div>
+                  <div className="space-y-1">{keys.map(renderTypeRow)}</div>
+                </div>
               );
             })}
+            {Number(typeTotals?.other || 0) > 0 && renderTypeRow('other')}
           </div>
-        </section>
-
-        {/* WHEN. Kept here rather than in a bottom bar so the incidents tab
-            reads the same way as historical, whose time control also sits under
-            its filter list: one panel answers what is being looked at and
-            when. */}
-        <section
-          role="group"
-          aria-label="Operation night"
-          className="border-t border-slate-200 pt-3 dark:border-white/10"
-        >
-          <PanelHeading>Operation night</PanelHeading>
-
-          <label className={`relative mt-2 block h-12 px-2.5 pt-[19px] ${WELL}`}>
-            <span
-              className={`pointer-events-none absolute left-2.5 top-2 flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.16em] ${TEXT_MUTED}`}
-            >
-              <CalendarDays className="h-2.5 w-2.5" />
-              Operation date
-            </span>
-            <input
-              type="date"
-              value={date || ''}
-              max={maxDate}
-              onChange={(event) => {
-                const nextDate = event.target.value;
-                if (nextDate && (!maxDate || nextDate <= maxDate)) setDate?.(nextDate);
-              }}
-              className={`h-5 w-full bg-transparent text-[12px] font-black [color-scheme:light] outline-none dark:[color-scheme:dark] ${TEXT_STRONG}`}
-            />
-          </label>
-
-          <div className="mt-2">
-            <PanelHeading>Window</PanelHeading>
-            <SegmentedControl
-              className="mt-1.5"
-              ariaLabel="Incident window"
-              value={lens}
-              onChange={(next) => onLensChange?.(next)}
-              options={[
-                {
-                  value: 'night',
-                  label: 'Selected night',
-                  title: 'Incidents from this operation night',
-                },
-                {
-                  value: 'recurring',
-                  label: 'Recurring 7d',
-                  title: 'Only lanterns that faulted repeatedly in the 7-day window',
-                },
-              ]}
-            />
-          </div>
-
-          <p className={`mt-2 text-[11px] font-medium ${TEXT_MUTED}`}>
-            {lens === 'recurring'
-              ? 'Showing lanterns that faulted repeatedly across the 7-day window.'
-              : 'Showing every incident from the selected operation night.'}
-          </p>
         </section>
       </div>
-
-      {!hasSelection && (
-        <PanelFooterHint icon={MousePointerClick}>
-          Click a marker for incident details
-        </PanelFooterHint>
-      )}
     </MapSidePanel>
   );
 }

@@ -2,7 +2,8 @@
 import GlowingBadge from '../../common/GlowingBadge';
 import HistoricalStatusTimeline from '../HistoricalStatusTimeline';
 import { TimetableChart } from './TimetableChart';
-import { DETAIL_TAB_PRIMARY, DetailPanelHeader, DrawerErrorBoundary } from './drawerParts';
+import { DetailPanelHeader, DrawerErrorBoundary } from './drawerParts';
+import { DETAIL_TAB_PRIMARY } from './drawerTabs';
 
 /*
  * Moved verbatim out of LanternDetailsDrawer.jsx (11 Nov 2026, codebase quality pass):

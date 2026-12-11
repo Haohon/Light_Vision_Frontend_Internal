@@ -39,9 +39,10 @@ export default function useTimelineWarmup({
             parliamentName: selectedParliamentData?.name || null,
             sequential,
           });
-        // Switching tab clears the parliament, so hours and trend warmed for a
-        // selected parliament are keys the Historical tab will never ask for.
-        if (selectedParliamentData) return Promise.resolve();
+        // Only Live hands its area over to Historical (liveHistoricalCarry.js);
+        // from Incidents the tab opens on the city, so an area's hours and
+        // trend warmed there are keys it will never ask for.
+        if (selectedParliamentData && mapTimelineMode !== 'live') return Promise.resolve();
         // Only the hour the tab opens on and its neighbour: the tab warms its own
         // twelve either side once open. From Live the whole radius was 13 night
         // hours of ~400 KB JSON each, parsed while the operator worked the map.
@@ -62,6 +63,7 @@ export default function useTimelineWarmup({
       historicalDate,
       historicalHour,
       incidentDate,
+      mapTimelineMode,
       prefetchHistoricalHours,
       queryClient,
       selectedParliamentData,

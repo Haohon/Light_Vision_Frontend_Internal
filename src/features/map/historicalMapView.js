@@ -8,6 +8,7 @@ import { historicalStatusToLanternState } from './historicalHierarchy.js';
 import {
   formatMalaysiaDateInput,
   HISTORICAL_OPERATION_START_HOUR,
+  isWithinOperationalWindow,
   shiftIsoDate,
 } from './historicalNight.js';
 
@@ -20,16 +21,23 @@ const getMalaysiaHour = (date = new Date()) =>
     }).format(date),
   );
 
-// The view always opens on 18:00, the start of an operational day. Before
-// 18:00 has struck locally, today's rail has not begun, so the most recent
-// operational day is yesterday's -- opening on a rail whose whole span is in
-// the future would show an empty map and no way to tell why.
+// Where the view opens.
+//
+// Inside the operational window (18:00-07:00) it opens on the hour under way:
+// at 21:15 the 21:00-22:00 window (user, 27 Nov 2026), at 02:40 the 02:00 one
+// of the night that began the evening before. Outside it, during the day, it
+// opens on 18:00, the start of the night that just ended.
+//
+// Before 18:00 has struck locally, today's rail has not begun, so the most
+// recent operational day is yesterday's -- opening on a rail whose whole span
+// is in the future would show an empty map and no way to tell why.
 export const getInitialHistoricalNightSelection = (date = new Date()) => {
-  const hasTonightBegun = getMalaysiaHour(date) >= HISTORICAL_OPERATION_START_HOUR;
+  const clockHour = getMalaysiaHour(date);
+  const hasTonightBegun = clockHour >= HISTORICAL_OPERATION_START_HOUR;
   const today = formatMalaysiaDateInput(date);
   return {
     operationDate: hasTonightBegun ? today : shiftIsoDate(today, -1),
-    hour: HISTORICAL_OPERATION_START_HOUR,
+    hour: isWithinOperationalWindow(clockHour) ? clockHour : HISTORICAL_OPERATION_START_HOUR,
     minute: 0,
   };
 };

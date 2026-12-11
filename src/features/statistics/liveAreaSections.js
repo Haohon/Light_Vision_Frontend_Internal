@@ -14,6 +14,8 @@
  */
 import {
   countStateDimensions,
+  getReportedIssue,
+  getSiteCondition,
   DEVICE_LANTERN,
   DEVICE_NODE,
   DEVICE_NODE_DEGRADED,
@@ -85,6 +87,27 @@ export const LIVE_SECTIONS = Object.freeze([
   },
 ]);
 
+/*
+ * The group a lantern in a group power loss belongs to: its blackout group
+ * (a power cut spanning streets), else its street. The Live map's row counts
+ * groups, with the lanterns in its hint.
+ */
+const blackoutGroupKey = (point) =>
+  point.blackout_cluster_id ||
+  point.blackout_group_id ||
+  (point.group_id ? `group:${point.group_id}` : null) ||
+  (point.jalan ? `street:${point.jalan}` : null) ||
+  `lantern:${point.lantern_id || point.identity_key || point.node_id}`;
+
+function countBlackoutGroups(points, at) {
+  const groups = new Set();
+  for (const point of points) {
+    if (!point || getReportedIssue(point)) continue;
+    if (getSiteCondition(point, at) === SITE_GROUP_POWER_LOSS) groups.add(blackoutGroupKey(point));
+  }
+  return groups.size;
+}
+
 // One area's row for the charts: `{ name, total, 'operating.ON': n, ... }`.
 export function liveAreaSectionRow(name, payload, at = Date.now()) {
   const { points = [], summary = {} } = normalizeLanternOverview(payload || {});
@@ -100,7 +123,31 @@ export function liveAreaSectionRow(name, payload, at = Date.now()) {
   for (const [lifecycle, value] of Object.entries(counts.lifecycle))
     row[`asset_${lifecycle}`] = value;
   row['asset_NEWLY_INSTALLED'] = counts.newlyInstalled;
+  // Detected groups, plus each group power loss reported by hand (a group of
+  // its own, as countStateDimensions counts it).
+  row.blackout_groups = countBlackoutGroups(points, at) + counts.blackoutGroups;
+  // ON / OFF still waiting for a heartbeat to confirm them.
+  row.inferred_ON = counts.inferred.ON;
+  row.inferred_OFF = counts.inferred.OFF;
   return row;
+}
+
+/*
+ * The areas' rows added up: the scope's figures as the Live map's right
+ * panel counts them (Statistics' Live Lantern State, user 23 Nov 2026: use
+ * the current names and data). Late power ON counts once any area's evening
+ * is judged; every area shares the evening.
+ */
+export function sumLiveAreaRows(rows = []) {
+  const sum = { total: 0, latePowerOnJudged: false };
+  for (const row of rows) {
+    if (!row) continue;
+    if (row.latePowerOnJudged) sum.latePowerOnJudged = true;
+    for (const [key, value] of Object.entries(row)) {
+      if (typeof value === 'number') sum[key] = (sum[key] || 0) + value;
+    }
+  }
+  return sum;
 }
 
 /*

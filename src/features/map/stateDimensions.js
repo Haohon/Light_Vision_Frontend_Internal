@@ -228,12 +228,14 @@ export { isControllerHoldingLampOff };
  * The rule engine's device fault layers (user, 29 Oct), on the reading's own
  * numbers, the control path not checked:
  *
- * Lantern fault: told ON / DIM at 206-260 V, drawing 5 to under 21 W at any
- * current (user, 12 Nov; 0.04-0.2 A 5-12 Nov) but the lamp dark
+ * Lantern fault: told ON / DIM at 206-260 V, drawing 2 to under 21 W at any
+ * current (2 W since 23 Nov, 5 W before; the current ignored since 12 Nov,
+ * 0.04-0.2 A 5-12 Nov) but the lamp dark
  * (R08 / R09), and R14 damage to the pole and lantern assembly.
  *
- * Node fault: told ON / DIM at 206-260 V and under 5 W -- the lamp
- * failed to turn on (R17, a warning) -- or a day burner (R04), the zero-cross
+ * Node fault: told ON / DIM at 206-260 V and under the lantern fault band --
+ * the lamp failed to turn on (R17, a warning; disabled since 6 Nov, a normal
+ * OFF now) -- or a day burner (R04), the zero-cross
  * or clock wrong (R07, R06). Past nights' R08 with the ON output clear count
  * here too (Historical only).
  *

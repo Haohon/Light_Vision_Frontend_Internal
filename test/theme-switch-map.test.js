@@ -110,7 +110,23 @@ test('a theme change re-places the visible symbol layers', () => {
     /\(map\.getLayoutProperty\(layer\.id, 'visibility'\) \|\| 'visible'\) !== 'none'/,
   );
   // Never on the first application -- those labels are already correct.
-  assert.match(basemapTheme, /lastAppliedBasemapThemeRef\.current !== null/);
+  assert.match(basemapTheme, /builtUnder !== undefined && builtUnder !== isBasemapDark/);
+});
+
+test('a theme changed on another page still rebuilds the labels on return', () => {
+  // The map is recycled (reuseMaps) and the hook is not: the theme the labels
+  // were built under is kept with the style, so a fresh hook on a recycled
+  // map sees the change it missed (20 Nov 2026: white road labels on the dark
+  // map after switching to dark on another page).
+  assert.match(basemapTheme, /const labelThemeByStyle = new WeakMap\(\);/);
+  assert.match(basemapTheme, /const builtUnder = labelThemeByStyle\.get\(styleKey\);/);
+  assert.match(basemapTheme, /labelThemeByStyle\.set\(styleKey, isBasemapDark\);/);
+  // A fresh style's labels are built under the theme its load applied.
+  assert.match(
+    basemapTheme,
+    /labelThemeByStyle\.set\(styleKeyOf\(map\), isBasemapDarkRef\.current\);/,
+  );
+  assert.doesNotMatch(basemapTheme, /lastAppliedBasemapThemeRef/);
 });
 
 test('a theme change is never silently dropped', () => {

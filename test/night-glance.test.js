@@ -1,6 +1,10 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
+import { readFileSync } from 'node:fs';
 import {
+  SLA_DEFAULT_ISSUES,
+  SLA_ISSUES,
+  SLA_SITE_ISSUES,
   areaNameOf,
   blackoutBars,
   crewRoads,
@@ -12,6 +16,9 @@ import {
   nightTiles,
   outcomeRings,
   silentBlocks,
+  slaMix,
+  slaMixFromSummary,
+  silentLayout,
   squarify,
   switchOnHours,
   switchOnOutcome,
@@ -36,27 +43,145 @@ const SUMMARY_16_NOV = {
   no_data: 33907,
 };
 
-test('night glance: the SLA counts the lantern’s own faults, excuses the supply', () => {
-  const sla = nightSla(SUMMARY_16_NOV);
-  assert.equal(sla.worked, 3453);
+test('night glance: the default SLA counts only the lantern’s own faults', () => {
+  const sla = nightSla(slaMixFromSummary(SUMMARY_16_NOV));
+  assert.equal(sla.slices.worked, 3453);
   // R08 501 + R09 61, and the node's R07 19 + R06 1 (user rule 6 Nov)
-  assert.equal(sla.lantern, 582);
-  assert.equal(sla.node, 14); // R05, Node degraded
-  assert.equal(sla.supply, 362); // R10 191 + R12 144 + R11 27
+  assert.equal(sla.slices.lantern, 582);
+  // Node degraded (R05) is out of the default (user, 2 Dec 2026)
+  assert.equal(sla.slices.node, 0);
+  assert.equal(sla.lanterns.node, 14);
+  // R10 191 + R12 144 + R11 27: left out unless ticked, with the 14
+  assert.equal(sla.lanterns.voltage + sla.lanterns.group + sla.lanterns.alone, 362);
+  assert.equal(sla.leftOut, 362 + 14);
   assert.equal(sla.noSignal, 33907);
-  assert.equal(sla.counted, 4049);
-  assert.equal(sla.pct.toFixed(1), '85.3');
+  assert.equal(sla.counted, 4035);
+  assert.equal(sla.pct.toFixed(1), '85.6');
   assert.equal(sla.target, 95);
   assert.equal(nightSla({}).pct, null);
+  // Node degraded ticked: the rule the card had before, 85.3%.
+  assert.equal(
+    nightSla(slaMixFromSummary(SUMMARY_16_NOV), ['lantern', 'node']).pct.toFixed(1),
+    '85.3',
+  );
   // As the browser receives it, already folded (blameNodeOnLantern.js):
   // the same slices and the same SLA.
-  const folded = nightSla({
-    ...SUMMARY_16_NOV,
-    lantern_faults: 582,
-    sensor_fault: 0,
-    node_fault: 0,
+  const folded = nightSla(
+    slaMixFromSummary({ ...SUMMARY_16_NOV, lantern_faults: 582, sensor_fault: 0, node_fault: 0 }),
+  );
+  assert.deepEqual([folded.slices.lantern, folded.pct.toFixed(1)], [582, '85.6']);
+});
+
+/*
+ * The night of 1 Dec 2026, all Kuala Lumpur, as its rows came from the API:
+ * 630 Late power ON lanterns, 497 of which still lit (user, 2 Dec: the
+ * viewer picks the issues; No signal is never counted).
+ */
+const rowsOf = (count, row) => Array.from({ length: count }, () => ({ ...row }));
+const LATE = { late_power_on_min: 25 };
+const ROWS_1_DEC = [
+  ...rowsOf(2576, { worst_state: 'normal' }),
+  ...rowsOf(497, { worst_state: 'normal', site_condition: 'LATE_POWER_ON', ...LATE }),
+  ...rowsOf(427, { worst_state: 'lantern_fault' }),
+  ...rowsOf(2, { worst_state: 'sensor_fault' }),
+  ...rowsOf(111, { worst_state: 'lantern_fault', site_condition: 'LATE_POWER_ON', ...LATE }),
+  ...rowsOf(14, { worst_state: 'warning', rule_id: 'R05', device_fault: 'NODE_DEGRADED' }),
+  ...rowsOf(33, { worst_state: 'critical', site_condition: 'GROUP_POWER_LOSS' }),
+  ...rowsOf(26, { worst_state: 'critical', site_condition: 'POWER_LOSS' }),
+  ...rowsOf(25, { worst_state: 'supply_fault', site_condition: 'OVER_VOLTAGE' }),
+  ...rowsOf(3, { worst_state: 'supply_fault', site_condition: 'LATE_POWER_ON', ...LATE }),
+  ...rowsOf(185, { worst_state: 'warning', rule_id: 'R10', site_condition: 'UNDER_VOLTAGE' }),
+  ...rowsOf(19, {
+    worst_state: 'warning',
+    rule_id: 'R10',
+    site_condition: 'LATE_POWER_ON',
+    ...LATE,
+  }),
+  ...rowsOf(34400, { worst_state: 'no_data' }),
+];
+
+test('night glance: the SLA mix counts each lantern once, by result and Late power ON', () => {
+  const mix = slaMix(ROWS_1_DEC);
+  assert.deepEqual(mix, {
+    worked: 2576,
+    'worked+late': 497,
+    lantern: 429,
+    'lantern+late': 111,
+    node: 14,
+    group: 33,
+    alone: 26,
+    voltage: 210,
+    'voltage+late': 22,
+    silent: 34400,
   });
-  assert.deepEqual([folded.lantern, folded.node, folded.pct.toFixed(1)], [582, 14, '85.3']);
+  // The summary alone gives the same groups, without Late power ON.
+  const summary = slaMixFromSummary(
+    {
+      normal: 3073,
+      lantern_faults: 538,
+      sensor_fault: 2,
+      node_degraded: 14,
+      critical: 59,
+      under_voltage: 204,
+      supply_fault: 28,
+      no_data: 34400,
+    },
+    { site: { GROUP_POWER_LOSS: 33, POWER_LOSS: 26 } },
+  );
+  assert.deepEqual(summary, {
+    worked: 3073,
+    lantern: 540,
+    node: 14,
+    group: 33,
+    alone: 26,
+    voltage: 232,
+    silent: 34400,
+  });
+  assert.equal(nightSla(summary).pct.toFixed(1), nightSla(mix).pct.toFixed(1));
+});
+
+test('night glance: the SLA follows the ticked issues, never No signal', () => {
+  const mix = slaMix(ROWS_1_DEC);
+  const pct = (picked) => nightSla(mix, picked).pct.toFixed(1);
+  // The default leaves Node degraded out (user, 2 Dec 2026).
+  assert.deepEqual(SLA_DEFAULT_ISSUES, ['lantern']);
+  assert.ok(!SLA_ISSUES.includes('silent'));
+  assert.equal(pct(SLA_DEFAULT_ISSUES), '85.1'); // 3,073 / 3,613
+  assert.equal(pct(['lantern', 'node']), '84.7'); // the card before: 3,073 / 3,627
+  // Every site issue but Late power ON: the server's own SLA that night.
+  assert.equal(pct(['lantern', 'node', 'group', 'alone', 'voltage']), '78.4');
+  // Late power ON ticked: the 497 that lit leave Worked.
+  const late = nightSla(mix, ['lantern', 'node', 'late']);
+  assert.equal(late.slices.worked, 2576);
+  // 497 that lit + 22 whose voltage is not ticked; the 111 show as Lantern fault.
+  assert.equal(late.slices.late, 519);
+  assert.equal(late.slices.lantern, 540);
+  assert.equal(late.pct.toFixed(1), '70.6');
+  assert.equal(pct(['lantern', 'node', ...SLA_SITE_ISSUES]), '65.7');
+  // How many lanterns have each issue (they overlap), and Site issue once each.
+  assert.deepEqual(nightSla(mix).lanterns, {
+    lantern: 540,
+    node: 14,
+    group: 33,
+    alone: 26,
+    late: 630,
+    voltage: 232,
+    site: 899,
+  });
+  // No signal stays out even when asked for.
+  assert.equal(pct(['lantern', 'node', 'silent']), '84.7');
+  assert.equal(nightSla(mix).noSignal, 34400);
+});
+
+test('night glance: the SLA card offers no No signal and no Supply problem', () => {
+  const source = readFileSync(
+    new URL('../src/features/statistics/components/NightGlanceTab.jsx', import.meta.url),
+    'utf8',
+  );
+  const card = source.split('function SlaCard(')[1].split('\n}\n')[0];
+  assert.doesNotMatch(card, /No signal|Supply problem|noSignal/);
+  assert.match(card, /Site issue/);
+  assert.match(card, /always included/);
 });
 
 test('night glance: tiles, and lit when seen weighted by observed time', () => {
@@ -281,4 +406,41 @@ test('night glance: the treemap fills its box', () => {
     assert.ok(c.x >= -1e-9 && c.y >= -1e-9 && c.x + c.w <= 100 + 1e-6 && c.y + c.h <= 50 + 1e-6);
   }
   assert.deepEqual(squarify([], 10, 10), []);
+});
+
+// 7 Dec 2026, user: "why not we show the biggest of the group list at the
+// first one instead" (Seputeh: "42 more roads · 303" was the first, biggest box).
+test('night glance: the biggest silent road comes first, the "more roads" group last', () => {
+  const values = [101, 80, 48, 47, 33, 28, 22, 20, 19, 19, 17, 15];
+  const blocks = [
+    ...values.map((value, i) => ({ name: `R${i}`, value })),
+    { name: '42 more roads', value: 303, more: true },
+  ];
+  const cells = silentLayout(blocks, 1080, 210);
+  assert.equal(cells.length, 13);
+  const [first] = cells;
+  assert.equal(first.name, 'R0');
+  assert.equal(first.x, 0);
+  assert.equal(first.y, 0);
+  const roads = cells.filter((c) => !c.more);
+  const biggest = Math.max(...roads.map((c) => c.w * c.h));
+  assert.equal(first.w * first.h, biggest);
+  const group = cells.at(-1);
+  assert.equal(group.more, true);
+  assert.ok(group.w <= 132, 'the group is a narrow strip, not drawn to its size');
+  assert.ok(group.w * group.h < biggest, 'the group is smaller than the biggest road');
+  assert.ok(Math.abs(group.x + group.w - 1080) < 1e-6);
+  assert.equal(group.h, 210);
+  for (const c of roads)
+    assert.ok(c.x + c.w <= group.x + 1e-6, `${c.name} stays left of the group`);
+  // Without a group, it is the plain treemap.
+  assert.deepEqual(
+    silentLayout(blocks.slice(0, 3), 300, 100),
+    squarify(blocks.slice(0, 3), 300, 100),
+  );
+  const source = readFileSync(
+    new URL('../src/features/statistics/components/NightGlanceTab.jsx', import.meta.url),
+    'utf8',
+  );
+  assert.match(source, /silentLayout\(silent\.blocks, width, height\)/);
 });

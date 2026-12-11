@@ -13,6 +13,7 @@ export default function HistoricalTimeControls({
   historicalStepMinutes,
   isHistoricalMode,
   prefetchHistoricalHours,
+  scrubHistoricalPosition,
   setHistoricalStepMinutes,
   showContextPanel,
   showZonesPanel,
@@ -30,6 +31,7 @@ export default function HistoricalTimeControls({
           <div
             className={`pointer-events-none absolute z-20 ${mapPanelInsetClass(showZonesPanel, showContextPanel)}`}
             style={{ bottom: MAP_BOTTOM_GUTTER }}
+            data-map-bottom-bar="open"
           >
             <div className="pointer-events-auto">
               <HistoricalTimelineRail
@@ -38,6 +40,7 @@ export default function HistoricalTimeControls({
                 historicalMinute={historicalMinute}
                 stepMinutes={historicalStepMinutes}
                 onCommit={commitHistoricalPosition}
+                onScrub={scrubHistoricalPosition}
                 onPrefetch={prefetchHistoricalHours}
                 isFetching={historicalMapQuery.isFetching}
               />
@@ -47,7 +50,7 @@ export default function HistoricalTimeControls({
           <div
             className={`pointer-events-none absolute top-1/2 z-20 -translate-y-1/2 ${
               showContextPanel
-                ? 'lg:right-[348px] xl:right-[360px] right-3 sm:right-4'
+                ? 'lg:right-[316px] xl:right-[328px] right-3 sm:right-4'
                 : 'lg:right-[68px] xl:right-[72px] right-3 sm:right-4'
             }`}
           >

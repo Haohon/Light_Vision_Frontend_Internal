@@ -9,6 +9,17 @@ import LanternLayers, {
 } from './LanternLayers';
 import { Layer, Source } from 'react-map-gl/mapbox';
 import { emptyFeatureCollection } from '../mapViewSettings';
+import { historicalSelectionRingGeoJson } from '../liveHistoricalCarry';
+
+// The live map's selection ring, unchanged (LanternLayers).
+const SELECTION_RING_PAINT = {
+  'circle-color': 'transparent',
+  'circle-radius': SELECTION_RING_RADIUS,
+  'circle-stroke-color': '#22c55e',
+  'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
+  'circle-stroke-opacity': SELECTION_RING_STROKE_OPACITY,
+  'circle-pitch-alignment': 'map',
+};
 
 // Moved verbatim out of MapView.jsx; every prop is a MapView value of the same name.
 export default function HistoricalMapLayers({
@@ -19,9 +30,28 @@ export default function HistoricalMapLayers({
   isBasemapDark,
   isHistoricalMode,
   selectedHistoricalGroup,
+  selectedHistoricalLantern = null,
   showsHistoricalLanterns,
   showOutOfServiceMarks = false,
 }) {
+  // The lantern open in the card, ringed in green as Live rings its own (user,
+  // 30 Nov 2026) -- on its fault-bar mark, or where it stands in the lantern view.
+  const lanternRing = useMemo(
+    () =>
+      isHistoricalMode
+        ? historicalSelectionRingGeoJson(
+            selectedHistoricalLantern,
+            showsHistoricalLanterns ? null : historicalIssueLanternShadowGeoJson,
+          )
+        : null,
+    [
+      historicalIssueLanternShadowGeoJson,
+      isHistoricalMode,
+      selectedHistoricalLantern,
+      showsHistoricalLanterns,
+    ],
+  );
+
   // A group picked in the left list: each of its lanterns ringed in green, as
   // the live map rings its picked group (user, 10 Nov). In the lantern view
   // every lantern of the group; with the fault bars, the group's faults --
@@ -227,18 +257,17 @@ export default function HistoricalMapLayers({
       {/* Drawn last, above the lanterns, so a ring is never hidden. */}
       {groupRings && (
         <Source id="historical-group-ring-source" type="geojson" data={groupRings} buffer={0}>
-          <Layer
-            id="historical-group-ring"
-            type="circle"
-            paint={{
-              'circle-color': 'transparent',
-              'circle-radius': SELECTION_RING_RADIUS,
-              'circle-stroke-color': '#22c55e',
-              'circle-stroke-width': SELECTION_RING_STROKE_WIDTH,
-              'circle-stroke-opacity': SELECTION_RING_STROKE_OPACITY,
-              'circle-pitch-alignment': 'map',
-            }}
-          />
+          <Layer id="historical-group-ring" type="circle" paint={SELECTION_RING_PAINT} />
+        </Source>
+      )}
+      {lanternRing && (
+        <Source
+          id="historical-lantern-selection-source"
+          type="geojson"
+          data={lanternRing}
+          buffer={0}
+        >
+          <Layer id="historical-lantern-selection" type="circle" paint={SELECTION_RING_PAINT} />
         </Source>
       )}
     </>

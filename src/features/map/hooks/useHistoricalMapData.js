@@ -635,17 +635,7 @@ export default function useHistoricalMapData({
     focusedIssueArea,
   ]);
 
-  const historicalAffectedLanterns = useMemo(
-    () =>
-      historicalIssueAreaGeoJson.features.reduce(
-        (total, feature) => total + Number(feature.properties?.count || 0),
-        0,
-      ),
-    [historicalIssueAreaGeoJson],
-  );
-
   return {
-    historicalAffectedLanterns,
     historicalBlackoutGroups,
     historicalCursorFeatures,
     historicalDrawerContext,

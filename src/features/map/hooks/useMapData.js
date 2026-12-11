@@ -1,4 +1,4 @@
-import { useEffect, useMemo } from 'react';
+import { useEffect, useMemo, useRef } from 'react';
 import { useQuery } from '@tanstack/react-query';
 import { queryKeys } from '../../../query/queryKeys';
 import { fetchOptionalJsonAsset, normalizeLanternOverview } from '../mapData';
@@ -24,6 +24,8 @@ const LIVE_REFRESH_INTERVAL_MS = 60_000;
 
 export default function useMapData({
   detailParliament = null,
+  // True while the camera flies to an area (parliamentFlightActive).
+  holdRefresh = false,
   loadDetailPoints = false,
   loadOverview = true,
   loadRoads = false,
@@ -95,14 +97,40 @@ export default function useMapData({
     // The slot is a first-paint fallback only; never let it stand in for the
     // current evaluation.
     refetchOnMount: 'always',
-    refetchInterval: getMapDetailOverviewRefreshInterval(detailParliament),
+    /*
+     * Never refreshed while the camera flies to the area (user, 19 Nov: the
+     * Live Map's zoom "cannot be as smooth as the test module"). Switching to
+     * an area whose snapshot was over a minute old asked for it again at the
+     * click (TanStack refetches a stale query on a key change), and the
+     * download's parse and structural compare landed mid-flight: ~130 ms of a
+     * revisit flight on the VM, for up to 4.5 MB. While held, the cached
+     * snapshot counts as fresh and the minute timer is off; a stale one is
+     * asked for as soon as the camera has landed (below).
+     */
+    refetchInterval: holdRefresh ? false : getMapDetailOverviewRefreshInterval(detailParliament),
     refetchIntervalInBackground: false,
-    staleTime: detailParliament ? MAP_SCOPED_DETAIL_STALE_MS : MAP_DETAIL_OVERVIEW_STALE_MS,
+    staleTime: holdRefresh
+      ? Infinity
+      : detailParliament
+        ? MAP_SCOPED_DETAIL_STALE_MS
+        : MAP_DETAIL_OVERVIEW_STALE_MS,
     gcTime: MAP_DETAIL_OVERVIEW_GC_MS,
     // Focus refetches only once the snapshot is stale; 'always' re-sent the
     // (up to 4.5MB) area snapshot on every alt-tab.
     refetchOnWindowFocus: true,
   });
+  // A stale area snapshot held back during the flight is asked for as soon as
+  // the camera has landed: once, when the hold ends. cancelRefetch: false
+  // joins a request already on its way instead of aborting it.
+  const detailIsStale = detailOverviewQuery.isStale;
+  const refetchDetail = detailOverviewQuery.refetch;
+  const wasHoldingRef = useRef(holdRefresh);
+  useEffect(() => {
+    const holdJustEnded = wasHoldingRef.current && !holdRefresh;
+    wasHoldingRef.current = holdRefresh;
+    if (!holdJustEnded || !loadOverview || !loadDetailPoints || !detailIsStale) return;
+    void refetchDetail({ cancelRefetch: false });
+  }, [holdRefresh, loadOverview, loadDetailPoints, detailIsStale, refetchDetail]);
   const detailOverview = loadDetailPoints ? detailOverviewQuery.data : null;
   // The area's data is still its session slot, not the live response.
   const detailIsSlot =

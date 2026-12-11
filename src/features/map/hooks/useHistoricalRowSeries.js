@@ -19,12 +19,14 @@ const seriesQuery = (date, parliament, group, enabled) => ({
     parliament || null,
     (parliament && group) || null,
   ],
-  queryFn: ({ signal }) =>
+  // No abort signal: a row cleared before its night's hours arrived threw
+  // away seconds of the server's work, and the next pick asked for it again.
+  // Finished, it lands in the cache for every row (20 Nov 2026).
+  queryFn: () =>
     getHistoricalAreaSeries({
       date,
       ...(parliament ? { parlimen: parliament } : {}),
       ...(parliament && group ? { group } : {}),
-      signal,
     }),
   enabled: Boolean(enabled && date),
   staleTime: STALE_MS,
@@ -44,11 +46,16 @@ export default function useHistoricalRowSeries({
   parliament = null,
   group = null,
   tokens = [],
+  // Not asked for yet: the picked row's lanterns for the hour on screen come
+  // first. The two nights' 24 hours cost the API seconds each, and asked for
+  // alongside they held the row's bars and counts back (20 Nov 2026: 7.5 s).
+  // A series already in the cache still shows at once.
+  wait = false,
 }) {
   const active = enabled && tokens.length > 0;
-  const current = useQuery(seriesQuery(date, parliament, group, active));
+  const current = useQuery(seriesQuery(date, parliament, group, active && !wait));
   const previous = useQuery(
-    seriesQuery(date ? addDays(date, -1) : null, parliament, group, active),
+    seriesQuery(date ? addDays(date, -1) : null, parliament, group, active && !wait),
   );
   const toPoints = (data) =>
     Array.isArray(data?.hours)

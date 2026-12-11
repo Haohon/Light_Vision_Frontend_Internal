@@ -135,6 +135,85 @@ export const historicalWindowParams = (stepMinutes, minute = 0) => {
   return { minute: Math.floor(start / span) * span, span };
 };
 
+// Whether a Historical response (historical-area-state) describes the window
+// asked for: the API echoes the date, hour, minute, span and area it
+// classified. Lets the panel keep a response that differs from the request
+// only in whether it carried the lanterns (`points`).
+export const historicalResponseDescribesWindow = (data, params) =>
+  Boolean(data && params) &&
+  data.date === params.date &&
+  Number(data.hour) === Number(params.hour) &&
+  Number(data.minute ?? 0) === Number(params.minute ?? 0) &&
+  Number(data.span ?? 60) === Number(params.span ?? 60) &&
+  String(data.parlimen ?? '')
+    .trim()
+    .toUpperCase() ===
+    String(params.parlimen ?? '')
+      .trim()
+      .toUpperCase();
+
+/**
+ * The counts-only request that fills the panel while a window's lanterns are
+ * on their way. Only in the city with a row picked (`points`): there the
+ * lanterns are every lantern of the city (~40,000), while the counts alone are
+ * small and judged ahead on the server. Null where there is none to make.
+ */
+export const historicalCountsOnlyParams = (params) =>
+  params?.points && !params.parlimen
+    ? Object.fromEntries(
+        Object.entries(params).filter(([key]) => key !== 'points' && key !== 'match'),
+      )
+    : null;
+
+/*
+ * 9 Dec 2026, user: "if i select the lantern fault filter at historical map
+ * view, then i scroll fastly for example like 18.00 straight away to 05.00,
+ * it is slow ... make it fast and smooth with no wait".
+ *
+ * The city with a row picked draws only that row's lanterns (hex bars), yet
+ * each hour downloaded every lantern of the city: ~620 KB, and a fast drag
+ * queued one per hour crossed on the browser's six connections, the panel's
+ * small counts waiting behind them. The API now sends only the lanterns
+ * matching the picked rows (s5-api historicalPointMatch.js, `match`), a few
+ * KB an hour, so the whole night is warmed and a drag reads every hour from
+ * the cache.
+ */
+
+/**
+ * The `match` value for a window's lanterns: the picked rows, sorted, in the
+ * city only. An area keeps every lantern: its lantern view draws them all,
+ * the picked ones marked. The API sends the lanterns matching ANY token; the
+ * website still keeps those matching every section (matchesEveryFilterAxis).
+ */
+export const historicalPointMatch = (
+  filters = [],
+  { parliament = null, lanternView = false } = {},
+) =>
+  !parliament && !lanternView && filters.length ? [...new Set(filters)].sort().join(',') : null;
+
+/**
+ * Whether the response held on screen may stand in for `params` while they
+ * load: the same area, and lanterns that include the ones asked for -- every
+ * lantern, or the same rows. Another row's lanterns would draw the wrong bars.
+ */
+export const historicalPlaceholderFits = (previousParams, params) =>
+  Boolean(previousParams && params) &&
+  (previousParams.parlimen ?? null) === (params.parlimen ?? null) &&
+  (!previousParams.match || previousParams.match === params.match);
+
+/**
+ * Every rail position but `index`, nearest first, the later one first at the
+ * same distance (a review mostly moves forward).
+ */
+export const historicalNightPrefetchOrder = (count, index) => {
+  const order = [];
+  for (let distance = 1; distance < count; distance += 1) {
+    if (index + distance < count) order.push(index + distance);
+    if (index - distance >= 0) order.push(index - distance);
+  }
+  return order;
+};
+
 export const HISTORICAL_STEP_OPTIONS = Object.freeze([
   { minutes: 15, label: '15m' },
   { minutes: 30, label: '30m' },

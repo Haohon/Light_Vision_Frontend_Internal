@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 /*
- * The Statistic page's "Test" tab (user, 17 Nov 2026): last night at a
+ * The Statistic page's Last Night tab (the "Test" tab of 17 Nov 2026 until
+ * 10 Dec 2026, when it replaced the old Last Night report): last night at a
  * glance -- big figures and one clear chart per card, little text. Follows the
  * area picked in the left list: all Kuala Lumpur, or one parliament, whose
  * leaderboards then go down to its roads. Data: the Last Night tab's own
@@ -12,10 +13,26 @@
  * mouse with a highlighted column and a small tooltip, as the 7/30-day charts
  * do.
  */
-import { useCallback, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import { Activity, Eye, Lightbulb, Power, Sun, WifiOff } from 'lucide-react';
+import { useCallback, useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
+import {
+  Activity,
+  Check,
+  ChevronDown,
+  Eye,
+  Lightbulb,
+  Lock,
+  Minus,
+  Power,
+  Sun,
+  WifiOff,
+} from 'lucide-react';
 import {
   NIGHT_HOURS,
+  SITE_ISSUE_COLORS,
+  SLA_DEFAULT_ISSUES,
+  SLA_ISSUES,
+  SLA_SITE_ISSUES,
+  SLA_SLICES,
   blackoutBars,
   crewRoads,
   earlyOffQuarters,
@@ -23,9 +40,10 @@ import {
   lateOnHours,
   nightSla,
   nightTiles,
-  outcomeRings,
   silentBlocks,
-  squarify,
+  silentLayout,
+  slaMix,
+  slaMixFromSummary,
   switchOnHours,
   switchOnOutcome,
 } from '../nightGlance';
@@ -271,20 +289,169 @@ function DonutPaths({ cx, cy, r0, r1, segments, gap = 0.012, active = null, onHo
 
 // --- SLA ---------------------------------------------------------------------------------
 
-function SlaCard({ sla }) {
-  const segments = [
-    { key: 'worked', label: 'Worked', value: sla.worked, color: COLORS.worked },
-    { key: 'lantern', label: 'Lantern fault', value: sla.lantern, color: COLORS.faulty },
-    { key: 'node', label: 'Node degraded', value: sla.node, color: COLORS.node },
-  ];
-  const met = sla.pct !== null && sla.pct >= sla.target;
+/*
+ * The viewer ticks which issues count as failures (user, 2 Dec 2026, from the
+ * "SLA Issue Picker" prototype); Worked is always counted and No signal never
+ * is. The choice lives on screen only: it starts at the default and goes back
+ * to it on reload. The rules are nightSla's (nightGlance.js).
+ */
+const SLA_LABELS = {
+  worked: 'Worked',
+  lantern: 'Lantern fault',
+  node: 'Node degraded',
+  group: 'Power loss in a group',
+  alone: 'Power loss alone',
+  late: 'Late power ON',
+  voltage: 'Under- or over-voltage',
+};
+const SLA_HINTS = {
+  worked: 'Lamp went ON and OFF as told (R01, R02), with no ticked issue. Always counted.',
+  lantern: 'Lamp or driver failed (R08, R09); faults on its node (R07, R06) are folded in.',
+  node: 'Voltage sensor reads 0 V (R05), and day burners: a lamp lit by day.',
+  group: 'Lost power with its neighbours: a blackout (R13) or a member of a blackout group.',
+  alone: 'Lost power on its own (R12).',
+  late: 'Power reached the lantern after its switch-on time. Most still lit once it came.',
+  voltage: 'Low voltage (R10), high voltage (R11) or an unstable supply (R15).',
+};
+const SLA_COLORS = {
+  worked: COLORS.worked,
+  lantern: COLORS.faulty,
+  node: COLORS.node,
+  ...SITE_ISSUE_COLORS,
+};
+// The Site issue row's own box.
+const SITE_ROW_COLOR = '#e11d48';
+const SLA_ROW =
+  'relative flex min-h-[30px] items-center gap-2.5 rounded-lg px-2 py-1 text-[12px] font-semibold transition-colors';
+
+function SlaBox({ checked, mixed = false, color }) {
   return (
-    <Card title="SLA" note={`target ${sla.target}%`} className="lg:col-span-4">
+    <span
+      aria-hidden="true"
+      className="grid h-4 w-4 shrink-0 place-items-center rounded border-[1.5px] peer-focus-visible:ring-2 peer-focus-visible:ring-sky-400 peer-disabled:opacity-40"
+      style={{ borderColor: color, background: checked || mixed ? color : 'transparent' }}
+    >
+      {checked ? (
+        <Check className="h-3 w-3 text-white" strokeWidth={3.5} />
+      ) : mixed ? (
+        <Minus className="h-3 w-3 text-white" strokeWidth={3.5} />
+      ) : null}
+    </span>
+  );
+}
+
+function SlaOption({
+  issue,
+  count,
+  checked,
+  disabled = false,
+  meta,
+  sub = false,
+  onToggle,
+  onHover,
+}) {
+  const color = SLA_COLORS[issue];
+  return (
+    <label
+      title={SLA_HINTS[issue]}
+      onMouseEnter={() => onHover(issue)}
+      onMouseLeave={() => onHover(null)}
+      className={`${SLA_ROW} hover:bg-slate-50 dark:hover:bg-white/[0.04] ${sub ? 'pl-8' : ''} ${
+        disabled ? 'cursor-not-allowed' : 'cursor-pointer'
+      } ${checked ? 'text-slate-800 dark:text-slate-100' : 'text-slate-400 dark:text-slate-500'}`}
+    >
+      <input
+        type="checkbox"
+        className="peer sr-only"
+        checked={checked}
+        disabled={disabled}
+        onChange={() => onToggle(issue)}
+      />
+      <SlaBox checked={checked} color={color} />
+      <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: color }} />
+      <span className="min-w-0 flex-1 truncate">
+        {SLA_LABELS[issue]}
+        {meta && <span className="ml-1.5 text-[11px] font-semibold text-slate-400">{meta}</span>}
+      </span>
+      <span
+        className={`tabular-nums ${checked ? 'font-black text-slate-900 dark:text-white' : ''}`}
+      >
+        {count}
+      </span>
+    </label>
+  );
+}
+
+function SlaCard({ sla, picked, onPick, lateReady, lateNote }) {
+  const [hint, setHint] = useState('');
+  const [siteOpen, setSiteOpen] = useState(true);
+  const [hovered, setHovered] = useState(null);
+  const siteBox = useRef(null);
+  const ticked = new Set(picked);
+  const siteTicked = SLA_SITE_ISSUES.filter((issue) => ticked.has(issue));
+  // Late power ON is told only by the night's rows; until they come it waits.
+  const siteChoosable = SLA_SITE_ISSUES.filter((issue) => issue !== 'late' || lateReady);
+  const siteAll = siteChoosable.every((issue) => ticked.has(issue));
+  const siteMixed = siteTicked.length > 0 && !siteAll;
+  useEffect(() => {
+    if (siteBox.current) siteBox.current.indeterminate = siteMixed;
+  }, [siteMixed]);
+  const isDefault =
+    picked.length === SLA_DEFAULT_ISSUES.length &&
+    SLA_DEFAULT_ISSUES.every((issue) => ticked.has(issue));
+
+  const choose = (next) => {
+    if (!next.length) {
+      setHint('Keep at least one issue ticked. With none, every night would read 100%.');
+      return;
+    }
+    setHint('');
+    onPick(SLA_ISSUES.filter((issue) => next.includes(issue)));
+  };
+  const toggle = (issue) =>
+    choose(ticked.has(issue) ? picked.filter((i) => i !== issue) : [...picked, issue]);
+  const toggleSite = () =>
+    choose(
+      siteAll
+        ? picked.filter((issue) => !SLA_SITE_ISSUES.includes(issue))
+        : [...picked, ...siteChoosable],
+    );
+
+  const segments = SLA_SLICES.map((key) => ({
+    key,
+    label: SLA_LABELS[key],
+    value: sla.slices[key],
+    color: SLA_COLORS[key],
+  }));
+  const met = sla.pct !== null && sla.pct >= sla.target;
+  const siteMeta =
+    siteTicked.length === 0
+      ? 'none counted'
+      : siteTicked.length === SLA_SITE_ISSUES.length
+        ? 'all 4 types'
+        : `${siteTicked.length} of 4 types`;
+  return (
+    <Card
+      title={
+        <span className="inline-flex items-center gap-2">
+          SLA
+          {!isDefault && (
+            <span className="rounded-full bg-sky-100 px-2 py-px text-[10px] font-black uppercase tracking-wide text-sky-700 dark:bg-sky-400/15 dark:text-sky-300">
+              Custom
+            </span>
+          )}
+        </span>
+      }
+      note={`target ${sla.target}%`}
+      className="lg:col-span-4"
+    >
       <ChartBox height={200} label={`SLA ${pctText(sla.pct)}%`}>
         {({ width, show, hide, active }) => {
           const cx = width / 2;
           const cy = 100;
           const t = -Math.PI / 2 + (sla.target / 100) * Math.PI * 2;
+          // A row under the mouse lights its slice, as the slice itself does.
+          const rowSlice = hovered && sla.slices[hovered] > 0 ? hovered : null;
           return (
             <>
               <DonutPaths
@@ -293,7 +460,7 @@ function SlaCard({ sla }) {
                 r0={62}
                 r1={88}
                 segments={segments}
-                active={active}
+                active={active ?? rowSlice}
                 onLeave={hide}
                 onHover={(event, segment) =>
                   show(event, {
@@ -324,41 +491,160 @@ function SlaCard({ sla }) {
               >
                 {pctText(sla.pct)}%
               </text>
-              <text
-                x={cx}
-                y={cy + 24}
-                textAnchor="middle"
-                fontSize="11"
-                fontWeight="700"
-                className="pointer-events-none"
-                fill={met ? COLORS.worked : COLORS.faulty}
-              >
-                {sla.pct === null ? 'no readings' : met ? 'target met' : 'below target'}
-              </text>
+              {rowSlice && !active ? (
+                <text
+                  x={cx}
+                  y={cy + 24}
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="700"
+                  className={`pointer-events-none ${MUTED}`}
+                >
+                  {SLA_LABELS[rowSlice]} {share(sla.slices[rowSlice], sla.counted)}
+                </text>
+              ) : (
+                <text
+                  x={cx}
+                  y={cy + 24}
+                  textAnchor="middle"
+                  fontSize="11"
+                  fontWeight="700"
+                  className="pointer-events-none"
+                  fill={met ? COLORS.worked : COLORS.faulty}
+                >
+                  {sla.pct === null ? 'no readings' : met ? 'target met' : 'below target'}
+                </text>
+              )}
             </>
           );
         }}
       </ChartBox>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
-        {segments.map((segment) => (
-          <span key={segment.key} className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ background: segment.color }} />
-            {segment.label}
-            <b className="tabular-nums text-slate-900 dark:text-white">{fmt(segment.value)}</b>
-          </span>
-        ))}
+
+      <div className="flex items-baseline justify-between gap-2 text-[11px] font-bold text-slate-500">
+        <span>Included in the SLA</span>
+        <span className="font-medium text-slate-400">Tick to count as a failure</span>
       </div>
-      <div className="flex flex-wrap gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-400 dark:border-slate-800">
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: COLORS.supply }} />
-          Supply problem, excused{' '}
-          <b className="tabular-nums text-slate-600 dark:text-slate-300">{fmt(sla.supply)}</b>
+      <div className="-mt-1 flex flex-col" role="group" aria-label="Issues counted as failures">
+        <div
+          title={SLA_HINTS.worked}
+          onMouseEnter={() => setHovered('worked')}
+          onMouseLeave={() => setHovered(null)}
+          className={`${SLA_ROW} text-slate-800 dark:text-slate-100`}
+        >
+          <Lock className="h-4 w-4 shrink-0 p-px text-emerald-500" strokeWidth={2.4} />
+          <span className="h-2 w-2 shrink-0 rounded-full" style={{ background: COLORS.worked }} />
+          <span className="min-w-0 flex-1 truncate">
+            Worked
+            <span className="ml-1.5 text-[11px] font-semibold text-slate-400">always included</span>
+          </span>
+          <span className="font-black tabular-nums text-slate-900 dark:text-white">
+            {fmt(sla.slices.worked)}
+          </span>
+        </div>
+        {['lantern', 'node'].map((issue) => (
+          <SlaOption
+            key={issue}
+            issue={issue}
+            count={fmt(sla.lanterns[issue])}
+            checked={ticked.has(issue)}
+            onToggle={toggle}
+            onHover={setHovered}
+          />
+        ))}
+        <div className="flex items-center gap-1">
+          <label
+            className={`${SLA_ROW} flex-1 cursor-pointer hover:bg-slate-50 dark:hover:bg-white/[0.04] ${
+              siteTicked.length
+                ? 'text-slate-800 dark:text-slate-100'
+                : 'text-slate-400 dark:text-slate-500'
+            }`}
+          >
+            <input
+              ref={siteBox}
+              type="checkbox"
+              className="peer sr-only"
+              checked={siteAll}
+              onChange={toggleSite}
+            />
+            <SlaBox checked={siteAll} mixed={siteMixed} color={SITE_ROW_COLOR} />
+            <span className="inline-flex shrink-0 gap-0.5" aria-hidden="true">
+              {SLA_SITE_ISSUES.map((issue) => (
+                <span
+                  key={issue}
+                  className="h-2 w-[5px] rounded-sm"
+                  style={{ background: SLA_COLORS[issue] }}
+                />
+              ))}
+            </span>
+            <span className="min-w-0 flex-1 truncate">
+              Site issue
+              <span className="ml-1.5 text-[11px] font-semibold text-slate-400">{siteMeta}</span>
+            </span>
+            <span
+              className={`tabular-nums ${siteTicked.length ? 'font-black text-slate-900 dark:text-white' : ''}`}
+            >
+              {fmt(sla.lanterns.site)}
+            </span>
+          </label>
+          <button
+            type="button"
+            aria-expanded={siteOpen}
+            aria-controls="sla-site-issues"
+            aria-label={siteOpen ? 'Hide the site issue types' : 'Show the site issue types'}
+            onClick={() => setSiteOpen((open) => !open)}
+            className="grid h-7 w-7 shrink-0 place-items-center rounded-md text-slate-400 transition-colors hover:bg-slate-100 hover:text-slate-600 dark:hover:bg-white/[0.06] dark:hover:text-slate-200"
+          >
+            <ChevronDown
+              className={`h-4 w-4 transition-transform ${siteOpen ? '' : '-rotate-90'}`}
+            />
+          </button>
+        </div>
+        {siteOpen && (
+          <div
+            id="sla-site-issues"
+            className="relative flex flex-col before:absolute before:bottom-1 before:left-[15px] before:top-1 before:w-px before:bg-slate-200 before:content-[''] dark:before:bg-slate-700"
+          >
+            {SLA_SITE_ISSUES.map((issue) => {
+              const waiting = issue === 'late' && !lateReady;
+              return (
+                <SlaOption
+                  key={issue}
+                  sub
+                  issue={issue}
+                  count={waiting ? '…' : fmt(sla.lanterns[issue])}
+                  meta={waiting ? lateNote : null}
+                  disabled={waiting}
+                  checked={ticked.has(issue)}
+                  onToggle={toggle}
+                  onHover={setHovered}
+                />
+              );
+            })}
+          </div>
+        )}
+      </div>
+      {hint && (
+        <p role="status" className="text-[11px] font-semibold text-rose-500">
+          {hint}
+        </p>
+      )}
+      <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1 border-t border-slate-100 pt-2 text-[11px] font-semibold text-slate-500 dark:border-slate-800">
+        <span>
+          <b className="tabular-nums text-slate-900 dark:text-white">{fmt(sla.slices.worked)}</b>{' '}
+          worked ÷ <b className="tabular-nums text-slate-900 dark:text-white">{fmt(sla.counted)}</b>{' '}
+          counted
         </span>
-        <span className="inline-flex items-center gap-1.5">
-          <span className="h-2 w-2 rounded-full" style={{ background: COLORS.silent }} />
-          No signal{' '}
-          <b className="tabular-nums text-slate-600 dark:text-slate-300">{fmt(sla.noSignal)}</b>
-        </span>
+        {isDefault ? (
+          <span className="text-slate-400">Default selection</span>
+        ) : (
+          <button
+            type="button"
+            onClick={() => choose([...SLA_DEFAULT_ISSUES])}
+            className="font-bold text-sky-600 hover:underline dark:text-sky-400"
+          >
+            Back to default
+          </button>
+        )}
       </div>
     </Card>
   );
@@ -876,7 +1162,7 @@ const AREA_PALETTE = [
   '#a3a3a3',
 ];
 
-function BlackoutCard({ bars }) {
+function BlackoutCard({ bars, nightPhrase }) {
   const areas = [...new Set(bars.map((bar) => bar.area))];
   const colorOf = (area) => AREA_PALETTE[areas.indexOf(area) % AREA_PALETTE.length];
   const rowH = 22;
@@ -889,7 +1175,7 @@ function BlackoutCard({ bars }) {
     >
       {!bars.length ? (
         <div className="grid h-24 place-items-center text-sm font-semibold text-slate-400">
-          No blackout last night
+          No blackout {nightPhrase}
         </div>
       ) : (
         <ChartBox height={44 + bars.length * rowH} label="Blackout groups over the night">
@@ -1151,119 +1437,12 @@ function EnergySlot() {
 
 // --- leaderboards ---------------------------------------------------------------------------
 
-function RingsCard({ rings, byRoad, scope, rowsLoading }) {
-  const ref = useRef(null);
-  const { tip, show, hide } = useTip(ref);
-  const [width, setWidth] = useState(0);
-  useLayoutEffect(() => {
-    if (ref.current) setWidth(ref.current.clientWidth);
-  }, [rings.length]);
-  return (
-    <Card
-      title={byRoad ? 'How each road did' : 'How each area did'}
-      note={
-        byRoad
-          ? `largest roads in ${scope} · % worked all night · best first`
-          : '% worked all night · best first'
-      }
-    >
-      <div className="flex flex-wrap gap-x-3 gap-y-1 text-[11px] font-semibold text-slate-500">
-        {[
-          ['Worked', COLORS.worked],
-          ['Needs checking', COLORS.warning],
-          ['Faulty', COLORS.faulty],
-          ['No signal', COLORS.silent],
-        ].map(([label, color]) => (
-          <span key={label} className="inline-flex items-center gap-1.5">
-            <span className="h-2 w-2 rounded-full" style={{ background: color }} />
-            {label}
-          </span>
-        ))}
-      </div>
-      {rowsLoading ? (
-        <Waiting height={130} />
-      ) : (
-        <div
-          ref={ref}
-          className="relative grid grid-cols-[repeat(auto-fill,minmax(88px,1fr))] gap-2"
-          onMouseLeave={hide}
-        >
-          {rings.map((ring, i) => {
-            const isActive = tip?.content?.key === ring.name;
-            return (
-              <div
-                key={ring.name}
-                className={`flex cursor-default flex-col items-center rounded-lg py-1 text-center transition-colors ${isActive ? 'bg-slate-100 dark:bg-white/[0.06]' : ''}`}
-                onMouseMove={(event) =>
-                  show(event, {
-                    key: ring.name,
-                    title: `#${i + 1} ${ring.name}`,
-                    rows: [
-                      { label: 'Worked', value: fmt(ring.worked), color: COLORS.worked },
-                      { label: 'Needs checking', value: fmt(ring.warning), color: COLORS.warning },
-                      { label: 'Faulty', value: fmt(ring.faulty), color: COLORS.faulty },
-                      { label: 'No signal', value: fmt(ring.silent), color: COLORS.silent },
-                    ],
-                  })
-                }
-              >
-                <span className="text-[10px] font-black text-slate-400">#{i + 1}</span>
-                <svg
-                  viewBox="0 0 120 120"
-                  width="76"
-                  height="76"
-                  role="img"
-                  aria-label={`${ring.name} ${ring.workedPct.toFixed(1)}% worked`}
-                >
-                  <DonutPaths
-                    cx={60}
-                    cy={60}
-                    r0={40}
-                    r1={54}
-                    gap={0.02}
-                    segments={[
-                      { key: 'w', value: ring.worked, color: COLORS.worked },
-                      { key: 'c', value: ring.warning, color: COLORS.warning },
-                      { key: 'f', value: ring.faulty, color: COLORS.faulty },
-                      { key: 's', value: ring.silent, color: COLORS.silent },
-                    ]}
-                  />
-                  <text
-                    x="60"
-                    y="67"
-                    textAnchor="middle"
-                    fontSize="21"
-                    fontWeight="800"
-                    className={
-                      ring.workedPct >= 50 ? undefined : ring.workedPct >= 1 ? TEXT : FAINT
-                    }
-                    fill={ring.workedPct >= 50 ? COLORS.worked : undefined}
-                  >
-                    {ring.workedPct < 10 ? ring.workedPct.toFixed(1) : ring.workedPct.toFixed(0)}%
-                  </text>
-                </svg>
-                <span className="max-w-full truncate text-[11px] font-bold text-slate-800 dark:text-slate-100">
-                  {ring.name}
-                </span>
-                <span className="text-[10.5px] tabular-nums text-slate-500">
-                  {fmt(ring.worked)} of {fmt(ring.total)}
-                </span>
-              </div>
-            );
-          })}
-          <Tip tip={tip} width={width} />
-        </div>
-      )}
-    </Card>
-  );
-}
-
 function CrewCard({ roads, byRoad, rowsLoading }) {
   const max = Math.max(1, ...roads.map((road) => road.broken)) * 1.04;
   const rowH = 26;
   return (
     <Card
-      title="Send a crew first"
+      title="Most Fault Lanterns"
       note="lamps to fix per road · % of the road"
       className="lg:col-span-6"
     >
@@ -1384,7 +1563,7 @@ function SilentCard({ silent, byRoad, scope, rowsLoading }) {
       ) : (
         <ChartBox height={210} label="Lanterns with no signal">
           {({ width, height, show, hide, active }) =>
-            squarify(silent.blocks, width, height).map((cell) => {
+            silentLayout(silent.blocks, width, height).map((cell) => {
               const key = `s${cell.name}`;
               const isActive = active === key;
               return (
@@ -1457,6 +1636,10 @@ export default function NightGlanceTab({
   scopeLabel,
   areaName,
   byRoad,
+  // 10 Dec 2026: this is the Last Night tab now, and a night picked in the
+  // calendar is drawn here too, so the words follow the night on screen.
+  heading = 'Last night at a glance',
+  nightPhrase = 'last night',
 }) {
   const summary = nightSummary?.summary || EMPTY;
   const dimensions = nightSummary?.state_dimensions || EMPTY;
@@ -1470,7 +1653,16 @@ export default function NightGlanceTab({
     () => nightTiles(summary, dimensions, nightSummary?.uptime_by_parlimen),
     [summary, dimensions, nightSummary?.uptime_by_parlimen],
   );
-  const sla = useMemo(() => nightSla(summary), [summary]);
+  // The SLA's issues, as the viewer ticks them (on screen only).
+  const [slaIssues, setSlaIssues] = useState(() => [...SLA_DEFAULT_ISSUES]);
+  // Late power ON comes only from the night's rows; until they arrive the
+  // summary gives every other group.
+  const lateReady = rows.length > 0;
+  const mix = useMemo(
+    () => (lateReady ? slaMix(rows) : slaMixFromSummary(summary, dimensions)),
+    [lateReady, rows, summary, dimensions],
+  );
+  const sla = useMemo(() => nightSla(mix, slaIssues), [mix, slaIssues]);
   const outcome = useMemo(() => switchOnOutcome(turnOn), [turnOn]);
   const hours = useMemo(() => switchOnHours(turnOn), [turnOn]);
   const quarters = useMemo(() => earlyOffQuarters(rows), [rows]);
@@ -1480,7 +1672,6 @@ export default function NightGlanceTab({
     [nightSummary?.blackout_groups],
   );
   const issues = useMemo(() => issueBars(dimensions), [dimensions]);
-  const rings = useMemo(() => outcomeRings(rows, { byRoad }), [rows, byRoad]);
   const crew = useMemo(() => crewRoads(rows), [rows]);
   const silent = useMemo(() => silentBlocks(rows, { byRoad }), [rows, byRoad]);
 
@@ -1496,9 +1687,7 @@ export default function NightGlanceTab({
   return (
     <div className="space-y-3">
       <div>
-        <h2 className="text-base font-black text-slate-900 dark:text-white">
-          Last night at a glance
-        </h2>
+        <h2 className="text-base font-black text-slate-900 dark:text-white">{heading}</h2>
         <div className="text-[11px] font-semibold text-slate-500">{scopeLabel}</div>
       </div>
 
@@ -1544,7 +1733,13 @@ export default function NightGlanceTab({
       </div>
 
       <div className="grid gap-3 lg:grid-cols-12">
-        <SlaCard sla={sla} />
+        <SlaCard
+          sla={sla}
+          picked={slaIssues}
+          onPick={setSlaIssues}
+          lateReady={lateReady}
+          lateNote={rowsLoading ? 'loading…' : 'not available'}
+        />
         <SwitchOnCard
           outcome={outcome}
           hours={hours}
@@ -1556,15 +1751,13 @@ export default function NightGlanceTab({
       <div className="grid gap-3 lg:grid-cols-12">
         <LateOnCard late={outcome.late} bins={lateBins} rowsLoading={rowsLoading} />
         <EarlyOffCard earlyOff={outcome.earlyOff} quarters={quarters} rowsLoading={rowsLoading} />
-        <BlackoutCard bars={bars} />
+        <BlackoutCard bars={bars} nightPhrase={nightPhrase} />
       </div>
 
       <div className="grid gap-3 lg:grid-cols-12">
         <IssuesCard rows={issues} />
         <EnergySlot />
       </div>
-
-      <RingsCard rings={rings} byRoad={byRoad} scope={areaName} rowsLoading={rowsLoading} />
 
       <div className="grid gap-3 lg:grid-cols-12">
         <CrewCard roads={crew} byRoad={byRoad} rowsLoading={rowsLoading} />

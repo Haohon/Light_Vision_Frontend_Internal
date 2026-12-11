@@ -495,7 +495,7 @@ export function buildIssueAreaGeoJson(
 
       // A hex column is a DENSITY reading, so its colour is always the share of
       // the bin's registered lanterns that are faulted, on the four bands in
-      // ISSUE_DENSITY_BANDS ("< 20% / 20-49% / 50-79% / >= 80%").
+      // ISSUE_DENSITY_BANDS ("< 25% / 25-49% / 50-74% / 75-100%").
       //
       // The dominant fault type used to win here, which broke the reading in
       // two ways: two bins with the same density looked like different

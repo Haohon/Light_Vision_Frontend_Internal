@@ -6,7 +6,10 @@ import {
   CARD,
   CARD_INTERACTIVE,
   CARD_SELECTED,
+  MAP_PANEL_SURFACE,
   PANEL_HEADING,
+  ROW_INTERACTIVE,
+  ROW_SELECTED,
   SEGMENT_GROUP,
   SEGMENT_ITEM,
   SEGMENT_ITEM_OFF,
@@ -15,7 +18,8 @@ import {
   TEXT_STRONG,
   TONE,
 } from './mapPanelStyles';
-import { PanelHintsContext } from './panelHintsContext';
+import { MAP_PANEL_DOCK, MAP_PANEL_WIDTH } from './mapPanelLayout';
+import { PanelHintsContext, hintTitle } from './panelHintsContext';
 
 /*
 |--------------------------------------------------------------------------
@@ -99,7 +103,7 @@ export const SummaryTile = memo(function SummaryTile({
 const formatCount = (count) => (typeof count === 'number' ? count.toLocaleString() : count);
 
 function FilterRowContent({ swatch, label, hint: rowHint, count, countTone }) {
-  const hint = useContext(PanelHintsContext) ? rowHint : null;
+  const hint = useContext(PanelHintsContext) === true ? rowHint : null;
   return (
     <>
       {swatch}
@@ -133,13 +137,14 @@ export const FilterRow = memo(function FilterRow({
   onSelect,
   title,
 }) {
+  const hintMode = useContext(PanelHintsContext);
   return (
     <button
       type="button"
       onClick={onSelect}
       aria-pressed={isActive}
-      title={title}
-      className={`flex w-full items-center gap-2.5 px-2.5 py-2 text-left active:scale-[0.99] ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+      title={hintTitle(hintMode, title, hint)}
+      className={`flex w-full items-center gap-2.5 px-2 py-1.5 text-left active:scale-[0.99] ${isActive ? ROW_SELECTED : ROW_INTERACTIVE}`}
     >
       <FilterRowContent
         swatch={swatch}
@@ -172,6 +177,7 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
   expandTitle,
   children,
 }) {
+  const hintMode = useContext(PanelHintsContext);
   return (
     <div>
       <div
@@ -183,7 +189,7 @@ export const ExpandableFilterRow = memo(function ExpandableFilterRow({
           type="button"
           onClick={onSelect}
           aria-pressed={isActive}
-          title={title}
+          title={hintTitle(hintMode, title, hint)}
           className="flex min-w-0 flex-1 items-center gap-2.5 px-2.5 py-2 text-left transition-colors hover:bg-black/[0.03] dark:hover:bg-white/[0.06]"
         >
           <FilterRowContent
@@ -236,7 +242,9 @@ export const FilterSubRow = memo(function FilterSubRow({
   onSelect,
   title,
 }) {
-  const hint = useContext(PanelHintsContext) ? rowHint : null;
+  const hintMode = useContext(PanelHintsContext);
+  const hint = hintMode === true ? rowHint : null;
+  const rowTitle = hintTitle(hintMode, title, rowHint);
   const content = (
     <>
       <span className="min-w-0 flex-1">
@@ -267,7 +275,7 @@ export const FilterSubRow = memo(function FilterSubRow({
 
   if (!onSelect)
     return (
-      <div className={layout} title={title}>
+      <div className={layout} title={rowTitle}>
         {content}
       </div>
     );
@@ -277,12 +285,8 @@ export const FilterSubRow = memo(function FilterSubRow({
       type="button"
       onClick={onSelect}
       aria-pressed={isActive}
-      title={title}
-      className={`${layout} transition-colors ${
-        isActive
-          ? 'bg-sky-50 ring-1 ring-sky-400/60 dark:bg-sky-400/10'
-          : 'hover:bg-slate-100 dark:hover:bg-white/[0.05]'
-      }`}
+      title={rowTitle}
+      className={`${layout} ${isActive ? ROW_SELECTED : ROW_INTERACTIVE}`}
     >
       {content}
     </button>
@@ -291,6 +295,34 @@ export const FilterSubRow = memo(function FilterSubRow({
 
 /** Round or pin-shaped map-marker swatch, matching what the map draws. */
 export const MarkerSwatch = memo(function MarkerSwatch({ color, shape = 'disc', children }) {
+  // A light: the incident map's status light, a dot with its glow.
+  if (shape === 'light')
+    return (
+      <span
+        className="relative flex h-6 w-6 shrink-0 items-center justify-center"
+        aria-hidden="true"
+      >
+        <span
+          className="absolute inset-[3px] rounded-full opacity-40 blur-[3px]"
+          style={{ backgroundColor: color }}
+        />
+        <span
+          className="relative h-2.5 w-2.5 rounded-full ring-1 ring-white/70"
+          style={{ backgroundColor: color }}
+        />
+      </span>
+    );
+  // A ring: the incident map's history marks (New, Reoccurring) circle the
+  // marker rather than fill it.
+  if (shape === 'ring')
+    return (
+      <span
+        className="flex h-6 w-6 shrink-0 items-center justify-center rounded-full border-[2.5px] text-[9.5px] font-black"
+        style={{ borderColor: color, color }}
+      >
+        {children}
+      </span>
+    );
   return (
     <span
       className={`flex h-6 w-6 shrink-0 items-center justify-center border-2 border-white/85 text-[10px] font-black text-white ${shape === 'pin' ? 'rounded-full rounded-bl-[3px] rotate-45' : 'rounded-full'}`}
@@ -357,7 +389,7 @@ export const PanelListRow = memo(function PanelListRow({
       aria-pressed={isActive}
       aria-label={label}
       title={hint}
-      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'h-12 shrink-0 content-center px-3.5' : 'mb-2 px-3 py-2.5'} ${isActive ? CARD_SELECTED : CARD_INTERACTIVE}`}
+      className={`grid w-full grid-cols-[auto_minmax(0,1fr)_auto_auto] items-center gap-x-2.5 gap-y-0.5 text-left active:scale-[0.99] ${fill ? 'h-12 shrink-0 content-center px-3.5' : 'mb-1 px-3 py-2.5'} ${isActive ? ROW_SELECTED : ROW_INTERACTIVE}`}
     >
       <span className={`col-start-1 row-start-1 flex items-center ${subtitle ? 'row-span-2' : ''}`}>
         {lead}
@@ -531,16 +563,19 @@ export const PanelEmptyState = memo(function PanelEmptyState({ children }) {
 export const MapPanelSkeleton = memo(function MapPanelSkeleton({
   side = 'left',
   title = 'Loading…',
-  bottomInset = 56,
+  bottomInset = 0,
   rows = 6,
 }) {
+  const dock = MAP_PANEL_DOCK[side] || MAP_PANEL_DOCK.left;
   return (
     <div
-      className={`absolute ${side === 'left' ? 'left-3' : 'right-3'} top-3 z-20 hidden w-[320px] max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block`}
-      style={{ bottom: bottomInset }}
+      className={`absolute ${dock.edge} top-0 z-20 hidden max-w-full pointer-events-none lg:block`}
+      style={{ width: MAP_PANEL_WIDTH, bottom: bottomInset }}
       aria-hidden="true"
     >
-      <section className="flex h-full flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 shadow-[0_24px_70px_-30px_rgba(2,6,23,0.55)] backdrop-blur-xl dark:border-white/12 dark:bg-slate-950/85">
+      <section
+        className={`flex h-full flex-col overflow-hidden bg-white/95 ${dock.shadow} backdrop-blur-xl ${MAP_PANEL_SURFACE}`}
+      >
         <div className="shrink-0 border-b border-slate-200 px-4 pb-3 pt-3.5 dark:border-white/10">
           <div className={PANEL_HEADING}>{title}</div>
           <div className="mt-2 h-2 w-24 animate-pulse rounded bg-slate-200 dark:bg-white/10" />

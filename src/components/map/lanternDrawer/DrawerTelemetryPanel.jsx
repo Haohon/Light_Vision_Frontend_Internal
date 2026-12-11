@@ -1,10 +1,6 @@
 /* eslint-disable react/prop-types */
-import {
-  DETAIL_TAB_TELEMETRY,
-  DetailPanelHeader,
-  DrawerErrorBoundary,
-  TelemetryTableRow,
-} from './drawerParts';
+import { DetailPanelHeader, DrawerErrorBoundary, TelemetryTableRow } from './drawerParts';
+import { DETAIL_TAB_TELEMETRY } from './drawerTabs';
 import { RadioTower, Zap } from 'lucide-react';
 
 /*

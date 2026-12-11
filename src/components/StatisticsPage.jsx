@@ -1,18 +1,11 @@
-import NightOverviewSection from '../features/statistics/components/NightOverviewSection';
 import NightHistorySection from '../features/statistics/components/NightHistorySection';
-import NightLanternsSection from '../features/statistics/components/NightLanternsSection';
-import NightSwitchOnSection from '../features/statistics/components/NightSwitchOnSection';
 import NightGlanceTab from '../features/statistics/components/NightGlanceTab';
 import { useEffect, useMemo, useState } from 'react';
 import '../features/statistics/statisticsLight.css';
-import { Activity, AlertTriangle, BarChart3, BatteryCharging, Clock3, Moon } from 'lucide-react';
+import { Activity, AlertTriangle, BatteryCharging, Clock3, Moon } from 'lucide-react';
 import { asArray } from '../api/client';
 import useStatisticsData from '../features/statistics/hooks/useStatisticsData';
-import {
-  mergeSwitchOnTimelineByHour,
-  sortSwitchOnEvidence,
-  switchOnProblemRows,
-} from '../features/statistics/switchOnEvidence';
+import { sortSwitchOnEvidence } from '../features/statistics/switchOnEvidence';
 import { nightRangeLabel, nightTitle } from '../features/statistics/nightCalendar';
 import StatisticsHeader from '../features/statistics/components/StatisticsHeader';
 import ParliamentSidebar from '../features/statistics/components/ParliamentSidebar';
@@ -26,36 +19,19 @@ import {
 } from '../features/statistics/statisticsExports';
 import { buildNightLanternClassifications } from '../features/statistics/nightLanternClassifications';
 import { nightSectionValues } from '../features/statistics/liveAreaSections';
-import NightOutcomeByParliament from '../features/statistics/components/NightOutcomeByParliament';
-import { LoadingPanel } from '../features/statistics/components/NightOverview';
 import {
-  NightReportSection,
   NightSectionIndicator,
   Section,
 } from '../features/statistics/components/StatisticsPrimitives';
-import { NIGHT_REPORT_SECTIONS } from '../features/statistics/nightReportSections';
 import {
   formatDate,
   formatNumber,
-  formatPercent,
   number,
   optionalNumber,
 } from '../features/statistics/statisticsFormatters';
-import {
-  buildParliamentNightOutcomes,
-  buildRoadNightOutcomes,
-  combineParliamentUptimeRows,
-  getPossibleMinutesPerLantern,
-  hasEvidenceBasedUptime,
-} from '../utils/parliamentUptime';
 import ErrorState from './common/ErrorState';
 import LoadingState from './common/LoadingState';
-import {
-  NIGHT_OPERATING_COLORS,
-  PERIODS,
-  STATUS_COLORS,
-  STATUS_LABELS,
-} from '../features/statistics/statisticsConstants';
+import { PERIODS } from '../features/statistics/statisticsConstants';
 import {
   addDaysToDateKey,
   buildContinuousNightRows,
@@ -67,11 +43,7 @@ import {
   normalizeOverview,
 } from '../features/statistics/statisticsNormalize';
 import { getSwitchOnTimeline, getSwitchOnTiming } from '../features/statistics/switchOnTiming';
-import {
-  auditNightFaultCodes,
-  NODE_DEGRADED_COLOR,
-  WARNING_RULE_LABEL,
-} from '../features/statistics/nightOutcome';
+import { auditNightFaultCodes } from '../features/statistics/nightOutcome';
 import {
   buildParliamentOptions,
   getPointParliament,
@@ -84,30 +56,25 @@ export default function StatisticsPage() {
   const [nightDate, setNightDate] = useState(null);
   const [selectedParliament, setSelectedParliament] = useState('');
   const [searchQuery, setSearchQuery] = useState('');
-  const [nightLanternQuery, setNightLanternQuery] = useState('');
-  const [nightReportParliament, setNightReportParliament] = useState('');
-  const [nightReportJalan, setNightReportJalan] = useState('');
-  const [nightReportOutcome, setNightReportOutcome] = useState('');
   const [activeNightSection, setActiveNightSection] = useState('night-overview');
   const [showNightSectionIndicator, setShowNightSectionIndicator] = useState(false);
   const [showSidebar, setShowSidebar] = useState(true);
   const [historicalNightMetrics, setHistoricalNightMetrics] = useState({});
 
   const isToday = period === 'today';
+  // Last Night (and a night picked in the calendar) is drawn as charts
+  // (NightGlanceTab) since 10 Dec 2026 (john: "replace the test as the real
+  // last night"). It has no numbered sections, so no section indicator.
   const isNight = period === 'night';
-  // The Test tab shows last night as charts: it loads the Last Night tab's own
-  // data (the hook is asked for the night), and only its own view is drawn.
-  const isTest = period === 'test';
   const historicalNightDays = period === '7days' ? 7 : period === '30days' ? 30 : 0;
   const isHistoricalNightPeriod = historicalNightDays > 0;
   const reportSections = useMemo(() => {
-    if (isNight) return NIGHT_REPORT_SECTIONS;
     if (isToday) {
       return [
+        // The Now tab's two sections. Energy Trend and Energy were listed here
+        // but are not drawn on this tab (2 Dec 2026).
         { id: 'live-lantern-state', number: '01', label: 'Live State', icon: Activity },
-        { id: 'period-operation', number: '02', label: 'Energy Trend', icon: BatteryCharging },
-        { id: 'energy-by-parliament', number: '03', label: 'Energy', icon: BatteryCharging },
-        { id: 'lantern-operation-visuals', number: '04', label: 'Operation Visuals', icon: Clock3 },
+        { id: 'lantern-operation-visuals', number: '02', label: 'Operation Visuals', icon: Clock3 },
       ];
     }
     if (isHistoricalNightPeriod) {
@@ -115,7 +82,7 @@ export default function StatisticsPage() {
         {
           id: 'night-history',
           number: '01',
-          label: `${historicalNightDays}-Day Nights`,
+          label: `${historicalNightDays} Nights`,
           icon: Moon,
         },
         { id: 'energy-by-parliament', number: '02', label: 'Energy', icon: BatteryCharging },
@@ -123,13 +90,13 @@ export default function StatisticsPage() {
       ];
     }
     return [];
-  }, [historicalNightDays, isHistoricalNightPeriod, isNight, isToday]);
+  }, [historicalNightDays, isHistoricalNightPeriod, isToday]);
   const statisticsQuery = useStatisticsData({
     auditNightFaultCodes,
     buildPeriodParams,
-    nightDate: isTest ? null : nightDate,
+    nightDate,
     normalizeOverview,
-    period: isTest ? 'night' : period,
+    period,
     selectedParliament,
   });
   const choosePeriod = (value) => {
@@ -353,14 +320,6 @@ export default function StatisticsPage() {
       periodSensorFault -
       periodSupplyFault,
   );
-  const livePieData = Object.entries(STATUS_LABELS)
-    .filter(([key]) => key !== 'blackout')
-    .map(([key, label]) => ({
-      name: label,
-      value: liveMetrics[key] || 0,
-      fill: STATUS_COLORS[key],
-    }))
-    .filter((item) => item.value > 0);
 
   const energyByParliament = useMemo(
     () =>
@@ -439,56 +398,6 @@ export default function StatisticsPage() {
       }),
     [classificationSources, warningsByLantern, state.nightFaultAudit],
   );
-  // Over every lantern of the night (38,212 city-wide): worked out once per
-  // answer and filter, not on every render.
-  const nightReportParliamentOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(nightLanternClassifications.map((row) => row.parlimen).filter(Boolean)),
-      ).sort((a, b) => a.localeCompare(b)),
-    [nightLanternClassifications],
-  );
-  const nightReportJalanOptions = useMemo(
-    () =>
-      Array.from(
-        new Set(
-          nightLanternClassifications
-            .filter(
-              (row) =>
-                !nightReportParliament ||
-                normalizeName(row.parlimen) === normalizeName(nightReportParliament),
-            )
-            .map((row) => row.group)
-            .filter(Boolean),
-        ),
-      ).sort((a, b) => a.localeCompare(b)),
-    [nightLanternClassifications, nightReportParliament],
-  );
-  const filteredNightLanternClassifications = useMemo(
-    () =>
-      nightLanternClassifications.filter((row) => {
-        const query = nightLanternQuery.trim().toLowerCase();
-        if (
-          nightReportParliament &&
-          normalizeName(row.parlimen) !== normalizeName(nightReportParliament)
-        )
-          return false;
-        if (nightReportJalan && normalizeName(row.group) !== normalizeName(nightReportJalan))
-          return false;
-        if (nightReportOutcome && row.outcome !== nightReportOutcome) return false;
-        if (!query) return true;
-        return [row.lanternId, row.eui64, row.group, row.parlimen, row.outcome, ...row.types].some(
-          (value) => String(value).toLowerCase().includes(query),
-        );
-      }),
-    [
-      nightLanternClassifications,
-      nightLanternQuery,
-      nightReportJalan,
-      nightReportOutcome,
-      nightReportParliament,
-    ],
-  );
   const classificationCounts = useMemo(
     () =>
       nightLanternClassifications.reduce(
@@ -536,29 +445,6 @@ export default function StatisticsPage() {
           ? 'Legacy nightly classifier'
           : `Mixed: V2 ${formatNumber(v2ClassifiedCount)} · legacy ${formatNumber(legacyClassifiedCount)}`;
 
-  /*
-   * Who classified the night. Read from the lantern rows when they are in;
-   * before then (they load after the summary) from the summary's own record,
-   * which said "No per-lantern classification records" for the first seconds.
-   */
-  const summaryAuthority = String(
-    state.nightSummary.summary?.classification_authority || '',
-  ).toLowerCase();
-  const nightAuthority =
-    classificationTotal > 0
-      ? {
-          label:
-            legacyClassifiedCount === 0
-              ? 'Classified by Rule Engine V2'
-              : `Classification: ${nightClassificationAuthority}`,
-          ok: legacyClassifiedCount === 0 && v2ClassifiedCount > 0,
-        }
-      : summaryAuthority === 'streetlight_rule_engine_v2'
-        ? { label: 'Classified by Rule Engine V2', ok: true }
-        : summaryAuthority
-          ? { label: 'Classification: Legacy nightly classifier', ok: false }
-          : null;
-
   const rawNightSummary =
     state.nightSummary.summary && typeof state.nightSummary.summary === 'object'
       ? state.nightSummary.summary
@@ -576,17 +462,9 @@ export default function StatisticsPage() {
   const turnOnAnalysis = state.nightSummary.turn_on_analysis || {};
   const switchOnTiming = getSwitchOnTiming(turnOnAnalysis);
   const turnOnTimeline = getSwitchOnTimeline(turnOnAnalysis);
-  // The chart draws one bar per hour; the export keeps one row per classification.
-  const turnOnTimelineByHour = mergeSwitchOnTimelineByHour(turnOnTimeline);
-  const turnOnBusiestHour = Math.max(1, ...turnOnTimelineByHour.map((bucket) => bucket.lanterns));
   // Switch-on problems first, lanterns with no readings last (switchOnEvidence.js).
   const turnOnLanterns = useMemo(
     () => sortSwitchOnEvidence(storedNightLanterns),
-    [storedNightLanterns],
-  );
-  // The evidence table shows only lanterns with a problem; the export keeps all.
-  const switchOnProblemLanterns = useMemo(
-    () => switchOnProblemRows(storedNightLanterns),
     [storedNightLanterns],
   );
   const onByCutoffCount = firstPresent(turnOnAnalysis.on_by_cutoff, turnOnAnalysis.on_by_04);
@@ -642,436 +520,26 @@ export default function StatisticsPage() {
           incompleteTelemetry: number(nightSummary.incomplete_telemetry),
           noData: number(nightSummary.no_data),
         };
-  const nightClassificationBadgeCounts = {
-    NORMAL: number(nightOutcomeCounts.normal),
-    WARNING: number(nightOutcomeCounts.warning),
-    NODE_DEGRADED: number(nightOutcomeCounts.nodeDegraded),
-    CRITICAL: number(nightOutcomeCounts.critical),
-    BLACKOUT: number(nightOutcomeCounts.blackout),
-    SUPPLY_FAULT: number(nightOutcomeCounts.supplyFault),
-    SENSOR_FAULT: number(nightOutcomeCounts.sensorFault),
-    NODE_FAULT: number(nightOutcomeCounts.nodeFault),
-    DAY_BURNER: number(nightOutcomeCounts.dayBurner),
-    FAULT: number(nightOutcomeCounts.lanternFault),
-    ASSET_FAULT: number(nightOutcomeCounts.assetFault),
-    PENDING: number(nightOutcomeCounts.pending),
-    INCOMPLETE_TELEMETRY: number(nightOutcomeCounts.incompleteTelemetry),
-    NO_DATA: number(nightOutcomeCounts.noData),
-  };
   // A blackout group's lanterns are Critical Faults, one each (user, 8 Oct);
   // the groups have their own card. An R13 lantern -- the area rule has never
   // fired -- is counted with them rather than on a Blackout row of its own.
   const nightCriticalCount =
     number(nightOutcomeCounts.critical) + number(nightOutcomeCounts.blackout);
   const nightBlackoutGroupList = asArray(state.nightSummary.blackout_groups);
-  const lastNightOutcomeGroups = [
-    {
-      key: 'normal_quality',
-      title: 'Normal & Warnings',
-      accent: '#34d399',
-      items: [
-        { name: 'Normal', value: number(nightOutcomeCounts.normal), fill: STATUS_COLORS.on },
-        // Under-voltage only. The unclassified rows that used to be summed in
-        // here are a data-quality signal and now sit with Telemetry below.
-        {
-          name: WARNING_RULE_LABEL,
-          value: number(nightOutcomeCounts.warning),
-          fill: STATUS_COLORS.dim,
-        },
-        // The node reported a failed command while its lamp obeyed (27 Oct).
-        {
-          name: 'Node degraded',
-          value: number(nightOutcomeCounts.nodeDegraded),
-          fill: NODE_DEGRADED_COLOR,
-        },
-      ],
-    },
-    {
-      key: 'grid_supply',
-      title: 'Critical & Supply Faults',
-      accent: '#fb7185',
-      items: [
-        { name: 'Critical Fault', value: nightCriticalCount, fill: STATUS_COLORS.critical },
-        {
-          name: 'Supply Fault',
-          value: number(nightOutcomeCounts.supplyFault),
-          fill: STATUS_COLORS.power_loss,
-        },
-      ],
-    },
-    {
-      // Counted in groups, not lanterns: each group's lanterns are already
-      // among the Critical Faults, so this card adds nothing to the night.
-      key: 'blackout',
-      title: 'Blackout',
-      accent: '#f87171',
-      badgeText: `${formatNumber(nightBlackoutGroupList.length)} ${nightBlackoutGroupList.length === 1 ? 'group' : 'groups'}`,
-      emptyText: 'No blackout group this night',
-      items: nightBlackoutGroupList.map((group) => ({
-        key: group.id,
-        name: group.name,
-        value: number(group.critical_count),
-        fill: STATUS_COLORS.blackout,
-        detail: 'critical',
-      })),
-    },
-    {
-      key: 'node_equipment',
-      title: 'Node & Equipment Issues',
-      accent: '#fbbf24',
-      items: [
-        {
-          name: 'Node Fault',
-          value: number(nightOutcomeCounts.nodeFault),
-          fill: STATUS_COLORS.node_fault,
-        },
-        {
-          name: 'Day Burner',
-          value: number(nightOutcomeCounts.dayBurner),
-          fill: STATUS_COLORS.day_burner,
-        },
-        {
-          name: 'Sensor Fault',
-          value: number(nightOutcomeCounts.sensorFault),
-          fill: STATUS_COLORS.sensor_fault,
-        },
-        {
-          name: 'Lantern Fault',
-          value: number(nightOutcomeCounts.lanternFault),
-          fill: STATUS_COLORS.faulty,
-        },
-        {
-          name: 'Asset Event',
-          value: number(nightOutcomeCounts.assetFault),
-          fill: STATUS_COLORS.asset_fault,
-        },
-      ],
-    },
-    {
-      key: 'telemetry_coverage',
-      title: 'Telemetry & Data Coverage',
-      accent: '#a78bfa',
-      items: [
-        {
-          name: 'Legacy pending',
-          value: number(nightOutcomeCounts.pending),
-          fill: STATUS_COLORS.dim,
-        },
-        {
-          name: 'Incomplete Telemetry',
-          value: number(nightOutcomeCounts.incompleteTelemetry),
-          fill: '#a78bfa',
-        },
-        { name: 'No Data', value: number(nightOutcomeCounts.noData), fill: STATUS_COLORS.offline },
-      ],
-    },
-  ];
   /*
    * The night on the live map's four lines (user rule 2026-10-13: the night's
    * counts are defined as the live map defines them). Worked out by the API
-   * (nightStateDimensions) for the night and area on screen. A night rebuilt
-   * live from raw heartbeats has none and keeps the cards above.
+   * (nightStateDimensions) for the night and area on screen; the Excel export
+   * reads them.
    */
   const nightDimensions = state.nightSummary.state_dimensions || null;
-  // The night is on its way: the overview is drawn in its loaded layout with
-  // placeholders for the numbers (NightOverview), not the older cards.
-  const nightLoading = isNight && Boolean(statisticsQuery.nightLoading);
-  const nightLanternsLoading = isNight && Boolean(statisticsQuery.nightLanternsLoading);
   const dimension = (section, key) => number(nightDimensions?.[section]?.[key]);
   const nightGroupPowerLossLanterns = dimension('site', 'GROUP_POWER_LOSS');
   const nightBlackoutGroupCount = number(nightDimensions?.blackout_groups);
   const nightLatePowerStreets = number(nightDimensions?.late_power_on?.streets);
   const nightUnderVoltage = dimension('site', 'UNDER_VOLTAGE');
   const nightOverVoltage = dimension('site', 'OVER_VOLTAGE');
-  const nightSiteLanterns =
-    nightGroupPowerLossLanterns +
-    dimension('site', 'POWER_LOSS') +
-    dimension('site', 'LATE_POWER_ON') +
-    nightUnderVoltage +
-    nightOverVoltage;
-  // The operating state heads the overview as one bar (NightOverview).
-  const nightOperatingData =
-    nightDimensions || nightLoading
-      ? [
-          {
-            name: 'ON',
-            value: dimension('operating', 'ON'),
-            fill: NIGHT_OPERATING_COLORS.ON,
-            hint: 'Lit (21 W or more) at some reading of the night',
-          },
-          {
-            name: 'OFF',
-            value: dimension('operating', 'OFF'),
-            fill: NIGHT_OPERATING_COLORS.OFF,
-            hint: 'Reported during the night, never lit',
-          },
-          {
-            name: 'UNKNOWN / OFFLINE',
-            value: dimension('operating', 'UNKNOWN'),
-            fill: NIGHT_OPERATING_COLORS.UNKNOWN,
-            hint: 'No reading all night',
-          },
-        ]
-      : null;
-  const nightDimensionGroups =
-    nightDimensions || nightLoading
-      ? [
-          {
-            key: 'device',
-            title: 'Device faults',
-            accent: '#fb7185',
-            items: [
-              // New this night vs carried in from an earlier one (the first
-              // safeguard of the state specification; nightStateDimensions).
-              {
-                name: 'Lantern fault',
-                value: dimension('device', 'LANTERN'),
-                fill: STATUS_COLORS.faulty,
-                hint: 'Lamp not lighting when told ON, or a fault found on its node',
-                detail: nightDimensions?.device_new
-                  ? `${formatPercent(dimension('device', 'LANTERN'), number(nightDimensions.total))} · ${formatNumber(dimension('device_new', 'LANTERN'))} new this night`
-                  : undefined,
-              },
-              {
-                name: 'Node fault',
-                value: dimension('device', 'NODE'),
-                fill: '#fb923c',
-                // Only what an operator reported by hand (user rule 6 Nov).
-                hint: 'Reported from the field (Field report tab)',
-                detail: nightDimensions
-                  ? `${formatPercent(dimension('device', 'NODE'), number(nightDimensions.total))} · reported from the field`
-                  : undefined,
-              },
-              {
-                name: 'Node degraded',
-                value: dimension('device', 'NODE_DEGRADED'),
-                fill: '#f59e0b',
-                hint: 'Voltage sensor reads 0 V while the supply is on',
-              },
-            ],
-          },
-          {
-            key: 'site',
-            title: 'Site issues',
-            accent: '#fb923c',
-            badgeText: `${formatNumber(nightSiteLanterns)} · ${formatPercent(nightSiteLanterns, number(nightDimensions?.total))}`,
-            items: [
-              {
-                name: 'Group power loss / Blackout',
-                value: nightBlackoutGroupCount,
-                fill: STATUS_COLORS.blackout,
-                detail: `${nightBlackoutGroupCount === 1 ? 'group' : 'groups'} · ${formatNumber(nightGroupPowerLossLanterns)} lanterns`,
-                hint: 'Lanterns that lost power together, counted by group',
-              },
-              // Every lantern that lost power, in a group or not (user, 28 Oct).
-              {
-                name: 'Individual supply loss',
-                value: nightGroupPowerLossLanterns + dimension('site', 'POWER_LOSS'),
-                fill: STATUS_COLORS.critical,
-                hint:
-                  nightGroupPowerLossLanterns > 0
-                    ? `Each lantern that lost power (power cut / E2) · ${formatNumber(nightGroupPowerLossLanterns)} of them in a group`
-                    : 'Each lantern that lost power (power cut / E2)',
-              },
-              {
-                name: 'Late power ON',
-                value: dimension('site', 'LATE_POWER_ON'),
-                fill: '#f59e0b',
-                detail: `${formatPercent(dimension('site', 'LATE_POWER_ON'), number(nightDimensions?.total))} · ${formatNumber(nightLatePowerStreets)} ${nightLatePowerStreets === 1 ? 'street' : 'streets'}`,
-                hint: "Power came after the lantern's own timetable switch-on",
-              },
-              {
-                name: 'Under-voltage / Over-voltage',
-                value: nightUnderVoltage + nightOverVoltage,
-                fill: STATUS_COLORS.dim,
-                detail: `${formatNumber(nightUnderVoltage)} low · ${formatNumber(nightOverVoltage)} high`,
-                hint: `Supply outside 206-260 V: ${formatNumber(nightUnderVoltage)} below 206 V, ${formatNumber(nightOverVoltage)} above 260 V`,
-              },
-            ],
-          },
-          {
-            key: 'lifecycle',
-            title: 'Asset conditions',
-            accent: '#94a3b8',
-            items: [
-              {
-                name: 'Project / Construction',
-                value: dimension('lifecycle', 'PROJECT'),
-                fill: '#94a3b8',
-                hint: 'Out of service for works on site, marked from a field report',
-              },
-              {
-                name: 'Accident pole',
-                value: dimension('lifecycle', 'ACCIDENT'),
-                fill: '#94a3b8',
-                hint: 'Pole hit or damaged, marked from a field report',
-              },
-              {
-                name: 'Decommissioned',
-                value: dimension('lifecycle', 'DECOMMISSIONED'),
-                fill: '#94a3b8',
-                hint: 'Retired from service, still on the register',
-              },
-            ],
-          },
-          // Not a live-map section: what the night's telemetry let us judge at all.
-          lastNightOutcomeGroups.find((group) => group.key === 'telemetry_coverage'),
-        ]
-      : null;
-  const nightOverviewGroups = nightDimensionGroups || lastNightOutcomeGroups;
-  // A night with no live-map sections (rebuilt live from raw heartbeats): its
-  // outcomes folded into four for the headline bar.
-  const legacyFaultCount =
-    nightCriticalCount +
-    number(nightOutcomeCounts.supplyFault) +
-    number(nightOutcomeCounts.sensorFault) +
-    number(nightOutcomeCounts.nodeFault) +
-    number(nightOutcomeCounts.dayBurner) +
-    number(nightOutcomeCounts.lanternFault) +
-    number(nightOutcomeCounts.assetFault);
-  const nightHeadlineSegments = nightOperatingData || [
-    {
-      name: 'Normal',
-      value: number(nightOutcomeCounts.normal),
-      fill: STATUS_COLORS.on,
-      hint: 'Completed the night normally',
-    },
-    {
-      name: 'Warnings',
-      value: number(nightOutcomeCounts.warning) + number(nightOutcomeCounts.nodeDegraded),
-      fill: STATUS_COLORS.dim,
-      hint: `${WARNING_RULE_LABEL} or node degraded`,
-    },
-    {
-      name: 'Faults',
-      value: legacyFaultCount,
-      fill: STATUS_COLORS.critical,
-      hint: 'Any fault outcome',
-    },
-    {
-      name: 'No data',
-      value:
-        number(nightOutcomeCounts.noData) +
-        number(nightOutcomeCounts.incompleteTelemetry) +
-        number(nightOutcomeCounts.pending),
-      fill: STATUS_COLORS.offline,
-      hint: 'No usable reading all night',
-    },
-  ];
   const nightTotal = number(nightOutcomeCounts.total);
-  const nightCompliance = number(nightSummary.operation_compliance_pct);
-  const nightHeartbeat = number(nightSummary.heartbeat_reporting_rate_pct);
-  // The report's own window drives the denominator; see parliamentUptime.
-  const nightReportWindow = state.nightSummary.window || state.nightSummary.accumulator || null;
-  // Detected, not assumed: while the backend returns one figure under both
-  // names, this view must not claim to be showing operational uptime.
-  // The API and this app deploy separately, so the shape is detected. Once the
-  // API sends lit_uptime_pct the chart plots real lit time; until then it falls
-  // back to the aliased reporting figure and keeps saying so.
-  const nightUptimeIsEvidenceBased = hasEvidenceBasedUptime(nightParliamentUptime);
-  /*
-  | Three quantities, three names, no sharing.
-  |
-  | "Uptime" used to name two different fractions in this one section -- the
-  | parliament bar divided lit minutes by OBSERVED minutes, the jalan bar
-  | divided observed minutes by the whole 720-minute night -- so the two charts
-  | sitting side by side invited a comparison that meant nothing. Worse, the
-  | jalan card drew `operational_uptime_pct` and `reporting_availability_pct` as
-  | two bars when the backend returns them equal in every row (online_minutes is
-  | filtered on a state list covering every state the pipeline emits, so it can
-  | never differ from reporting_minutes), i.e. the same value twice under two
-  | names. isUptimeAliasedToReporting() catches exactly that, but it is only
-  | consulted on the non-evidence branch, so the duplicate survived once the API
-  | started sending lit_uptime_pct.
-  |
-  | The fix is vocabulary, enforced by the field names:
-  |   coverage  -- share of the night any telemetry arrived for
-  |   litPct    -- of covered time only, share the lantern was lit (on or dim)
-  |   silentPct -- share of lanterns that reported nothing at all
-  | No key is called "uptime", because true uptime (lit minutes over night
-  | minutes) is not measurable at this coverage and must not be implied.
-  */
-  const nightPossibleMinutesPerLantern = getPossibleMinutesPerLantern(nightReportWindow);
-  const nightParliamentRows = combineParliamentUptimeRows(nightParliamentUptime, nightReportWindow)
-    .map((row) => {
-      const litUptime = row.lit_uptime_pct;
-      return {
-        ...row,
-        name: row.name || 'Unknown',
-        // null, never 0, when nothing reported: a parliament nobody polled has
-        // no lit rate, and 0 would render as "every lantern dark".
-        litPct: nightUptimeIsEvidenceBased
-          ? litUptime == null
-            ? null
-            : number(litUptime)
-          : number(row.operational_uptime_pct),
-        coverage: number(row.observation_coverage_pct),
-        silentPct: number(row.silent_lantern_pct),
-        lanterns: number(row.total_lanterns),
-        observedLanterns: number(row.observed_lanterns),
-        heartbeats: number(row.heartbeat_count),
-      };
-    })
-    // Worst first, by the one figure on this screen with real spread. A fully
-    // silent parliament belongs at the top of this ranking, not excluded from
-    // it, so unlike the old lit-rate bar every row is plotted.
-    .sort((a, b) => b.silentPct - a.silentPct);
-  /*
-  | Fleet totals for the vocabulary strip.
-  |
-  | Weighted the way each ratio is actually defined -- coverage and silent share
-  | over lanterns, lit share over the observed minutes it is a ratio of -- so the
-  | strip agrees with the bars instead of averaging eleven percentages.
-  */
-  const nightFleetTotals = nightParliamentRows.reduce(
-    (totals, row) => {
-      const possibleMinutes = row.lanterns * nightPossibleMinutesPerLantern;
-      const observedMinutes = possibleMinutes * (row.coverage / 100);
-      totals.lanterns += row.lanterns;
-      totals.observedLanterns += row.observedLanterns;
-      totals.possibleMinutes += possibleMinutes;
-      totals.observedMinutes += observedMinutes;
-      if (row.litPct != null) {
-        totals.litMinutes += observedMinutes * (row.litPct / 100);
-        totals.evidenceMinutes += observedMinutes;
-      }
-      return totals;
-    },
-    {
-      lanterns: 0,
-      observedLanterns: 0,
-      possibleMinutes: 0,
-      observedMinutes: 0,
-      litMinutes: 0,
-      evidenceMinutes: 0,
-    },
-  );
-  const nightFleetCoveragePct =
-    nightFleetTotals.possibleMinutes > 0
-      ? (nightFleetTotals.observedMinutes / nightFleetTotals.possibleMinutes) * 100
-      : 0;
-  const nightFleetLitPct =
-    nightFleetTotals.evidenceMinutes > 0
-      ? (nightFleetTotals.litMinutes / nightFleetTotals.evidenceMinutes) * 100
-      : null;
-  /*
-   * Lantern counts, not minutes. Everything else in this section is
-   * time-weighted and two of those figures are the same number, so "how much
-   * of this area was fine last night" had no answer anywhere on the page.
-   */
-  const nightOutcomes = useMemo(
-    () => buildParliamentNightOutcomes(storedNightLanterns),
-    [storedNightLanterns],
-  );
-  /*
-   * Road-group level, because that is where a crew is sent. Parliament is too
-   * coarse to act on and the road chart this replaced ranked roads by
-   * telemetry sparsity rather than by anything broken.
-   */
-  const nightRoadOutcomes = useMemo(
-    () => buildRoadNightOutcomes(storedNightLanterns),
-    [storedNightLanterns],
-  );
 
   const latestCorrectedNightDate = String(state.nightSummary.operation_date || '').slice(0, 10);
   const historicalNightRows = buildContinuousNightRows(state.nightTrend.rows, historicalNightDays);
@@ -1233,7 +701,7 @@ export default function StatisticsPage() {
     missing: row.missing_stored_night ? null : number(row.missing_kwh_report),
     dataMissing: row.missing_stored_night === true,
   }));
-  const historicalNightLabel = period === '30days' ? '30-Day' : '7-Day';
+  const historicalNightLabel = period === '30days' ? '30-Night' : '7-Night';
   // The Excel exports (statisticsExports.js), each given what it reads.
   const exportTodayCsv = () =>
     exportTodayWorkbook({
@@ -1305,20 +773,20 @@ export default function StatisticsPage() {
   }
 
   return (
-    <div className="stats-page custom-scrollbar h-full overflow-y-auto bg-slate-50 p-4 text-slate-900 sm:p-5 dark:bg-slate-950 dark:text-slate-100">
-      <div
-        className={`grid gap-5 transition-[grid-template-columns] duration-300 ${showSidebar ? 'xl:grid-cols-[340px_minmax(0,1fr)]' : 'xl:grid-cols-[56px_minmax(0,1fr)]'}`}
-      >
-        <ParliamentSidebar
-          filteredParliamentOptions={filteredParliamentOptions}
-          searchQuery={searchQuery}
-          selectedParliament={selectedParliament}
-          setSearchQuery={setSearchQuery}
-          setSelectedParliament={setSelectedParliament}
-          setShowSidebar={setShowSidebar}
-          showSidebar={showSidebar}
-        />
+    // The area panel docks like the Live Map's (ParliamentSidebar); only the
+    // report beside it scrolls.
+    <div className="stats-page flex h-full bg-slate-50 text-slate-900 dark:bg-slate-950 dark:text-slate-100">
+      <ParliamentSidebar
+        filteredParliamentOptions={filteredParliamentOptions}
+        searchQuery={searchQuery}
+        selectedParliament={selectedParliament}
+        setSearchQuery={setSearchQuery}
+        setSelectedParliament={setSelectedParliament}
+        setShowSidebar={setShowSidebar}
+        showSidebar={showSidebar}
+      />
 
+      <div className="custom-scrollbar min-w-0 flex-1 overflow-y-auto p-4 sm:p-5">
         <main className="min-w-0 space-y-5">
           <StatisticsHeader
             displayScope={displayScope}
@@ -1348,128 +816,37 @@ export default function StatisticsPage() {
             visible={showNightSectionIndicator}
           />
 
-          {isTest && (
-            <NightGlanceTab
-              nightSummary={state.nightSummary}
-              loading={Boolean(statisticsQuery.nightLoading)}
-              rowsLoading={Boolean(statisticsQuery.nightLanternsLoading)}
-              scopeLabel={`${selectedParliament || 'All Kuala Lumpur'}${state.nightSummary.operation_date ? ` · ${nightRangeLabel(String(state.nightSummary.operation_date).slice(0, 10))}` : ''}`}
-              areaName={
-                String(selectedParliament || '').replace(/^parlimen\s+/i, '') || 'All Kuala Lumpur'
-              }
-              byRoad={Boolean(selectedParliament)}
-            />
-          )}
-
           {isToday && (
             <LiveLanternStateSection
-              liveMetrics={liveMetrics}
-              livePieData={livePieData}
-              incidents={state.overview.incidents}
+              areaNames={healthAreaNames}
               displayScope={displayScope}
               selectedParliament={selectedParliament}
             />
           )}
 
-          {isNight && (
-            <Section
-              id="period-operation"
-              title={`${shownNightTitle} Operation Review`}
-              subtitle={`${displayScope}${state.nightSummary.operation_date ? ` · ${nightRangeLabel(String(state.nightSummary.operation_date).slice(0, 10))}` : ''}: night compliance, warnings, and heartbeat reporting`}
-              icon={Moon}
-            >
-              {statisticsQuery.nightError ? (
-                <ErrorState
-                  message={
-                    statisticsQuery.nightError.message || 'The night report could not be loaded.'
-                  }
-                  onRetry={() => statisticsQuery.refetch()}
-                />
-              ) : (
-                <div className="space-y-4">
-                  <NightOverviewSection
-                    activeNightSection={activeNightSection}
-                    displayScope={displayScope}
-                    nightAuthority={nightAuthority}
-                    nightCompliance={nightCompliance}
-                    nightDimensions={nightDimensions}
-                    nightFleetCoveragePct={nightFleetCoveragePct}
-                    nightFleetLitPct={nightFleetLitPct}
-                    nightHeadlineSegments={nightHeadlineSegments}
-                    nightHeartbeat={nightHeartbeat}
-                    nightLoading={nightLoading}
-                    nightOverviewGroups={nightOverviewGroups}
-                    nightSummary={nightSummary}
-                    nightTotal={nightTotal}
-                    shownNightPhrase={shownNightPhrase}
-                    state={state}
-                    switchOnTiming={switchOnTiming}
-                    turnOnAnalysis={turnOnAnalysis}
-                  />
-
-                  <NightSwitchOnSection
-                    activeNightSection={activeNightSection}
-                    nightLanternsLoading={nightLanternsLoading}
-                    nightLoading={nightLoading}
-                    onByCutoffCount={onByCutoffCount}
-                    onByCutoffPct={onByCutoffPct}
-                    switchOnProblemLanterns={switchOnProblemLanterns}
-                    switchOnTiming={switchOnTiming}
-                    turnOnAnalysis={turnOnAnalysis}
-                    turnOnBusiestHour={turnOnBusiestHour}
-                    turnOnLanterns={turnOnLanterns}
-                    turnOnTimelineByHour={turnOnTimelineByHour}
-                  />
-
-                  <NightReportSection
-                    id="night-performance"
-                    number="03"
-                    title={nightDate ? `How the ${shownNightTitle} Went` : 'How Last Night Went'}
-                    subtitle="Of all the lanterns in each area, how many worked properly all night — and which roads to look at first."
-                    icon={BarChart3}
-                    active={activeNightSection === 'night-performance'}
-                  >
-                    {/* Counted from each lantern's row, which loads after the summary. */}
-                    {nightLanternsLoading ? (
-                      <LoadingPanel
-                        label="Loading each lantern's night…"
-                        className="min-h-[420px]"
-                      />
-                    ) : (
-                      <NightOutcomeByParliament
-                        rows={nightOutcomes.rows}
-                        fleet={nightOutcomes.fleet}
-                        roads={nightRoadOutcomes}
-                        coveragePct={nightFleetCoveragePct}
-                        nightPhrase={shownNightPhrase}
-                      />
-                    )}
-                  </NightReportSection>
-
-                  <NightLanternsSection
-                    activeNightSection={activeNightSection}
-                    filteredNightLanternClassifications={filteredNightLanternClassifications}
-                    hasLimitedNightDetails={hasLimitedNightDetails}
-                    nightClassificationBadgeCounts={nightClassificationBadgeCounts}
-                    nightLanternQuery={nightLanternQuery}
-                    nightLanternsLoading={nightLanternsLoading}
-                    nightReportJalan={nightReportJalan}
-                    nightReportJalanOptions={nightReportJalanOptions}
-                    nightReportOutcome={nightReportOutcome}
-                    nightReportParliament={nightReportParliament}
-                    nightReportParliamentOptions={nightReportParliamentOptions}
-                    nightSummary={nightSummary}
-                    selmosNightMeta={selmosNightMeta}
-                    setNightLanternQuery={setNightLanternQuery}
-                    setNightReportJalan={setNightReportJalan}
-                    setNightReportOutcome={setNightReportOutcome}
-                    setNightReportParliament={setNightReportParliament}
-                    shownNightTitle={shownNightTitle}
-                  />
-                </div>
-              )}
-            </Section>
-          )}
+          {isNight &&
+            (statisticsQuery.nightError ? (
+              <ErrorState
+                message={
+                  statisticsQuery.nightError.message || 'The night report could not be loaded.'
+                }
+                onRetry={() => statisticsQuery.refetch()}
+              />
+            ) : (
+              <NightGlanceTab
+                nightSummary={state.nightSummary}
+                loading={Boolean(statisticsQuery.nightLoading)}
+                rowsLoading={Boolean(statisticsQuery.nightLanternsLoading)}
+                heading={`${nightDate ? shownNightTitle : 'Last night'} at a glance`}
+                nightPhrase={shownNightPhrase}
+                scopeLabel={`${selectedParliament || 'All Kuala Lumpur'}${state.nightSummary.operation_date ? ` · ${nightRangeLabel(String(state.nightSummary.operation_date).slice(0, 10))}` : ''}`}
+                areaName={
+                  String(selectedParliament || '').replace(/^parlimen\s+/i, '') ||
+                  'All Kuala Lumpur'
+                }
+                byRoad={Boolean(selectedParliament)}
+              />
+            ))}
 
           {!isNight && (
             <>

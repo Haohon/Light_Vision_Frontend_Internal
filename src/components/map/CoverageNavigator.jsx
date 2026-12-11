@@ -232,7 +232,7 @@ function CoverageNavigator({
       {/* Eleven area rows of one equal height (user, 2 Nov). */}
       <div
         ref={listScrollRef}
-        className={`${PANEL_BODY} p-2 ${selectedParliamentData ? '' : 'flex flex-col gap-2'}`}
+        className={`${PANEL_BODY} p-2 ${selectedParliamentData ? '' : 'flex flex-col gap-1'}`}
       >
         {!selectedParliamentData &&
           filteredParliaments.map((parliament) => (

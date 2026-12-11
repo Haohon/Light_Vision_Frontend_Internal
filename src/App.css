@@ -370,3 +370,28 @@ textarea:focus {
   content-visibility: auto;
   contain-intrinsic-size: 86px;
 }
+
+/* Live Map: the side panels dock against the screen edges and cover the map's
+   bottom corners, so Mapbox's zoom buttons, logo and credit move out beside
+   whichever panel is open, and rise above an open bottom bar (the Historical
+   rail, a details drawer) that would cover them. MapView sets the offsets
+   (useMapControlClearance); the panels only show from lg (1024px) up. */
+@media (min-width: 1024px) {
+  .map-docked-panels .mapboxgl-ctrl-bottom-left {
+    left: var(--map-dock-left, 0px);
+    bottom: var(--map-dock-bottom-left, 0px);
+  }
+
+  .map-docked-panels .mapboxgl-ctrl-bottom-right {
+    right: var(--map-dock-right, 0px);
+    bottom: var(--map-dock-bottom-right, 0px);
+  }
+}
+
+.map-docked-panels .mapboxgl-ctrl-bottom-left,
+.map-docked-panels .mapboxgl-ctrl-bottom-right {
+  transition:
+    left 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    right 500ms cubic-bezier(0.16, 1, 0.3, 1),
+    bottom 300ms ease-out;
+}

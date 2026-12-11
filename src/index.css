@@ -6,7 +6,12 @@
 /* Base styles */
 :root {
   color-scheme: light dark;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   -webkit-font-smoothing: antialiased;
   -moz-osx-font-smoothing: grayscale;
 }
@@ -17,7 +22,9 @@
   box-sizing: border-box;
 }
 
-html, body, #root {
+html,
+body,
+#root {
   width: 100%;
   height: 100%;
 }
@@ -29,23 +36,19 @@ html {
 body {
   margin: 0;
   min-height: 100vh;
-  font-family: 'Inter', -apple-system, BlinkMacSystemFont, 'Segoe UI', sans-serif;
+  font-family:
+    'Inter',
+    -apple-system,
+    BlinkMacSystemFont,
+    'Segoe UI',
+    sans-serif;
   font-size: 1rem;
   font-weight: 400;
   line-height: 1.5;
   background: linear-gradient(to bottom, #f8fafc, #f1f5f9);
 }
 
-body :where(
-  .font-medium,
-  .font-semibold,
-  .font-bold,
-  .font-extrabold,
-  .font-black,
-  b,
-  strong,
-  th
-) {
+body :where(.font-medium, .font-semibold, .font-bold, .font-extrabold, .font-black, b, strong, th) {
   font-weight: 400 !important;
 }
 
@@ -70,6 +73,24 @@ body .app-header-nav .font-black {
   font-weight: 800 !important;
 }
 
+/* 9 Dec 2026: the login page keeps mockup B's bold headings and labels
+   (LoginPage.jsx loads Inter's bold weights while it is open). */
+body .login-page .font-semibold {
+  font-weight: 600 !important;
+}
+
+body .login-page .font-bold {
+  font-weight: 700 !important;
+}
+
+body .login-page .font-extrabold {
+  font-weight: 800 !important;
+}
+
+body .login-page .placeholder\:font-normal::placeholder {
+  font-weight: 400 !important;
+}
+
 /* Dark mode */
 @media (prefers-color-scheme: dark) {
   body {
@@ -84,22 +105,22 @@ body .app-header-nav .font-black {
   color: #0f172a !important;
 }
 
-.theme-light [class*="bg-slate-950"],
-.theme-light [class*="bg-slate-900"] {
+.theme-light [class*='bg-slate-950'],
+.theme-light [class*='bg-slate-900'] {
   background-color: #ffffff !important;
 }
 
-.theme-light [class*="bg-slate-800"] {
+.theme-light [class*='bg-slate-800'] {
   background-color: #f1f5f9 !important;
 }
 
-.theme-light [class*="border-slate-900"],
-.theme-light [class*="border-slate-800"],
-.theme-light [class*="border-slate-700"] {
+.theme-light [class*='border-slate-900'],
+.theme-light [class*='border-slate-800'],
+.theme-light [class*='border-slate-700'] {
   border-color: #e2e8f0 !important;
 }
 
-.theme-light [class*="shadow-slate-950"] {
+.theme-light [class*='shadow-slate-950'] {
   --tw-shadow-color: rgb(15 23 42 / 0.08) !important;
   --tw-shadow: var(--tw-shadow-colored) !important;
 }
@@ -117,7 +138,7 @@ body .app-header-nav .font-black {
 }
 
 /* Not a slider: its background is its track (Settings › Asset conditions). */
-.theme-light input:not([type="range"]),
+.theme-light input:not([type='range']),
 .theme-light select,
 .theme-light textarea {
   background-color: #ffffff !important;
@@ -129,13 +150,16 @@ body .app-header-nav .font-black {
   color: #94a3b8 !important;
 }
 
-.theme-light [class*="hover:bg-slate-900"]:hover,
-.theme-light [class*="hover:bg-slate-800"]:hover {
+.theme-light [class*='hover:bg-slate-900']:hover,
+.theme-light [class*='hover:bg-slate-800']:hover {
   background-color: #f1f5f9 !important;
 }
 
 /* Remove default styles for interactive elements */
-button, input, select, textarea {
+button,
+input,
+select,
+textarea {
   font: inherit;
   color: inherit;
   border: none;

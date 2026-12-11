@@ -13,6 +13,22 @@ const PATHS = {
     </>
   ),
   bolt: <path d="M13.5 3 5.5 13h5l-2 8 8-11h-5l2-7Z" fill="currentColor" stroke="none" />,
+  // Group power loss / Blackout: the bolt struck through.
+  blackout: (
+    <>
+      <path d="M13.5 3 5.5 13h5l-2 8 8-11h-5l2-7Z" />
+      <path d="M4 4l16 16" />
+    </>
+  ),
+  // Late power ON.
+  clock: (
+    <>
+      <circle cx="12" cy="12" r="7.5" />
+      <path d="M12 7.5V12l3 2" />
+    </>
+  ),
+  // Under-voltage / Over-voltage: the supply wave.
+  wave: <path d="M3.5 12c1.6-4.5 3.6-4.5 5.2 0s3.6 4.5 5.2 0 3.6-4.5 5.2 0" />,
   controller: (
     <>
       <rect x="6.5" y="9" width="11" height="9.5" rx="1.5" />

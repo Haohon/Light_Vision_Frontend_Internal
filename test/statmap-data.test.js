@@ -28,7 +28,14 @@ import {
   positionIndex,
   positionRequestParams,
   rankBlackoutGroups,
+  compactRoadBoard,
+  faultBreakdown,
+  faultReason,
+  roadLanterns,
+  roadLanternsGeoJson,
+  sharesOfTop,
 } from '../src/features/statmap/statMapData.js';
+import { buildRoadNightOutcomes } from '../src/utils/parliamentUptime.js';
 
 // Two square "parliaments" side by side, as the boundary file shapes them.
 const square = (name, west) => ({
@@ -110,6 +117,8 @@ test('statmap: the night report is cut to the fields the map needs', () => {
     device: 'LANTERN',
     site: null,
     lifecycle: null,
+    road: 'Unknown',
+    fault: 'Lantern fault',
   });
   assert.deepEqual(night.rows[1].keys, ['ID-B', 'N-B', 'L-B']);
   assert.equal(night.rows[1].site, 'LATE_POWER_ON');
@@ -410,4 +419,107 @@ test('blackout board: the dark spell on the 19:00 -> 07:00 night', () => {
   const short = nightSpan(jkl, '2026-11-18');
   assert.ok(short.end > short.start && short.end < 0.01);
   assert.equal(nightSpan(jkl, null), null);
+});
+
+// --- Where to send a crew first ------------------------------------------------
+
+// Night rows as the night report carries them (classified), on three roads.
+const crewRow = (id, group, extra = {}) => ({
+  lantern_id: id,
+  group_id: group,
+  parlimen: 'Parlimen Seputeh',
+  operating_state: 'ON',
+  worst_state: 'normal',
+  ...extra,
+});
+const CREW_ROWS = [
+  crewRow('A1', 'SP_JKM', { device_fault: 'LANTERN' }),
+  crewRow('A2', 'SP_JKM', { site_condition: 'POWER_LOSS' }),
+  crewRow('A3', 'SP_JKM', { site_condition: 'GROUP_POWER_LOSS', device_fault: 'LANTERN' }),
+  crewRow('A4', 'SP_JKM'),
+  crewRow('B1', 'S_JKL', { device_fault: 'NODE_DEGRADED', parlimen: 'Parlimen Lembah Pantai' }),
+  crewRow('B2', 'S_JKL', { site_condition: 'UNDER_VOLTAGE', parlimen: 'Parlimen Lembah Pantai' }),
+  // Out of service under a field report: not counted as faulty.
+  crewRow('B3', 'S_JKL', { device_fault: 'LANTERN', lifecycle: 'PROJECT' }),
+  crewRow('C1', 'SP_KLS', { operating_state: 'UNKNOWN' }),
+  crewRow('D1', '', { site_condition: 'OVER_VOLTAGE' }),
+];
+
+test('crew board: the same road groups and numbers as the Statistic list', () => {
+  const statistic = buildRoadNightOutcomes(CREW_ROWS);
+  const board = compactRoadBoard(CREW_ROWS);
+  assert.equal(board.groupCount, statistic.groupCount);
+  assert.equal(board.faultyTotal, statistic.faultyTotal);
+  assert.deepEqual(
+    board.top.map((road) => [road.key, road.faulted, road.total]),
+    statistic.faulty.map((road) => [road.key, road.faulted, road.total]),
+  );
+  assert.deepEqual(
+    board.top.map((road) => [road.key, road.faulted, road.total, road.area]),
+    [
+      ['SP_JKM', 3, 4, 'SEPUTEH'],
+      ['S_JKL', 1, 3, 'LEMBAH PANTAI'],
+      ['Unknown', 1, 1, 'SEPUTEH'],
+    ],
+  );
+  assert.equal(
+    compactNightReport({ turn_on_analysis: { lanterns: CREW_ROWS } }).roads.faultyTotal,
+    5,
+  );
+});
+
+test('crew board: why a lantern counts as faulty, device first', () => {
+  assert.deepEqual(CREW_ROWS.map(faultReason), [
+    'Lantern fault',
+    'Lost power, not in a group',
+    'Lantern fault',
+    null,
+    'Node degraded',
+    null,
+    null,
+    null,
+    'Over-voltage',
+  ]);
+});
+
+test('crew board: a road picked, faulty lanterns first, what is wrong on it', () => {
+  const report = compactNightReport({ turn_on_analysis: { lanterns: CREW_ROWS } });
+  const positions = new Map([
+    ['A1', [101.7, 3.1]],
+    ['A2', [101.71, 3.11]],
+    ['A4', [101.72, 3.12]],
+  ]);
+  const placed = placeNightLanterns(report.rows, positions, []);
+  const lanterns = roadLanterns(placed, 'SP_JKM');
+  assert.deepEqual(
+    lanterns.map((lantern) => [lantern.id, lantern.fault, Boolean(lantern.position)]),
+    [
+      ['A1', 'Lantern fault', true],
+      ['A2', 'Lost power, not in a group', true],
+      ['A3', 'Lantern fault', false],
+      ['A4', null, true],
+    ],
+  );
+  assert.deepEqual(faultBreakdown(lanterns), [
+    { label: 'Lantern fault', count: 2 },
+    { label: 'Lost power, not in a group', count: 1 },
+  ]);
+  const features = roadLanternsGeoJson(lanterns).features;
+  assert.equal(features.length, 3);
+  assert.deepEqual(
+    features.map((feature) => [feature.properties.id, feature.properties.faulty]),
+    [
+      ['A1', true],
+      ['A2', true],
+      ['A4', false],
+    ],
+  );
+  assert.deepEqual(roadLanterns(placed, null), []);
+});
+
+test('boards: each bar against the top figure', () => {
+  assert.deepEqual(sharesOfTop([85, 59, 17]), [1, 59 / 85, 17 / 85]);
+  assert.deepEqual(sharesOfTop([266, NaN, 0]), [1, 0, 0]);
+  assert.deepEqual(sharesOfTop([]), []);
+  assert.deepEqual(sharesOfTop([0, 0]), [0, 0]);
 });

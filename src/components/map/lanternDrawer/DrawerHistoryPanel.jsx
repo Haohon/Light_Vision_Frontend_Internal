@@ -1,8 +1,8 @@
 /* eslint-disable react/prop-types */
 import { ElectricalHistoryChart } from './ElectricalHistoryChart';
-import { DETAIL_TAB_HISTORY, DetailPanelHeader, DrawerErrorBoundary } from './drawerParts';
+import { DetailPanelHeader, DrawerErrorBoundary } from './drawerParts';
+import { DETAIL_TAB_HISTORY } from './drawerTabs';
 import { formatNightWindowLabel } from './drawerTelemetry';
-import { CalendarDays } from 'lucide-react';
 
 /*
  * Moved verbatim out of LanternDetailsDrawer.jsx (11 Nov 2026, codebase quality pass):
@@ -14,7 +14,6 @@ export default function DrawerHistoryPanel({
   detailTabDomId,
   electricalHistoryRows,
   heartbeatHistoryDate,
-  heartbeatHistoryDates,
   heartbeatHistoryQuery,
   heartbeatHistoryRows,
   heartbeatHistorySubtitle,
@@ -22,7 +21,6 @@ export default function DrawerHistoryPanel({
   scheduledOffMinutes,
   scheduledOnMinutes,
   selectedNodeKey,
-  setHeartbeatHistoryDate,
 }) {
   return (
     <div
@@ -35,26 +33,13 @@ export default function DrawerHistoryPanel({
         resetKey={`${selectedNodeKey}:${activeDetailTab}`}
         message="Unable to show the heartbeat history for this lantern."
       >
+        {/* No date box here (user, 3 Dec 2026): the chart shows the newest
+            night, the reviewed one in Historical. */}
         <DetailPanelHeader
           title="Heartbeat History"
           subtitle={heartbeatHistorySubtitle}
           subtitleTitle={formatNightWindowLabel(heartbeatHistoryDate) || heartbeatHistorySubtitle}
-        >
-          <label className="flex items-center gap-1 text-[9px] font-black uppercase tracking-[0.08em] text-cyan-700 dark:text-cyan-300">
-            <CalendarDays className="h-3.5 w-3.5" />
-            <span className="sr-only">Select the night window start date</span>
-            <input
-              type="date"
-              value={heartbeatHistoryDate}
-              min={heartbeatHistoryDates[heartbeatHistoryDates.length - 1] || undefined}
-              max={heartbeatHistoryDates[0] || undefined}
-              onChange={(event) => setHeartbeatHistoryDate(event.target.value)}
-              className="rounded-md border border-cyan-400/35 bg-white/80 px-1.5 py-1 text-[10px] font-black normal-case tracking-normal text-slate-800 outline-none focus:ring-2 focus:ring-cyan-400/50 dark:bg-slate-950/70 dark:text-slate-100"
-              aria-label="Select the night window start date"
-              title="The chart runs 18:00 on this date to 18:00 the next day"
-            />
-          </label>
-        </DetailPanelHeader>
+        />
         <div className="flex min-h-0 flex-1 flex-col">
           {heartbeatHistoryQuery.isLoading && (
             <div className="grid flex-1 place-items-center rounded-lg border border-cyan-400/20 bg-cyan-500/5 text-xs font-bold text-cyan-600 dark:text-cyan-300">

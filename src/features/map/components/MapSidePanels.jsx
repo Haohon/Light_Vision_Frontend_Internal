@@ -5,7 +5,6 @@ import MapDataPanel from '../../../components/map/MapDataPanel';
 import { MapPanelSkeleton, PanelSection } from '../../../components/map/MapPanelPrimitives';
 import { STATE_FILTER_LABELS, issueAxisTokens, isStackedFilter } from '../stateDimensions';
 import { Suspense, startTransition } from 'react';
-import { formatMalaysiaDateInput } from '../historicalNight';
 import { formatRelativeTime } from '../lanternDetailsFormat';
 import { getGroupName, getLanternDisplayId } from '../lanternIdentity';
 import { getStateBadgeClass } from '../lanternStateInfo';
@@ -25,19 +24,17 @@ export default function MapSidePanels({
   commitHistoricalHour,
   filteredParliaments,
   focusIncidentNight,
+  selectIncidentArea,
   fullMapLanternDisplayMode,
   getListedLanternStateInfo,
-  historicalAffectedLanterns,
   historicalArea,
   historicalDate,
   historicalGroupHierarchy,
   historicalHour,
-  historicalIssueAreaGeoJson,
   historicalLanternView,
   historicalMapBaseParams,
   historicalMapQuery,
   historicalMapStatuses,
-  historicalMinute,
   historicalPanelDateLabel,
   historicalWindow,
   incidentDate,
@@ -55,7 +52,6 @@ export default function MapSidePanels({
   parliaments,
   prefetchParliament,
   resetSelection,
-  resetToDefaultCamera,
   returnToAllAreas,
   searchQuery,
   searchResults,
@@ -74,7 +70,6 @@ export default function MapSidePanels({
   setFullMapLanternDisplayMode,
   setHistoricalLanternView,
   setHistoricalMapStatuses,
-  setIncidentDate,
   setOpenDataSections,
   setSearchQuery,
   setSelectedFreshness,
@@ -236,14 +231,20 @@ export default function MapSidePanels({
           onOpen={() => setShowContextPanel(true)}
           onClose={() => setShowContextPanel(false)}
           stateCounts={historicalArea.counts}
+          // The map's own lantern count waits for this window's lanterns: the
+          // counts above can be the new hour's while the map still holds the
+          // last one's (useHistoricalAreaState, counts-only).
           stackedFilterCount={
-            showsHistoricalLanterns && Number.isFinite(historicalArea.stackedShown)
-              ? historicalArea.stackedShown
-              : historicalArea.matches
-                ? historicalArea.matches.length
-                : null
+            historicalArea.lanternsPending
+              ? null
+              : showsHistoricalLanterns && Number.isFinite(historicalArea.stackedShown)
+                ? historicalArea.stackedShown
+                : historicalArea.matches
+                  ? historicalArea.matches.length
+                  : null
           }
           stackedMarkedCount={
+            !historicalArea.lanternsPending &&
             showsHistoricalLanterns &&
             Number.isFinite(historicalArea.stackedShown) &&
             historicalArea.matches
@@ -271,15 +272,9 @@ export default function MapSidePanels({
                 <HistoricalTrendSection
                   historicalDate={historicalDate}
                   historicalHour={historicalHour}
-                  historicalMinute={historicalMinute}
                   commitHistoricalHour={commitHistoricalHour}
                   historicalMapBaseParams={historicalMapBaseParams}
                   parliamentName={selectedParliamentData?.name || null}
-                  isSnapshotPending={historicalMapQuery.isPending}
-                  isSnapshotFetching={historicalMapQuery.isFetching}
-                  affectedLanterns={historicalAffectedLanterns}
-                  areaBars={historicalIssueAreaGeoJson.features.length}
-                  snapshotMode={historicalMapQuery.data?.mode}
                   // The chart sums its rows' hourly counts, which cannot
                   // give "OFF and Lantern fault": with rows stacked it plots
                   // the fault / issue row alone.
@@ -290,6 +285,7 @@ export default function MapSidePanels({
                       .join(' + ') || null
                   }
                   groupName={selectedParliamentData ? selectedHistoricalGroup : null}
+                  holdRowSeries={historicalArea.lanternsPending}
                 />
               </Suspense>
             </PanelSection>
@@ -338,24 +334,10 @@ export default function MapSidePanels({
                 clearIncidentMapHover();
               }}
               selection={incidentNight.selection}
-              onSelectParliament={(parliament) => {
-                startTransition(() => incidentNight.selectParliament(parliament));
-                clearIncidentMapHover();
-                if (!parliament) {
-                  // The same default camera every mode switch lands on, and
-                  // the one the live map's own deselect uses. fitToAllLanterns
-                  // fits KL_DEFAULT_BOUNDS instead -- about z11.35 against
-                  // z12.18 -- and it fits against the live padding, so with
-                  // both side panels open it pulled back further still. That
-                  // is why leaving an area here dropped the city to a speck
-                  // while leaving one in Live did not.
-                  resetToDefaultCamera(650);
-                  return;
-                }
-                focusIncidentNight(
-                  incidentNight.night.records.filter((record) => record.parliament === parliament),
-                );
-              }}
+              // The same step as a click on the area on the map
+              // (useIncidentMapSteps): its view, or, with none, the city's
+              // default camera -- the one the live map's own deselect uses.
+              onSelectParliament={selectIncidentArea}
               onSelectGroup={(groupId) => {
                 startTransition(() => incidentNight.selectGroup(groupId));
                 clearIncidentMapHover();
@@ -378,27 +360,21 @@ export default function MapSidePanels({
 
           <IncidentNightSummaryPanel
             date={incidentDate}
-            setDate={(date) => {
-              setIncidentDate(date);
-              incidentNight.reset();
-            }}
-            maxDate={formatMalaysiaDateInput(new Date())}
-            lens={incidentNight.lens}
-            onLensChange={(nextLens) => {
-              if (nextLens === incidentNight.lens) return;
-              startTransition(() => incidentNight.changeLens(nextLens));
-              clearIncidentMapHover();
-            }}
+            scopeLabel={
+              [incidentNight.selection.parliament, incidentNight.selection.groupId]
+                .filter(Boolean)
+                .join(' · ') || null
+            }
             summary={incidentNight.summary}
             typeTotals={incidentNight.typeTotals}
             stateTotals={incidentNight.stateTotals}
+            historyTotals={incidentNight.historyTotals}
             filters={incidentNight.filters}
             onFilterChange={(nextFilters) => {
               startTransition(() => incidentNight.setFilters(nextFilters));
               clearIncidentMapHover();
             }}
             isFetching={incidentNight.isFetching}
-            hasSelection={Boolean(incidentNight.selectedIncident)}
             isOpen={showContextPanel}
             onOpen={() => setShowContextPanel(true)}
             onClose={() => setShowContextPanel(false)}

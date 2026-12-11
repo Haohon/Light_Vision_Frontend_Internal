@@ -42,9 +42,10 @@ export function setInferredStatusVisible(visible) {
   audienceVersion += 1;
 }
 
-// Whether the status panel's rows show their explanation line under the label
-// ("Switched on", "18 new · 394 re-confirmed"). Not for the DBKL role (user,
-// 3 Nov), which sees the label and the count only.
+// Whether the status panel's rows explain themselves ("Switched on",
+// "18 new · 394 re-confirmed"). Since 8 Dec 2026 that is a hover tooltip, not a
+// line under the label, for every role (panelHintsContext.js). Not for the
+// DBKL role at all (user, 3 Nov), which sees the label and the count only.
 let panelHintsVisible = true;
 export const arePanelHintsVisible = () => panelHintsVisible;
 export function setPanelHintsVisible(visible) {
@@ -60,7 +61,16 @@ export function setPanelHintsVisible(visible) {
 export const INCIDENT_HIDDEN_RULE_IDS = Object.freeze(
   new Set(['R04', 'R05', 'R06', 'R07', 'R10', 'R16', 'R17', 'R19', 'R20']),
 );
-export const AUDIENCE_INCIDENT_NIGHT_TYPES = Object.freeze(['lantern_fault', 'supply_fault']);
+// Its Incidents tab rows: the panel's, less Node degraded (the voltage sensor
+// diagnostic, R05), shown only when a reported one is there.
+export const AUDIENCE_INCIDENT_NIGHT_TYPES = Object.freeze([
+  'lantern_fault',
+  'node_fault',
+  'group_power_loss',
+  'supply_loss',
+  'late_power_on',
+  'voltage',
+]);
 
 export function isIncidentHiddenForAudience(item = {}) {
   if (diagnosticsVisible) return false;

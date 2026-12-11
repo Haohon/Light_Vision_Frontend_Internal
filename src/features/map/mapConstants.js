@@ -2,18 +2,22 @@ export const MAPBOX_TOKEN =
   import.meta.env?.VITE_MAPBOX_TOKEN ||
   'pk.eyJ1Ijoic3RzLWxvbyIsImEiOiJjbTk0ZmRvb2kweG5wMmlwbnJ4cm9rdTJ5In0.EUtW2De7-joI4A08nUsk3A';
 
+// Deep, even colours after the user's reference map (8 Dec 2026: "it is
+// blended well"), in place of the old bright set (#e6194B, #ffe119,
+// #bfef45...). No two parliaments that touch share a hue; the dark map
+// draws them lighter (BoundaryLayers.jsx).
 export const PARLIAMENT_COLORS = {
-  KEPONG: '#e6194B',
-  BATU: '#3cb44b',
-  'WANGSA MAJU': '#ffe119',
-  SEGAMBUT: '#4363d8',
-  SETIAWANGSA: '#f58231',
-  TITIWANGSA: '#911eb4',
-  'BUKIT BINTANG': '#42d4f4',
-  'LEMBAH PANTAI': '#f032e6',
-  SEPUTEH: '#bfef45',
-  CHERAS: '#fabed4',
-  'BANDAR TUN RAZAK': '#469990',
+  KEPONG: '#d9a521',
+  BATU: '#e57a1a',
+  'WANGSA MAJU': '#6cc12c',
+  SEGAMBUT: '#2d4fd0',
+  SETIAWANGSA: '#3d9be9',
+  TITIWANGSA: '#9b30d9',
+  'BUKIT BINTANG': '#d1439b',
+  'LEMBAH PANTAI': '#1fa2b6',
+  SEPUTEH: '#cc4a1f',
+  CHERAS: '#1f9d57',
+  'BANDAR TUN RAZAK': '#a3174a',
 };
 
 export const VALID_PARLIAMENTS = Object.keys(PARLIAMENT_COLORS);
@@ -167,12 +171,17 @@ export const isRailLayer = (layerId) => layerId.endsWith('-rail');
 
 export const BASEMAP_ROAD_WIDTH = ['interpolate', ['linear'], ['zoom'], 10, 0.45, 14, 0.9, 18, 1.5];
 
+// The city view (user reference, 1 Dec 2026): tilted 54 deg and turned to
+// -82 deg, so the city is seen from the east. Fitted from the operator's
+// screenshot (the eleven parliament labels, ~4 px rms); the centre and zoom
+// are only the fallback for a map not yet laid out -- the default view is
+// fitted to the screen (getFullMapCameraOptions in mapViewSettings.js).
 export const KL_CENTER = {
-  longitude: 101.6869,
-  latitude: 3.139,
-  zoom: 12.18,
-  pitch: 58,
-  bearing: -18,
+  longitude: 101.7096,
+  latitude: 3.1357,
+  zoom: 12.52,
+  pitch: 54,
+  bearing: -82,
 };
 
 // Physical pole geometry is only useful at close street level. Keep this
@@ -202,16 +211,20 @@ export const LIVE_HEX_COLUMN_STATES = Object.freeze(['CRITICAL']);
 
 // Percentage of affected lanterns among all registered lanterns inside one
 // hexagon. Keep the map renderer and density legend on this single rule.
+// Quarters since 8 Dec 2026 (user: "x < 25, 25>=x<50, 50>=x<75, 75>=x<100"),
+// in place of < 20 / 20-49 / 50-79 / >= 80. The percentage is a whole number
+// (mapGeoJson.js rounds it), and a hexagon with every lantern affected
+// (100%) is in the top band.
 export const ISSUE_DENSITY_BANDS = [
-  { key: 'under-20', min: 0, maxExclusive: 20, color: '#916b00', label: '< 20%', legendHeight: 24 },
-  { key: '20-49', min: 20, maxExclusive: 50, color: '#eab308', label: '20-49%', legendHeight: 34 },
-  { key: '50-79', min: 50, maxExclusive: 80, color: '#f97316', label: '50-79%', legendHeight: 44 },
+  { key: 'under-25', min: 0, maxExclusive: 25, color: '#916b00', label: '< 25%', legendHeight: 24 },
+  { key: '25-49', min: 25, maxExclusive: 50, color: '#eab308', label: '25-49%', legendHeight: 34 },
+  { key: '50-74', min: 50, maxExclusive: 75, color: '#f97316', label: '50-74%', legendHeight: 44 },
   {
-    key: '80-plus',
-    min: 80,
+    key: '75-100',
+    min: 75,
     maxExclusive: Infinity,
     color: '#ef4444',
-    label: '≥ 80%',
+    label: '75-100%',
     legendHeight: 54,
   },
 ];

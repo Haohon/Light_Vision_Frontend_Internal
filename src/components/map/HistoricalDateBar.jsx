@@ -19,7 +19,13 @@ import {
 |--------------------------------------------------------------------------
 */
 
-function HistoricalDateBar({ historicalDate, onSelectDate }) {
+// `span` names the hours the date selects; the Incidents tab passes its
+// operation night, 19:00 -> 07:00 (user, 3 Dec 2026).
+function HistoricalDateBar({
+  historicalDate,
+  onSelectDate,
+  span = { from: '18:00', to: '18:00' },
+}) {
   const today = formatMalaysiaDateInput(new Date());
   const nextDayLabel = formatHistoricalDateLabel(shiftIsoDate(historicalDate, 1));
 
@@ -53,7 +59,7 @@ function HistoricalDateBar({ historicalDate, onSelectDate }) {
         />
       </label>
       <span className="hidden shrink-0 whitespace-nowrap border-l border-white/15 pl-2.5 text-[11px] font-bold uppercase tracking-wide text-slate-300 sm:block">
-        18:00 → {nextDayLabel} 18:00
+        {span.from} → {nextDayLabel} {span.to}
       </span>
     </div>
   );

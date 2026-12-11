@@ -13,6 +13,14 @@
 |--------------------------------------------------------------------------
 */
 
+// The map's side panels' surface (user, 1 Dec 2026). The map page's chrome is
+// always dark; the panels were slate-950 at 85 % over the basemap, so they
+// read near-black (#050818) over the dark map and navy (#212434) over the
+// light one. Now one solid colour in both, a shade lighter than that navy.
+export const MAP_PANEL_SURFACE = 'dark:bg-[#282b3c]';
+// The collapsed panel's reopen tab, on the same surface.
+export const MAP_PANEL_TAB_SURFACE = 'dark:bg-[#282b3c] dark:hover:bg-[#32364a]';
+
 // The title of a field or section. It has to win against the rows underneath it
 // at a glance, so it is the brightest text in the panel and a step larger than
 // the row labels. Tracking is eased back from 0.16em: at 11px the wider setting
@@ -43,6 +51,14 @@ export const CARD_INTERACTIVE = `${CARD} transition-colors hover:border-slate-30
 // Selected state, shared by every selectable row in every mode.
 export const CARD_SELECTED =
   'rounded-xl border border-sky-400/60 bg-sky-50 ring-1 ring-sky-400/20 dark:bg-sky-400/10 dark:ring-0';
+
+// A row in a panel list -- an area, a group, an Operating state or issue row
+// (user, 1 Dec 2026): no card of its own, so a list reads as one block with
+// no boxes or gaps between its rows, as Site issues did. The box shows on
+// hover, and stays on the selected row.
+export const ROW_INTERACTIVE =
+  'rounded-lg transition-colors hover:bg-slate-100 dark:hover:bg-white/[0.05]';
+export const ROW_SELECTED = 'rounded-lg bg-sky-50 ring-1 ring-sky-400/60 dark:bg-sky-400/10';
 
 // Muted inset container (evidence blocks, chart wells, control groups).
 export const WELL =

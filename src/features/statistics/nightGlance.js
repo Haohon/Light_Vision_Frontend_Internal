@@ -1,7 +1,7 @@
 /*
- * The Statistic page's "Test" tab (user, 17 Nov 2026): last night as a clean
- * dashboard of figures and charts, for all Kuala Lumpur or one parliament.
- * Built only from what the Last Night tab already loads: the night summary
+ * The Statistic page's Last Night tab ("Test" from 17 Nov until 10 Dec 2026):
+ * last night as a clean dashboard of figures and charts, for all Kuala Lumpur
+ * or one parliament. Built only from what the night's tab loads: the night summary
  * (counts) and the night's per-lantern rows. Plain data work, kept apart from
  * the page so it can be tested without a browser.
  */
@@ -17,8 +17,10 @@ export const areaNameOf = (value) =>
     .replace(/^parlimen\s+/i, '') || 'Unknown';
 
 /*
- * The SLA (user, 17 Nov 2026, "ok implement this"): each lantern by the worst
- * thing the rule engine found in its night, in four groups --
+ * The SLA (user, 17 Nov 2026, "ok implement this"; issues picked by the
+ * viewer since 2 Dec 2026, "build this for test tab ... i dont want include
+ * no signal"). Worked is always counted; the viewer ticks which issues count
+ * as failures:
  *
  *   Worked         Lamp ON / Lamp OFF as told (R01 / R02), nothing wrong
  *   Lantern fault  the lamp or its driver failed (R08 / R09), and -- user
@@ -28,44 +30,146 @@ export const areaNameOf = (value) =>
  *                  (blameNodeOnLantern.js), as on the Last Night tab
  *   Node degraded  the voltage sensor reads 0 V (R05), a warning; and day
  *                  burners, a lamp lit by day
- *   Supply         low voltage (R10), high voltage (R11), power loss (R12):
- *                  the supply, not the lantern -- excused, shown apart
+ *   Site issue, in the four types of the Site issues card below:
+ *     group        power loss in a group: a blackout (R13), or a power loss
+ *                  (R12) inside a blackout group
+ *     alone        power loss alone (R12)
+ *     late         Late power ON: the supply reached the lantern after its
+ *                  switch-on time
+ *     voltage      under-voltage (R10), over-voltage (R11, R15)
  *
- * SLA = Worked / (Worked + Lantern fault + Node degraded). Supply problems
- * and lanterns with no signal are left out of it, and shown beside it.
- * Counted from the night summary (nightOperation dailySummaryFromRow), whose
- * buckets are the stored worst states.
+ * No signal is never part of it. Each lantern counts once, by its night
+ * result (the stored worst state), plus the Late power ON flag:
+ *   - a failure when any of its issues is ticked;
+ *   - Worked when it lit and none of its issues is ticked -- a late lantern
+ *     that lit once the power came is Worked until Late power ON is ticked;
+ *   - otherwise left out, as the supply was excused before.
+ * The default is Lantern fault alone (user, 2 Dec 2026: "the default dont
+ * include node degraded"): SLA = Worked / (Worked + Lantern fault). Until then
+ * the card also counted Node degraded.
  */
 export const SLA_TARGET_PCT = 95;
-export function nightSla(summary = {}) {
-  const worked = num(summary.normal);
-  // Node and sensor faults join the lantern's whether or not they arrive
-  // folded already (blameNodeOnLantern.js sets them to 0 when it folds).
-  const lantern =
-    num(summary.lantern_faults) +
-    num(summary.asset_fault) +
-    num(summary.sensor_fault) +
-    num(summary.node_fault);
-  const node = num(summary.node_degraded) + num(summary.day_burner);
-  const supply = num(summary.under_voltage) + num(summary.critical) + num(summary.supply_fault);
-  const noSignal = num(summary.no_data);
-  // Anything else the night held (a reading no rule matched, a confirmation
-  // still pending): neither worked nor failed, so outside the SLA as well.
-  const other =
-    num(summary.unclassified) +
-    num(summary.pending_confirmation) +
-    num(summary.incomplete_telemetry) +
-    num(summary.fault);
-  const counted = worked + lantern + node;
+// One colour per Site issue type, on the SLA card and the Site issues card.
+export const SITE_ISSUE_COLORS = Object.freeze({
+  group: '#7f1d1d',
+  alone: '#be185d',
+  late: '#14b8a6',
+  voltage: '#0ea5e9',
+});
+export const SLA_SITE_ISSUES = Object.freeze(['group', 'alone', 'late', 'voltage']);
+export const SLA_ISSUES = Object.freeze(['lantern', 'node', ...SLA_SITE_ISSUES]);
+export const SLA_DEFAULT_ISSUES = Object.freeze(['lantern']);
+// The slices of the SLA ring, in order.
+export const SLA_SLICES = Object.freeze(['worked', ...SLA_ISSUES]);
+
+// One lantern's night result, as an SLA group: worked, lantern, node, group,
+// alone, voltage or silent (no signal); null for anything else (a reading no
+// rule matched, a confirmation pending), which stays outside the SLA.
+export function slaResultOf(row = {}) {
+  switch (String(row?.worst_state || '').toLowerCase()) {
+    case 'normal':
+      return 'worked';
+    case 'lantern_fault':
+    case 'asset_fault':
+    case 'sensor_fault':
+    case 'node_fault':
+      return 'lantern';
+    case 'day_burner':
+      return 'node';
+    case 'warning':
+      if (row.device_fault === 'NODE_DEGRADED' || row.rule_id === 'R05') return 'node';
+      if (row.rule_id === 'R10' || row.site_condition === 'UNDER_VOLTAGE') return 'voltage';
+      return null;
+    case 'critical':
+      return row.site_condition === 'GROUP_POWER_LOSS' || row.blackout_cluster_id
+        ? 'group'
+        : 'alone';
+    case 'blackout':
+      return 'group';
+    case 'supply_fault':
+    case 'under_voltage':
+      return 'voltage';
+    case 'no_data':
+      return 'silent';
+    default:
+      return null;
+  }
+}
+
+// The supply reached the lantern after its switch-on time (latePowerOnService).
+const isLatePowerOn = (row = {}) => {
+  const value = row?.late_power_on_min;
+  return value !== null && value !== undefined && value !== '' && Number.isFinite(Number(value));
+};
+
+// The night's lanterns by result, "+late" when the power also came late:
+// { worked: 2576, 'worked+late': 497, lantern: 429, 'lantern+late': 111, ... }
+export function slaMix(rows = []) {
+  const mix = {};
+  (Array.isArray(rows) ? rows : []).forEach((row) => {
+    const key = `${slaResultOf(row) || 'other'}${isLatePowerOn(row) ? '+late' : ''}`;
+    mix[key] = (mix[key] || 0) + 1;
+  });
+  return mix;
+}
+
+// The same from the night summary alone, while the rows are on their way:
+// exact for every group but Late power ON, which only the rows can tell.
+export function slaMixFromSummary(summary = {}, dimensions = {}) {
+  const powerLoss = num(summary.critical);
+  const group = Math.min(powerLoss, num(dimensions?.site?.GROUP_POWER_LOSS));
   return {
-    worked,
-    lantern,
-    node,
-    supply,
-    noSignal,
-    other,
+    worked: num(summary.normal),
+    // Node and sensor faults join the lantern's whether or not they arrive
+    // folded already (blameNodeOnLantern.js sets them to 0 when it folds).
+    lantern:
+      num(summary.lantern_faults) +
+      num(summary.asset_fault) +
+      num(summary.sensor_fault) +
+      num(summary.node_fault),
+    node: num(summary.node_degraded) + num(summary.day_burner),
+    group,
+    alone: powerLoss - group,
+    voltage: num(summary.under_voltage) + num(summary.supply_fault),
+    silent: num(summary.no_data),
+  };
+}
+
+// The SLA for the ticked issues. `slices` partition the counted lanterns
+// (a failure shows under its night result when that is ticked, else under
+// Late power ON); `lanterns` is how many have each issue, and can overlap.
+export function nightSla(mix = {}, picked = SLA_DEFAULT_ISSUES) {
+  const ticked = new Set(picked);
+  const slices = Object.fromEntries(SLA_SLICES.map((key) => [key, 0]));
+  const lanterns = Object.fromEntries([...SLA_ISSUES, 'site'].map((key) => [key, 0]));
+  let leftOut = 0;
+  let noSignal = 0;
+  Object.entries(mix || {}).forEach(([key, value]) => {
+    const n = num(value);
+    const [result, late] = key.split('+');
+    if (result === 'silent') {
+      noSignal += n;
+      return;
+    }
+    const issues = SLA_ISSUES.includes(result) ? [result] : [];
+    if (late) issues.push('late');
+    issues.forEach((issue) => {
+      lanterns[issue] += n;
+    });
+    if (issues.some((issue) => SLA_SITE_ISSUES.includes(issue))) lanterns.site += n;
+    const hit = issues.find((issue) => ticked.has(issue));
+    if (hit) slices[hit] += n;
+    else if (result === 'worked') slices.worked += n;
+    else leftOut += n;
+  });
+  const counted = SLA_SLICES.reduce((sum, key) => sum + slices[key], 0);
+  return {
+    slices,
+    lanterns,
     counted,
-    pct: counted > 0 ? (worked / counted) * 100 : null,
+    leftOut,
+    noSignal,
+    pct: counted > 0 ? (slices.worked / counted) * 100 : null,
     target: SLA_TARGET_PCT,
   };
 }
@@ -235,15 +339,25 @@ export function issueBars(dimensions = {}) {
           key: 'group',
           label: 'Power loss in a group',
           value: num(site.GROUP_POWER_LOSS),
-          color: '#7f1d1d',
+          color: SITE_ISSUE_COLORS.group,
         },
-        { key: 'alone', label: 'Power loss alone', value: num(site.POWER_LOSS), color: '#be185d' },
-        { key: 'late', label: 'Late power ON', value: num(site.LATE_POWER_ON), color: '#14b8a6' },
+        {
+          key: 'alone',
+          label: 'Power loss alone',
+          value: num(site.POWER_LOSS),
+          color: SITE_ISSUE_COLORS.alone,
+        },
+        {
+          key: 'late',
+          label: 'Late power ON',
+          value: num(site.LATE_POWER_ON),
+          color: SITE_ISSUE_COLORS.late,
+        },
         {
           key: 'voltage',
           label: 'Voltage',
           value: num(site.UNDER_VOLTAGE) + num(site.OVER_VOLTAGE),
-          color: '#0ea5e9',
+          color: SITE_ISSUE_COLORS.voltage,
         },
       ],
     },
@@ -387,6 +501,25 @@ export function silentBlocks(rows = [], { byRoad = false, limit = 12 } = {}) {
       more: true,
     });
   return { ...summary, blocks };
+}
+
+/*
+ * The silent-roads treemap (7 Dec 2026, user: "why not we show the biggest of
+ * the group list at the first one instead"): the roads fill the box biggest
+ * first, and the "N more roads" group is a narrow strip at the end. Drawn to
+ * its size, the group (Seputeh: 42 small roads, 303 lanterns) took the first
+ * and biggest box, ahead of the biggest single road (SP_JAWB, 101).
+ */
+export function silentLayout(blocks = [], width = 1, height = 1) {
+  const more = blocks.find((block) => block.more);
+  const roads = blocks.filter((block) => !block.more);
+  if (!more) return squarify(roads, width, height);
+  if (!roads.length) return [{ ...more, x: 0, y: 0, w: width, h: height }];
+  const strip = Math.min(132, Math.max(96, width * 0.16));
+  return [
+    ...squarify(roads, width - strip, height),
+    { ...more, x: width - strip, y: 0, w: strip, h: height },
+  ];
 }
 
 // --- Treemap (squarified) ---------------------------------------------------------

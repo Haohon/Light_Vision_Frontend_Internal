@@ -105,7 +105,11 @@ export const CAMERA_IDLE_FALLBACK_MS = 120;
 // the finished view.
 export const OVERVIEW_RECONCILE_DELAY_MS = 900;
 
-export const PARLIAMENT_CAMERA_DURATION_MS = 750;
+// Click-to-zoom lengths match the Test map's (user, 19 Nov 2026: "why this
+// test module can so smooth, but the live map cannot"): 1000 ms in, 900 ms
+// back out. They were 750 / 700 / 600 ms, short enough that one slow frame
+// read as a jump.
+export const PARLIAMENT_CAMERA_DURATION_MS = 1000;
 // After a parliament click the area's lanterns appear once, complete; a load
 // slower than this shows what has arrived instead of a bare area (MapView).
 export const AREA_COMPLETE_WAIT_MS = 10_000;
@@ -125,13 +129,56 @@ export const PARLIAMENT_STEP_SETTLE_MS = 1100;
 // rather than the city-wide one that made the whole flight stutter.
 export const PARLIAMENT_LANTERN_REVEAL_LEAD_MS = 160;
 
-export const GROUP_CAMERA_DURATION_MS = 600;
+export const GROUP_CAMERA_DURATION_MS = 900;
 
 export const LANTERN_CAMERA_DURATION_MS = 500;
 
-export const RESET_CAMERA_DURATION_MS = 700;
+export const RESET_CAMERA_DURATION_MS = 900;
 
-export const smoothCameraEasing = (progress) => progress * progress * (3 - 2 * progress);
+/*
+ * The camera's speed curve: Mapbox's own default, cubic-bezier(0.25, 0.1,
+ * 0.25, 1), the one the Test map's flights use. It moves off at once and
+ * slows into the stop. The smoothstep used before (3p^2 - 2p^3) starts flat:
+ * 100 ms into a 750 ms flight the camera had covered 5% of the way, so a
+ * click read as a pause before anything moved.
+ */
+const cubicBezier = (x1, y1, x2, y2) => {
+  const cx = 3 * x1;
+  const bx = 3 * (x2 - x1) - cx;
+  const ax = 1 - cx - bx;
+  const cy = 3 * y1;
+  const by = 3 * (y2 - y1) - cy;
+  const ay = 1 - cy - by;
+  const curveX = (t) => ((ax * t + bx) * t + cx) * t;
+  const curveY = (t) => ((ay * t + by) * t + cy) * t;
+  const slopeX = (t) => (3 * ax * t + 2 * bx) * t + cx;
+  return (progress) => {
+    if (progress <= 0) return 0;
+    if (progress >= 1) return 1;
+    // Newton's method for the t whose x is `progress`, then bisection if it
+    // has not converged (a flat slope).
+    let t = progress;
+    for (let i = 0; i < 8; i += 1) {
+      const error = curveX(t) - progress;
+      if (Math.abs(error) < 1e-6) return curveY(t);
+      const slope = slopeX(t);
+      if (Math.abs(slope) < 1e-6) break;
+      t -= error / slope;
+    }
+    let low = 0;
+    let high = 1;
+    t = progress;
+    for (let i = 0; i < 30; i += 1) {
+      const x = curveX(t);
+      if (Math.abs(x - progress) < 1e-6) break;
+      if (x < progress) low = t;
+      else high = t;
+      t = (low + high) / 2;
+    }
+    return curveY(t);
+  };
+};
+export const smoothCameraEasing = cubicBezier(0.25, 0.1, 0.25, 1);
 
 export const getIssueAreaFeatureKey = (feature) => {
   if (!feature) return '';
@@ -198,10 +245,11 @@ export const KL_CITY_OUTLINE = Object.freeze([
 
 const CITY_FIT_PASSES = 8;
 
-// Where the outline's middle sits, as a share of the visible frame: a little
-// left of and below its exact middle (user reference, 2026-11-02 -- at
-// 2547x1297 that is 91 px left and 41 px down).
-const CITY_FRAME_OFFSET = Object.freeze({ x: -0.05, y: 0.043 });
+// Where the outline's middle sits, as a share of the visible frame: a touch
+// left of and above its exact middle (user reference, 1 Dec 2026 -- at
+// 2553x1212 that is 16 px left and 25 px up; before, at -18 deg, it was 5 %
+// left and 4.3 % down).
+const CITY_FRAME_OFFSET = Object.freeze({ x: -0.009, y: -0.026 });
 
 // The outline's bounding box on screen through `tr`, or null if any point
 // cannot be projected.
@@ -230,7 +278,7 @@ const projectOutline = (tr, outline) => {
  * sits in the visible map rectangle (`padding`, the open panels), then slid
  * to CITY_FRAME_OFFSET in it, at the city's own pitch and bearing.
  *
- * fitBounds cannot do this. It fits an axis-aligned box, which at -18 deg
+ * fitBounds cannot do this. It fits an axis-aligned box, which at the city's
  * bearing is far wider than the city, and a pitched camera draws the near
  * edge larger than the far one -- so the outline is projected through a copy
  * of the map's transform and the centre and zoom corrected until it fills the

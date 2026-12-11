@@ -42,6 +42,11 @@ const NO_DATA_FILL =
 const segmentBackground = (state) =>
   state === TIMELINE_STATE_NO_DATA ? NO_DATA_FILL : TIMELINE_STATE_META[state].color;
 
+// How long the band waits for the rule engine's fault spans before it is drawn
+// from the heartbeats alone (with a note). They take 20-200 ms, 1.6 s at worst
+// seen (6AA2, 27 Nov 2026).
+const RULE_WAIT_MS = 5000;
+
 const formatMetric = (value, digits, unit) =>
   Number.isFinite(value) ? `${value.toFixed(digits)}${unit ? ` ${unit}` : ''}` : '--';
 
@@ -336,6 +341,23 @@ export default function HistoricalStatusTimeline({
     [windowStartMs, windowEndMs],
   );
 
+  // The heartbeats usually land first, and alone they draw a night the rule
+  // engine may contradict: a lantern the map drew because it was faulted
+  // showed a grey band and "0m fault" for half a second, then turned red
+  // (user, 27 Nov 2026: "can we just ... show directly the one it shall
+  // show"). So the band and its totals wait for the engine's answer as they
+  // wait for the heartbeats. Past RULE_WAIT_MS they are drawn anyway, with
+  // the note that the fault spans are still to come.
+  const awaitingRules = ruleIntervals === null && ruleIntervalsLoading;
+  const [ruleWaitOver, setRuleWaitOver] = useState(false);
+  useEffect(() => {
+    setRuleWaitOver(false);
+    if (!awaitingRules) return undefined;
+    const timer = globalThis.setTimeout(() => setRuleWaitOver(true), RULE_WAIT_MS);
+    return () => globalThis.clearTimeout(timer);
+  }, [awaitingRules, rows, windowStartMs, windowEndMs]);
+  const holdingForRules = awaitingRules && !ruleWaitOver;
+
   // A new lantern or a new night invalidates whichever heartbeat was pinned.
   useEffect(() => {
     setPinnedIndex(-1);
@@ -473,9 +495,10 @@ export default function HistoricalStatusTimeline({
 
       <StateLegend />
 
-      {isLoading && !timeline.heartbeatCount && (
+      {((isLoading && !timeline.heartbeatCount) ||
+        (holdingForRules && !(error && !timeline.heartbeatCount))) && (
         <div className="mt-2 grid flex-1 place-items-center rounded-lg border border-cyan-400/25 bg-cyan-500/5 text-xs font-bold text-cyan-700 dark:text-cyan-300">
-          Loading this lantern&rsquo;s heartbeats for the reviewed window…
+          Loading this lantern&rsquo;s heartbeats and faults for the reviewed window…
         </div>
       )}
 
@@ -486,6 +509,7 @@ export default function HistoricalStatusTimeline({
       )}
 
       {hasWindow &&
+        !holdingForRules &&
         (!isLoading || timeline.heartbeatCount > 0) &&
         !(error && !timeline.heartbeatCount) && (
           <>

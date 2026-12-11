@@ -26,14 +26,24 @@ import { useCallback, useEffect, useRef } from 'react';
  */
 const pristinePaintByStyle = new WeakMap();
 const styleKeyOf = (map) => map?.style || map;
+/*
+ * Which theme each loaded style's labels were last built under -- kept with
+ * the style for the same reason. Held in the hook, it was lost on every
+ * return to the Live Map: light theme, open another page, switch to dark
+ * there, come back, and the fresh hook took the recycled map for a first
+ * load. It skipped the label rebuild, and every road name kept the light
+ * theme's white halo on the dark map (reported 2026-11-20).
+ */
+const labelThemeByStyle = new WeakMap();
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
 export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
   // layerId -> { paintProperty: publishedValue }, captured on style load.
   const basemapOriginalPaintRef = useRef(new globalThis.Map());
-  // Which theme the labels on screen were actually built under.
-  const lastAppliedBasemapThemeRef = useRef(null);
+  // The theme now in force, for the style.load listener (attached once).
+  const isBasemapDarkRef = useRef(isBasemapDark);
+  isBasemapDarkRef.current = isBasemapDark;
   // Holds the latest style-override callback so the style.load listener can be
   // attached ONCE. Bound directly, it carried `applyBasemapPalette` in its
   // closure and so was torn down and re-attached on every theme change -- and
@@ -301,6 +311,8 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
       // Only a fresh style gives a pristine paint baseline to record.
       pristinePaintByStyle.delete(styleKeyOf(map));
       applyBasemapStyleOverridesRef.current?.(map);
+      // A fresh style's labels are built under the theme just applied.
+      labelThemeByStyle.set(styleKeyOf(map), isBasemapDarkRef.current);
     };
     map.on('style.load', handleStyleLoad);
     return () => map.off('style.load', handleStyleLoad);
@@ -326,14 +338,14 @@ export default function useBasemapTheme({ isBasemapDark, isMapReady, mapRef }) {
     const apply = () => {
       applyBasemapStyleOverrides(map);
       // First application of a style is already correct -- the labels were
-      // uploaded under this very theme. Only a CHANGE leaves them behind.
-      if (
-        lastAppliedBasemapThemeRef.current !== null &&
-        lastAppliedBasemapThemeRef.current !== isBasemapDark
-      ) {
+      // uploaded under this very theme. Only a CHANGE leaves them behind,
+      // including one made on another page while this map was put aside.
+      const styleKey = styleKeyOf(map);
+      const builtUnder = labelThemeByStyle.get(styleKey);
+      if (builtUnder !== undefined && builtUnder !== isBasemapDark) {
         replaceSymbolBuckets(map);
       }
-      lastAppliedBasemapThemeRef.current = isBasemapDark;
+      labelThemeByStyle.set(styleKey, isBasemapDark);
     };
     if (map.isStyleLoaded?.()) {
       apply();

@@ -5,8 +5,9 @@ export const DEFAULT_PAGE = 'map';
 export const PAGE_ROUTES = {
   map: 'map',
   dashboard: 'statistic',
-  // The Test module: Statistic on a map (user, 17 Nov 2026).
-  statmap: 'test',
+  // Statistic on a map (user, 17 Nov 2026), named Test until 4 Dec 2026
+  // (user: "change the word to analytic").
+  statmap: 'analytic',
   lanterns: 'assets',
   groups: 'maintenance',
   schedules: 'schedules',
@@ -18,7 +19,7 @@ export const PAGE_ROUTES = {
 export const PAGE_TITLES = {
   map: 'Live Map',
   dashboard: 'Statistic',
-  statmap: 'Test',
+  statmap: 'Analytic',
   lanterns: 'Assets',
   groups: 'Maintenance',
   schedules: 'Schedules',
@@ -34,8 +35,16 @@ const ROUTE_PAGES = Object.entries(PAGE_ROUTES).reduce((routes, [page, route]) =
 ROUTE_PAGES.zone = 'groups';
 // The page was "Account settings" until 2026-10-16; old links still open it.
 ROUTE_PAGES['account-settings'] = 'account';
+// The Analytic page was "Test" until 2026-12-04; old links still open it.
+ROUTE_PAGES.test = 'statmap';
 
-export const isPageId = (page) => Object.prototype.hasOwnProperty.call(PAGE_ROUTES, page);
+// Modules hidden from every role, the administrator included (user, 1 Dec
+// 2026: the Incidents module, for now). Not in the menu, and its address
+// opens the Live Map instead. Take an id out to bring the module back.
+export const HIDDEN_PAGES = new Set(['alerts']);
+
+export const isPageId = (page) =>
+  Object.prototype.hasOwnProperty.call(PAGE_ROUTES, page) && !HIDDEN_PAGES.has(page);
 
 export const getPathForPage = (page) => {
   const route = PAGE_ROUTES[page] || PAGE_ROUTES[DEFAULT_PAGE];
@@ -51,7 +60,8 @@ export const getPageFromPath = (pathname = window.location.pathname) => {
   }
 
   route = route.replace(/^\/+|\/+$/g, '').split('/')[0];
-  return ROUTE_PAGES[route] || DEFAULT_PAGE;
+  const page = ROUTE_PAGES[route];
+  return isPageId(page) ? page : DEFAULT_PAGE;
 };
 
 export const updateDocumentTitle = (page) => {

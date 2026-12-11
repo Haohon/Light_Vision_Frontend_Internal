@@ -7,6 +7,9 @@
 // older ones held positions and a legacy status only, and are dropped below.
 export const LIVE_MAP_OVERVIEW_SESSION_KEY = 's5.live-map-overview.v3';
 export const MAP_DETAIL_SESSION_KEY = 's5.live-map-detail.v2';
+// Statistic's Live Lantern State: each area's counts, not its points
+// (statistics/liveAreaRowsCache.js). Local, not session: a few KB.
+export const STATISTIC_LIVE_ROWS_KEY = 's5.statistic-live-rows.v1';
 const LEGACY_SESSION_KEYS = ['s5.live-map-overview.v2', 's5.live-map-detail.v1'];
 if (typeof window !== 'undefined') {
   try {
@@ -32,6 +35,7 @@ export const clearCachedLiveMapOverviews = () => {
   try {
     window.sessionStorage.removeItem(LIVE_MAP_OVERVIEW_SESSION_KEY);
     window.sessionStorage.removeItem(MAP_DETAIL_SESSION_KEY);
+    window.localStorage.removeItem(STATISTIC_LIVE_ROWS_KEY);
   } catch {
     // Storage unavailable; there is nothing to clear.
   }

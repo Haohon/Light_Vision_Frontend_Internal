@@ -5,6 +5,7 @@ import { useQueryClient } from '@tanstack/react-query';
 import Map, { NavigationControl } from 'react-map-gl/mapbox';
 import 'mapbox-gl/dist/mapbox-gl.css';
 import useMapData from '../features/map/hooks/useMapData';
+import { canPrecompileShaders } from '../features/map/gpuSupport';
 import { getMapViewportPadding } from '../features/map/mapCameraFraming';
 import IssueAreaTooltip from '../features/map/components/IssueAreaTooltip';
 import IncidentMapTooltip from '../features/map/components/IncidentMapTooltip';
@@ -26,7 +27,7 @@ import { useIncidentNightMap } from '../features/map/hooks/useIncidentNightMap';
 import { registerIncidentNightIcons } from '../features/map/incidentNightIcons';
 import { registerFaultOverviewIcons } from '../features/map/faultOverviewIcons';
 import { registerOutOfServiceIcon } from '../features/map/outOfServiceIcon';
-import { MAP_BOTTOM_GUTTER } from './map/mapPanelLayout';
+import { MAP_BOTTOM_GUTTER, MAP_PANEL_WIDTH } from './map/mapPanelLayout';
 import { getLanternPosition } from '../features/map/geometry/index.js';
 import { getGroupName, getLanternDisplayId, getNodeZone } from '../features/map/lanternIdentity';
 import {
@@ -84,6 +85,7 @@ import {
   SelmosRawTelemetryBridge,
 } from '../features/map/components/LiveDataBridges';
 import useBasemapTheme from '../features/map/hooks/useBasemapTheme';
+import useMapControlClearance from '../features/map/hooks/useMapControlClearance';
 import useHistoricalMode from '../features/map/hooks/useHistoricalMode';
 import useOverviewData from '../features/map/hooks/useOverviewData';
 import useHistoricalMapData from '../features/map/hooks/useHistoricalMapData';
@@ -102,8 +104,10 @@ import useLanternSelection from '../features/map/hooks/useLanternSelection';
 import useTimelineWarmup from '../features/map/hooks/useTimelineWarmup';
 import useHistoricalGroupSelection from '../features/map/hooks/useHistoricalGroupSelection';
 import useHistoricalSearchPick from '../features/map/hooks/useHistoricalSearchPick';
+import useLiveHistoricalCarry from '../features/map/hooks/useLiveHistoricalCarry';
 import useSelectionReset from '../features/map/hooks/useSelectionReset';
 import useMapPointer from '../features/map/hooks/useMapPointer';
+import useIncidentMapSteps from '../features/map/hooks/useIncidentMapSteps';
 import useMapCamera from '../features/map/hooks/useMapCamera';
 import MapSidePanels from '../features/map/components/MapSidePanels';
 import HistoricalMapLayers from '../features/map/components/HistoricalMapLayers';
@@ -130,6 +134,8 @@ const IncidentNightDetailsPanel = lazy(() => import('./map/IncidentNightDetailsP
 
 // How many frames a new map is retried for the fitted city before onLoad.
 const INITIAL_FIT_FRAMES = 30;
+// Read once, when the map's page first loads (gpuSupport.js).
+const PRECOMPILE_SHADERS = canPrecompileShaders();
 
 function MapView() {
   const mapRef = useRef();
@@ -259,6 +265,8 @@ function MapView() {
     refetchOverview,
     roadsGeoJson,
   } = useMapData({
+    // Hold the area's refresh while the camera flies to it (useMapData).
+    holdRefresh: parliamentFlightActive,
     // Observe the destination query as soon as navigation begins. The
     // response is held while Mapbox is moving and committed at camera settle,
     // so the first stationary parliament frame already has its lanterns.
@@ -621,7 +629,18 @@ function MapView() {
   }, [cameraPadding]);
 
   const bottomDrawerOffset = MAP_BOTTOM_GUTTER;
-  const sidePanelBottomInset = 56;
+  // The side panels run to the bottom of the window. Mapbox's corner controls
+  // (zoom, logo, credit) would sit under them, so `mapDockStyle` moves those
+  // out beside whichever panel is open (App.css, .map-docked-panels).
+  const sidePanelBottomInset = 0;
+  const mapDockLeft = showZonesPanel ? MAP_PANEL_WIDTH : 0;
+  const mapDockRight = showContextPanel ? MAP_PANEL_WIDTH : 0;
+  const mapDockStyle = useMemo(
+    () => ({ '--map-dock-left': `${mapDockLeft}px`, '--map-dock-right': `${mapDockRight}px` }),
+    [mapDockLeft, mapDockRight],
+  );
+  // ...and lifts them above an open bottom bar (rail or drawer) that would cover them.
+  useMapControlClearance(mapShellRef, mapDockLeft, mapDockRight);
   const usesDetailedHeartbeatRate = Boolean(
     !usesHistoricalSnapshot && (selectedParliament || isFullMapLanternZoom || selectedNode),
   );
@@ -647,6 +666,7 @@ function MapView() {
   // hexagons. Keep them exclusive to the full-map view.
   const showLiveIssueColumns = Boolean(showLiveOverviewZoomTransition && !visualSelectedParliament);
   const {
+    alignHistoricalTimeToNow,
     commitHistoricalHour,
     commitHistoricalPosition,
     historicalLanternQuery,
@@ -654,6 +674,7 @@ function MapView() {
     historicalMapQuery,
     historicalWindow,
     prefetchHistoricalHours,
+    scrubHistoricalPosition,
     selectHistoricalDate,
   } = useHistoricalMode({
     geoJsonData,
@@ -1053,7 +1074,6 @@ function MapView() {
   );
 
   const {
-    historicalAffectedLanterns,
     historicalBlackoutGroups,
     historicalCursorFeatures,
     historicalDrawerContext,
@@ -1266,6 +1286,34 @@ function MapView() {
     openHistoricalAreaLantern,
   });
 
+  // Live -> Historical keeps the place, the area, its lanterns and the open
+  // lantern (user, 27 Nov 2026), and Historical -> Live the same (30 Nov).
+  // After useParliamentData: it switches the lantern view on after that
+  // hook's mode-switch reset has switched it off.
+  const {
+    carryHistoricalIntoLive,
+    carryLiveIntoHistorical,
+    parkForIncidents,
+    restoreFromIncidents,
+  } = useLiveHistoricalCarry({
+    cancelPendingLanternNavigation,
+    historicalArea,
+    historicalLanternView,
+    isHistoricalMode,
+    isLiveMode: mapTimelineMode === 'live',
+    lanterns,
+    mapRef,
+    openHistoricalAreaLantern,
+    openLanternDetails,
+    parliamentVisualTarget,
+    parliaments,
+    selectedHistoricalLantern,
+    selectedNode,
+    selectedParliament,
+    setHistoricalLanternView,
+    setSelectedParliament,
+  });
+
   const { resetSelection, returnToAllAreas, returnToParliamentView } = useSelectionReset({
     applyOverviewSnapshot,
     bootstrapOverview,
@@ -1314,6 +1362,17 @@ function MapView() {
     zoomModeRef,
   });
 
+  // Incidents: the Live map's click steps (area -> lanterns, right click back).
+  const { clickIncidentGround, selectIncidentArea, stepBackIncidentMap } = useIncidentMapSteps({
+    cameraPaddingRef,
+    clearIncidentMapHover,
+    flyToLanternLevel,
+    incidentNight,
+    mapRef,
+    parliaments,
+    resetToDefaultCamera,
+  });
+
   const {
     changeMapType,
     handleMapContextMenu,
@@ -1349,6 +1408,7 @@ function MapView() {
     setMapType,
     showFullMapIssueBars,
     showsHistoricalLanterns,
+    stepBackIncidentMap,
     usesHistoricalSnapshot,
     visualSelectedParliament,
     wheelActiveRef,
@@ -1414,7 +1474,7 @@ function MapView() {
         onSnapshot={queueSelmosRawTelemetrySnapshot}
       />
 
-      <div className="absolute inset-0 z-0 bg-[#15191f]">
+      <div className="map-docked-panels absolute inset-0 z-0 bg-[#15191f]" style={mapDockStyle}>
         {/* No `key` here on purpose. Keying this on the style made a theme
             change unmount and rebuild the entire Mapbox instance -- new WebGL
             context, every source re-uploaded, the whole lantern collection
@@ -1434,12 +1494,12 @@ function MapView() {
           mapStyle={currentMapStyle}
           mapboxAccessToken={MAPBOX_TOKEN}
           reuseMaps
-          // Shaders compile when a layer first draws, not all at start-up.
-          // Compiling every program up front froze the page right after a
-          // reload; measured 8 Oct, on demand cut the start-up freezes by a
-          // quarter (7.0 s -> 5.2 s, software GPU) and opening an area was
-          // no slower.
-          precompilePrograms={false}
+          // Shaders compile ahead of use only on a real GPU (gpuSupport.js).
+          // On a software GPU compiling every program up front froze the page
+          // right after a reload; measured 8 Oct, on demand cut the start-up
+          // freezes by a quarter (7.0 s -> 5.2 s) and opening an area was no
+          // slower there.
+          precompilePrograms={PRECOMPILE_SHADERS}
           antialias={false}
           performanceMetricsCollection={false}
           refreshExpiredTiles={false}
@@ -1522,10 +1582,9 @@ function MapView() {
               flyToLanternLevel(e.lngLat?.lng, e.lngLat?.lat);
             };
             if (!features.length) {
-              if (isIncidentMode) {
-                incidentNight.setSelectedId(null);
-                clearIncidentMapHover();
-              }
+              // Incidents: outside every area -- still the lanterns once an
+              // area is picked, as on the Live map.
+              if (isIncidentMode) clickIncidentGround(e, null);
               if (isInsideLiveArea) diveIntoArea();
               return;
             }
@@ -1565,8 +1624,10 @@ function MapView() {
             }
 
             if (isIncidentMode) {
-              incidentNight.setSelectedId(null);
-              clearIncidentMapHover();
+              // No fault light hit: an area picks it, or, with one picked,
+              // the lanterns at the spot (user, 7 Dec 2026).
+              const areaFeature = features.find((f) => f.layer?.id === 'parliament-fill');
+              clickIncidentGround(e, areaFeature ? getParliamentName(areaFeature) : null);
               return;
             }
 
@@ -1682,7 +1743,11 @@ function MapView() {
             resolvedMapFocus={resolvedMapFocus}
             roadsGeoJson={roadsGeoJson}
             showLiveIssueColumns={showLiveIssueColumns}
-            visualSelectedParliament={visualSelectedParliament}
+            // Incidents keeps its own area pick; borders go once one is
+            // picked, as on the Live map (user, 7 Dec 2026).
+            visualSelectedParliament={
+              isIncidentMode ? incidentNight.selection.parliament : visualSelectedParliament
+            }
           />
 
           <IncidentMapLayers incidentNight={incidentNight} isIncidentMode={isIncidentMode} />
@@ -1696,6 +1761,7 @@ function MapView() {
             isBasemapDark={isBasemapDark}
             isHistoricalMode={isHistoricalMode}
             selectedHistoricalGroup={selectedHistoricalGroup}
+            selectedHistoricalLantern={selectedHistoricalLantern}
             showsHistoricalLanterns={showsHistoricalLanterns}
           />
 
@@ -1766,19 +1832,17 @@ function MapView() {
         commitHistoricalHour={commitHistoricalHour}
         filteredParliaments={filteredParliaments}
         focusIncidentNight={focusIncidentNight}
+        selectIncidentArea={selectIncidentArea}
         fullMapLanternDisplayMode={fullMapLanternDisplayMode}
         getListedLanternStateInfo={getListedLanternStateInfo}
-        historicalAffectedLanterns={historicalAffectedLanterns}
         historicalArea={historicalArea}
         historicalDate={historicalDate}
         historicalGroupHierarchy={historicalGroupHierarchy}
         historicalHour={historicalHour}
-        historicalIssueAreaGeoJson={historicalIssueAreaGeoJson}
         historicalLanternView={historicalLanternView}
         historicalMapBaseParams={historicalMapBaseParams}
         historicalMapQuery={historicalMapQuery}
         historicalMapStatuses={historicalMapStatuses}
-        historicalMinute={historicalMinute}
         historicalPanelDateLabel={historicalPanelDateLabel}
         historicalWindow={historicalWindow}
         incidentDate={incidentDate}
@@ -1815,7 +1879,6 @@ function MapView() {
         setFullMapLanternDisplayMode={setFullMapLanternDisplayMode}
         setHistoricalLanternView={setHistoricalLanternView}
         setHistoricalMapStatuses={setHistoricalMapStatuses}
-        setIncidentDate={setIncidentDate}
         setOpenDataSections={setOpenDataSections}
         setSearchQuery={setSearchQuery}
         setSelectedFreshness={setSelectedFreshness}
@@ -1875,18 +1938,30 @@ function MapView() {
         historicalStepMinutes={historicalStepMinutes}
         isHistoricalMode={isHistoricalMode}
         prefetchHistoricalHours={prefetchHistoricalHours}
+        scrubHistoricalPosition={scrubHistoricalPosition}
         setHistoricalStepMinutes={setHistoricalStepMinutes}
         showContextPanel={showContextPanel}
         showZonesPanel={showZonesPanel}
       />
 
       <MapModeBar
+        alignHistoricalTimeToNow={alignHistoricalTimeToNow}
+        carryHistoricalIntoLive={carryHistoricalIntoLive}
+        carryLiveIntoHistorical={carryLiveIntoHistorical}
         historicalDate={historicalDate}
+        incidentDate={incidentDate}
         incidentNight={incidentNight}
         isHistoricalMode={isHistoricalMode}
+        isIncidentMode={isIncidentMode}
         mapTimelineMode={mapTimelineMode}
+        parkForIncidents={parkForIncidents}
+        restoreFromIncidents={restoreFromIncidents}
         resetToDefaultCamera={resetToDefaultCamera}
         selectHistoricalDate={selectHistoricalDate}
+        selectIncidentDate={(date) => {
+          setIncidentDate(date);
+          incidentNight.reset();
+        }}
         setHistoricalStepMinutes={setHistoricalStepMinutes}
         setIsLanternDetailExpanded={setIsLanternDetailExpanded}
         setMapTimelineMode={setMapTimelineMode}

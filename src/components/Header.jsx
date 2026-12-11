@@ -11,7 +11,6 @@ import {
   Map,
   Menu,
   Moon,
-  RefreshCw,
   Settings,
   Sun,
   UserCircle,
@@ -20,6 +19,7 @@ import {
 } from 'lucide-react';
 import { useUiStore } from '../store';
 import { preloadPageModule } from '../utils/pageModules';
+import { HIDDEN_PAGES } from '../utils/pageRoutes';
 import { queryClient } from '../query/queryClient';
 import {
   hasPermission,
@@ -33,8 +33,8 @@ import BrandLogo from './common/BrandLogo';
 const navItems = [
   { id: 'map', label: 'Live Map', icon: Map },
   { id: 'dashboard', label: 'Statistic', icon: BarChart3 },
-  // Statistic on a map, being tried out (user, 17 Nov 2026).
-  { id: 'statmap', label: 'Test', icon: FlaskConical },
+  // Statistic on a map (user, 17 Nov 2026); "Test" until 4 Dec 2026.
+  { id: 'statmap', label: 'Analytic', icon: FlaskConical },
   { id: 'lanterns', label: 'Assets', icon: Lightbulb },
   { id: 'groups', label: 'Maintenance', icon: Wrench },
   { id: 'schedules', label: 'Schedules', icon: CalendarClock },
@@ -61,13 +61,11 @@ export default function Header() {
   // re-render the header on every toast.
   const currentPage = useUiStore((state) => state.currentPage);
   const setPage = useUiStore((state) => state.setPage);
-  const addToast = useUiStore((state) => state.addToast);
   const theme = useUiStore((state) => state.theme);
   const themePreference = useUiStore((state) => state.themePreference);
   const toggleTheme = useUiStore((state) => state.toggleTheme);
   const accountUser = useUiStore((state) => state.accountUser);
   const setAccountSession = useUiStore((state) => state.setAccountSession);
-  const [refreshing, setRefreshing] = useState(false);
   const [signingOut, setSigningOut] = useState(false);
   const [currentTime, setCurrentTime] = useState(new Date());
   const [mobileOpen, setMobileOpen] = useState(false);
@@ -76,7 +74,11 @@ export default function Header() {
   const isDarkMode = theme === 'dark';
   const activeTitle = useMemo(() => pageTitles[currentPage] || 'Statistic', [currentPage]);
   const visibleNavItems = useMemo(
-    () => navItems.filter((item) => hasPermission(accountUser, PAGE_PERMISSIONS[item.id])),
+    () =>
+      navItems.filter(
+        (item) =>
+          !HIDDEN_PAGES.has(item.id) && hasPermission(accountUser, PAGE_PERMISSIONS[item.id]),
+      ),
     [accountUser],
   );
   const accountRole = roleDefinition(accountUser?.role);
@@ -115,20 +117,6 @@ export default function Header() {
     setMobileOpen(false);
   };
 
-  const handleRefresh = async () => {
-    if (refreshing) return;
-    setRefreshing(true);
-    addToast('Refreshing view...', 'info');
-    try {
-      await queryClient.refetchQueries({ type: 'active' });
-      addToast('View updated.', 'success');
-    } catch (error) {
-      addToast(error?.message || 'Refresh failed.', 'error');
-    } finally {
-      setRefreshing(false);
-    }
-  };
-
   const handleSignOut = async () => {
     if (signingOut) return;
     setSigningOut(true);
@@ -148,8 +136,21 @@ export default function Header() {
   };
 
   return (
-    <header className="relative z-50 shrink-0 overflow-x-clip px-2 py-2 sm:px-4 sm:py-3">
-      <div className="relative mx-auto flex w-full min-w-0 max-w-[2480px] min-h-[72px] items-center rounded-xl border border-slate-200/80 bg-white/80 px-4 shadow-sm backdrop-blur-2xl transition-all duration-200 2xl:min-h-[80px] dark:border-white/[0.08] dark:bg-[#070e1b]/85 sm:px-5">
+    // On the Live Map and the Statistic page the side panels dock straight under
+    // the menu bar, so the band below it goes; every other page keeps it.
+    //
+    // A full-width bar with no outline (8 Dec 2026, user: "remove the border
+    // line and border ... adjust the logo to fit properly at left corner, also
+    // the account, fit it to right corner"). It used to be a rounded card
+    // inset from the window, 2,480 px at most, with a light grey border; the
+    // logo and the account sat 40-60 px in from the corners. Now both sit the
+    // same distance from their edge.
+    <header
+      className={`relative z-50 shrink-0 overflow-x-clip ${
+        currentPage === 'map' || currentPage === 'dashboard' ? 'pb-0' : 'pb-2 sm:pb-3'
+      }`}
+    >
+      <div className="relative flex w-full min-w-0 min-h-[72px] items-center bg-white/80 px-4 backdrop-blur-2xl transition-all duration-200 2xl:min-h-[80px] dark:bg-[#070e1b]/85 sm:px-6">
         <button
           type="button"
           onClick={() => navigate('map')}
@@ -206,7 +207,7 @@ export default function Header() {
             </div>
           </div>
 
-          <div className="flex items-center gap-1.5 p-1.5 rounded-xl bg-slate-100/80 border border-slate-200/60 backdrop-blur-md dark:bg-white/[0.04] dark:border-white/[0.08]">
+          <div className="flex items-center gap-2">
             <button
               type="button"
               onClick={toggleTheme}
@@ -224,15 +225,10 @@ export default function Header() {
               )}
             </button>
 
-            <button
-              type="button"
-              onClick={handleRefresh}
-              disabled={refreshing}
-              className="hidden h-10 w-10 place-items-center rounded-lg text-slate-500 transition-all hover:bg-white hover:text-slate-950 hover:shadow-sm dark:text-slate-300 dark:hover:bg-white/10 dark:hover:text-white sm:grid"
-              title="Refresh data"
-            >
-              <RefreshCw className={`h-5 w-5 ${refreshing ? 'animate-spin text-amber-500' : ''}`} />
-            </button>
+            {/* No refresh button (8 Dec 2026, user: "this refresh button do
+                nothing right, we can remove it"). Every page reloads its own
+                data every 15 s to 2 min and on returning to the tab; the
+                button only reloaded them all at once. */}
 
             <div className="relative hidden md:block">
               <button
@@ -240,7 +236,7 @@ export default function Header() {
                 onClick={() => setProfileOpen((open) => !open)}
                 onFocus={() => preloadPageModule('account')}
                 onPointerEnter={() => preloadPageModule('account')}
-                className="flex h-10 items-center gap-2 rounded-lg bg-white/90 dark:bg-white/10 px-3 py-1 text-sm font-bold text-slate-800 dark:text-slate-200 border border-slate-200/80 dark:border-white/10 hover:bg-white dark:hover:bg-white/15 transition-all shadow-sm"
+                className="flex h-11 items-center gap-2.5 rounded-xl bg-slate-100 py-1 pl-1.5 pr-3 text-sm font-bold text-slate-800 transition-all hover:bg-slate-200 dark:bg-white/[0.07] dark:text-slate-200 dark:hover:bg-white/[0.12]"
                 aria-expanded={profileOpen}
               >
                 <div className="grid h-8 w-8 place-items-center rounded-md bg-gradient-to-br from-amber-400/20 to-orange-500/20 text-amber-600 dark:text-amber-300">
@@ -337,15 +333,7 @@ export default function Header() {
               );
             })}
           </nav>
-          <div className="mt-3 grid grid-cols-3 gap-2 border-t border-slate-200 pt-2.5 dark:border-white/10">
-            <button
-              type="button"
-              onClick={handleRefresh}
-              className="flex items-center justify-center gap-2 rounded-lg bg-slate-100 px-3 py-2 text-xs font-black text-slate-700 dark:bg-white/5 dark:text-slate-200"
-            >
-              <RefreshCw className={`h-4 w-4 ${refreshing ? 'animate-spin' : ''}`} />
-              Refresh
-            </button>
+          <div className="mt-3 grid grid-cols-2 gap-2 border-t border-slate-200 pt-2.5 dark:border-white/10">
             <button
               type="button"
               onClick={() => navigate('account')}

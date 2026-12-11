@@ -2,6 +2,7 @@ import {
   HISTORICAL_CACHE_GC_MS,
   HISTORICAL_CACHE_STALE_MS,
   HISTORICAL_PREFETCH_RADIUS_HOURS,
+  getInitialHistoricalNightSelection,
   normalizeHistoricalSnapshot,
   quantizeHistoricalViewport,
 } from '../historicalMapView';
@@ -18,10 +19,11 @@ import {
   resolveHistoricalRequestDate,
 } from '../historicalNight';
 import { KL_DEFAULT_BOUNDS } from '../mapViewSettings';
+import { createHistoricalScrubber } from '../historicalScrub';
 import { calculateBBox, getParliamentName, normalizeName } from '../lanternAreas';
 import { getHistoricalIssueMap, getHistoricalLanternSnapshot } from '../../../api/analytics';
 import { keepPreviousData, useQuery } from '@tanstack/react-query';
-import { startTransition, useCallback, useEffect, useMemo, useRef } from 'react';
+import { startTransition, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 
 // Moved verbatim out of MapView.jsx. Every argument is the MapView value of
 // the same name; everything returned is used by MapView under that name.
@@ -187,11 +189,56 @@ export default function useHistoricalMode({
     structuralSharing: false,
   });
 
+  /*
+   * The tab opens on the hour under way (getInitialHistoricalNightSelection).
+   * MapView reads that once, when the page opens, so a map opened at 18:05
+   * and left on Live would still open Historical on 18:00 at 21:15. Until the
+   * operator picks a time or a date themselves, the selection follows the
+   * clock while another tab is showing, and once more as the tab is entered.
+   * After a pick it is theirs and stays put.
+   */
+  const historicalTimePickedRef = useRef(false);
+  const alignHistoricalTimeToNow = useCallback(() => {
+    if (historicalTimePickedRef.current) return;
+    const next = getInitialHistoricalNightSelection();
+    if (next.operationDate !== historicalDate) setHistoricalDate(next.operationDate);
+    if (next.hour !== historicalHour) setHistoricalHour(next.hour);
+    if (next.minute !== historicalMinute) setHistoricalMinute(next.minute);
+  }, [
+    historicalDate,
+    historicalHour,
+    historicalMinute,
+    setHistoricalDate,
+    setHistoricalHour,
+    setHistoricalMinute,
+  ]);
+  useEffect(() => {
+    if (isHistoricalMode) return undefined;
+    alignHistoricalTimeToNow();
+    const timer = window.setInterval(alignHistoricalTimeToNow, 60_000);
+    return () => window.clearInterval(timer);
+  }, [alignHistoricalTimeToNow, isHistoricalMode]);
+
+  // Live scrubbing (historicalScrub.js): the map follows the rail while the
+  // pointer is held down. The scrubber is made once; it reaches the current
+  // commit and cache check through a ref, so a pending position survives the
+  // re-renders the scrub itself causes.
+  const scrubDepsRef = useRef({ commit: () => {}, isCached: () => false });
+  const [scrubber] = useState(() =>
+    createHistoricalScrubber({
+      commit: (hour, minute) => scrubDepsRef.current.commit(hour, minute),
+      isCached: (hour, minute) => scrubDepsRef.current.isCached(hour, minute),
+    }),
+  );
+
   // The single entry point for moving the historical cursor. Everything --
   // the rail, prev/next, a trend-chart click -- goes through here, so the map,
   // the panels and the stamp can never describe different instants.
   const commitHistoricalPosition = useCallback(
     (hour, minute = 0) => {
+      // A release, an arrow key or a step button replaces any scrub position
+      // still waiting to be shown.
+      scrubber.cancel();
       const nextHour = Number(hour);
       if (!HISTORICAL_HOURS.includes(nextHour)) return;
       const nextMinute = Math.max(0, Math.min(59, Number(minute) || 0));
@@ -203,13 +250,50 @@ export default function useHistoricalMode({
       );
       if (startsAt > new Date()) return;
 
+      historicalTimePickedRef.current = true;
       startTransition(() => {
         setHistoricalHour(nextHour);
         setHistoricalMinute(nextMinute);
       });
     },
-    [historicalDate, setHistoricalHour, setHistoricalMinute],
+    [historicalDate, scrubber, setHistoricalHour, setHistoricalMinute],
   );
+
+  // Whether a position's issue map is already in the cache, under exactly the
+  // key historicalMapQuery would ask for it with.
+  const isHistoricalPositionCached = useCallback(
+    (hour, minute = 0) => {
+      if (!historicalMapBaseParams) return false;
+      const params = {
+        ...historicalMapBaseParams,
+        date: resolveHistoricalRequestDate(historicalDate, hour),
+        hour,
+        ...historicalWindowParams(historicalStepMinutes, minute),
+      };
+      return (
+        queryClient.getQueryData([
+          'analytics',
+          'historical-issue-map',
+          HISTORICAL_ISSUE_CACHE_VERSION,
+          params,
+        ]) !== undefined
+      );
+    },
+    [historicalDate, historicalMapBaseParams, historicalStepMinutes, queryClient],
+  );
+
+  useEffect(() => {
+    scrubDepsRef.current = {
+      commit: commitHistoricalPosition,
+      isCached: isHistoricalPositionCached,
+    };
+  }, [commitHistoricalPosition, isHistoricalPositionCached]);
+
+  // Nothing scrubbed is shown after leaving the tab.
+  useEffect(() => {
+    if (!isHistoricalMode) scrubber.cancel();
+    return () => scrubber.cancel();
+  }, [isHistoricalMode, scrubber]);
 
   // Kept for callers that only know an hour, such as a trend-chart click.
   const commitHistoricalHour = useCallback(
@@ -223,6 +307,7 @@ export default function useHistoricalMode({
   const selectHistoricalDate = useCallback(
     (nextDate) => {
       if (!nextDate) return;
+      historicalTimePickedRef.current = true;
       startTransition(() => {
         setHistoricalDate(nextDate);
         setHistoricalHour(HISTORICAL_OPERATION_START_HOUR);
@@ -287,10 +372,11 @@ export default function useHistoricalMode({
     [historicalDate, historicalHour, historicalMapBaseParams, queryClient],
   );
 
-  // On 15- and 30-minute steps, the windows either side of the one on screen
-  // and the one after next, once it has landed and one at a time, so a step
+  // On 15- and 30-minute steps, the three windows ahead of the one on screen
+  // and the one before, once it has landed and one at a time, so a step
   // finds the next one ready. The API cuts them from the night in memory
-  // since 2 Nov (about 10 ms each; it was a 1-4 s query apiece).
+  // since 2 Nov (about 10 ms each; it was a 1-4 s query apiece). The same
+  // offsets and start as the panel's windows (useHistoricalAreaState, 20 Nov).
   const historicalMapLanded = historicalMapQuery.isSuccess && !historicalMapQuery.isPlaceholderData;
   useEffect(() => {
     if (
@@ -307,7 +393,7 @@ export default function useHistoricalMode({
     if (index < 0) return undefined;
     let cancelled = false;
     const timer = window.setTimeout(async () => {
-      for (const offset of [1, -1, 2]) {
+      for (const offset of [1, 2, -1, 3]) {
         const step = steps[index + offset];
         if (cancelled || !step) continue;
         const startsAt = Date.parse(
@@ -330,7 +416,7 @@ export default function useHistoricalMode({
           })
           .catch(() => {});
       }
-    }, 400);
+    }, 150);
     return () => {
       cancelled = true;
       window.clearTimeout(timer);
@@ -396,6 +482,7 @@ export default function useHistoricalMode({
   }, [historicalHour, historicalStepMinutes, isHistoricalMode, prefetchHistoricalHours]);
 
   return {
+    alignHistoricalTimeToNow,
     commitHistoricalHour,
     commitHistoricalPosition,
     historicalLanternQuery,
@@ -403,6 +490,7 @@ export default function useHistoricalMode({
     historicalMapQuery,
     historicalWindow,
     prefetchHistoricalHours,
+    scrubHistoricalPosition: scrubber.scrub,
     selectHistoricalDate,
   };
 }

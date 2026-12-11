@@ -3,14 +3,24 @@ import { HISTORICAL_DEFAULT_STEP_MINUTES } from '../historicalNight';
 import HistoricalDateBar from '../../../components/map/HistoricalDateBar';
 import { mapPanelInsetClass } from '../../../components/map/mapPanelLayout';
 
+const INCIDENT_NIGHT_SPAN = Object.freeze({ from: '19:00', to: '07:00' });
+
 // Moved verbatim out of MapView.jsx; every prop is a MapView value of the same name.
 export default function MapModeBar({
+  alignHistoricalTimeToNow,
+  carryHistoricalIntoLive,
+  carryLiveIntoHistorical,
   historicalDate,
+  incidentDate,
   incidentNight,
   isHistoricalMode,
+  isIncidentMode,
   mapTimelineMode,
+  parkForIncidents,
   resetToDefaultCamera,
+  restoreFromIncidents,
   selectHistoricalDate,
+  selectIncidentDate,
   setHistoricalStepMinutes,
   setIsLanternDetailExpanded,
   setMapTimelineMode,
@@ -56,21 +66,45 @@ export default function MapModeBar({
                 onFocus={() => warmTimelineMode(key)}
                 onClick={() => {
                   if (mapTimelineMode !== key) {
+                    // Live -> Historical while Live is looking at lanterns (a
+                    // lantern open, an area open, or zoomed in to the poles)
+                    // keeps the place: same camera, same area with its
+                    // lanterns, same lantern (liveHistoricalCarry.js, user
+                    // 27 Nov 2026). Historical -> Live keeps it the same way
+                    // (user, 30 Nov 2026: the lanterns must not disappear).
+                    // Run before the mode changes: each reads the selection
+                    // and camera of the mode being left.
+                    //
+                    // Through Incidents the place is parked on the way in and
+                    // brought back on the way out, to Live or Historical
+                    // (user, 3 Dec 2026: the lantern must not disappear).
+                    if (key === 'incidents') parkForIncidents?.();
+                    const keepsPlace =
+                      (key === 'history' &&
+                        mapTimelineMode === 'live' &&
+                        Boolean(carryLiveIntoHistorical?.())) ||
+                      (key === 'live' &&
+                        mapTimelineMode === 'history' &&
+                        Boolean(carryHistoricalIntoLive?.())) ||
+                      (key !== 'incidents' &&
+                        mapTimelineMode === 'incidents' &&
+                        Boolean(restoreFromIncidents?.(key)));
                     setSelectedNode(null);
                     setIsLanternDetailExpanded(false);
                     if (key === 'incidents') incidentNight.reset();
                     setMapTimelineMode(key);
                     setParliamentVisualTarget(null);
-                    setSelectedParliament(null);
+                    if (!keepsPlace) setSelectedParliament(null);
                     setSelectedGroup(null);
                     setSelectedAffectedRoad(null);
                     /*
-                     * EVERY mode switch lands on the same default full-map
-                     * camera: getFullMapCameraOptions, the KL outline fitted
-                     * to the open panels, which first load jumps to and
+                     * Every other mode switch lands on the same default
+                     * full-map camera: getFullMapCameraOptions, the KL outline
+                     * fitted to the open panels, which first load jumps to and
                      * resetSelection returns to. Live,
                      * Historical and Incidents are three views of one city, so
-                     * switching between them must not move the ground.
+                     * switching between them must not move the ground -- and a
+                     * kept place does not move it at all.
                      *
                      * Two earlier attempts got this wrong and are worth not
                      * repeating. fitToAllLanterns fits the KL_DEFAULT_BOUNDS
@@ -81,14 +115,17 @@ export default function MapModeBar({
                      * island to Kuala Lumpur and the camera pulled back to the
                      * whole globe.
                      */
-                    resetToDefaultCamera(750);
+                    if (!keepsPlace) resetToDefaultCamera(750);
                     if (key === 'history' || key === 'incidents') {
                       syncHistoricalViewport();
                     }
                     // Hourly steps on entry: the granularity the snapshot
-                    // itself has, so a press always changes the map.
+                    // itself has, so a press always changes the map. Until the
+                    // operator picks a time, the hour under way (21:15 opens
+                    // 21:00-22:00, user 27 Nov 2026).
                     if (key === 'history') {
                       setHistoricalStepMinutes(HISTORICAL_DEFAULT_STEP_MINUTES);
+                      alignHistoricalTimeToNow?.();
                     }
                   }
                 }}
@@ -112,6 +149,17 @@ export default function MapModeBar({
               <HistoricalDateBar
                 historicalDate={historicalDate}
                 onSelectDate={selectHistoricalDate}
+              />
+            </div>
+          )}
+          {/* The Incidents tab picks its operation night the same way and in
+              the same place (user, 3 Dec 2026), not in the right panel. */}
+          {isIncidentMode && (
+            <div className="mt-2">
+              <HistoricalDateBar
+                historicalDate={incidentDate}
+                onSelectDate={selectIncidentDate}
+                span={INCIDENT_NIGHT_SPAN}
               />
             </div>
           )}

@@ -5,7 +5,6 @@ import { searchHistoricalLanterns } from '../../api/analytics';
 import { AlertTriangle, ArrowDown, ArrowUp, Minus } from 'lucide-react';
 import MapSidePanel, { SidebarSearchInput } from './MapSidePanel';
 import ParliamentListRow from './ParliamentListRow';
-import HistoricalTimeControls from './HistoricalTimeControls';
 import {
   CountLegend,
   FilterRow,
@@ -40,26 +39,23 @@ const ALL_FAULTS = { key: 'ALL_FAULTS', label: 'All Faults', color: '#06b6d4' };
 /*
  * The faults-per-hour section of the Historical right panel: the hour's fault
  * count against the day before, the trend chart (a click moves to that
- * hour), the peak hour and the snapshot's own controls. It sits under the
+ * hour) and the peak hour. The "Reviewing" card that ended it was removed
+ * (user, 4 Dec 2026): the rail's stamp already says which hour is shown. It sits under the
  * live panel's sections, which MapView renders for the reviewed hour.
  */
 export function HistoricalTrendSection({
   historicalDate,
   historicalHour,
-  historicalMinute,
   commitHistoricalHour,
   historicalMapBaseParams,
   parliamentName = null,
-  isSnapshotPending,
-  isSnapshotFetching,
-  affectedLanterns,
-  areaBars,
-  snapshotMode,
   // The panel rows picked, and their name: the chart then plots that row's
   // figure hour by hour (user, 2026-10-20), from the same classification.
   rowTokens = [],
   rowLabel = null,
   groupName = null,
+  // The picked row's lanterns are still loading: its hourly chart waits.
+  holdRowSeries = false,
 }) {
   const selectedFaultType = ALL_FAULTS.key;
   const allFaults = useHistoricalTrend(
@@ -74,6 +70,7 @@ export function HistoricalTrendSection({
     parliament: parliamentName,
     group: groupName,
     tokens: rowTokens,
+    wait: holdRowSeries,
   });
   const forRow = row.active;
   const trendData = forRow ? row.trendData : allFaults.trendData;
@@ -161,12 +158,6 @@ export function HistoricalTrendSection({
         : 'text-slate-400';
 
   const currentHourCount = reviewedHourPoint ? pointCount(reviewedHourPoint) : null;
-  // What the map should be showing this hour. Blackout's trend count is
-  // groups, while the map shows the critical faults inside them.
-  const reviewedTrendCount =
-    selectedFaultType === 'BLACKOUT'
-      ? (reviewedHourPoint?.blackout_lanterns ?? null)
-      : currentHourCount;
   const maxHourValue = maxFaultHour ? Math.max(0, Number(pointCount(maxFaultHour) || 0)) : 0;
 
   return (
@@ -256,19 +247,6 @@ export function HistoricalTrendSection({
           </span>
         </div>
       )}
-
-      <HistoricalTimeControls
-        historicalDate={historicalDate}
-        historicalHour={historicalHour}
-        historicalMinute={historicalMinute}
-        detectedOnTrend={reviewedTrendCount}
-        isPending={isSnapshotPending}
-        isFetching={isSnapshotFetching}
-        affectedLanterns={affectedLanterns}
-        areaBars={areaBars}
-        mode={snapshotMode}
-        selectedFaultType={selectedFaultType}
-      />
     </div>
   );
 }

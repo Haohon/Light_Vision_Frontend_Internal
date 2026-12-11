@@ -18,7 +18,7 @@ import {
   StatusDot,
   SummaryTile,
 } from './MapPanelPrimitives';
-import { PanelHintsContext } from './panelHintsContext';
+import { HINTS_AS_HOVER, PanelHintsContext, hintTitle } from './panelHintsContext';
 import {
   CARD_INTERACTIVE,
   CARD_SELECTED,
@@ -160,7 +160,10 @@ function MapDataPanel({
    * nothing detects it yet.
    */
   const counts = stateCounts;
-  const showHints = arePanelHintsVisible();
+  // The rows' explanations are hover tooltips, not lines under the labels
+  // (8 Dec 2026, user: "remove all this sub word from the live map right side
+  // bar for every role"). DBKL gets neither (user, 3 Nov).
+  const hintMode = arePanelHintsVisible() ? HINTS_AS_HOVER : false;
   const countsPending =
     isLiveDataLoading || isLiveDataUnavailable || !counts || counts.loading === true;
   const count = (value) =>
@@ -301,7 +304,7 @@ function MapDataPanel({
       openLabel="Show Map Data"
       closeLabel="Hide Map Data"
     >
-      <PanelHintsContext.Provider value={showHints}>
+      <PanelHintsContext.Provider value={hintMode}>
         <div className={PANEL_BODY}>
           {loadingNote && (
             <p
@@ -367,7 +370,7 @@ function MapDataPanel({
                 by the lantern's own lit cycle starting or ending -- inferred,
                 and ringed on the map, until a heartbeat confirms it. A fault
                 does not change it; faults are in the sections below. */}
-            <div className="space-y-1.5">
+            <div className="space-y-1">
               <FilterRow
                 {...rowFilterProps(STATE_FILTER.ON, 'lanterns switched on')}
                 swatch={<StatusDot className="h-2.5 w-2.5 bg-[#eab308]" />}
@@ -425,8 +428,13 @@ function MapDataPanel({
             <div className="grid grid-cols-2 gap-2">
               {CONTROL_SOURCE_TILES.map((tile) => {
                 const Icon = tile.icon;
+                const filterProps = rowFilterProps(tile.token, tile.filterLabel);
                 return (
-                  <ControlTile key={tile.key} {...rowFilterProps(tile.token, tile.filterLabel)}>
+                  <ControlTile
+                    key={tile.key}
+                    {...filterProps}
+                    title={hintTitle(hintMode, filterProps.title, tile.hint)}
+                  >
                     <span
                       className={`flex items-center gap-1.5 text-left text-[12px] font-bold ${TEXT_STRONG}`}
                     >
@@ -441,11 +449,6 @@ function MapDataPanel({
                     >
                       {controlCount(counts?.control?.[tile.key])}
                     </strong>
-                    {showHints && (
-                      <span className={`block text-left text-[10px] ${TEXT_MUTED}`}>
-                        {tile.hint}
-                      </span>
-                    )}
                   </ControlTile>
                 );
               })}

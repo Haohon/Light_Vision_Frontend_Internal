@@ -159,6 +159,27 @@ export default function useMapCamera({
     syncHistoricalLanternZoomMode(mapRef.current);
   }, [isHistoricalMode, syncHistoricalLanternZoomMode, mapRef]);
 
+  // Coming back to Live with the place kept (liveHistoricalCarry.js, user
+  // 30 Nov 2026) does not move the camera either, so no settle runs: Live's
+  // own gates -- poles, 3D poles and the area they are built for -- are read
+  // off the zoom the map already sits at, or the lanterns stay hidden until
+  // the operator nudges the map.
+  useEffect(() => {
+    if (usesHistoricalSnapshot) return;
+    const map = mapRef.current;
+    if (!map?.getZoom) return;
+    syncFullMapZoomMode(map);
+    syncLive3dZoomMode(map);
+    if (live3dZoomModeRef.current) syncDetailedViewportBounds(map);
+  }, [
+    usesHistoricalSnapshot,
+    syncFullMapZoomMode,
+    syncLive3dZoomMode,
+    syncDetailedViewportBounds,
+    live3dZoomModeRef,
+    mapRef,
+  ]);
+
   const handleMoveStart = useCallback(
     (event) => {
       if (event?.initialCameraFit) return;

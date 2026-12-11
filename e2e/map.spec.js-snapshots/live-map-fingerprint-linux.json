@@ -265,7 +265,17 @@
         "late-power-on-zone-glow",
         "late-power-on-zone-outline",
         "late-power-on-member-ring",
-        "historical-issue-area-column"
+        "lantern-shadow-pool",
+        "lantern-shadow",
+        "lantern-shadow-close",
+        "lantern-core",
+        "lantern-filter-match-ring",
+        "lantern-new-install-ring",
+        "lantern-new-install-badge",
+        "lantern-fault-overview-icon",
+        "lantern-selection-highlight",
+        "affected-selection-highlight",
+        "lantern-out-of-service-icon"
       ],
       "boundaryLayers": [
         "parliament-fill",
@@ -273,9 +283,12 @@
         "parliament-line"
       ],
       "features": {
+        "affected-selection-source": 0,
         "blackout-member-source": 0,
         "blackout-zone-source": 0,
-        "historical-issue-area-source": 0,
+        "lantern-dots-source": 0,
+        "lantern-out-of-service-source": 0,
+        "lantern-selection-source": 0,
         "late-power-on-member-source": 0,
         "late-power-on-zone-source": 0,
         "parliament-labels-source": 11,
@@ -284,7 +297,7 @@
     },
     "statusPanel": [
       "Status & Issues",
-      "ALL KUALA LUMPUR · 25 OCT 2026 · HH:MM",
+      "SEPUTEH · 25 OCT 2026 · HH:MM",
       "OPERATING STATE",
       "40489",
       "REGISTERED ASSETS",

@@ -1,14 +1,16 @@
 /* eslint-disable react/prop-types */
 import { useState } from 'react';
-import { useQuery } from '@tanstack/react-query';
+import { useQuery, useQueryClient } from '@tanstack/react-query';
 import {
   AlertTriangle,
   Ban,
   CalendarClock,
+  ChevronDown,
   CircleCheck,
   CircleX,
   Eye,
   EyeOff,
+  History,
   ImagePlus,
   Undo2,
   X,
@@ -37,6 +39,9 @@ import { getAssetLifecycleSettings } from '../../../api/settings';
 import { queryKeys } from '../../../query/queryKeys';
 import { getHeartbeatTimeMs, isRecordFreshForDisplay } from '../../../utils/lanternStatus';
 import { OUT_OF_SERVICE_COLOR } from '../outOfServiceIcon';
+import { TimelineEvents, TimelineGlance, TimelineHeadline } from './FieldReportTimeline';
+import { useFieldReportTimeline } from '../hooks/useFieldReportTimeline';
+import { reportIdentitySet, withFieldReportHidden } from '../fieldReportMapPatch';
 
 /*
  * The Lantern Details drawer's "Field report" tab.
@@ -212,24 +217,6 @@ async function uploadPhotos(reportId, files, kind) {
   }
   return failed;
 }
-
-function DetailLine({ label, children }) {
-  return (
-    <div className="flex min-w-0 gap-2 text-[11px]">
-      <span className="w-24 shrink-0 font-black uppercase tracking-[0.06em] text-slate-500 dark:text-slate-400">
-        {label}
-      </span>
-      <span className="min-w-0 font-semibold text-slate-800 [overflow-wrap:anywhere] dark:text-slate-100">
-        {children}
-      </span>
-    </div>
-  );
-}
-
-const placeLine = (report) =>
-  [report.pole_id ? `Pole ${report.pole_id}` : null, report.jalan, report.parlimen]
-    .filter(Boolean)
-    .join(' · ');
 
 // "Asset Lifecycle Review" (the user's operator input card, 2026-10-15): the
 // four answers at the end of a project / construction or accident pole
@@ -516,47 +503,11 @@ function LifecycleReviewCard({ report, onDone, onCancel }) {
   );
 }
 
-const LIFECYCLE_ACTION_LABELS = Object.freeze({
-  extended: 'Last extended',
-  decommissioned: 'Decommissioned',
-  updated: 'Status updated',
-});
-
-// The lifecycle period of a project / construction or accident report, and
-// what was last done about it.
-function LifecycleLines({ report }) {
-  const actionLabel = LIFECYCLE_ACTION_LABELS[report.lifecycle_action];
-  if (!report.lifecycle_ends_at && !actionLabel) return null;
-  return (
-    <>
-      {report.lifecycle_ends_at && (
-        <DetailLine label="Period">
-          {report.lifecycle_days ? `${report.lifecycle_days} days · ` : ''}
-          {report.review_due ? 'ended' : 'ends'} {formatReportDate(report.lifecycle_ends_at)} (
-          {relativeDays(report.lifecycle_ends_at)})
-          {Number(report.extended_count) > 0
-            ? ` · extended ${report.extended_count} time${Number(report.extended_count) === 1 ? '' : 's'}`
-            : ''}
-        </DetailLine>
-      )}
-      {actionLabel && (
-        <DetailLine label={actionLabel}>
-          {formatReportTime(report.lifecycle_action_at)}
-          {report.lifecycle_action_by_name ? ` by ${report.lifecycle_action_by_name}` : ''}
-          {report.previous_problem_type && report.lifecycle_action !== 'extended'
-            ? ` · was ${FIELD_REPORT_PROBLEM_LABELS[report.previous_problem_type] || report.previous_problem_type}`
-            : ''}
-          {report.lifecycle_note ? ` · ${report.lifecycle_note}` : ''}
-        </DetailLine>
-      )}
-    </>
-  );
-}
-
 // A decommissioned lantern can be taken off the live map (user, 2026-10-16).
 // It stays listed under Asset conditions > Decommissioned, where picking the
 // row shows it again, and search still finds it.
 function MapVisibilityControl({ report, canManage, onChanged }) {
+  const queryClient = useQueryClient();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const hidden = report.hidden_from_map === true;
@@ -564,8 +515,15 @@ function MapVisibilityControl({ report, canManage, onChanged }) {
     setBusy(true);
     setError('');
     try {
-      await setFieldReportMapVisibility(report.id, !hidden);
-      onChanged();
+      const saved = await setFieldReportMapVisibility(report.id, !hidden);
+      // The live map follows at once (fieldReportMapPatch.js). Its next
+      // regular refresh confirms it: asked for at once, an overview answered
+      // from the API's overlay of before the click put the old state back.
+      const nowHidden = saved?.hidden_from_map ?? !hidden;
+      queryClient.setQueriesData({ queryKey: queryKeys.analytics.overviews }, (data) =>
+        withFieldReportHidden(data, reportIdentitySet(report), nowHidden),
+      );
+      onChanged({ refreshMap: false });
     } catch (toggleError) {
       setError(errorText(toggleError, 'Could not change this. Try again.'));
     } finally {
@@ -590,7 +548,7 @@ function MapVisibilityControl({ report, canManage, onChanged }) {
   );
 }
 
-function OpenReport({ node, report, canManage, onChanged }) {
+function OpenReport({ node, report, canManage, onChanged, identities, lastReadingMs }) {
   // null, 'repaired' or 'cancelled' (closing), or 'review' (the lifecycle
   // review card, open by itself once the period has ended).
   const [closing, setClosing] = useState(null);
@@ -602,6 +560,8 @@ function OpenReport({ node, report, canManage, onChanged }) {
   const showReview = reviewed && (report.review_due || closing === 'review');
   // An issue added by hand keeps the lantern in service (6 Nov).
   const isIssue = isFieldIssueReportType(report.problem_type);
+  // The report's life on one axis and its events (user, 23 Nov 2026).
+  const timeline = useFieldReportTimeline({ report, identities, lastReadingMs });
 
   // The node has sent a reading since the report: maybe fixed or replaced.
   // Only a prompt -- a broken node can still report.
@@ -631,30 +591,7 @@ function OpenReport({ node, report, canManage, onChanged }) {
 
   return (
     <div className="space-y-2">
-      {isIssue ? (
-        <div className="flex flex-wrap items-center gap-2">
-          <span className="grid h-6 w-6 place-items-center rounded-full bg-rose-600 text-white">
-            <AlertTriangle className="h-3.5 w-3.5" strokeWidth={2.5} />
-          </span>
-          <span className="text-sm font-black text-slate-900 dark:text-white">Reported issue</span>
-          <span className="rounded border border-rose-400/40 bg-rose-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-rose-700 dark:text-rose-200">
-            {FIELD_ISSUE_LABELS[report.problem_type]}
-          </span>
-        </div>
-      ) : (
-        <div className="flex flex-wrap items-center gap-2">
-          <span
-            className="grid h-6 w-6 place-items-center rounded-full text-white"
-            style={{ backgroundColor: OUT_OF_SERVICE_COLOR }}
-          >
-            <X className="h-3.5 w-3.5" strokeWidth={3} />
-          </span>
-          <span className="text-sm font-black text-slate-900 dark:text-white">Out of service</span>
-          <span className="rounded border border-slate-400/40 bg-slate-500/15 px-1.5 py-0.5 text-[9px] font-black uppercase tracking-[0.08em] text-slate-600 dark:text-slate-300">
-            {FIELD_REPORT_PROBLEM_LABELS[report.problem_type] || 'Problem'}
-          </span>
-        </div>
-      )}
+      <TimelineHeadline headline={timeline?.headline} />
       <p className="text-[11px] font-semibold text-slate-500 dark:text-slate-400">
         {isIssue
           ? `Counted under ${FIELD_ISSUE_ROW[report.problem_type]} until someone closes this report. The lantern stays in service and keeps its own ON / OFF.`
@@ -675,24 +612,8 @@ function OpenReport({ node, report, canManage, onChanged }) {
           </span>
         </div>
       )}
-      <div className="space-y-1 rounded-lg border border-slate-200/80 bg-white/60 p-2 dark:border-slate-700/70 dark:bg-slate-900/50">
-        <DetailLine label="Found on site">{formatReportTime(report.found_at)}</DetailLine>
-        <DetailLine label="Reported by">
-          {report.reported_by_name || 'Unknown'} · entered {formatReportTime(report.reported_at)}
-        </DetailLine>
-        {placeLine(report) && <DetailLine label="Place">{placeLine(report)}</DetailLine>}
-        {report.note && <DetailLine label="Note">{report.note}</DetailLine>}
-        <LifecycleLines report={report} />
-      </div>
-      <PhotoStrip report={report} kind="report" />
-      {(report.photos || []).some((photo) => photo.kind === 'review') && (
-        <div>
-          <span className={LABEL_CLASS}>Review photos</span>
-          <div className="mt-1">
-            <PhotoStrip report={report} kind="review" />
-          </div>
-        </div>
-      )}
+      <TimelineGlance timeline={timeline} />
+      <TimelineEvents timeline={timeline} reportId={report.id} />
       {report.problem_type === 'decommissioned' && (
         <MapVisibilityControl report={report} canManage={canManage} onChanged={onChanged} />
       )}
@@ -1119,16 +1040,24 @@ function NewReportForm({ node, onChanged }) {
   );
 }
 
-function PastReports({ reports }) {
-  if (!reports.length) return null;
+// An earlier report's timeline, mounted only when opened: its fault lookup
+// runs then and not before.
+function PastReportTimeline({ report, identities, lastReadingMs }) {
+  const timeline = useFieldReportTimeline({ report, identities, lastReadingMs });
   return (
-    <div className="space-y-1">
-      <h4 className={LABEL_CLASS}>Earlier reports</h4>
-      {reports.map((report) => (
-        <div
-          key={report.id}
-          className="rounded-lg border border-slate-200/80 bg-white/50 px-2 py-1.5 text-[11px] dark:border-slate-700/70 dark:bg-slate-900/40"
-        >
+    <div className="mt-2 space-y-2 border-t border-slate-200/80 pt-2 dark:border-slate-700/70">
+      <TimelineGlance timeline={timeline} />
+      <TimelineEvents timeline={timeline} reportId={report.id} />
+    </div>
+  );
+}
+
+function PastReport({ report, identities, lastReadingMs }) {
+  const [open, setOpen] = useState(false);
+  return (
+    <div className="rounded-lg border border-slate-200/80 bg-white/50 px-2 py-1.5 text-[11px] dark:border-slate-700/70 dark:bg-slate-900/40">
+      <div className="flex items-start gap-2">
+        <div className="min-w-0 flex-1">
           <div className="font-black text-slate-800 dark:text-slate-100">
             {report.problem_type === INSTALLATION_REPORT_TYPE
               ? 'Newly installed'
@@ -1148,10 +1077,41 @@ function PastReports({ reports }) {
               : ''}
             {report.close_note ? ` · ${report.close_note}` : ''}
           </div>
-          <div className="mt-1 flex flex-wrap gap-1.5">
-            <PhotoStrip report={report} />
-          </div>
         </div>
+        <button
+          type="button"
+          onClick={() => setOpen((value) => !value)}
+          aria-expanded={open}
+          className="inline-flex shrink-0 items-center gap-1 rounded-md border border-slate-300/80 px-1.5 py-0.5 text-[10px] font-black uppercase tracking-[0.06em] text-slate-600 transition hover:bg-slate-100 dark:border-slate-600 dark:text-slate-300 dark:hover:bg-slate-800"
+        >
+          <History className="h-3 w-3" />
+          Timeline
+          <ChevronDown className={`h-3 w-3 transition ${open ? 'rotate-180' : ''}`} />
+        </button>
+      </div>
+      {open ? (
+        <PastReportTimeline report={report} identities={identities} lastReadingMs={lastReadingMs} />
+      ) : (
+        <div className="mt-1 flex flex-wrap gap-1.5">
+          <PhotoStrip report={report} />
+        </div>
+      )}
+    </div>
+  );
+}
+
+function PastReports({ reports, identities, lastReadingMs }) {
+  if (!reports.length) return null;
+  return (
+    <div className="space-y-1">
+      <h4 className={LABEL_CLASS}>Earlier reports</h4>
+      {reports.map((report) => (
+        <PastReport
+          key={report.id}
+          report={report}
+          identities={identities}
+          lastReadingMs={lastReadingMs}
+        />
       ))}
     </div>
   );
@@ -1162,8 +1122,15 @@ export default function FieldReportPanel({
   reports = [],
   isLoading = false,
   loadError = null,
+  // Close, review or hide the open report (incidents.manage).
   canManage = false,
+  // Add a report: incidents.manage or fieldreports.create (DBKL).
+  canAdd = canManage,
   onChanged,
+  // Every alias the rule engine may have filed the lantern under, for the
+  // system's faults on the timeline, and the card's Last Update.
+  identities = '',
+  lastReadingMs = null,
 }) {
   const openReport = reports.find((report) => report.status === 'open') || null;
   const pastReports = reports.filter((report) => report.status !== 'open');
@@ -1201,18 +1168,21 @@ export default function FieldReportPanel({
           report={openReport}
           canManage={canManage}
           onChanged={onChanged}
+          identities={identities}
+          lastReadingMs={lastReadingMs}
         />
       )}
-      {!openReport && !loadError && canManage && (
+      {!openReport && !loadError && canAdd && (
         // Keyed on the lantern: a form half-filled for one must not carry over to the next.
         <NewReportForm key={`new-${nodeKey}`} node={node} onChanged={onChanged} />
       )}
-      {!openReport && !loadError && !canManage && (
+      {!openReport && !loadError && !canAdd && (
         <p className="rounded-lg border border-slate-200/70 bg-slate-50/60 p-2 text-xs font-bold text-slate-500 dark:border-slate-800 dark:bg-slate-950/40 dark:text-slate-400">
-          No open report for this lantern. Reporting a problem needs an operator or manager account.
+          No open report for this lantern. Reporting a problem needs an operator, manager or DBKL
+          account.
         </p>
       )}
-      <PastReports reports={pastReports} />
+      <PastReports reports={pastReports} identities={identities} lastReadingMs={lastReadingMs} />
     </div>
   );
 }

@@ -11,17 +11,9 @@ import test from 'node:test';
  */
 const read = (path) => readFileSync(new URL(`../${path}`, import.meta.url), 'utf8');
 const hook = read('src/features/statistics/hooks/useStatisticsData.js');
-// The page and the sections moved out of it verbatim (11 Nov 2026): one page.
-const page = [
-  'src/components/StatisticsPage.jsx',
-  'src/features/statistics/components/NightOverviewSection.jsx',
-  'src/features/statistics/components/NightSwitchOnSection.jsx',
-  'src/features/statistics/components/NightLanternsSection.jsx',
-  'src/features/statistics/components/NightHistorySection.jsx',
-]
-  .map(read)
-  .join('\n');
-const overview = read('src/features/statistics/components/NightOverview.jsx');
+const page = read('src/components/StatisticsPage.jsx');
+// Since 10 Dec 2026 the night is drawn as charts (the old "Test" tab).
+const glance = read('src/features/statistics/components/NightGlanceTab.jsx');
 const header = read('src/features/statistics/components/StatisticsHeader.jsx');
 
 test('the night summary comes without its lantern rows, which load on their own', () => {
@@ -50,25 +42,15 @@ test('the latest night is fetched ahead of the click', () => {
   );
 });
 
-test('while it loads the overview keeps its loaded layout, with placeholders for the numbers', () => {
-  assert.match(page, /<NightOverview\s+loading=\{nightLoading\}/);
-  // The live-map sections exist while loading, so the older cards never stand in.
-  assert.match(page, /const nightDimensionGroups =\s*nightDimensions \|\| nightLoading\s*\?\s*\[/);
-  assert.match(overview, /loading\s*\?\s*\(?\s*<Shimmer/);
-  // The donut sweeps in as Today's does: mounted when the numbers are in and
-  // it is in view, at a fixed size (a ResponsiveContainer could measure 0).
-  assert.match(overview, /loading \|\| !slices\.length \? \(/);
-  assert.match(
-    overview,
-    /<LazyChartMount>\s*<PieChart width=\{DONUT_SIZE\} height=\{DONUT_SIZE\}>/,
-  );
-  assert.doesNotMatch(page, /<PieChart/);
+test('while it loads, the night shows grey placeholders, never zeros', () => {
+  assert.match(page, /loading=\{Boolean\(statisticsQuery\.nightLoading\)\}/);
+  assert.match(glance, /if \(loading\) \{\s*return \(\s*<div className="grid gap-3">\s*<Waiting/);
 });
 
 test('the parts that list lanterns say they are loading rather than showing none', () => {
-  assert.match(page, /nightLanternsLoading \?\s*\(?\s*<TableLoadingRows columns=\{8\} \/>/);
-  assert.match(page, /nightLanternsLoading \?\s*\(?\s*<TableLoadingRows columns=\{6\} \/>/);
-  assert.match(page, /<LoadingPanel\s+label="Loading each lantern's night…"/);
+  assert.match(page, /rowsLoading=\{Boolean\(statisticsQuery\.nightLanternsLoading\)\}/);
+  // The late-on, early-off, crew and silent cards wait for the lantern rows.
+  assert.equal((glance.match(/rowsLoading \? \(\s*<Waiting/g) || []).length, 4);
   // The export lists every lantern, so it waits for them.
   assert.match(header, /disabled: !nightTotal \|\| nightLanternsLoading/);
 });

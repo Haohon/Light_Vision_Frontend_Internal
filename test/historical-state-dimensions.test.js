@@ -201,3 +201,78 @@ test('Historical: a Node degraded lantern has its own row and is drawn as a node
     ['N1'],
   );
 });
+
+// The API's own field order takes the one-literal-per-lantern decoder (20 Nov
+// 2026: the city's ~40,000 lanterns took 220-300 ms field by field). It must
+// give exactly what the field-by-field fill gave.
+const API_FIELDS = [...FIELDS, 'last_heartbeat_at'];
+const referenceDecode = (fields, points) =>
+  points.map((values, index) => {
+    const record = {};
+    fields.forEach((field, column) => {
+      record[field] = values[column] ?? null;
+    });
+    record.id = record.identity_key;
+    record.lon = record.lng;
+    record.historical_index = index;
+    if (record.lifecycle) record.field_report_id = true;
+    return record;
+  });
+
+test('the API field order decodes exactly as the field-by-field fill did', () => {
+  const points = [
+    [...row(), '2026-11-19T12:00:00.000Z'],
+    [...row({ identity_key: 'A2', operating: 'LIFECYCLE', lifecycle: 'PROJECT' }), null],
+    [...row({ identity_key: 'A3', device: 'LANTERN', rule_id: 'R08', fresh: true }), undefined],
+    ['A4', 'A4'],
+  ];
+  // An API from before 27 Nov 2026 sends no review_due: none is due.
+  assert.deepEqual(
+    decodeHistoricalPoints(API_FIELDS, points),
+    referenceDecode(API_FIELDS, points).map((record) => ({ ...record, review_due: null })),
+  );
+  const [, outOfService, , short] = decodeHistoricalPoints(API_FIELDS, points);
+  assert.equal(outOfService.field_report_id, true);
+  assert.equal('field_report_id' in short, false);
+  assert.equal(short.lng, null);
+  assert.equal(short.last_heartbeat_at, null);
+});
+
+test('an unknown field order still decodes by name', () => {
+  const fields = [...API_FIELDS].reverse();
+  const points = [[...row({ identity_key: 'B1', lng: 101.5 }), 'x'].reverse()];
+  const [record] = decodeHistoricalPoints(fields, points);
+  assert.deepEqual(record, referenceDecode(fields, points)[0]);
+  assert.equal(record.identity_key, 'B1');
+  assert.equal(record.lon, 101.5);
+});
+
+// Since 27 Nov 2026 the API sends review_due last: the Pending Review row
+// counted 0 (and its filter showed nothing) whenever the lanterns were here,
+// though the API's own counts had 16.
+const API_FIELDS_WITH_REVIEW = [...API_FIELDS, 'review_due'];
+
+test('the API field order with review_due decodes as the field-by-field fill did', () => {
+  const points = [
+    [...row(), '2026-11-19T12:00:00.000Z', null],
+    [...row({ identity_key: 'R2', operating: 'LIFECYCLE', lifecycle: 'PROJECT' }), null, true],
+  ];
+  assert.deepEqual(
+    decodeHistoricalPoints(API_FIELDS_WITH_REVIEW, points),
+    referenceDecode(API_FIELDS_WITH_REVIEW, points),
+  );
+});
+
+test('a lantern due for review counts in Pending Review and its filter shows it', () => {
+  const records = decodeHistoricalPoints(API_FIELDS_WITH_REVIEW, [
+    [...row({ identity_key: 'P1', operating: 'LIFECYCLE', lifecycle: 'PROJECT' }), null, true],
+    [...row({ identity_key: 'P2', operating: 'LIFECYCLE', lifecycle: 'PROJECT' }), null, null],
+  ]);
+  assert.equal(countHistoricalRecords(records).lifecycleReviewDue, 1);
+  assert.deepEqual(
+    records
+      .filter((record) => matchesHistoricalFilter(record, STATE_FILTER.LIFECYCLE_REVIEW_DUE))
+      .map((record) => record.identity_key),
+    ['P1'],
+  );
+});

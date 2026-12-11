@@ -27,7 +27,7 @@ export const ROLE_DEFINITIONS = {
     id: 'dbkl',
     label: 'DBKL',
     description:
-      'Read-only monitoring and reporting. The live map shows every issue; statuses not yet confirmed by a heartbeat are not ringed.',
+      'Monitoring and reporting, and can add field reports. The live map shows every issue; statuses not yet confirmed by a heartbeat are not ringed.',
     tone: 'bg-sky-600 text-white',
   },
   viewer: {

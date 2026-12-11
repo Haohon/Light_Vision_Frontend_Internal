@@ -1,6 +1,7 @@
 /* eslint-disable react/prop-types */
 import { memo } from 'react';
-import { MAP_PANEL_WIDTH } from './mapPanelLayout';
+import { MAP_PANEL_DOCK, MAP_PANEL_WIDTH } from './mapPanelLayout';
+import { MAP_PANEL_SURFACE, MAP_PANEL_TAB_SURFACE } from './mapPanelStyles';
 import {
   ArrowLeft,
   PanelLeftClose,
@@ -13,24 +14,27 @@ import {
 // The live and historical navigators are different tools over the same map, so
 // they share one shell: the collapsed reopen affordance, the slide-in section,
 // and the header with its optional back button. Only the body differs.
+//
+// The panels dock against the menu bar, their screen edge and the bottom of the
+// window (MAP_PANEL_DOCK). A hidden panel leaves a tab in its top corner.
 
 const SIDE_STYLE = {
   left: {
-    container: 'left-3',
+    ...MAP_PANEL_DOCK.left,
     reopenAnchor: 'left-0',
     reopenHidden: '-translate-x-5',
+    tabCorners: 'rounded-r-xl',
     origin: 'origin-left',
-    shadow: 'dark:shadow-[12px_0_32px_rgba(2,6,23,0.52)]',
     closedTransform: '-translate-x-[105%]',
     OpenIcon: PanelLeftOpen,
     CloseIcon: PanelLeftClose,
   },
   right: {
-    container: 'right-3',
+    ...MAP_PANEL_DOCK.right,
     reopenAnchor: 'right-0',
     reopenHidden: 'translate-x-5',
+    tabCorners: 'rounded-l-xl',
     origin: 'origin-right',
-    shadow: 'dark:shadow-[-12px_0_32px_rgba(2,6,23,0.52)]',
     closedTransform: 'translate-x-[105%]',
     OpenIcon: PanelRightOpen,
     CloseIcon: PanelRightClose,
@@ -40,7 +44,7 @@ const SIDE_STYLE = {
 function MapSidePanel({
   side = 'left',
   width = MAP_PANEL_WIDTH,
-  bottomInset = 56,
+  bottomInset = 0,
   isOpen,
   onOpen,
   onClose,
@@ -49,7 +53,10 @@ function MapSidePanel({
   onBack,
   openLabel,
   closeLabel,
-  surfaceClassName = 'dark:bg-slate-950/85',
+  // One solid colour over the dark and light basemaps alike (mapPanelStyles).
+  surfaceClassName = MAP_PANEL_SURFACE,
+  // The reopen tab's, matching the panel.
+  tabSurfaceClassName = MAP_PANEL_TAB_SURFACE,
   children,
 }) {
   const style = SIDE_STYLE[side] || SIDE_STYLE.left;
@@ -70,12 +77,12 @@ function MapSidePanel({
 
   return (
     <div
-      className={`absolute ${style.container} top-3 z-20 hidden max-w-[calc(100vw-1.5rem)] pointer-events-none lg:block`}
+      className={`absolute ${style.edge} top-0 z-20 hidden max-w-full pointer-events-none lg:block`}
       style={{ width, bottom: bottomInset }}
     >
       <button
         onClick={onOpen}
-        className={`absolute ${style.reopenAnchor} top-0 pointer-events-auto flex h-11 w-11 items-center justify-center rounded-xl border border-slate-200 bg-white/90 text-slate-800 shadow-xl backdrop-blur-xl transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:scale-105 hover:bg-white active:scale-95 dark:border-white/15 dark:bg-slate-950/85 dark:text-slate-200 dark:hover:bg-slate-900
+        className={`absolute ${style.reopenAnchor} top-0 pointer-events-auto flex h-11 w-11 items-center justify-center ${style.tabCorners} bg-white/90 text-slate-800 shadow-xl backdrop-blur-xl transition-[transform,opacity,background-color] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] hover:bg-white active:scale-95 ${tabSurfaceClassName} dark:text-slate-200
           ${isOpen ? `${style.reopenHidden} scale-75 opacity-0 pointer-events-none` : 'translate-x-0 scale-100 opacity-100 delay-150'}`}
         title={openLabel}
         aria-label={openLabel}
@@ -85,7 +92,7 @@ function MapSidePanel({
       </button>
 
       <section
-        className={`absolute inset-0 pointer-events-auto flex ${style.origin} flex-col overflow-hidden rounded-2xl border border-slate-200 bg-white/95 text-slate-950 shadow-[0_24px_70px_-30px_rgba(2,6,23,0.55)] backdrop-blur-xl transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] dark:border-white/12 ${surfaceClassName} dark:text-slate-100 dark:shadow-[0_24px_70px_-30px_rgba(0,0,0,0.95)]
+        className={`absolute inset-0 pointer-events-auto flex ${style.origin} flex-col overflow-hidden bg-white/95 text-slate-950 ${style.shadow} backdrop-blur-xl transition-[transform,opacity,filter] duration-500 ease-[cubic-bezier(0.16,1,0.3,1)] ${surfaceClassName} dark:text-slate-100
           ${isOpen ? 'translate-x-0 scale-x-100 opacity-100 blur-0' : `${style.closedTransform} scale-x-95 opacity-0 blur-[2px] pointer-events-none`}`}
         aria-label={title}
         aria-hidden={!isOpen}
