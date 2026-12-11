@@ -263,22 +263,6 @@ export const isSiteIssueState = (state) => SITE_ISSUE_STATES.includes(state);
 // sprite -- a gauge -- rather than being the one red dot with no icon.
 export const LIVE_MAP_DIAGNOSTIC_STATES = Object.freeze(['NODE_FAULT', 'SENSOR_FAULT']);
 
-// The three fault buckets the live map presents, in priority order. This is
-// what the sidebar's ISSUES tile expands into and filters by.
-export const ISSUE_STATUS_BUCKETS = Object.freeze([
-  SITE_ISSUE_STATE,
-  'LANTERN_FAULT',
-  'DAY_BURNER',
-]);
-
-// One place that knows how a Site issue count is assembled, so the summary
-// panel, the sidebar tile and the hex tooltip can never drift apart.
-export const countSiteIssues = (stats = {}) =>
-  Number(stats.critical || 0) +
-  Number(stats.blackoutLanterns || 0) +
-  Number(stats.assetFault || 0) +
-  Number(stats.supplyFault || 0);
-
 // Collapses a lantern state onto the bucket the live map presents it under.
 export const toLiveMapStatusBucket = (state) =>
   isSiteIssueState(state) ? SITE_ISSUE_STATE : state;

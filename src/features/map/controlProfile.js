@@ -1,22 +1,3 @@
-/*
- * The Control Profile section of the right panel (user spec 2026-10-20): what
- * each lantern SHOULD be doing now -- ON, DIM or OFF -- and whether its
- * timetable or a manual command decides it. The Operating state says what it
- * is doing; Device faults, Site issues and Asset conditions say why the two
- * may differ. No compliance check is made.
- *
- * The rules are the API's (s5-api controlProfileService.js), worked out here
- * from the clock so the counts and the map filter change at 19:00, 19:05 and
- * 07:00 by themselves. The API sends the profiles with every overview
- * (summary.control_profiles) and the manual command on the lanterns holding
- * one (manual_command).
- *
- * Inheritance: a lantern follows its own profile, else its group's, else the
- * area default P0. Every lantern is on P0 for now (user, 20 Oct).
- */
-export const CONTROL_TARGETS = Object.freeze(['ON', 'DIM', 'OFF']);
-export const CONTROL_SOURCES = Object.freeze(['TIMETABLE', 'MANUAL']);
-
 const STAGE_KEYS = ['t_on', 't1', 't2', 't3', 't4', 't5', 't_off'];
 const OPTIONAL_STAGE_KEYS = new Set(['t1', 't2', 't3', 't4', 't5']);
 const MYT_OFFSET_MS = 8 * 60 * 60 * 1000;

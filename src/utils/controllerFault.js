@@ -59,6 +59,4 @@ export const shownRuleId = (record = {}, ruleId = undefined) => {
   return getControllerFaultRuleId(record, id) || id || null;
 };
 
-// R17's words (problemNames.js, streetlightRulePresentation.js).
-export const CONTROLLER_HELD_OFF_RULE_LABEL = 'Controller not switching on';
 export const CONTROLLER_HELD_OFF_PROBLEM_NAME = "Controller won't switch lamp on";

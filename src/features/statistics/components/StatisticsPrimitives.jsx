@@ -2,7 +2,7 @@
 import { createPortal } from 'react-dom';
 import GlowingCard from '../../../components/common/GlowingCard';
 import { NIGHT_REPORT_SECTIONS } from '../nightReportSections';
-import { formatNumber, formatPercent, number } from '../statisticsFormatters';
+import { formatNumber } from '../statisticsFormatters';
 
 // `loading`: the value and detail are placeholders of their own size, so the
 // card does not change shape when the answer lands.
@@ -221,126 +221,6 @@ export function CustomTooltip({ active, payload, label }) {
         >
           <span>{item.name || item.dataKey}</span>
           <span style={{ color: item.color }}>{formatTooltipValue(item)}</span>
-        </div>
-      ))}
-    </div>
-  );
-}
-
-export function PerformanceGauge({ label, value, color, caption }) {
-  const safeValue = Math.max(0, Math.min(100, number(value)));
-  return (
-    <GlowingCard
-      glowColor="167 139 250"
-      className="min-w-0 rounded-lg border border-slate-200 bg-white p-3 [--gauge-track:#e2e8f0] dark:border-slate-800 dark:bg-slate-950/55 dark:[--gauge-track:#1e293b]"
-    >
-      <div className="flex min-w-0 items-center gap-3">
-        <div
-          className="relative grid h-16 w-16 shrink-0 place-items-center rounded-full"
-          style={{
-            background: `conic-gradient(${color} ${safeValue * 3.6}deg, var(--gauge-track) 0deg)`,
-          }}
-        >
-          <div className="grid h-12 w-12 place-items-center rounded-full bg-white dark:bg-slate-950">
-            <span className="text-sm font-black text-slate-900 dark:text-white">
-              {formatNumber(safeValue, 1)}%
-            </span>
-          </div>
-        </div>
-        <div className="min-w-0">
-          <div className="text-[10px] font-black uppercase tracking-[0.16em] text-slate-500">
-            {label}
-          </div>
-          <div className="mt-1 text-xs font-bold text-slate-600 dark:text-slate-300">{caption}</div>
-        </div>
-      </div>
-    </GlowingCard>
-  );
-}
-
-export function OutcomeLegendItem({ item, total }) {
-  return (
-    <GlowingCard className="rounded-lg border border-slate-200 bg-white px-3 py-3 dark:border-slate-800 dark:bg-slate-950/55">
-      <div className="flex items-center justify-between gap-3">
-        <span className="flex min-w-0 items-center gap-2 text-xs font-bold text-slate-700 dark:text-slate-300">
-          <span
-            className="h-2.5 w-2.5 shrink-0 rounded-full"
-            style={{ backgroundColor: item.fill }}
-          />
-          <span className="break-words [overflow-wrap:anywhere]">{item.name}</span>
-        </span>
-        <span className="text-lg font-black text-slate-900 dark:text-white">
-          {formatNumber(item.value)}
-        </span>
-      </div>
-      <div className="mt-1 pl-[18px] text-[10px] font-bold text-slate-500">
-        {formatPercent(item.value, total)} of reviewed
-      </div>
-    </GlowingCard>
-  );
-}
-
-/*
-|--------------------------------------------------------------------------
-| Night telemetry vocabulary
-|--------------------------------------------------------------------------
-| One tile per measure, stated as the fraction it is, because the previous
-| version of this section used the single word "uptime" for two different
-| fractions and the reader had no way to tell them apart. Naming the
-| denominator on screen is the whole point of these tiles.
-*/
-const NIGHT_METRIC_TONES = {
-  sky: 'border-sky-400/40 bg-sky-400/10 text-sky-700 dark:text-sky-300',
-  amber: 'border-amber-400/40 bg-amber-400/10 text-amber-700 dark:text-amber-300',
-  emerald: 'border-emerald-400/40 bg-emerald-400/10 text-emerald-700 dark:text-emerald-300',
-};
-
-export function NightMetricDefinition({ label, value, fraction, note, tone = 'sky' }) {
-  return (
-    <div
-      className={`rounded-lg border px-3 py-2.5 ${NIGHT_METRIC_TONES[tone] || NIGHT_METRIC_TONES.sky}`}
-    >
-      <div className="text-[10px] font-black uppercase tracking-wide opacity-80">{label}</div>
-      <div className="mt-0.5 text-xl font-black tabular-nums text-slate-900 dark:text-white">
-        {value}
-      </div>
-      <div className="mt-0.5 text-[11px] font-bold leading-snug">{fraction}</div>
-      {note ? (
-        <div className="mt-1 text-[10px] font-semibold leading-snug text-slate-500 dark:text-slate-400">
-          {note}
-        </div>
-      ) : null}
-    </div>
-  );
-}
-
-/*
-| The three measures travel together in the tooltip even though only one of
-| them is ever the bar. A coverage bar read on its own says nothing about
-| whether the road was lit, and a lit rate read on its own is meaningless
-| without the coverage it was measured over -- that pairing is exactly what the
-| old two-chart layout broke apart.
-*/
-export function NightTelemetryTooltip({ active, payload, label }) {
-  if (!active || !payload?.length) return null;
-  const row = payload[0]?.payload || {};
-  const pct = (value) => (value == null ? 'No telemetry' : `${formatNumber(value, 1)}%`);
-  const rows = [
-    ['Lanterns', formatNumber(number(row.lanterns), 0)],
-    ['Silent lanterns', pct(row.silentPct)],
-    ['Coverage of night', pct(row.coverage)],
-    ['Lit when seen', pct(row.litPct)],
-  ];
-  return (
-    <div className="rounded-lg border border-slate-200 bg-white px-3 py-2 text-xs shadow-xl dark:border-slate-700 dark:bg-slate-950">
-      <div className="mb-1 font-black text-slate-900 dark:text-white">{label}</div>
-      {rows.map(([name, value]) => (
-        <div
-          key={name}
-          className="flex items-center justify-between gap-4 font-semibold text-slate-600 dark:text-slate-300"
-        >
-          <span>{name}</span>
-          <span className="tabular-nums text-slate-900 dark:text-white">{value}</span>
         </div>
       ))}
     </div>

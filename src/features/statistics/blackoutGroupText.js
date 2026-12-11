@@ -33,11 +33,3 @@ export const howItEnded = (group) => {
   if (group.ended_reason === 'power_restored') return `Power came back at ${clock(group.ended_at)}`;
   return `Ended at ${clock(group.ended_at)}`;
 };
-
-export const gatewayLabel = (group) => {
-  const gateways =
-    Array.isArray(group.gateways) && group.gateways.length
-      ? group.gateways
-      : [group.gateway].filter(Boolean);
-  return gateways.join(', ');
-};

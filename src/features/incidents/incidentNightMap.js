@@ -597,29 +597,6 @@ export const formatIncidentNightTime = (value) => {
   });
 };
 
-export const formatIncidentNightDuration = (seconds) => {
-  const total = Math.max(0, Number(seconds) || 0);
-  if (!total) return '—';
-  const minutes = Math.round(total / 60);
-  if (minutes < 60) return `${minutes}m`;
-  const hours = Math.floor(minutes / 60);
-  const remainder = minutes % 60;
-  if (hours < 24) return `${hours}h ${remainder}m`;
-  return `${Math.floor(hours / 24)}d ${hours % 24}h`;
-};
-
-export const formatOperationNightLabel = (date) => {
-  if (!date) return 'Select a night';
-  const start = new Date(`${date}T00:00:00+08:00`);
-  if (Number.isNaN(start.getTime())) return date;
-  return start.toLocaleDateString('en-GB', {
-    timeZone: 'Asia/Kuala_Lumpur',
-    day: '2-digit',
-    month: '2-digit',
-    year: 'numeric',
-  });
-};
-
 export default {
   INCIDENT_NIGHT_TYPES,
   INCIDENT_NIGHT_TYPE_ORDER,

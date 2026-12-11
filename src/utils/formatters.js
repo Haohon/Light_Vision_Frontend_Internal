@@ -46,67 +46,6 @@ export const formatCurrent = (amps) => {
   return `${amps.toFixed(2)} A`;
 };
 
-export const formatBrightness = (value) => {
-  if (!value && value !== 0) return '-';
-  return `${Math.round(value)}%`;
-};
-
-export const formatCoordinate = (coord) => {
-  if (!coord) return '-';
-  return coord.toFixed(6);
-};
-
-export const formatStatusBadge = (status) => {
-  const status_lower = status?.toLowerCase() || 'unknown';
-
-  switch (status_lower) {
-    case 'online':
-      return { text: 'Online', color: 'bg-green-500', textColor: 'text-green-600' };
-    case 'offline':
-      return { text: 'Offline', color: 'bg-red-500', textColor: 'text-red-600' };
-    case 'error':
-      return { text: 'Error', color: 'bg-red-600', textColor: 'text-red-700' };
-    case 'warning':
-      return { text: 'Warning', color: 'bg-yellow-500', textColor: 'text-yellow-600' };
-    default:
-      return { text: 'Unknown', color: 'bg-gray-500', textColor: 'text-gray-600' };
-  }
-};
-
-export const getStatusColor = (status) => {
-  const status_lower = status?.toLowerCase() || 'unknown';
-
-  switch (status_lower) {
-    case 'online':
-      return '#10b981'; // green
-    case 'offline':
-      return '#ef4444'; // red
-    case 'error':
-      return '#dc2626'; // dark red
-    case 'warning':
-      return '#f59e0b'; // yellow
-    default:
-      return '#9ca3af'; // gray
-  }
-};
-
-export const getBrightnessColor = (brightness) => {
-  if (!brightness && brightness !== 0) return '#9ca3af';
-  if (brightness >= 80) return '#10b981';
-  if (brightness >= 50) return '#3b82f6';
-  if (brightness >= 20) return '#f59e0b';
-  return '#ef4444';
-};
-
-export const getPowerColor = (power, maxPower = 1000) => {
-  if (!power && power !== 0) return '#9ca3af';
-  const percent = (power / maxPower) * 100;
-  if (percent >= 80) return '#ef4444';
-  if (percent >= 60) return '#f59e0b';
-  if (percent >= 40) return '#3b82f6';
-  return '#10b981';
-};
-
 export const shortenEui64 = (eui64) => {
   if (!eui64) return '-';
   return eui64.substring(0, 4) + '...' + eui64.substring(eui64.length - 4);

@@ -284,59 +284,6 @@ export const getNightOutcomeBucket = (lanternOrState) => {
 const emptyOutcomeCounts = () =>
   NIGHT_OUTCOME_BUCKETS.reduce((counts, bucket) => ({ ...counts, [bucket]: 0 }), {});
 
-const withOutcomeShares = (row) => {
-  const total = row.total;
-  const share = (count) => (total > 0 ? Number(((count / total) * 100).toFixed(1)) : 0);
-  return {
-    ...row,
-    healthyPct: share(row.healthy),
-    warningPct: share(row.warning),
-    faultedPct: share(row.faulted),
-    silentPct: share(row.silent),
-    otherPct: share(row.other),
-  };
-};
-
-/**
- * @param {Array} lanterns per-lantern night rows (turn_on_analysis.lanterns)
- * @returns {{rows: Array, fleet: Object}} rows worst-first by healthy share
- */
-export function buildParliamentNightOutcomes(lanterns = []) {
-  const byParliament = new Map();
-  const fleet = { name: 'All Kuala Lumpur', total: 0, ...emptyOutcomeCounts() };
-
-  (Array.isArray(lanterns) ? lanterns : []).forEach((lantern) => {
-    if (!lantern || typeof lantern !== 'object') return;
-    // Same canonicalisation as the uptime rows: the backend splits at least
-    // one parliament across two spellings ("Seputeh" 44 / "Parlimen Seputeh"
-    // 4,623), and counting them apart would report a 44-lantern fragment as
-    // its own area.
-    const key =
-      canonicalizeParliamentName(lantern.parlimen || lantern.parliament || lantern.name) ||
-      'UNKNOWN';
-    const bucket = getNightOutcomeBucket(lantern);
-
-    const current = byParliament.get(key) || {
-      key,
-      name: displayParliamentName(key),
-      total: 0,
-      ...emptyOutcomeCounts(),
-    };
-    current.total += 1;
-    current[bucket] += 1;
-    byParliament.set(key, current);
-
-    fleet.total += 1;
-    fleet[bucket] += 1;
-  });
-
-  const rows = Array.from(byParliament.values())
-    .map(withOutcomeShares)
-    .sort((a, b) => a.healthyPct - b.healthyPct || b.total - a.total);
-
-  return { rows, fleet: withOutcomeShares(fleet) };
-}
-
 /*
 |--------------------------------------------------------------------------
 | Night outcome per road group

@@ -388,18 +388,6 @@ export const getHistoricalMaxStepIndex = (steps, now = new Date()) => {
   return maxIndex;
 };
 
-/** Nearest step at or before the given clock position. */
-export const findHistoricalStepIndex = (steps, hour, minute = 0) => {
-  if (!Array.isArray(steps) || !steps.length) return 0;
-  const target = getHistoricalRailOffset(hour, minute);
-  let best = 0;
-  for (let index = 0; index < steps.length; index += 1) {
-    if (steps[index].offsetMinutes <= target) best = index;
-    else break;
-  }
-  return best;
-};
-
 /** Latest rail offset that has happened yet, for clamping a drag. */
 export const getHistoricalMaxOffset = (operationDate, now = new Date()) => {
   const start = new Date(
@@ -518,13 +506,3 @@ export const HISTORICAL_COUNT_SEMANTICS = Object.freeze({
 export const HISTORICAL_HEARTBEAT_LABEL = 'V2 heartbeat-classified issues';
 export const HISTORICAL_HEARTBEAT_HINT =
   'Counts a V2 fault that started in this hour, and one already standing that the lantern was still reporting in this hour. A lantern that went silent carries nothing forward. Raw voltage or SELMOS status labels never create a fault.';
-
-// Compatibility exports for older consumers/tests. The historical screen no
-// longer uses these standing/discrete labels; new code should use the
-// fresh-heartbeat names above.
-export const HISTORICAL_STANDING_LABEL = 'Standing at this hour';
-export const HISTORICAL_STANDING_HINT =
-  'Legacy standing-fault measure; not used by the historical screen.';
-export const HISTORICAL_DISCRETE_LABEL = 'Newly confirmed this hour';
-export const HISTORICAL_DISCRETE_HINT =
-  'Legacy discrete-confirmation measure; not used by the historical screen.';

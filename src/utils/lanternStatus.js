@@ -1350,22 +1350,6 @@ export const selectNewerHeartbeatSnapshot = (overviewRecord, indexedHeartbeat) =
   return indexedHeartbeat;
 };
 
-export const formatHeartbeatAge = (heartbeat) => {
-  const timestamp = getHeartbeatTimeMs(heartbeat);
-  if (!Number.isFinite(timestamp)) return 'No data';
-
-  const diff = Math.max(0, Date.now() - timestamp);
-  if (diff < 60000) return 'Just now';
-
-  const mins = Math.floor(diff / 60000);
-  if (mins < 60) return `${mins}m ago`;
-
-  const hours = Math.floor(mins / 60);
-  if (hours < 24) return `${hours}h ${String(mins % 60).padStart(2, '0')}m ago`;
-
-  return `${Math.floor(hours / 24)}d ${String(hours % 24).padStart(2, '0')}h ago`;
-};
-
 /**
  * Check if heartbeat data is fresh enough to trust (up to 1 hour old)
  */
@@ -1382,16 +1366,6 @@ export const isHeartbeatRecent = (heartbeat, thresholdMs = LIGHT_VISION_OFFLINE_
   // A node clock a second or two fast is a reading of now (deviceClock.js).
   const age = Date.now() - timestamp;
   return !isAheadOfClock(timestamp) && age <= thresholdMs;
-};
-
-/**
- * Get seconds since last heartbeat
- */
-export const getHeartbeatAgeSeconds = (heartbeat) => {
-  if (!heartbeat) return Infinity;
-  const timestamp = getHeartbeatTimeMs(heartbeat);
-  if (!Number.isFinite(timestamp)) return Infinity;
-  return Math.max(0, Math.floor((Date.now() - timestamp) / 1000));
 };
 
 /**
@@ -1422,12 +1396,6 @@ export const getStatusCode = (heartbeat) => {
   const code = heartbeat?.ack_code ?? heartbeat?.status ?? heartbeat?.status_code ?? 'unknown';
   return String(code).toUpperCase();
 };
-
-/**
- * E1 is the device's ZCD diagnostic. It is intentionally non-blocking:
- * the lantern continues to be classified from its measured lamp state.
- */
-export const isZcdDiagnosticStatus = (heartbeat) => getStatusCode(heartbeat) === 'E1';
 
 /**
  * Check if status code indicates an actionable lantern fault.
@@ -1626,25 +1594,3 @@ export const formatStatusLabel = (status = '') =>
   String(status || 'UNKNOWN')
     .toUpperCase()
     .replace(/_/g, ' ');
-
-/**
- * Get color for map glow (operator-facing)
- * ONLY use for fresh, trusted data
- * For stale/offline: return grey
- */
-export const getMapGlowColor = (state) => {
-  switch (state) {
-    case 'ON':
-      return '#fde047'; // Amber - Lantern is ON
-    case 'DIM':
-      return '#fbbf24'; // Orange-amber - Lantern is DIM
-    case 'OFF':
-      return '#ef4444'; // Red - Lantern is OFF (confirmed)
-    case 'FAULT':
-      return '#dc2626'; // Dark red - Lantern has fault
-    case 'UNKNOWN':
-    case 'OFFLINE':
-    default:
-      return '#a1a5ab'; // Grey - Unknown/offline (no trust)
-  }
-};

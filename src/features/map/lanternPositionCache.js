@@ -322,25 +322,6 @@ const hintState = (state, storedAt = null) => {
   return expired ? 'OFF' : state;
 };
 
-/*
- * Retired as a feature property, kept as the name of the thing it marked.
- *
- * Provisional features used to carry this token as their `state` precisely so
- * they would match no set in mapConstants and therefore draw no fault sprite
- * and no hex column. The cost was that a remembered fault reached the operator
- * as an anonymous red disc, and a whole clicked area came up featureless until
- * its scoped snapshot landed -- which is the complaint this format answers.
- *
- * What made that safe is unchanged and does not depend on the state token:
- * `provisional: true` plus no `array_index` and a prefixed identity, so the
- * click handler can resolve none of these to a record, and the badge says on
- * screen that the statuses are from the area's last snapshot. Nothing counts
- * faults from map features -- every figure beside the map is built from device
- * rows, which provisional entries never enter (see the note on
- * displayedMapLanterns in MapView).
- */
-export const PROVISIONAL_LANTERN_STATE = 'PROVISIONAL';
-
 /**
  * Build the placeholder collection the map paints while a parliament's real
  * snapshot is in flight.

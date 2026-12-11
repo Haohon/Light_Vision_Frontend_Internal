@@ -168,7 +168,3 @@ export const removeCrewMember = async (crewId, memberId) =>
       `/maintenance/crews/${encodeURIComponent(crewId)}/members/${encodeURIComponent(memberId)}`,
     ),
   );
-
-// The server's own message for a refused change ("That crew does not exist…").
-export const maintenanceErrorMessage = (error, fallback) =>
-  error?.body?.error || fallback || 'Something went wrong. Please try again.';

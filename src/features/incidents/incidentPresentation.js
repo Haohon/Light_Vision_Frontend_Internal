@@ -13,7 +13,6 @@ import {
   INCIDENT_SEVERITY,
   MAINTENANCE_STATUS,
   SLA_STATUS,
-  TECHNICAL_STATE,
 } from './incidentConstants.js';
 
 /** Ordinal suffix: 1st, 2nd, 3rd, 4th, 11th, 21st, 22nd, 23rd. */
@@ -50,14 +49,6 @@ export const INCIDENT_STATUS_HELP = {
     meaning: 'Filed away for administration. If the fault returns it opens a new incident.',
     next: 'Nothing.',
   },
-};
-
-/** Spec v1.1 §3.1 — what the backend currently observes, separate from lifecycle. */
-export const TECHNICAL_STATE_HELP = {
-  [TECHNICAL_STATE.FAULTY]: 'Live telemetry still shows the fault.',
-  [TECHNICAL_STATE.RECOVERING]: 'Telemetry is improving but not yet confirmed healthy.',
-  [TECHNICAL_STATE.HEALTHY]: 'Live telemetry looks normal.',
-  [TECHNICAL_STATE.UNKNOWN]: 'Not enough valid telemetry to say either way.',
 };
 
 /** Spec v1.1 §3.1 — read-only rollup of the linked Maintenance tickets. */
