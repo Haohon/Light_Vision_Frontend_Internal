@@ -35,9 +35,10 @@ playwright-report
 *.sln
 *.sw?
 
-# AI assistant folders: kept on this machine, not in the repo
+# AI assistant files: kept on this machine, not in the repo
 .claude/
 .agents/
+CLAUDE.md
 
 # Local environment / secrets
 .env

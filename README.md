@@ -1,11 +1,13 @@
-# S5 IoT Lighting — web frontend (v2)
+# S5 IoT Lighting — web frontend (LightVision)
 
 The LightVision street-lighting dashboard: the live map, Historical and
-Incidents views, Statistics, Reports, Maintenance, Assets and Schedules. React 18,
-Vite, Tailwind and Mapbox GL, served at `/v2/` against the `s5-api` backend.
+Incidents views, Statistics, the Analytic night map, Reports, Maintenance,
+Assets and Schedules. React 18, Vite, Tailwind and Mapbox GL, served at
+`/v2/` against the `s5-api` backend.
 
-**Full guide: [DEVELOPMENT.md](DEVELOPMENT.md)** — topology, deploying, the data
-layer, the map subsystem, known issues and troubleshooting.
+**The project ended in December 2026. Start with [HANDOVER.md](HANDOVER.md)**:
+what the system is, how it ran, and the loose ends. The full technical guide
+is [DEVELOPMENT.md](DEVELOPMENT.md).
 
 ## Everyday commands
 
@@ -16,10 +18,11 @@ layer, the map subsystem, known issues and troubleshooting.
 | `npm run format` | Format with Prettier (`format:check` only checks) |
 | `npm test` | Unit tests (`test/`) |
 | `npm run e2e` | Browser tests (`e2e/`, Playwright) |
-| `scripts/deploy-v2.sh` | **Deploy on the server**: build, swap in, check the live site |
 
-On the server, deploy only with `scripts/deploy-v2.sh`. `npm run build` starts
-by deleting `dist/`, which is the folder the live site is served from.
+On the live server, deploy only with
+`docker exec -w /app s5-web-v2 sh scripts/deploy-v2-container.sh`. Never run
+`npm run build` there: it starts by deleting `dist/`, the folder the live site
+is served from.
 
 ## What is where
 
@@ -28,7 +31,7 @@ by deleting `dist/`, which is the folder the live site is served from.
 | `src/` | The app: `components/` (pages and shared UI), `features/` by area, `api/`, `utils/` |
 | `public/` | Static files: logo, Kuala Lumpur area boundaries, the tab icon |
 | `test/`, `e2e/` | Unit tests and browser tests |
-| `scripts/` | `deploy-v2.sh` |
+| `scripts/` | `deploy-v2-container.sh`, the live deploy |
 | `docker-compose-v2.yml` | The `s5-web-v2` container that serves the site on :4200 |
 | `.github/workflows/` | CI: lint, format check, tests, build, browser tests |
-| `dist/`, `.e2e-dist/`, `.e2e-record-dist/`, `test-results/` | Generated output (hidden in VS Code, ignored by git) |
+| `dist/`, `.e2e-dist/`, `.e2e-record-dist/`, `test-results/` | Generated output (ignored by git) |
